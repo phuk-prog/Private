@@ -18,11 +18,24 @@ class LocalDatabase {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
     final path = '${dir.path}${Platform.pathSeparator}money_calendar.sqlite';
+    final source=File(path);
+    final rollback=File('${dir.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite');
+    if(await source.exists()){
+      try{if(await rollback.exists())await rollback.delete();await source.copy(rollback.path);}catch(_){}
+    }
     final db = sqlite3.open(path);
     db.execute('PRAGMA foreign_keys = ON');
     final store = LocalDatabase._(db, path);
-    store._migrate();
-    return store;
+    try{
+      store._migrate();
+      return store;
+    }catch(e){
+      db.dispose();
+      if(await rollback.exists()){
+        try{await rollback.copy(path);}catch(_){}
+      }
+      rethrow;
+    }
   }
 
   void _migrate() {

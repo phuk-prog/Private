@@ -442,55 +442,107 @@ class _ReconcileTab extends StatefulWidget {
   const _ReconcileTab({required this.store, required this.onChanged});
   @override State<_ReconcileTab> createState()=>_ReconcileTabState();
 }
-class _Acct {String type,name; final c=TextEditingController(); _Acct(this.type,this.name);}
+class _Acct {
+  String type;
+  final c=TextEditingController();
+  _Acct(this.type);
+  int? get cents {
+    final v=double.tryParse(c.text.trim());
+    if(v==null)return null;
+    final raw=(v*100).round();
+    return type=='credit_card' ? -raw.abs() : raw;
+  }
+}
 class _ReconcileTabState extends State<_ReconcileTab>{
   DateTime date=DateTime.now(); final accounts=<_Acct>[];
-  int get total=>accounts.fold(0,(s,a)=>s+((double.tryParse(a.c.text)??0)*100).round());
+  int get total=>accounts.fold(0,(sum,a)=>sum+(a.cents??0));
 
   Future<void> addAccount() async {
-    String type='current'; final n=TextEditingController();
-    final x=await showDialog<List<String>>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
+    String type='current';
+    final x=await showDialog<String>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
       title:const Text('Add account'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Account type'),items:const[
-          DropdownMenuItem(value:'current',child:Text('Current account')),
-          DropdownMenuItem(value:'savings',child:Text('Savings')),
-          DropdownMenuItem(value:'credit_card',child:Text('Credit card')),
-          DropdownMenuItem(value:'cash',child:Text('Cash')),
-          DropdownMenuItem(value:'other',child:Text('Other'))
-        ],onChanged:(v)=>setD(()=>type=v!)),
-        const SizedBox(height:8),
-        TextField(controller:n,decoration:const InputDecoration(labelText:'Account name (optional)'))
-      ]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,[type,n.text.trim()]),child:const Text('Add account'))]
+      content:DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Account type'),items:const[
+        DropdownMenuItem(value:'current',child:Text('Current account')),
+        DropdownMenuItem(value:'savings',child:Text('Savings')),
+        DropdownMenuItem(value:'credit_card',child:Text('Credit card')),
+        DropdownMenuItem(value:'cash',child:Text('Cash')),
+        DropdownMenuItem(value:'other',child:Text('Other'))
+      ],onChanged:(v)=>setD(()=>type=v!)),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,type),child:const Text('Add account'))]
     )));
-    if(x!=null)setState(()=>accounts.add(_Acct(x[0],x[1].isEmpty?_acctLabel(x[0]):x[1])));
+    if(x!=null)setState(()=>accounts.add(_Acct(x)));
   }
 
-  void save(){
-    if(accounts.isEmpty||accounts.any((a)=>double.tryParse(a.c.text)==null))return;
-    widget.store.saveBalanceCheck(date,[for(final a in accounts)BalanceAccountEntry(date:date,accountType:a.type,accountName:a.name,amountCents:(double.parse(a.c.text)*100).round())]);
+  void loadBalance(DateTime d){
+    final entries=widget.store.accountEntriesForDate(d);
+    accounts.clear();
+    for(final e in entries){
+      final a=_Acct(e.accountType);
+      final shown=e.accountType=='credit_card'?e.amountCents.abs():e.amountCents;
+      a.c.text=(shown/100).toStringAsFixed(2);
+      accounts.add(a);
+    }
+    setState(()=>date=d);
+  }
+
+  Future<void> showDetails(BalanceAnchor a) async {
+    final entries=widget.store.accountEntriesForDate(a.date);
+    await showDialog<void>(context:context,builder:(context)=>AlertDialog(
+      title:Text('Balance check • ${_dateText(a.date)}'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        if(entries.isEmpty)const Text('No individual account details were stored for this balance.'),
+        for(final e in entries)ListTile(
+          dense:true,title:Text(_acctLabel(e.accountType)),
+          subtitle:e.accountType=='credit_card'?const Text('Credit card treated as money owed'):null,
+          trailing:Text(_money(e.amountCents))
+        ),
+        const Divider(),ListTile(title:const Text('Combined total'),trailing:Text(_money(a.totalCents)))
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close')),
+        if(entries.isNotEmpty)FilledButton(onPressed:(){Navigator.pop(context);loadBalance(a.date);},child:const Text('Edit'))
+      ],
+    ));
+  }
+
+  Future<void> save() async {
+    if(accounts.isEmpty||accounts.any((a)=>a.cents==null)){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter a valid balance for every added account.')));
+      return;
+    }
+    if(widget.store.hasAnchorOn(date)){
+      final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+        title:const Text('Replace balance check?'),
+        content:Text('A balance check already exists for ${_dateText(date)}. Replace it with these figures?'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Replace'))],
+      ));
+      if(ok!=true)return;
+    }
+    widget.store.saveBalanceCheck(date,[for(final a in accounts)BalanceAccountEntry(date:date,accountType:a.type,accountName:_acctLabel(a.type),amountCents:a.cents!)]);
     accounts.clear();widget.onChanged();setState((){});
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved')));
   }
 
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
     Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text('Balance correction',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
-      const Text('Enter the current balances for every account below.'),
+      const Text('Enter the current balance for each account. The calendar will adjust from this date onward.'),
       const SizedBox(height:10),
       OutlinedButton.icon(onPressed:()async{final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:date);if(x!=null)setState(()=>date=x);},icon:const Icon(Icons.calendar_today),label:Text(_dateText(date))),
       OutlinedButton.icon(onPressed:addAccount,icon:const Icon(Icons.add),label:const Text('Add account')),
       if(accounts.isEmpty)const Padding(padding:EdgeInsets.all(18),child:Text('No accounts added yet.\nTap “Add account” to start.',textAlign:TextAlign.center)),
       for(var i=0;i<accounts.length;i++)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(children:[
-        Row(children:[Expanded(child:Text('Account balance ${i+1} • ${accounts[i].name}',style:const TextStyle(fontWeight:FontWeight.bold))),IconButton(icon:const Icon(Icons.close),onPressed:()=>setState(()=>accounts.removeAt(i)))]),
-        TextField(controller:accounts[i].c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Current balance £'),onChanged:(_)=>setState((){}))
+        Row(children:[Expanded(child:Text(_acctLabel(accounts[i].type),style:const TextStyle(fontWeight:FontWeight.bold))),IconButton(icon:const Icon(Icons.close),onPressed:()=>setState(()=>accounts.removeAt(i)))]),
+        TextField(controller:accounts[i].c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),decoration:InputDecoration(labelText:'Current balance $_currencySymbol',helperText:accounts[i].type=='credit_card'?'Enter the amount owed as a positive number; it is deducted automatically.':null),onChanged:(_)=>setState((){}))
       ]))),
       ListTile(title:const Text('Combined total'),trailing:Text(_money(total),style:Theme.of(context).textTheme.titleLarge)),
       FilledButton(onPressed:accounts.isNotEmpty?save:null,child:const Text('Save balance check'))
     ]))),
     const SizedBox(height:8),
     Text('Balance check history',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-    for(final a in widget.store.anchors().reversed)ListTile(title:Text(_dateText(a.date)),subtitle:const Text('Combined account balance'),trailing:Text(_money(a.totalCents)))
+    for(final a in widget.store.anchors().reversed)ListTile(
+      onTap:()=>showDetails(a),title:Text(_dateText(a.date)),subtitle:const Text('Tap for account details / edit'),trailing:Text(_money(a.totalCents))
+    )
   ]);
 }
 

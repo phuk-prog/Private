@@ -224,7 +224,7 @@ MonthProjection projectMonth({
   for (final event in events) {
     eventsByDay.putIfAbsent(_key(event.date), () => []).add(event);
   }
-  final anchorMap = {_keyForAnchor(a): a for a in anchors.where((a) => !a.date.isBefore(start) && !a.date.isAfter(end))};
+  final anchorMap = <String, BalanceAnchor>{\n    for (final a in anchors.where((a) => !a.date.isBefore(start) && !a.date.isAfter(end)))\n      _keyForAnchor(a): a,\n  };
 
   int? balance = opening;
   int? lowest;

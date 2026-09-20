@@ -260,82 +260,101 @@ class _Welcome extends StatelessWidget {
   ));
 }
 
-class _CalendarTab extends StatelessWidget {
+class _CalendarTab extends StatefulWidget {
   final LocalDatabase store;
   final MonthProjection projection;
   final DateTime selectedMonth;
   final ValueChanged<DateTime> onMonthChanged;
   final VoidCallback onChanged;
-  const _CalendarTab({required this.store, required this.projection, required this.selectedMonth, required this.onMonthChanged, required this.onChanged});
+  const _CalendarTab({required this.store,required this.projection,required this.selectedMonth,required this.onMonthChanged,required this.onChanged});
+  @override State<_CalendarTab> createState()=>_CalendarTabState();
+}
 
-  @override
-  Widget build(BuildContext context) {
-    final firstWeekday = DateTime(selectedMonth.year, selectedMonth.month, 1).weekday;
-    final now = DateTime.now();
-    return ListView(padding: const EdgeInsets.all(10), children: [
-      Card(child: ListTile(
-        title: const Text('Opening balance'),
-        subtitle: projection.openingBalanceCents == null ? const Text('No balance entered yet') : null,
-        trailing: Text(_money(projection.openingBalanceCents), style: Theme.of(context).textTheme.titleLarge),
+class _CalendarTabState extends State<_CalendarTab> {
+  DateTime? selectedDayDate;
+
+  DayProjection? _selectedDay(){
+    if(selectedDayDate!=null){
+      for(final d in widget.projection.days)if(sameDay(d.date,selectedDayDate!))return d;
+    }
+    final now=DateTime.now();
+    for(final d in widget.projection.days)if(sameDay(d.date,now))return d;
+    return widget.projection.days.isEmpty?null:widget.projection.days.first;
+  }
+
+  Widget _dayDetails(BuildContext context,DayProjection d){
+    final now=DateTime.now();
+    return Padding(padding:const EdgeInsets.all(12),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(_dateText(d.date),style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+      Text(d.date.isAfter(day(now))?'Projected':'Actual',style:Theme.of(context).textTheme.labelLarge),
+      const SizedBox(height:8),
+      if(d.events.isEmpty)const Text('No payments'),
+      for(final e in d.events)ListTile(
+        dense:true,contentPadding:EdgeInsets.zero,title:Text(e.name),
+        trailing:Text('${e.amountCents>=0?'+':''}${_money(e.amountCents)}',style:TextStyle(color:e.amountCents>=0?Colors.green:Colors.red))
+      ),
+      const Divider(),
+      ListTile(contentPadding:EdgeInsets.zero,title:const Text('End-of-day balance'),trailing:Text(_money(d.closingBalanceCents))),
+    ]));
+  }
+
+  Widget _calendar(BuildContext context,{required bool wide}){
+    final projection=widget.projection, selectedMonth=widget.selectedMonth, store=widget.store;
+    final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
+    final now=DateTime.now();
+    return ListView(padding:const EdgeInsets.all(10),children:[
+      Card(child:ListTile(
+        title:const Text('Opening balance'),
+        subtitle:projection.openingBalanceCents==null?const Text('No balance entered yet'):null,
+        trailing:Text(_money(projection.openingBalanceCents),style:Theme.of(context).textTheme.titleLarge),
       )),
-      Row(children: [
-        IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month - 1, 1)), icon: const Icon(Icons.chevron_left)),
-        Expanded(child: Column(children:[
+      Row(children:[
+        IconButton(onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month-1,1)),icon:const Icon(Icons.chevron_left)),
+        Expanded(child:Column(children:[
           Text(_monthName(selectedMonth),style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
-          TextButton(onPressed:(){
-            final n=DateTime.now(); onMonthChanged(DateTime(n.year,n.month,1));
-          },child:const Text('Current month'))
+          TextButton(onPressed:(){final n=DateTime.now();widget.onMonthChanged(DateTime(n.year,n.month,1));},child:const Text('Current month'))
         ])),
-        IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month + 1, 1)), icon: const Icon(Icons.chevron_right)),
+        IconButton(onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month+1,1)),icon:const Icon(Icons.chevron_right)),
       ]),
-      Container(color: const Color(0xFF123C63), child: Row(children: [
-        for (final x in const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
-          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical:8), child: Text(x,textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.bold))))
+      Container(color:const Color(0xFF123C63),child:Row(children:[
+        for(final x in const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+          Expanded(child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(x,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.bold))))
       ])),
       GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: .55, crossAxisSpacing: 2, mainAxisSpacing: 2),
-        itemCount: (firstWeekday - 1) + projection.days.length,
-        itemBuilder: (context, index) {
-          if (index < firstWeekday - 1) return Container(color: const Color(0xFFEAF4FB));
-          final d = projection.days[index - (firstWeekday - 1)];
-          final today = sameDay(d.date, now);
+        shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
+        gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:7,childAspectRatio:wide?0.95:0.55,crossAxisSpacing:2,mainAxisSpacing:2),
+        itemCount:(firstWeekday-1)+projection.days.length,
+        itemBuilder:(context,index){
+          if(index<firstWeekday-1)return Container(color:const Color(0xFFEAF4FB));
+          final d=projection.days[index-(firstWeekday-1)];
+          final today=sameDay(d.date,now);
+          final selected=selectedDayDate!=null&&sameDay(d.date,selectedDayDate!);
           return InkWell(
-            onTap:()=>showDialog<void>(context:context,builder:(context)=>AlertDialog(
-              title:Text(_dateText(d.date)),
-              content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                Text(d.date.isAfter(day(now))?'Projected':'Actual',style:Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height:8),
-                if(d.events.isEmpty)const Text('No payments'),
-                for(final e in d.events)ListTile(
-                  dense:true,contentPadding:EdgeInsets.zero,title:Text(e.name),
-                  trailing:Text('${e.amountCents>=0?'+':''}${_money(e.amountCents)}',style:TextStyle(color:e.amountCents>=0?Colors.green:Colors.red))
-                ),
-                const Divider(),
-                ListTile(contentPadding:EdgeInsets.zero,title:const Text('End-of-day balance'),trailing:Text(_money(d.closingBalanceCents))),
-              ]),
-              actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
-            )),
+            onTap:(){
+              if(wide){setState(()=>selectedDayDate=d.date);return;}
+              showDialog<void>(context:context,builder:(context)=>AlertDialog(
+                title:Text(_dateText(d.date)),content:SingleChildScrollView(child:_dayDetails(context,d)),
+                actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
+              ));
+            },
             child:Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: today ? const Color(0xFFFFE28A) : Colors.white,
-                border: Border.all(color: d.lowBalance ? Colors.yellow.shade700 : const Color(0xFF9FC2DD), width: d.lowBalance ? 2 : 1),
+              padding:const EdgeInsets.all(4),
+              decoration:BoxDecoration(
+                color:today?const Color(0xFFFFE28A):Colors.white,
+                border:Border.all(color:d.lowBalance?Colors.yellow.shade700:selected?Theme.of(context).colorScheme.primary:const Color(0xFF9FC2DD),width:(d.lowBalance||selected)?2:1),
               ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children:[Expanded(child:Text('${d.date.day}', style: const TextStyle(fontWeight: FontWeight.bold))),Text(d.date.isAfter(day(now))?'P':'A',style:const TextStyle(fontSize:7,fontWeight:FontWeight.bold))]),
+              child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Row(children:[Expanded(child:Text('${d.date.day}',style:const TextStyle(fontWeight:FontWeight.bold))),Text(d.date.isAfter(day(now))?'P':'A',style:const TextStyle(fontSize:7,fontWeight:FontWeight.bold))]),
                 if(d.events.isEmpty)const Text('No payments',style:TextStyle(fontSize:7,color:Colors.black45)),
-                for (final e in d.events.take(2)) Text('${e.name} ${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}', maxLines:1, overflow:TextOverflow.ellipsis, style: TextStyle(fontSize:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
-                if (d.events.length > 2) Text('+${d.events.length - 2} more', style: const TextStyle(fontSize:7,fontWeight:FontWeight.w600)),
+                for(final e in d.events.take(wide?3:2))Text('${e.name} ${e.amountCents>=0?'+':''}${_money(e.amountCents)}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:wide?9:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
+                if(d.events.length>(wide?3:2))Text('+${d.events.length-(wide?3:2)} more',style:const TextStyle(fontSize:7,fontWeight:FontWeight.w600)),
                 const Spacer(),
                 Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-                  decoration: BoxDecoration(color:const Color(0xFF123C63),borderRadius:BorderRadius.circular(3)),
+                  width:double.infinity,padding:const EdgeInsets.symmetric(horizontal:3,vertical:3),
+                  decoration:BoxDecoration(color:const Color(0xFF123C63),borderRadius:BorderRadius.circular(3)),
                   child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                     const Text('End',style:TextStyle(fontSize:7,color:Colors.white70)),
-                    Text(_money(d.closingBalanceCents),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:8,fontWeight:FontWeight.bold,color:Colors.white)),
+                    Text(_money(d.closingBalanceCents),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:wide?10:8,fontWeight:FontWeight.bold,color:Colors.white)),
                   ]),
                 ),
               ]),
@@ -343,23 +362,33 @@ class _CalendarTab extends StatelessWidget {
           );
         },
       ),
-      Card(child: ListTile(
-        title: const Text('Closing balance'),
-        subtitle: projection.closingBalanceCents == null ? const Text('No balance entered yet') : null,
-        trailing: Text(_money(projection.closingBalanceCents), style: Theme.of(context).textTheme.titleLarge),
+      Card(child:ListTile(
+        title:const Text('Closing balance'),
+        subtitle:projection.closingBalanceCents==null?const Text('No balance entered yet'):null,
+        trailing:Text(_money(projection.closingBalanceCents),style:Theme.of(context).textTheme.titleLarge),
       )),
-      Card(color: const Color(0xFFFFF7DD), child: ListTile(
-        title: const Text('Low balance alert'),
-        subtitle: Text('Alert me below ${_money(store.lowBalanceThresholdCents)}'),
-        trailing: TextButton(onPressed: () async {
+      Card(color:const Color(0xFFFFF7DD),child:ListTile(
+        title:const Text('Low balance alert'),subtitle:Text('Alert me below ${_money(store.lowBalanceThresholdCents)}'),
+        trailing:TextButton(onPressed:()async{
           final c=TextEditingController(text:(store.lowBalanceThresholdCents/100).toStringAsFixed(2));
-          final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(title:const Text('Low balance alert'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount £')),actions:[
-            TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
-            FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text)),child:const Text('Save')),
-          ]));
-          if(v!=null){store.setLowBalanceThresholdCents((v*100).round());onChanged();}
-        }, child: const Text('Change')),
+          final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(
+            title:const Text('Low balance alert'),
+            content:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:InputDecoration(labelText:'Amount $_currencySymbol')),
+            actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text)),child:const Text('Save'))],
+          ));
+          if(v!=null){store.setLowBalanceThresholdCents((v*100).round());widget.onChanged();}
+        },child:const Text('Change')),
       )),
+    ]);
+  }
+
+  @override Widget build(BuildContext context){
+    final wide=MediaQuery.sizeOf(context).width>=900;
+    if(!wide)return _calendar(context,wide:false);
+    final selected=_selectedDay();
+    return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Expanded(flex:3,child:_calendar(context,wide:true)),
+      SizedBox(width:340,child:Card(margin:const EdgeInsets.fromLTRB(4,10,10,10),child:selected==null?const Center(child:Text('Select a day')):SingleChildScrollView(child:_dayDetails(context,selected)))),
     ]);
   }
 }

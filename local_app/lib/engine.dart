@@ -8,6 +8,26 @@ DateTime addMonths(DateTime d, int months) {
   return DateTime(first.year, first.month, d.day.clamp(1, maxDay).toInt());
 }
 
+
+DateTime advanceFrequency(DateTime from, String frequency, {int? customEvery, String? customUnit}) {
+  final f = frequency.toLowerCase().replaceAll(' ', '_');
+  if (f == 'weekly') return from.add(const Duration(days: 7));
+  if (f == 'every_2_weeks' || f == 'two_weekly' || f == 'fortnightly') return from.add(const Duration(days: 14));
+  if (f == 'every_4_weeks' || f == '4_weeks' || f == 'four_weekly') return from.add(const Duration(days: 28));
+  if (f == 'monthly') return addMonths(from, 1);
+  if (f == 'quarterly') return addMonths(from, 3);
+  if (f == 'yearly' || f == 'annually') return addMonths(from, 12);
+  if (f == 'custom') {
+    final n = customEvery ?? 0;
+    if (n <= 0) throw ArgumentError('Custom interval must be greater than zero');
+    final u = (customUnit ?? '').toLowerCase();
+    if (u == 'days' || u == 'day') return from.add(Duration(days: n));
+    if (u == 'weeks' || u == 'week') return from.add(Duration(days: n * 7));
+    if (u == 'months' || u == 'month') return addMonths(from, n);
+  }
+  throw ArgumentError('Unsupported frequency: $frequency');
+}
+
 bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
 bool isWorkingDay(DateTime d, Set<DateTime> holidays) {
@@ -68,10 +88,9 @@ List<MoneyEvent> recurringOccurrences(
       final maxDay = lastDayOfMonth(cursor.year, cursor.month).day;
       final base = DateTime(cursor.year, cursor.month, rule.dueDay!.clamp(1, maxDay).toInt());
       final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
-      final inWindow = !actual.isBefore(day(start)) && !actual.isAfter(day(end));
-      final afterStart = rule.startDate == null || !actual.isBefore(day(rule.startDate!));
-      final beforeEnd = rule.endDate == null || !actual.isAfter(day(rule.endDate!));
-      if (inWindow && afterStart && beforeEnd) {
+      if (!actual.isBefore(day(start)) && !actual.isAfter(day(end)) &&
+          (rule.startDate == null || !actual.isBefore(day(rule.startDate!))) &&
+          (rule.endDate == null || !actual.isAfter(day(rule.endDate!)))) {
         out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring'));
       }
       cursor = DateTime(cursor.year, cursor.month + 1, 1);
@@ -79,41 +98,63 @@ List<MoneyEvent> recurringOccurrences(
     return out;
   }
 
-  if (frequency == 'every_4_weeks' || frequency == '4_weeks' || frequency == 'four_weekly') {
-    if (rule.startDate == null) return const [];
-    final origin = day(rule.startDate!);
-    final difference = day(start).difference(origin).inDays;
-    var n = (difference ~/ 28) - 2;
-    if (n < 0) n = 0;
-    var base = origin.add(Duration(days: n * 28));
-    final scanEnd = day(end).add(const Duration(days: 31));
-    while (!base.isAfter(scanEnd)) {
-      final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
-      final inWindow = !actual.isBefore(day(start)) && !actual.isAfter(day(end));
-      final beforeEnd = rule.endDate == null || !actual.isAfter(day(rule.endDate!));
-      if (inWindow && beforeEnd) {
-        out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring'));
-      }
-      base = base.add(const Duration(days: 28));
+  if (rule.startDate == null) return const [];
+  var base = day(rule.startDate!);
+  var guard = 0;
+  while (!base.isAfter(day(end).add(const Duration(days: 31))) && guard++ < 20000) {
+    final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
+    if (!actual.isBefore(day(start)) && !actual.isAfter(day(end)) &&
+        (rule.endDate == null || !actual.isAfter(day(rule.endDate!)))) {
+      out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring'));
     }
-    return out;
+    base = advanceFrequency(base, frequency, customEvery: rule.customEvery, customUnit: rule.customUnit);
   }
+  return out;
+}
 
-  throw ArgumentError('Unsupported frequency: ${rule.frequency}');
+List<DebtPaymentProjection> allDebtPayments(Debt debt) {
+  if (!debt.active || debt.defaultPaymentCents <= 0 || debt.originalBalanceCents <= 0) return const [];
+  final overrides = <String, DebtRepayment>{for (final p in debt.repayments) _key(p.date): p};
+  final out = <DebtPaymentProjection>[];
+  var remaining = debt.originalBalanceCents;
+  var date = day(debt.paymentStartDate);
+  var guard = 0;
+  while (remaining > 0 && guard++ < 2000) {
+    final override = overrides[_key(date)];
+    final wanted = override?.amountCents ?? debt.defaultPaymentCents;
+    final amount = wanted.clamp(0, remaining).toInt();
+    out.add(DebtPaymentProjection(date: date, amountCents: amount, overridden: override != null));
+    remaining -= amount;
+    date = advanceFrequency(date, debt.paymentFrequency, customEvery: debt.customEvery, customUnit: debt.customUnit);
+  }
+  return out;
+}
+
+DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
+  final schedule = allDebtPayments(debt);
+  var outstanding = debt.originalBalanceCents;
+  final future = <DebtPaymentProjection>[];
+  for (final p in schedule) {
+    if (!p.date.isAfter(day(asOf))) {
+      outstanding = (outstanding - p.amountCents).clamp(0, debt.originalBalanceCents).toInt();
+    } else {
+      future.add(p);
+    }
+  }
+  return DebtPayoffProjection(
+    outstandingCents: outstanding,
+    futurePayments: future,
+    payoffDate: schedule.isEmpty ? null : schedule.last.date,
+  );
 }
 
 List<MoneyEvent> debtRepaymentEvents(List<Debt> debts, DateTime start, DateTime end) {
   final out = <MoneyEvent>[];
   for (final debt in debts.where((d) => d.active)) {
-    var remaining = debt.originalBalanceCents;
-    final payments = [...debt.repayments]..sort((a, b) => a.date.compareTo(b.date));
-    for (final payment in payments) {
-      if (remaining <= 0) break;
-      final effective = payment.amountCents.clamp(0, remaining).toInt();
-      if (!payment.date.isBefore(day(start)) && !payment.date.isAfter(day(end)) && effective > 0) {
-        out.add(MoneyEvent(day(payment.date), debt.name, -effective, 'debt_repayment'));
+    for (final p in allDebtPayments(debt)) {
+      if (!p.date.isBefore(day(start)) && !p.date.isAfter(day(end)) && p.amountCents > 0) {
+        out.add(MoneyEvent(p.date, debt.name, -p.amountCents, 'debt_repayment'));
       }
-      remaining -= effective;
     }
   }
   return out;

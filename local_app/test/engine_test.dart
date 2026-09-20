@@ -41,4 +41,17 @@ void main() {
     );
     expect(result,34230);
   });
+
+  test('regional holidays include UK bank holidays', () {
+    final ew = regionalBankHolidays(2026, 'england_wales');
+    expect(ew.any((d)=>d.month==12 && (d.day==25 || d.day==28)), true);
+    final ni = regionalBankHolidays(2026, 'northern_ireland');
+    expect(ni.any((d)=>d.month==3 && d.day==17), true);
+  });
+
+  test('holiday range keeps custom holidays alongside regional ones', () {
+    final custom = {DateTime(2026, 9, 21)};
+    final all = holidaysForRange(DateTime(2026,9,1), DateTime(2026,9,30), 'england_wales', custom);
+    expect(all.any((d)=>sameDay(d,DateTime(2026,9,21))), true);
+  });
 }

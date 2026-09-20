@@ -202,6 +202,43 @@ class LocalDatabase {
     _audit('delete', 'recurring_payment', '$id');
   }
 
+  void restoreFromBackup(String backupPath) {
+    db.execute('ATTACH DATABASE ? AS restore_db', [backupPath]);
+    db.execute('BEGIN');
+    try {
+      db.execute('DELETE FROM debt_repayments');
+      db.execute('DELETE FROM debts');
+      db.execute('DELETE FROM balance_anchors');
+      db.execute('DELETE FROM one_off_transactions');
+      db.execute('DELETE FROM recurring_payments');
+      db.execute('DELETE FROM bank_holidays');
+      db.execute('DELETE FROM audit_log');
+
+      db.execute('INSERT INTO recurring_payments SELECT * FROM restore_db.recurring_payments');
+      db.execute('INSERT INTO one_off_transactions SELECT * FROM restore_db.one_off_transactions');
+      db.execute('INSERT INTO balance_anchors SELECT * FROM restore_db.balance_anchors');
+      db.execute('INSERT INTO debts SELECT * FROM restore_db.debts');
+      db.execute('INSERT INTO debt_repayments SELECT * FROM restore_db.debt_repayments');
+      db.execute('INSERT INTO bank_holidays SELECT * FROM restore_db.bank_holidays');
+      db.execute('INSERT INTO audit_log SELECT * FROM restore_db.audit_log');
+
+      final restoredSettings = db.select('SELECT low_balance_threshold_cents, imported_from_excel FROM restore_db.settings WHERE id=1');
+      if (restoredSettings.isNotEmpty) {
+        db.execute(
+          'UPDATE settings SET low_balance_threshold_cents=?, imported_from_excel=? WHERE id=1',
+          [restoredSettings.first['low_balance_threshold_cents'], restoredSettings.first['imported_from_excel']],
+        );
+      }
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    } finally {
+      db.execute('DETACH DATABASE restore_db');
+    }
+    _audit('restore', 'database', backupPath);
+  }
+
   void _audit(String action, String entity, String details) {
     db.execute('INSERT INTO audit_log(action,entity_type,details) VALUES(?,?,?)', [action, entity, details]);
   }

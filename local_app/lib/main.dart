@@ -40,13 +40,13 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
   }
 }
 
+const _layoutSeeds=<Color>[
+  Color(0xFF355A7A),Color(0xFF1E6B52),Color(0xFF5A3E85),
+  Color(0xFF8A4E2F),Color(0xFF2F6F8A),Color(0xFF6B5C3B),
+  Color(0xFF455A64),Color(0xFF7A3654),Color(0xFF2E5D34),
+];
 ThemeData _themeForStyle(int style) {
-  final seeds=<Color>[
-    const Color(0xFF355A7A), const Color(0xFF1E6B52), const Color(0xFF5A3E85),
-    const Color(0xFF8A4E2F), const Color(0xFF2F6F8A), const Color(0xFF6B5C3B),
-    const Color(0xFF455A64), const Color(0xFF7A3654), const Color(0xFF2E5D34),
-  ];
-  final seed=seeds[style.clamp(0,8).toInt()];
+  final seed=_layoutSeeds[style.clamp(0,8).toInt()];
   final base=ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:seed),useMaterial3:true);
   switch(style) {
     case 1: return base.copyWith(cardTheme:const CardThemeData(margin:EdgeInsets.symmetric(vertical:5),elevation:1));
@@ -930,14 +930,29 @@ class _SettingsTabState extends State<_SettingsTab>{
     const layoutNames=['Default','Clean green','Rounded violet','Compact earth','Flat blue','Filled fields','Comfort','Outlined cards','Raised forest'];
     return ListView(padding:const EdgeInsets.all(12),children:[
       Text('Appearance',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      Card(child:Column(children:[
-        ListTile(leading:const Icon(Icons.palette_outlined),title:const Text('App layout / design'),subtitle:Text(layoutNames[widget.store.layoutStyle.clamp(0,8).toInt()])),
-        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<int>(
-          value:widget.store.layoutStyle,decoration:const InputDecoration(labelText:'Design'),
-          items:[for(var i=0;i<layoutNames.length;i++)DropdownMenuItem(value:i,child:Text(layoutNames[i]))],
-          onChanged:(v){if(v!=null){widget.store.setLayoutStyle(v);widget.onAppSettingsChanged();setState((){});}}
-        ))
-      ])),
+      Card(child:ListTile(
+        leading:const Icon(Icons.palette_outlined),title:const Text('App layout / design'),
+        subtitle:Text('${layoutNames[widget.store.layoutStyle.clamp(0,8).toInt()]} • 9 styles available'),
+        trailing:FilledButton.tonal(onPressed:()async{
+          final selected=await showDialog<int>(context:context,builder:(context)=>AlertDialog(
+            title:const Text('Choose app design'),
+            content:SizedBox(width:520,child:ListView(shrinkWrap:true,children:[
+              for(var i=0;i<layoutNames.length;i)Card(
+                color:ColorScheme.fromSeed(seedColor:_layoutSeeds[i]).surfaceContainerLow,
+                child:ListTile(
+                  leading:Container(width:42,height:42,decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(i==2?18:i==3?4:10)),child:const Icon(Icons.calendar_month,color:Colors.white)),
+                  title:Text(layoutNames[i]),
+                  subtitle:Text(i==0?'Current default design':'Preview • sample balance ${_money(123456)}'),
+                  trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle):null,
+                  onTap:()=>Navigator.pop(context,i),
+                ),
+              )
+            ])),
+            actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel'))],
+          ));
+          if(selected!=null){widget.store.setLayoutStyle(selected);widget.onAppSettingsChanged();if(mounted)setState((){});}
+        },child:const Text('Preview / change')),
+      )),
       Card(child:Column(children:[
         ListTile(leading:const Icon(Icons.currency_pound),title:const Text('Currency'),subtitle:Text(widget.store.currencySymbol)),
         Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(

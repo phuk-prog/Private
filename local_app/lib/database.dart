@@ -178,6 +178,14 @@ class LocalDatabase {
     _audit('insert', 'recurring_payment', r.name);
   }
 
+  void updateRecurring(RecurringPayment r) {
+    if (r.id == null) throw ArgumentError('Recurring payment id is required for update');
+    db.execute('''UPDATE recurring_payments
+      SET name=?, amount_cents=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, active=?
+      WHERE id=?''', [r.name, r.amountCents, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.active ? 1 : 0, r.id]);
+    _audit('update', 'recurring_payment', r.name);
+  }
+
   void insertHoliday(DateTime d, String name) => db.execute('INSERT OR REPLACE INTO bank_holidays(holiday_date,name) VALUES(?,?)', [_date(d), name]);
 
   int insertDebt(String name, int originalBalanceCents, int defaultPaymentCents) {

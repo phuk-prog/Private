@@ -29,12 +29,33 @@ jobs:
           rm -rf lib test
           cp -R /tmp/lib lib
           cp -R /tmp/test test
+          base64 -d android_release_v2.jks.b64 > android/app/money-calendar-release.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "    buildTypes {\n"
+          signing = """    signingConfigs {
+        create("release") {
+            keyAlias = "moneycalendar"
+            keyPassword = "android"
+            storeFile = file("money-calendar-release.jks")
+            storePassword = "android"
+        }
+    }
+
+"""
+          if 'create("release")' not in s:
+              s = s.replace(marker, signing + marker, 1)
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
+          p.write_text(s)
+          PY
           flutter pub get
           flutter test
           flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-android-v0.2
+          name: money-calendar-android-v0.2.1
           path: local_app/build/app/outputs/flutter-apk/app-release.apk
 
   windows:
@@ -65,5 +86,5 @@ jobs:
           flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-windows-v0.2
+          name: money-calendar-windows-v0.2.1
           path: local_app/build/windows/x64/runner/Release/**

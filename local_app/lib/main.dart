@@ -158,12 +158,21 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     setState(() => busy = true);
     try {
       final bytes = await file.readAsBytes();
+      final preview=ExcelImporter.previewMoneyCalendar(bytes);
+      if(!mounted)return;
+      final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+        title:const Text('Import preview'),
+        content:Text('Recurring payments: ${preview.recurring}\nBalance checks: ${preview.anchors}\nDebts: ${preview.debts}\nRepayments: ${preview.repayments}\nBank holidays: ${preview.holidays}\n\nImporting replaces the current financial records. A safety backup will be made first.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Import'))],
+      ));
+      if(ok!=true)return;
+      await BackupService.createSafetyBackup(widget.store,reason:'before-import');
       final summary = ExcelImporter.importMoneyCalendar(bytes, widget.store);
       _refresh();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Imported ${summary.recurring} recurring payments, ${summary.anchors} balance checks, ${summary.repayments} repayments and ${summary.holidays} bank holidays.')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed safely: $e')));
     } finally {
       if (mounted) setState(() => busy = false);
     }

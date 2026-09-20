@@ -798,13 +798,23 @@ class _SettingsTabState extends State<_SettingsTab>{
   Future<void> restore() async {
     final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
+    BackupPreview preview;
+    try{preview=BackupService.inspectBackup(path);}catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup rejected: $e')));return;
+    }
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Restore backup?'),content:Text('Restore from the selected file? A safety backup of the current data will be created first.'),
+      title:const Text('Restore backup?'),
+      content:Text('Modified: ${_dateText(preview.modified)}\nRecurring payments: ${preview.recurring}\nBalance checks: ${preview.balances}\nDebts: ${preview.debts}\nRepayments: ${preview.repayments}\n\nA safety backup of the current data will be created first.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Restore'))],
     ));
     if(ok!=true)return;
-    await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
-    widget.store.restoreFromBackup(path);
+    final safety=await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
+    try{
+      widget.store.restoreFromBackup(path);
+    }catch(e){
+      try{widget.store.restoreFromBackup(safety.path);}catch(_){}
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Restore failed; previous data was recovered. $e')));return;
+    }
     widget.onChanged();widget.onAppSettingsChanged();
     if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup/sync file imported.')));
   }

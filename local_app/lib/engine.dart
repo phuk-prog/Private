@@ -224,7 +224,10 @@ MonthProjection projectMonth({
   for (final event in events) {
     eventsByDay.putIfAbsent(_key(event.date), () => []).add(event);
   }
-  final anchorMap = <String, BalanceAnchor>{\n    for (final a in anchors.where((a) => !a.date.isBefore(start) && !a.date.isAfter(end)))\n      _keyForAnchor(a): a,\n  };
+  final anchorMap = <String, BalanceAnchor>{
+    for (final a in anchors.where((a) => !a.date.isBefore(start) && !a.date.isAfter(end)))
+      _keyForAnchor(a): a,
+  };
 
   int? balance = opening;
   int? lowest;
@@ -234,9 +237,11 @@ MonthProjection projectMonth({
     final date = DateTime(year, month, n);
     final dayEvents = [...?eventsByDay[_key(date)]];
     if (balance != null) {
+      var current = balance;
       for (final event in dayEvents) {
-        balance += event.amountCents;
+        current = current! + event.amountCents;
       }
+      balance = current;
     }
     final anchor = anchorMap[_key(date)];
     if (anchor != null) {

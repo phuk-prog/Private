@@ -219,7 +219,7 @@ class _CalendarTab extends StatelessWidget {
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${d.date.day}', style: const TextStyle(fontWeight: FontWeight.bold)),
-              for (final e in d.events.take(2)) Text('${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}', style: TextStyle(fontSize:8,color:e.amountCents>=0?Colors.green:Colors.red)),
+              for (final e in d.events.take(2)) Text('${e.name} ${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}', maxLines:1, overflow:TextOverflow.ellipsis, style: TextStyle(fontSize:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
               const Spacer(),
               const Text('End', style: TextStyle(fontSize:7,color:Colors.black54)),
               Text(_money(d.closingBalanceCents), style: TextStyle(fontSize:8,fontWeight:FontWeight.bold,color:d.lowBalance?Colors.red:const Color(0xFF123C63))),

@@ -30,13 +30,17 @@ jobs:
           cp -R /tmp/lib lib
           cp -R /tmp/test test
           base64 -d android_release_v2.jks.b64 > android/app/money-calendar-release.jks
-          python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle.kts"); s=p.read_text(); marker="    buildTypes {\\n"; signing="    signingConfigs {\\n        create(\\\"release\\\") {\\n            keyAlias = \\\"moneycalendar\\\"\\n            keyPassword = \\\"android\\\"\\n            storeFile = file(\\\"money-calendar-release.jks\\\")\\n            storePassword = \\\"android\\\"\\n        }\\n    }\\n\\n"; s=s if "create(\\\"release\\\")" in s else s.replace(marker, signing+marker, 1); s=s.replace("signingConfig = signingConfigs.getByName(\\\"debug\\\")", "signingConfig = signingConfigs.getByName(\\\"release\\\")"); p.write_text(s)'
           flutter pub get
           flutter test
           flutter build apk --release
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" sign --ks android/app/money-calendar-release.jks --ks-key-alias moneycalendar --ks-pass pass:android --key-pass pass:android --out build/app/outputs/flutter-apk/app-release-signed.apk build/app/outputs/flutter-apk/app-release.apk
+          mv build/app/outputs/flutter-apk/app-release-signed.apk build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-android-v0.2.1
+          name: money-calendar-android-v0.2.2
           path: local_app/build/app/outputs/flutter-apk/app-release.apk
 
   windows:
@@ -68,5 +72,5 @@ jobs:
           flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-windows-v0.2.1
+          name: money-calendar-windows-v0.2.2
           path: local_app/build/windows/x64/runner/Release/**

@@ -425,7 +425,7 @@ class _DebtsTabState extends State<_DebtsTab>{
           Text('Outstanding: ${_money(p.outstandingCents)}'),
           Text('Default payment: ${_money(d.defaultPaymentCents)}'),
           Text('Future payments remaining: ${p.futurePayments.length}'),
-          Text('Estimated payoff: ${p.payoffDate==null?'—':_dateText(p.payoffDate!)}'),
+          Text('Estimated payoff: ${p.payoffDate==null?'—':'${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}'),
           Text('Estimated final payment: ${_money(last)}'),
           const SizedBox(height:8),
           FilledButton.tonal(onPressed:()=>change(d),child:const Text('Change a payment')),
@@ -610,4 +610,17 @@ String _frequencyText(RecurringPayment r) {
   if(r.frequency=='custom') return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
   const labels={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly'};
   return labels[r.frequency] ?? r.frequency.replaceAll('_',' ');
+}
+
+
+String _payoffDuration(DateTime target) {
+  final today=DateTime.now();
+  final days = DateTime(target.year,target.month,target.day).difference(DateTime(today.year,today.month,today.day)).inDays;
+  if(days <= 0) return 'Paid off';
+  if(days < 14) return '${days} days';
+  if(days < 60) return '${(days/7).ceil()} weeks';
+  if(days < 730) return '${(days/30.44).ceil()} months';
+  final years=days~/365;
+  final months=((days%365)/30.44).round();
+  return months==0?'${years} years':'${years} years ${months} months';
 }

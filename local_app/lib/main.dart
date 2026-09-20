@@ -98,7 +98,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           : !imported
               ? _Welcome(onImport: _importExcel, onStartFresh: () { widget.store.setImportedExcel(); _refresh(); })
               : IndexedStack(index: tab, children: [
-                  _CalendarTab(projection: projection!, selectedMonth: selectedMonth, onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); }),
+                  _CalendarTab(store: widget.store, projection: projection!, selectedMonth: selectedMonth, onChanged: _refresh, onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); }),
                   _RecurringTab(store: widget.store, onChanged: _refresh),
                   _ReconcileTab(store: widget.store, onChanged: _refresh),
                   _DebtsTab(store: widget.store),
@@ -143,51 +143,66 @@ class _Welcome extends StatelessWidget {
 }
 
 class _CalendarTab extends StatelessWidget {
+  final LocalDatabase store;
   final MonthProjection projection;
   final DateTime selectedMonth;
   final ValueChanged<DateTime> onMonthChanged;
-  const _CalendarTab({required this.projection, required this.selectedMonth, required this.onMonthChanged});
+  final VoidCallback onChanged;
+  const _CalendarTab({required this.store, required this.projection, required this.selectedMonth, required this.onMonthChanged, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     final firstWeekday = DateTime(selectedMonth.year, selectedMonth.month, 1).weekday;
-    return ListView(padding: const EdgeInsets.all(12), children: [
+    final now = DateTime.now();
+    return ListView(padding: const EdgeInsets.all(10), children: [
+      Card(child: ListTile(title: const Text('Opening balance'), trailing: Text(_money(projection.openingBalanceCents), style: Theme.of(context).textTheme.titleLarge))),
       Row(children: [
         IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month - 1, 1)), icon: const Icon(Icons.chevron_left)),
-        Expanded(child: Center(child: Text(_monthName(selectedMonth), style: Theme.of(context).textTheme.titleLarge))),
+        Expanded(child: Center(child: Text(_monthName(selectedMonth), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)))),
         IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month + 1, 1)), icon: const Icon(Icons.chevron_right)),
       ]),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        _Metric('Opening', _money(projection.openingBalanceCents)),
-        _Metric('Month end', _money(projection.closingBalanceCents)),
-        _Metric('Lowest', _money(projection.lowestBalanceCents)),
-        _Metric('Low limit', _money(projection.thresholdCents)),
-      ]),
-      const SizedBox(height: 12),
+      Container(color: const Color(0xFF123C63), child: Row(children: const [
+        for (final x in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical:8), child: Text(x,textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.bold))))
+      ])),
       GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: .72, crossAxisSpacing: 3, mainAxisSpacing: 3),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: .55, crossAxisSpacing: 2, mainAxisSpacing: 2),
         itemCount: (firstWeekday - 1) + projection.days.length,
         itemBuilder: (context, index) {
-          if (index < firstWeekday - 1) return const SizedBox.shrink();
+          if (index < firstWeekday - 1) return Container(color: const Color(0xFFEAF4FB));
           final d = projection.days[index - (firstWeekday - 1)];
+          final today = sameDay(d.date, now);
           return Container(
-            padding: const EdgeInsets.all(5),
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              border: Border.all(color: d.lowBalance ? Theme.of(context).colorScheme.error : Theme.of(context).dividerColor),
-              borderRadius: BorderRadius.circular(8),
-              color: d.closingBalanceCents != null && d.closingBalanceCents! < 0 ? Theme.of(context).colorScheme.errorContainer : null,
+              color: today ? const Color(0xFFFFE28A) : Colors.white,
+              border: Border.all(color: d.lowBalance ? Colors.red : const Color(0xFF9FC2DD), width: d.lowBalance ? 2 : 1),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${d.date.day}', style: const TextStyle(fontWeight: FontWeight.bold)),
-              for (final e in d.events.take(2)) Text('${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)} ${e.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9)),
+              for (final e in d.events.take(2)) Text('${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}', style: TextStyle(fontSize:8,color:e.amountCents>=0?Colors.green:Colors.red)),
               const Spacer(),
-              Text(_money(d.closingBalanceCents), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+              const Text('End', style: TextStyle(fontSize:7,color:Colors.black54)),
+              Text(_money(d.closingBalanceCents), style: TextStyle(fontSize:8,fontWeight:FontWeight.bold,color:d.lowBalance?Colors.red:const Color(0xFF123C63))),
             ]),
           );
         },
       ),
+      Card(child: ListTile(title: const Text('Closing balance'), trailing: Text(_money(projection.closingBalanceCents), style: Theme.of(context).textTheme.titleLarge))),
+      Card(color: const Color(0xFFFFF7DD), child: ListTile(
+        title: const Text('Low balance alert'),
+        subtitle: Text('Alert me below ${_money(store.lowBalanceThresholdCents)}'),
+        trailing: TextButton(onPressed: () async {
+          final c=TextEditingController(text:(store.lowBalanceThresholdCents/100).toStringAsFixed(2));
+          final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(title:const Text('Low balance alert'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount £')),actions:[
+            TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
+            FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text)),child:const Text('Save')),
+          ]));
+          if(v!=null){store.setLowBalanceThresholdCents((v*100).round());onChanged();}
+        }, child: const Text('Change')),
+      )),
     ]);
   }
 }

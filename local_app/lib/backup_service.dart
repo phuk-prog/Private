@@ -73,16 +73,18 @@ class BackupService {
     final sanitized=await _sanitizedCopy(store,name:'money-calendar-safety.sqlite');
     await sanitized.copy(target.path);
     if(reason=='auto') await _retainLatest(backupDir, 2, prefix:'money-calendar-auto-');
-    store.setLastBackupAt(now);
     return target;
   }
 
   static Future<void> createAutomaticBackupIfDue(LocalDatabase store) async {
-    final last = store.lastBackupAt;
-    final now = DateTime.now();
-    if (last == null || now.difference(last).inDays >= 1) {
-      await createSafetyBackup(store, reason:'auto');
-    }
+    final dir=await getApplicationSupportDirectory();
+    final backupDir=Directory('${dir.path}${Platform.pathSeparator}automatic_backups');
+    await backupDir.create(recursive:true);
+    final autos=await backupDir.list().where((e)=>e is File&&e.uri.pathSegments.last.startsWith('money-calendar-auto-')).cast<File>().toList();
+    autos.sort((a,b)=>b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    final last=autos.isEmpty?null:autos.first.lastModifiedSync();
+    final now=DateTime.now();
+    if(last==null||now.difference(last).inHours>=24)await createSafetyBackup(store,reason:'auto');
   }
 
   static Future<void> _retainLatest(Directory dir, int count, {String? prefix}) async {

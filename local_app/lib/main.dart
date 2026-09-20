@@ -729,92 +729,194 @@ class _SettingsTab extends StatefulWidget {
 }
 class _SettingsTabState extends State<_SettingsTab>{
   Future<void> setPin() async {
-    final c=TextEditingController();
+    final a=TextEditingController(),b=TextEditingController();
     final p=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Set 4 or 6 digit PIN'),
-      content:TextField(controller:c,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'PIN')),
+      title:Text(widget.store.pinEnabled?'Change PIN':'Set 4 or 6 digit PIN'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:a,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'New PIN')),
+        TextField(controller:b,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'Confirm PIN')),
+      ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
-        FilledButton(onPressed:()=>Navigator.pop(context,c.text.trim()),child:const Text('Save'))
+        FilledButton(onPressed:(){
+          final x=a.text.trim(),y=b.text.trim();
+          if(x==y&&(x.length==4||x.length==6)&&RegExp(r'^\d+$').hasMatch(x))Navigator.pop(context,x);
+        },child:const Text('Save'))
       ]
     ));
-    if(p!=null&&(p.length==4||p.length==6)&&RegExp(r'^\d+$').hasMatch(p)){
+    if(p!=null){
       final salt=PinSecurity.newSalt();
       widget.store.setPin(PinSecurity.hashPin(p,salt),salt);
-      setState((){});
+      if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('PIN saved')));}
     }
+  }
+
+  Future<void> disablePin() async {
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Turn PIN off?'),content:const Text('The app will open without asking for a PIN.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Turn off'))],
+    ));
+    if(ok==true){widget.store.clearPin();if(mounted)setState((){});}
   }
 
   Future<void> restore() async {
     final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Restore backup?'),content:Text('Restore from the selected file? A safety backup of the current data will be created first.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Restore'))],
+    ));
+    if(ok!=true)return;
+    await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
     widget.store.restoreFromBackup(path);
+    widget.onChanged();widget.onAppSettingsChanged();
     if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup/sync file imported.')));
   }
 
-  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
-    const Card(child:ListTile(
-      leading:Icon(Icons.wifi_off),
-      title:Text('Offline-first'),
-      subtitle:Text('Financial data stays on your devices. No cloud account, telemetry or server is required.')
-    )),
-    Card(child:ListTile(
-      leading:const Icon(Icons.warning_amber_outlined),
-      title:const Text('Low balance threshold'),
-      subtitle:Text('Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}'),
-      trailing:TextButton(onPressed:() async {
-        final c=TextEditingController(text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2));
-        final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(
-          title:const Text('Low balance threshold'),
-          content:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:const InputDecoration(labelText:'Amount £')),
-          actions:[
-            TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
-            FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text.trim())),child:const Text('Save')),
+  Future<void> resetData() async {
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Reset financial data?'),
+      content:const Text('Recurring payments, balances, debts and imported holidays will be cleared. A safety backup will be created first.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Reset'))],
+    ));
+    if(ok==true){
+      await BackupService.createSafetyBackup(widget.store,reason:'before-reset');
+      widget.store.clearFinancialData();widget.onChanged();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Financial data reset')));
+    }
+  }
+
+  Future<void> showHelp() async {
+    await showDialog<void>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Money Calendar help'),
+      content:const SingleChildScrollView(child:Text(
+        'Calendar: each day shows its end-of-day balance. A yellow border means the balance is below your chosen threshold.\n\n'
+        'Recurring: payments are generated from their schedule and working-day rule. Every 4 weeks means an exact 28-day interval.\n\n'
+        'Balance correction: enter the current figures for the account types you choose. Credit-card amounts are treated as money owed. The combined total becomes the balance anchor for that date.\n\n'
+        'Debts: the default payment repeats on the selected schedule. Individual payments can be overridden and the final payment is capped at the amount still owed.\n\n'
+        'Backup & sync: exports are local files. The PIN is removed from exported database copies.'
+      )),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
+    ));
+  }
+
+  @override Widget build(BuildContext context){
+    final lastBackup=widget.store.lastBackupAt;
+    final backupDue=lastBackup==null||DateTime.now().difference(lastBackup).inDays>=30;
+    const layoutNames=['Default','Clean green','Rounded violet','Compact earth','Flat blue','Filled fields','Comfort','Outlined cards','Raised forest'];
+    return ListView(padding:const EdgeInsets.all(12),children:[
+      Text('Appearance',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+      Card(child:Column(children:[
+        ListTile(leading:const Icon(Icons.palette_outlined),title:const Text('App layout / design'),subtitle:Text(layoutNames[widget.store.layoutStyle.clamp(0,8)])),
+        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<int>(
+          value:widget.store.layoutStyle,decoration:const InputDecoration(labelText:'Design'),
+          items:[for(var i=0;i<layoutNames.length;i++)DropdownMenuItem(value:i,child:Text(layoutNames[i]))],
+          onChanged:(v){if(v!=null){widget.store.setLayoutStyle(v);widget.onAppSettingsChanged();setState((){});}}
+        ))
+      ])),
+      Card(child:Column(children:[
+        ListTile(leading:const Icon(Icons.currency_pound),title:const Text('Currency'),subtitle:Text(widget.store.currencySymbol)),
+        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
+          value:widget.store.currencySymbol,decoration:const InputDecoration(labelText:'Currency symbol'),
+          items:const[DropdownMenuItem(value:'£',child:Text('£ Pound')),DropdownMenuItem(value:'€',child:Text('€ Euro')),DropdownMenuItem(value:'\$',child:Text('\$ Dollar'))],
+          onChanged:(v){if(v!=null){widget.store.setCurrencySymbol(v);widget.onAppSettingsChanged();setState((){});}}
+        ))
+      ])),
+      Card(child:Column(children:[
+        ListTile(leading:const Icon(Icons.date_range),title:const Text('Date format'),subtitle:Text(widget.store.dateFormat)),
+        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
+          value:widget.store.dateFormat,decoration:const InputDecoration(labelText:'Date format'),
+          items:const[DropdownMenuItem(value:'DD/MM/YYYY',child:Text('DD/MM/YYYY')),DropdownMenuItem(value:'MM/DD/YYYY',child:Text('MM/DD/YYYY')),DropdownMenuItem(value:'YYYY-MM-DD',child:Text('YYYY-MM-DD'))],
+          onChanged:(v){if(v!=null){widget.store.setDateFormat(v);widget.onAppSettingsChanged();setState((){});}}
+        ))
+      ])),
+      Card(child:Column(children:[
+        ListTile(leading:const Icon(Icons.location_on_outlined),title:const Text('Location / bank holidays'),subtitle:Text(_regionLabel(widget.store.region))),
+        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
+          value:widget.store.region,decoration:const InputDecoration(labelText:'Region'),
+          items:const[DropdownMenuItem(value:'england_wales',child:Text('England & Wales')),DropdownMenuItem(value:'scotland',child:Text('Scotland')),DropdownMenuItem(value:'northern_ireland',child:Text('Northern Ireland'))],
+          onChanged:(v){if(v!=null){widget.store.setRegion(v);widget.onChanged();setState((){});}}
+        ))
+      ])),
+
+      Text('Calendar',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+      Card(child:ListTile(
+        leading:const Icon(Icons.warning_amber_outlined),title:const Text('Low balance threshold'),
+        subtitle:Text('Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}'),
+        trailing:TextButton(onPressed:() async {
+          final c=TextEditingController(text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2));
+          final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(
+            title:const Text('Low balance threshold'),
+            content:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:InputDecoration(labelText:'Amount $_currencySymbol')),
+            actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text.trim())),child:const Text('Save'))],
+          ));
+          if(v!=null){widget.store.setLowBalanceThresholdCents((v*100).round());widget.onChanged();if(mounted)setState((){});}
+        }, child:const Text('Change')),
+      )),
+
+      Text('Security',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+      Card(child:Column(children:[
+        ListTile(
+          leading:const Icon(Icons.lock_outline),title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
+          subtitle:const Text('Use a 4 or 6 digit PIN. Repeated incorrect attempts are temporarily delayed.'),
+          trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
+        ),
+        if(widget.store.pinEnabled)TextButton(onPressed:disablePin,child:const Text('Turn PIN off')),
+        if(widget.store.pinEnabled)Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<int>(
+          value:widget.store.lockTimeoutSeconds,decoration:const InputDecoration(labelText:'Lock again'),
+          items:const[
+            DropdownMenuItem(value:0,child:Text('Immediately when backgrounded')),
+            DropdownMenuItem(value:60,child:Text('After 1 minute')),
+            DropdownMenuItem(value:300,child:Text('After 5 minutes')),
+            DropdownMenuItem(value:-1,child:Text('When app is closed'))
           ],
-        ));
-        if(v!=null){
-          widget.store.setLowBalanceThresholdCents((v*100).round());
-          widget.onChanged();
-          if(mounted)setState((){});
-        }
-      }, child:const Text('Change')),
-    )),
-    Card(child:ListTile(
-      leading:const Icon(Icons.lock_outline),
-      title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
-      subtitle:const Text('Use a 4 or 6 digit PIN. It locks again after the app leaves the screen. The PIN is stored as a salted hash on this device.'),
-      trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
-    )),
-    Card(child:Column(children:[
-      const ListTile(leading:Icon(Icons.sync),title:Text('Device sync'),subtitle:Text('Create or import a local sync file between your phone and computer.')),
-      ButtonBar(children:[
-        TextButton(onPressed:()async{
-          final uri=await BackupService.exportDatabase(widget.store);
-          if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Sync file saved: $uri')));
-        },child:const Text('Create sync file')),
-        TextButton(onPressed:restore,child:const Text('Import sync file'))
-      ])
-    ])),
-    Card(child:ListTile(leading:const Icon(Icons.file_open),title:const Text('Import original Excel workbook'),subtitle:const Text('Runs locally and replaces the current local financial records.'),onTap:widget.onImport)),
-    Card(child:ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),onTap:()async{
-      final uri=await BackupService.exportDatabase(widget.store);
-      if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup saved: $uri')));
-    })),
-    Card(child:ListTile(
-      leading:const Icon(Icons.system_update),
-      title:const Text('Update app'),
-      subtitle:const Text('Version 0.3.0. Choose a newer signed APK/installer; Android can update over this app and keep local data.'),
-      trailing:FilledButton.tonal(onPressed:()async{
-        final f=await FilePicker.pickFile(type:FileType.custom,allowedExtensions:['apk','exe','msix']);
-        if(f?.path!=null){
-          final result=await OpenFilex.open(f!.path!);
-          if(context.mounted&&result.type!=ResultType.done)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not open installer: ${result.message}')));
-        }
-      },child:const Text('Install file'))
-    )),
-    Card(child:ListTile(leading:const Icon(Icons.folder),title:const Text('Database location'),subtitle:SelectableText(widget.store.path))),
-  ]);
+          onChanged:(v){if(v!=null){widget.store.setLockTimeoutSeconds(v);setState((){});}}
+        ))
+      ])),
+
+      Text('Backup & sync',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+      if(backupDue)const Card(color:Color(0xFFFFF7DD),child:ListTile(leading:Icon(Icons.backup_outlined),title:Text('Backup reminder'),subtitle:Text('It has been about 30 days or more since the last recorded backup.'))),
+      Card(child:Column(children:[
+        const ListTile(leading:Icon(Icons.sync),title:Text('Device sync'),subtitle:Text('Create or import a local sync file. Direct Wi-Fi pairing remains disabled while the app has no network permission.')),
+        ButtonBar(children:[
+          TextButton(onPressed:()async{final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sync file saved')));}},child:const Text('Create sync file')),
+          TextButton(onPressed:restore,child:const Text('Import sync file'))
+        ])
+      ])),
+      Card(child:ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),subtitle:const Text('Automatic local backups keep the latest 2 copies.'),onTap:()async{
+        final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup saved')));}
+      })),
+      Card(child:ListTile(leading:const Icon(Icons.table_view_outlined),title:const Text('Export CSV report'),subtitle:const Text('Readable balances, recurring payments and debts.'),onTap:()async{
+        final uri=await BackupService.exportCsvReport(widget.store);if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('CSV report saved')));
+      })),
+      Card(child:ListTile(leading:const Icon(Icons.file_open),title:const Text('Import original Excel workbook'),subtitle:const Text('Runs locally. You will see an import summary before applying it.'),onTap:widget.onImport)),
+
+      Text('Maintenance',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+      Card(child:ListTile(
+        leading:const Icon(Icons.system_update),title:const Text('Update app'),
+        subtitle:const Text('Version 0.4.0. Choose a newer signed APK/installer; local data is preserved across compatible upgrades.'),
+        trailing:FilledButton.tonal(onPressed:()async{
+          await BackupService.createSafetyBackup(widget.store,reason:'before-update');
+          final f=await FilePicker.pickFile(type:FileType.custom,allowedExtensions:['apk','exe','msix']);
+          if(f?.path!=null){final result=await OpenFilex.open(f!.path!);if(context.mounted&&result.type!=ResultType.done)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not open installer: ${result.message}')));}
+        },child:const Text('Install file'))
+      )),
+      Card(child:ListTile(leading:const Icon(Icons.history),title:const Text('Change history'),subtitle:Text('${widget.store.recentAudit(limit:100).length} recent recorded changes'),onTap:()async{
+        final rows=widget.store.recentAudit(limit:100);
+        await showDialog<void>(context:context,builder:(context)=>AlertDialog(title:const Text('Recent changes'),content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:[
+          if(rows.isEmpty)const Text('No recorded changes yet.'),
+          for(final r in rows)ListTile(dense:true,title:Text('${r['action']} • ${r['entity_type']}'),subtitle:Text('${r['created_at']}  ${r['details']??''}'))
+        ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))]));
+      })),
+      Card(child:ListTile(leading:const Icon(Icons.help_outline),title:const Text('Offline help'),onTap:showHelp)),
+      Card(child:ListTile(leading:const Icon(Icons.delete_sweep_outlined),title:const Text('Reset financial data'),subtitle:const Text('Creates a safety backup first.'),onTap:resetData)),
+      Card(child:ListTile(leading:const Icon(Icons.folder),title:const Text('Database location'),subtitle:SelectableText(widget.store.path))),
+      const Card(child:ListTile(leading:Icon(Icons.wifi_off),title:Text('Offline-first'),subtitle:Text('No analytics, advertising trackers, telemetry or cloud database.'))),
+    ]);
+  }
 }
+
+String _regionLabel(String r)=>r=='scotland'?'Scotland':r=='northern_ireland'?'Northern Ireland':'England & Wales';
 
 String _money(int? cents) {
   if (cents == null) return '£0.00';

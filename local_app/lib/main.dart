@@ -422,7 +422,18 @@ class _RecurringTabState extends State<_RecurringTab> {
     if(r.id==null)return;
     widget.store.deleteRecurring(r.id!);
     widget.onChanged(); setState((){});
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Recurring payment deleted')));
+    final messenger=ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content:const Text('Recurring payment deleted'),
+      action:SnackBarAction(label:'Undo',onPressed:(){
+        widget.store.addRecurring(RecurringPayment(
+          name:r.name,amountCents:r.amountCents,frequency:r.frequency,dueDay:r.dueDay,startDate:r.startDate,
+          endDate:r.endDate,workingDayRule:r.workingDayRule,customEvery:r.customEvery,customUnit:r.customUnit,active:r.active,
+        ));
+        widget.onChanged();if(mounted)setState((){});
+      }),
+    ));
   }
 
   @override Widget build(BuildContext context){
@@ -611,7 +622,10 @@ class _DebtsTabState extends State<_DebtsTab>{
 
   void saveDebt(){
     final t=double.tryParse(total.text),p=double.tryParse(payment.text);
-    if(name.text.trim().isEmpty||t==null||p==null||t<=0||p<=0)return;
+    if(name.text.trim().isEmpty||t==null||p==null||t<=0||p<=0){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter a debt name, total owed and a default payment greater than zero.')));
+      return;
+    }
     if(editingId==null){
       widget.store.insertDebt(name.text.trim(),(t*100).round(),(p*100).round(),paymentFrequency:frequency,paymentStartDate:first);
     } else {
@@ -630,6 +644,7 @@ class _DebtsTabState extends State<_DebtsTab>{
       ));
     }
     widget.onChanged(); reset();
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved')));
   }
 
   Future<void> deleteDebt(Debt d) async {
@@ -642,7 +657,16 @@ class _DebtsTabState extends State<_DebtsTab>{
         FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Delete'))
       ]
     ));
-    if(ok==true){widget.store.deleteDebt(d.id!);widget.onChanged();if(editingId==d.id)reset();setState((){});}
+    if(ok==true){
+      widget.store.deleteDebt(d.id!);widget.onChanged();if(editingId==d.id)reset();setState((){});
+      final messenger=ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(content:const Text('Debt deleted'),action:SnackBarAction(label:'Undo',onPressed:(){
+        final newId=widget.store.insertDebt(d.name,d.originalBalanceCents,d.defaultPaymentCents,paymentFrequency:d.paymentFrequency,paymentStartDate:d.paymentStartDate,customEvery:d.customEvery,customUnit:d.customUnit);
+        for(final p in d.repayments)widget.store.insertRepayment(newId,p.date,p.amountCents,status:p.status);
+        widget.onChanged();if(mounted)setState((){});
+      })));
+    }
   }
 
   Future<void> change(Debt d)async{

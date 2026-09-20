@@ -51,7 +51,9 @@ class LocalDatabase {
         date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
         region TEXT NOT NULL DEFAULT 'england_wales',
         layout_style INTEGER NOT NULL DEFAULT 0,
-        last_backup_at TEXT
+        last_backup_at TEXT,
+        last_sync_at TEXT,
+        last_sync_device TEXT
       );
       INSERT OR IGNORE INTO settings(id) VALUES(1);
 
@@ -132,6 +134,8 @@ class LocalDatabase {
     _addColumnIfMissing('settings','region',"TEXT NOT NULL DEFAULT 'england_wales'");
     _addColumnIfMissing('settings','layout_style','INTEGER NOT NULL DEFAULT 0');
     _addColumnIfMissing('settings','last_backup_at','TEXT');
+    _addColumnIfMissing('settings','last_sync_at','TEXT');
+    _addColumnIfMissing('settings','last_sync_device','TEXT');
     _addColumnIfMissing('recurring_payments','custom_every','INTEGER');
     _addColumnIfMissing('recurring_payments','custom_unit','TEXT');
     _addColumnIfMissing('debts','payment_frequency',"TEXT NOT NULL DEFAULT 'monthly'");
@@ -176,6 +180,9 @@ class LocalDatabase {
   void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _audit('update','setting','layout_style=$value'); }
   DateTime? get lastBackupAt { final v=db.select('SELECT last_backup_at FROM settings WHERE id=1').first['last_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   void setLastBackupAt(DateTime value) => db.execute('UPDATE settings SET last_backup_at=? WHERE id=1',[value.toIso8601String()]);
+  DateTime? get lastSyncAt { final v=db.select('SELECT last_sync_at FROM settings WHERE id=1').first['last_sync_at'] as String?; return v==null?null:DateTime.tryParse(v); }
+  String? get lastSyncDevice => db.select('SELECT last_sync_device FROM settings WHERE id=1').first['last_sync_device'] as String?;
+  void setLastSync(DateTime value,String device){db.execute('UPDATE settings SET last_sync_at=?,last_sync_device=? WHERE id=1',[value.toIso8601String(),device]);_audit('update','sync',device);}
 
   void clearFinancialData() {
     db.execute('BEGIN');

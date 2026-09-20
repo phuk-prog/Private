@@ -289,19 +289,25 @@ class LocalDatabase {
     try {
       db.execute('DELETE FROM debt_repayments');
       db.execute('DELETE FROM debts');
+      db.execute('DELETE FROM balance_account_entries');
       db.execute('DELETE FROM balance_anchors');
       db.execute('DELETE FROM one_off_transactions');
       db.execute('DELETE FROM recurring_payments');
       db.execute('DELETE FROM bank_holidays');
       db.execute('DELETE FROM audit_log');
 
-      db.execute('INSERT INTO recurring_payments SELECT * FROM restore_db.recurring_payments');
-      db.execute('INSERT INTO one_off_transactions SELECT * FROM restore_db.one_off_transactions');
-      db.execute('INSERT INTO balance_anchors SELECT * FROM restore_db.balance_anchors');
-      db.execute('INSERT INTO debts SELECT * FROM restore_db.debts');
-      db.execute('INSERT INTO debt_repayments SELECT * FROM restore_db.debt_repayments');
-      db.execute('INSERT INTO bank_holidays SELECT * FROM restore_db.bank_holidays');
-      db.execute('INSERT INTO audit_log SELECT * FROM restore_db.audit_log');
+      for (final table in [
+        'recurring_payments',
+        'one_off_transactions',
+        'balance_anchors',
+        'balance_account_entries',
+        'debts',
+        'debt_repayments',
+        'bank_holidays',
+        'audit_log'
+      ]) {
+        _copyCommonColumns(table);
+      }
 
       final restoredSettings = db.select('SELECT low_balance_threshold_cents, imported_from_excel FROM restore_db.settings WHERE id=1');
       if (restoredSettings.isNotEmpty) {
@@ -318,6 +324,18 @@ class LocalDatabase {
       db.execute('DETACH DATABASE restore_db');
     }
     _audit('restore', 'database', backupPath);
+  }
+
+  void _copyCommonColumns(String table) {
+    final exists = db.select("SELECT name FROM restore_db.sqlite_master WHERE type='table' AND name=?", [table]).isNotEmpty;
+    if (!exists) return;
+    final local = db.select('PRAGMA table_info($table)').map((r) => r['name'].toString()).toSet();
+    final source = db.select('PRAGMA restore_db.table_info($table)').map((r) => r['name'].toString()).toSet();
+    final common = local.where(source.contains).toList();
+    if (common.isEmpty) return;
+    String q(String value) => '"${value.replaceAll('"', '""')}"';
+    final columns = common.map(q).join(',');
+    db.execute('INSERT INTO ${q(table)} ($columns) SELECT $columns FROM restore_db.${q(table)}');
   }
 
   void _audit(String action, String entity, String details) {

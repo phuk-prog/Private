@@ -123,3 +123,12 @@ Tell ChatGPT:
 For code changes, ChatGPT should inspect the current files in `local_app/` before editing rather than relying on remembered snippets.
 
 For visual changes, do not modify the Flutter app until the user approves the mockup.
+
+
+## Approved v0.3 screen decisions (20 Sep 2026)
+- Calendar: Monday-Sunday columns side by side; monthly opening balance at top; closing balance below the calendar; every day shows its end-of-day balance; remove the separate lowest-balance card; editable low-balance threshold below the calendar.
+- Recurring: weekly, every 2 weeks, monthly, every 4 weeks, quarterly, yearly and custom. Custom interval fields only appear when Custom is selected and support days/weeks/months. Recurring payments are editable.
+- Balance correction: accounts are added explicitly with Add account; each added account gets a balance field; saving sums all accounts into the balance anchor. Copy: "Enter the current balances for every account below."
+- Debts: add debts with total owed, default payment, frequency and first payment date. Default payment is assumed for every future payment; an individual payment can be overridden for a particular occurrence. Show outstanding balance, future payment count, projected payoff date and final capped payment.
+- Settings: local PIN lock (4 or 6 digits), local device-to-device sync via exported/imported database file, backup/restore, and easy in-place signed APK update guidance.
+- App version line updated to v0.3.0.

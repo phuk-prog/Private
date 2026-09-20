@@ -219,45 +219,53 @@ class _RecurringTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onChanged;
   const _RecurringTab({required this.store, required this.onChanged});
-  @override
-  State<_RecurringTab> createState() => _RecurringTabState();
+  @override State<_RecurringTab> createState() => _RecurringTabState();
 }
-
 class _RecurringTabState extends State<_RecurringTab> {
-  final name = TextEditingController();
-  final amount = TextEditingController();
-  int dueDay = 1;
-  String frequency = 'monthly';
-  String rule = 'exact';
+  final name=TextEditingController(), amount=TextEditingController(), customEvery=TextEditingController(text:'1');
+  int dueDay=1; String frequency='monthly', rule='exact', customUnit='days'; DateTime? startDate; int? editingId;
+  static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom'};
 
-  @override
-  Widget build(BuildContext context) {
-    final rows = widget.store.recurringPayments();
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      Card(child: Padding(padding: const EdgeInsets.all(12), child: Wrap(spacing: 8, runSpacing: 8, children: [
-        SizedBox(width: 220, child: TextField(controller: name, decoration: const InputDecoration(labelText: 'Name'))),
-        SizedBox(width: 140, child: TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount £', helperText: 'Use - for outgoing'))),
-        DropdownButton<String>(value: frequency, items: const [DropdownMenuItem(value: 'monthly', child: Text('Monthly')), DropdownMenuItem(value: 'every_4_weeks', child: Text('Every 4 weeks'))], onChanged: (v) => setState(() => frequency = v!)),
-        if (frequency == 'monthly') DropdownButton<int>(value: dueDay, items: [for (var i=1;i<=31;i++) DropdownMenuItem(value:i, child:Text('Day $i'))], onChanged: (v)=>setState(()=>dueDay=v!)),
-        DropdownButton<String>(value: rule, items: const [
-          DropdownMenuItem(value:'exact', child:Text('Exact date')),
-          DropdownMenuItem(value:'next_working_day', child:Text('Next working day')),
-          DropdownMenuItem(value:'previous_working_day', child:Text('Previous working day')),
-          DropdownMenuItem(value:'first_working_day', child:Text('First working day')),
-          DropdownMenuItem(value:'last_working_day', child:Text('Last working day')),
-        ], onChanged:(v)=>setState(()=>rule=v!)),
-        FilledButton(onPressed: () {
-          final pounds = double.tryParse(amount.text.trim());
-          if (name.text.trim().isEmpty || pounds == null) return;
-          widget.store.addRecurring(RecurringPayment(name:name.text.trim(), amountCents:(pounds*100).round(), frequency:frequency, dueDay:frequency=='monthly'?dueDay:null, startDate:frequency=='every_4_weeks'?DateTime.now():null, workingDayRule:rule));
-          name.clear(); amount.clear(); widget.onChanged(); setState((){});
-        }, child: const Text('Add')),
+  void edit(RecurringPayment r){
+    name.text=r.name; amount.text=(r.amountCents/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
+    setState((){editingId=r.id;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;});
+  }
+  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;dueDay=1;frequency='monthly';rule='exact';customUnit='days';startDate=null;});}
+  Future<void> pickDate() async {final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:startDate??DateTime.now());if(x!=null)setState(()=>startDate=x);}
+  void save(){
+    final p=double.tryParse(amount.text.trim()), ce=int.tryParse(customEvery.text.trim());
+    if(name.text.trim().isEmpty||p==null)return;
+    if(frequency!='monthly'&&startDate==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Choose a known / first payment date.')));return;}
+    if(frequency=='custom'&&(ce==null||ce<=0))return;
+    final item=RecurringPayment(id:editingId,name:name.text.trim(),amountCents:(p*100).round(),frequency:frequency,dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?null:startDate,workingDayRule:rule,customEvery:frequency=='custom'?ce:null,customUnit:frequency=='custom'?customUnit:null);
+    if(editingId==null)widget.store.addRecurring(item);else widget.store.updateRecurring(item);
+    widget.onChanged(); reset();
+  }
+
+  @override Widget build(BuildContext context){
+    final rows=widget.store.recurringPayments();
+    return ListView(padding:const EdgeInsets.all(12),children:[
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(editingId==null?'Add recurring payment':'Edit recurring payment',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),TextField(controller:name,decoration:const InputDecoration(labelText:'Payment name')),
+        const SizedBox(height:8),TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount £',helperText:'Use - for outgoing')),
+        const SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Frequency'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
+        if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:const InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
+        if(frequency!='monthly')OutlinedButton.icon(onPressed:pickDate,icon:const Icon(Icons.calendar_today),label:Text(startDate==null?'Choose known / first payment date':'First payment: ${_dateText(startDate!)}')),
+        if(frequency=='custom')...[
+          const SizedBox(height:8),
+          Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Every'))),const SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:const InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])
+        ],
+        const SizedBox(height:8),DropdownButtonFormField<String>(value:rule,decoration:const InputDecoration(labelText:'Working-day rule'),items:const[
+          DropdownMenuItem(value:'exact',child:Text('Exact date')),DropdownMenuItem(value:'next_working_day',child:Text('Next working day')),DropdownMenuItem(value:'previous_working_day',child:Text('Previous working day')),DropdownMenuItem(value:'first_working_day',child:Text('First working day')),DropdownMenuItem(value:'last_working_day',child:Text('Last working day'))
+        ],onChanged:(v)=>setState(()=>rule=v!)),
+        const SizedBox(height:8),FilledButton(onPressed:save,child:Text(editingId==null?'Add payment':'Save changes')),if(editingId!=null)TextButton(onPressed:reset,child:const Text('Cancel'))
       ]))),
-      for (final r in rows) ListTile(
-        title: Text(r.name),
-        subtitle: Text('${_money(r.amountCents)} • ${r.frequency.replaceAll('_', ' ')} • ${r.workingDayRule.replaceAll('_', ' ')}'),
-        trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () { if (r.id != null) widget.store.deleteRecurring(r.id!); widget.onChanged(); setState((){}); }),
-      ),
+      for(final r in rows)Card(child:ListTile(
+        title:Text(r.name),
+        subtitle:Text('${_money(r.amountCents)} • ${_frequencyText(r)}'),
+        trailing:Wrap(children:[IconButton(icon:const Icon(Icons.edit),onPressed:()=>edit(r)),IconButton(icon:const Icon(Icons.delete_outline),onPressed:(){if(r.id!=null)widget.store.deleteRecurring(r.id!);widget.onChanged();setState((){});})])
+      ))
     ]);
   }
 }

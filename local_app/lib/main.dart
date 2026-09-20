@@ -746,7 +746,7 @@ class _DebtsTabState extends State<_DebtsTab>{
           for(final x in plan)DropdownMenuItem(value:x.date,child:Text('${_dateText(x.date)} • ${_money(x.amountCents)}'))
         ],onChanged:(v){if(v!=null)setD((){selected=v;c.text=(plan.firstWhere((x)=>sameDay(x.date,v)).amountCents/100).toStringAsFixed(2);});}),
         const SizedBox(height:8),
-        TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Actual payment £',helperText:'Change this payment only; later payments return to the default.'))
+        TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:'Actual payment $_currencySymbol',helperText:'Change this payment only; later payments return to the default.'))
       ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),
@@ -801,9 +801,9 @@ class _DebtsTabState extends State<_DebtsTab>{
         const SizedBox(height:8),
         TextField(controller:name,decoration:const InputDecoration(labelText:'Debt name')),
         const SizedBox(height:8),
-        TextField(controller:total,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Total amount owed £')),
+        TextField(controller:total,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:'Total amount owed $_currencySymbol')),
         const SizedBox(height:8),
-        TextField(controller:payment,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Default payment £')),
+        TextField(controller:payment,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:'Default payment $_currencySymbol')),
         const SizedBox(height:8),
         DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Default payment frequency'),items:const[
           DropdownMenuItem(value:'weekly',child:Text('Weekly')),
@@ -1063,7 +1063,7 @@ class _SettingsTabState extends State<_SettingsTab>{
 String _regionLabel(String r)=>r=='scotland'?'Scotland':r=='northern_ireland'?'Northern Ireland':'England & Wales';
 
 String _money(int? cents) {
-  if (cents == null) return '£0.00';
+  if (cents == null) return '${_currencySymbol}0.00';
   final sign = cents < 0 ? '-' : '';
   final abs = cents.abs();
   final value=(abs/100).toStringAsFixed(2);

@@ -2,6 +2,10 @@ name: Build local-only Money Calendar
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'local_app/**'
+      - '.github/workflows/local-only-build.yml'
   push:
     branches: [main]
     paths:

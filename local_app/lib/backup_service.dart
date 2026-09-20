@@ -8,6 +8,12 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'database.dart';
 
+class BackupPreview {
+  final DateTime modified;
+  final int recurring, balances, debts, repayments;
+  const BackupPreview({required this.modified,required this.recurring,required this.balances,required this.debts,required this.repayments});
+}
+
 class BackupService {
   static Future<File> _sanitizedCopy(LocalDatabase store, {String? name}) async {
     final temp = await getTemporaryDirectory();
@@ -36,6 +42,25 @@ class BackupService {
   static Future<String?> chooseRestoreFile() async {
     final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['sqlite', 'db']);
     return file?.path;
+  }
+
+  static BackupPreview inspectBackup(String path) {
+    final file=File(path);
+    if(!file.existsSync()) throw const FormatException('Backup file does not exist.');
+    final db=sqlite3.open(path,mode:OpenMode.readOnly);
+    try{
+      final tables=db.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'].toString()).toSet();
+      const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments'};
+      if(!tables.containsAll(required)) throw const FormatException('This is not a valid Money Calendar backup.');
+      int count(String table)=>(db.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
+      return BackupPreview(
+        modified:file.lastModifiedSync(),
+        recurring:count('recurring_payments'),
+        balances:count('balance_anchors'),
+        debts:count('debts'),
+        repayments:count('debt_repayments'),
+      );
+    }finally{db.dispose();}
   }
 
   static Future<File> createSafetyBackup(LocalDatabase store, {String reason='safety'}) async {

@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'money_calendar_local_source.b64'
+      - 'local_app/**'
       - '.github/workflows/local-only-build.yml'
 
 jobs:
@@ -17,11 +17,9 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Unpack local-only source
+      - name: Prepare Android project
         run: |
-          base64 -d money_calendar_local_source.b64 > app.zip
-          unzip -q app.zip
-          cd money_calendar_local
+          cd local_app
           cp pubspec.yaml /tmp/pubspec.yaml
           cp -R lib /tmp/lib
           cp -R test /tmp/test
@@ -36,7 +34,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: money-calendar-android
-          path: money_calendar_local/build/app/outputs/flutter-apk/app-release.apk
+          path: local_app/build/app/outputs/flutter-apk/app-release.apk
 
   windows:
     runs-on: windows-latest
@@ -46,12 +44,10 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Unpack local-only source
+      - name: Prepare Windows project
         shell: pwsh
         run: |
-          [IO.File]::WriteAllBytes("app.zip", [Convert]::FromBase64String((Get-Content money_calendar_local_source.b64 -Raw)))
-          Expand-Archive app.zip .
-          Set-Location money_calendar_local
+          Set-Location local_app
           Copy-Item pubspec.yaml $env:TEMP\pubspec.yaml
           Copy-Item lib $env:TEMP\money_lib -Recurse
           Copy-Item test $env:TEMP\money_test -Recurse
@@ -66,4 +62,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: money-calendar-windows
-          path: money_calendar_local/build/windows/x64/runner/Release/**
+          path: local_app/build/windows/x64/runner/Release/**

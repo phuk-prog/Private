@@ -694,8 +694,41 @@ class _DebtsTabState extends State<_DebtsTab>{
     if(ok==true){widget.onChanged();setState((){});}
   }
 
+  Widget debtCard(Debt d){
+    final p=projectDebt(d,DateTime.now());
+    final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
+    return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        Expanded(child:Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),
+        IconButton(icon:const Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
+        IconButton(icon:const Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
+      ]),
+      if(p.outstandingCents==0)const Chip(label:Text('Paid off')),
+      Text('Outstanding: ${_money(p.outstandingCents)}'),
+      Padding(padding:const EdgeInsets.symmetric(vertical:6),child:LinearProgressIndicator(value:d.originalBalanceCents<=0?0.0:((d.originalBalanceCents-p.outstandingCents)/d.originalBalanceCents).clamp(0.0,1.0).toDouble())),
+      Text('${_money(d.originalBalanceCents-p.outstandingCents)} repaid of ${_money(d.originalBalanceCents)}'),
+      Text('Default payment: ${_money(d.defaultPaymentCents)} • ${_debtFrequencyText(d.paymentFrequency)}'),
+      Text('Future payments remaining: ${p.futurePayments.length}'),
+      Text('Estimated payoff: ${p.payoffDate==null?'—':'${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}'),
+      Text('Estimated final payment: ${_money(last)}'),
+      const SizedBox(height:8),
+      if(p.outstandingCents>0)FilledButton.tonal(onPressed:()=>change(d),child:const Text('Change a payment')),
+      ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
+        for(final x in p.futurePayments)ListTile(
+          dense:true,
+          leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
+          title:Text(_dateText(x.date)),
+          subtitle:x.overridden?const Text('Changed from default'):null,
+          trailing:Text(_money(x.amountCents))
+        )
+      ])
+    ])));
+  }
+
   @override Widget build(BuildContext context){
     final ds=widget.store.debts();
+    final active=ds.where((d)=>projectDebt(d,DateTime.now()).outstandingCents>0).toList();
+    final paid=ds.where((d)=>projectDebt(d,DateTime.now()).outstandingCents==0).toList();
     return ListView(padding:const EdgeInsets.all(12),children:[
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(editingId==null?'Add a debt':'Edit debt',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
@@ -721,36 +754,12 @@ class _DebtsTabState extends State<_DebtsTab>{
         FilledButton(onPressed:saveDebt,child:Text(editingId==null?'Add debt':'Save debt')),
         if(editingId!=null)TextButton(onPressed:reset,child:const Text('Cancel editing'))
       ]))),
-      for(final d in ds)Builder(builder:(context){
-        final p=projectDebt(d,DateTime.now());
-        final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
-        return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Row(children:[
-            Expanded(child:Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),
-            IconButton(icon:const Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
-            IconButton(icon:const Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
-          ]),
-          if(p.outstandingCents==0)const Chip(label:Text('Paid off')),
-          Text('Outstanding: ${_money(p.outstandingCents)}'),
-          Padding(padding:const EdgeInsets.symmetric(vertical:6),child:LinearProgressIndicator(value:d.originalBalanceCents<=0?0.0:((d.originalBalanceCents-p.outstandingCents)/d.originalBalanceCents).clamp(0.0,1.0).toDouble())),
-          Text('${_money(d.originalBalanceCents-p.outstandingCents)} repaid of ${_money(d.originalBalanceCents)}'),
-          Text('Default payment: ${_money(d.defaultPaymentCents)} • ${_debtFrequencyText(d.paymentFrequency)}'),
-          Text('Future payments remaining: ${p.futurePayments.length}'),
-          Text('Estimated payoff: ${p.payoffDate==null?'—':'${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}'),
-          Text('Estimated final payment: ${_money(last)}'),
-          const SizedBox(height:8),
-          FilledButton.tonal(onPressed:()=>change(d),child:const Text('Change a payment')),
-          ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
-            for(final x in p.futurePayments)ListTile(
-              dense:true,
-              leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
-              title:Text(_dateText(x.date)),
-              subtitle:x.overridden?const Text('Changed from default'):null,
-              trailing:Text(_money(x.amountCents))
-            )
-          ])
-        ])));
-      })
+      for(final d in active)debtCard(d),
+      if(paid.isNotEmpty)ExpansionTile(
+        initiallyExpanded:false,
+        title:Text('Paid off debts (${paid.length})',style:const TextStyle(fontWeight:FontWeight.bold)),
+        children:[for(final d in paid)debtCard(d)]
+      )
     ]);
   }
 }

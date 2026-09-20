@@ -1,0 +1,130 @@
+# Money Calendar — Canonical App Context
+
+This file is the handoff document for continuing development of the exact Money Calendar app across ChatGPT chats.
+
+## Canonical source
+- Private GitHub repo: `phuk-prog/Private`
+- Flutter app source: `local_app/`
+- Android package id: `uk.local.moneycalendar.money_calendar`
+- Current app line: v0.2.x
+- Android and Windows builds are produced by:
+  `.github/workflows/local-only-build.yml`
+
+## Product goal
+Replace the user's existing Excel money calendar with a clearer, safer, offline-first app for phone and desktop while preserving the workbook as a fallback.
+
+## Privacy / architecture rules
+These are non-negotiable:
+- Actual financial data stays on the user's own device.
+- Finished app must work fully offline.
+- No cloud database.
+- No server login.
+- No runtime API calls.
+- No telemetry.
+- Local SQLite is the app database.
+- Import/export/backups are local files.
+- Cloud/GitHub/Railway/Supabase may be used for code/build/test infrastructure only, never for financial records.
+- Do not commit any workbook data or personal financial records to GitHub.
+
+## Core finance-engine semantics
+- Permanent ledger + balance anchors + recurring rules + generated occurrences + debts/repayments + local bank-holiday data.
+- Latest balance anchor is the source of truth.
+- Sum events strictly AFTER the anchor date.
+- Do not double count events on an anchor date.
+- Anchors inside a displayed month can reset the running balance on that date.
+- Every 4 weeks means exactly every 28 days.
+- A 4-week recurring payment must have an explicit known/anchor payment date selected by the user.
+- Include all 4-week occurrences, including cases where two occur in one calendar month.
+- Monthly day 31 means last calendar day, then apply the working-day rule.
+- Working-day adjustments may cross month boundaries.
+- first_working_day starts from day 1 and moves forward.
+- previous/next working-day rules can cross month boundaries.
+- Debt repayments must never exceed remaining debt.
+
+## Main screens
+### Calendar
+- Monthly calendar is the primary screen.
+- Month navigation.
+- Clearly highlight today's date.
+- Clearly indicate the current month.
+- Show opening balance, closing balance, lowest balance and low-balance threshold.
+- Day cells show events and running/closing balance.
+- Incoming amounts visually positive/green.
+- Outgoing amounts visually negative/red.
+- Low/negative balances strongly highlighted.
+
+### Recurring
+- Add/edit/delete recurring payments.
+- Monthly or Every 4 weeks.
+- Every 4 weeks requires an explicit known payment date.
+- Existing 4-week payments must display and allow editing of that date.
+- Working-day rule is editable.
+
+### Balance
+- Add balance anchors/reconciliations.
+- Anchor is the confirmed balance for that date.
+
+### Debts
+- Local debt and repayment tracking.
+- Repayments capped at remaining balance.
+
+### Settings
+- Offline-only information.
+- Import Excel locally.
+- Export local SQLite backup.
+- Restore local SQLite backup.
+
+## Visual direction
+The app should retain the visual language of the original workbook, modernised for phone:
+- Dark navy headers.
+- Pale blue section backgrounds.
+- Cream/yellow emphasis.
+- Red for outgoing/alerts.
+- Green for incoming/positive status.
+- Clear white calendar cells with blue grid lines.
+- Strong, readable mobile typography.
+- Today's date should have an obvious yellow/gold highlight.
+- The current month label should be visible near the month title.
+
+## Development workflow
+Do not rebuild the Android APK for every small visual change.
+
+Preferred workflow:
+1. Discuss one screen at a time.
+2. Produce a visual mockup/image for approval.
+3. User requests visual/layout changes.
+4. Iterate on mockups until approved.
+5. Only then implement the approved screen in Flutter.
+6. Batch several approved changes into one APK build.
+
+The user has explicitly asked to review the app one page at a time, starting with the Calendar page.
+
+## Current Android situation
+Earlier test APKs used temporary signing.
+A permanent Money Calendar signing key was introduced for later builds.
+Future production/test builds should keep signing consistent so updates can install over one another without losing local app data.
+
+## Build expectations
+Before handing over an Android APK:
+- Flutter tests must pass.
+- Android release build must succeed.
+- Artifact must exist.
+- Keep package id unchanged.
+- Verify release signing is stable.
+- Verify release manifest does not request INTERNET permission unless explicitly required (it should not be required for this app).
+
+## Important implementation notes
+- SQLite database remains local.
+- Excel import should happen locally on-device.
+- Do not upload the user's workbook to cloud build systems.
+- UK bank holidays should be available locally for recurrence calculations.
+- Keep database schema backward-compatible where possible so app updates preserve user data.
+
+## How to continue in a new ChatGPT chat
+Tell ChatGPT:
+
+"Continue the exact Money Calendar app. Use the private GitHub repo phuk-prog/Private as the source of truth and read MONEY_CALENDAR_CONTEXT.md before making changes. We are reviewing one screen at a time before implementing it."
+
+For code changes, ChatGPT should inspect the current files in `local_app/` before editing rather than relying on remembered snippets.
+
+For visual changes, do not modify the Flutter app until the user approves the mockup.

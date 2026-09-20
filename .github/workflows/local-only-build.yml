@@ -20,7 +20,7 @@ jobs:
       - name: Prepare Android project
         run: |
           cd local_app
-          base64 -d overlays/main.dart.gz.b64 | gzip -d > lib/main.dart
+          cat overlays/main.part00.b64 overlays/main.part01.b64 overlays/main.part02.b64 overlays/main.part03.b64 overlays/main.part04.b64 | base64 -d | gzip -d > lib/main.dart
           cp pubspec.yaml /tmp/pubspec.yaml
           cp -R lib /tmp/lib
           cp -R test /tmp/test
@@ -51,7 +51,8 @@ jobs:
         shell: pwsh
         run: |
           Set-Location local_app
-          $main = [Convert]::FromBase64String((Get-Content overlays/main.dart.gz.b64 -Raw))
+          $b64 = (Get-Content overlays/main.part00.b64 -Raw) + (Get-Content overlays/main.part01.b64 -Raw) + (Get-Content overlays/main.part02.b64 -Raw) + (Get-Content overlays/main.part03.b64 -Raw) + (Get-Content overlays/main.part04.b64 -Raw)
+          $main = [Convert]::FromBase64String($b64)
           [IO.File]::WriteAllBytes("$env:TEMP\main.dart.gz", $main)
           gzip -dc "$env:TEMP\main.dart.gz" | Set-Content -Encoding utf8 lib\main.dart
           Copy-Item pubspec.yaml $env:TEMP\pubspec.yaml

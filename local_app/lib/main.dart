@@ -198,8 +198,8 @@ class _CalendarTab extends StatelessWidget {
         Expanded(child: Center(child: Text(_monthName(selectedMonth), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)))),
         IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month + 1, 1)), icon: const Icon(Icons.chevron_right)),
       ]),
-      Container(color: const Color(0xFF123C63), child: Row(children: const [
-        for (final x in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+      Container(color: const Color(0xFF123C63), child: Row(children: [
+        for (final x in const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
           Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical:8), child: Text(x,textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.bold))))
       ])),
       GridView.builder(

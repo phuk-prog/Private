@@ -74,7 +74,7 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   int failedAttempts=0;
   DateTime? retryAfter, backgroundedAt;
   String? secureHash, secureSalt;
-  bool authReady=false, biometric=false;
+  bool authReady=false, biometric=false, privacyHidden=false;
   final pin=TextEditingController();
   @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;_loadAuth();}
   Future<void> _loadAuth() async {
@@ -91,10 +91,14 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   @override void didChangeAppLifecycleState(AppLifecycleState state){
     if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive){
       wasBackgrounded=true; backgroundedAt=DateTime.now();
+      if(mounted)setState(()=>privacyHidden=true);
       if(widget.store.lockTimeoutSeconds==0&&widget.store.pinEnabled){pin.clear();setState(()=>unlocked=false);}
     }
     if(state==AppLifecycleState.detached&&widget.store.pinEnabled&&widget.store.lockTimeoutSeconds<0){
       pin.clear(); if(mounted)setState(()=>unlocked=false);
+    }
+    if(state==AppLifecycleState.resumed){
+      if(mounted)setState(()=>privacyHidden=false);
     }
     if(state==AppLifecycleState.resumed&&wasBackgrounded&&widget.store.pinEnabled){
       final timeout=widget.store.lockTimeoutSeconds;
@@ -118,6 +122,7 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
     }
   }
   @override Widget build(BuildContext context){
+    if(privacyHidden)return const Scaffold(body:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.lock_outline,size:48),SizedBox(height:8),Text('Money Calendar')])));
     if(!authReady)return const Scaffold(body:Center(child:CircularProgressIndicator()));
     if(unlocked)return MoneyCalendarHome(store:widget.store,onAppSettingsChanged:widget.onAppSettingsChanged);
     return Scaffold(body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:360),child:Card(margin:const EdgeInsets.all(24),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[

@@ -795,7 +795,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(ok==true){widget.store.clearPin();if(mounted)setState((){});}
   }
 
-  Future<void> restore() async {
+  Future<void> restore({bool asSync=false}) async {
     final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
     BackupPreview preview;
@@ -815,8 +815,9 @@ class _SettingsTabState extends State<_SettingsTab>{
       try{widget.store.restoreFromBackup(safety.path);}catch(_){}
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Restore failed; previous data was recovered. $e')));return;
     }
+    if(asSync)widget.store.setLastSync(DateTime.now(),'Imported sync file');
     widget.onChanged();widget.onAppSettingsChanged();
-    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup/sync file imported.')));
+    if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup/sync file imported.')));}
   }
 
   Future<void> resetData() async {
@@ -923,10 +924,15 @@ class _SettingsTabState extends State<_SettingsTab>{
       Text('Backup & sync',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
       if(backupDue)const Card(color:Color(0xFFFFF7DD),child:ListTile(leading:Icon(Icons.backup_outlined),title:Text('Backup reminder'),subtitle:Text('It has been about 30 days or more since the last recorded backup.'))),
       Card(child:Column(children:[
-        const ListTile(leading:Icon(Icons.sync),title:Text('Device sync'),subtitle:Text('Create or import a local sync file. Direct Wi-Fi pairing remains disabled while the app has no network permission.')),
+        ListTile(
+          leading:const Icon(Icons.sync),title:const Text('Device sync'),
+          subtitle:Text(widget.store.lastSyncAt==null
+            ? 'Create or import a local sync file. Direct Wi-Fi pairing remains disabled while the app has no network permission.'
+            : 'Last synced ${_dateText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
+        ),
         ButtonBar(children:[
-          TextButton(onPressed:()async{final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sync file saved')));}},child:const Text('Create sync file')),
-          TextButton(onPressed:restore,child:const Text('Import sync file'))
+          TextButton(onPressed:()async{final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){widget.store.setLastSync(DateTime.now(),'Created sync file');setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sync file saved')));}},child:const Text('Create sync file')),
+          TextButton(onPressed:()=>restore(asSync:true),child:const Text('Import sync file'))
         ])
       ])),
       Card(child:ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),subtitle:const Text('Automatic local backups keep the latest 2 copies.'),onTap:()async{

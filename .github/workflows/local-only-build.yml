@@ -20,6 +20,8 @@ jobs:
       - name: Prepare Android project
         run: |
           cd local_app
+          base64 -d overlays/main.dart.gz.b64 | gzip -d > lib/main.dart
+          base64 -d overlays/database.dart.gz.b64 | gzip -d > lib/database.dart
           cp pubspec.yaml /tmp/pubspec.yaml
           cp -R lib /tmp/lib
           cp -R test /tmp/test
@@ -33,7 +35,7 @@ jobs:
           flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-android
+          name: money-calendar-android-v0.2
           path: local_app/build/app/outputs/flutter-apk/app-release.apk
 
   windows:
@@ -48,6 +50,12 @@ jobs:
         shell: pwsh
         run: |
           Set-Location local_app
+          $main = [Convert]::FromBase64String((Get-Content overlays/main.dart.gz.b64 -Raw))
+          [IO.File]::WriteAllBytes("$env:TEMP\main.dart.gz", $main)
+          gzip -dc "$env:TEMP\main.dart.gz" | Set-Content -Encoding utf8 lib\main.dart
+          $db = [Convert]::FromBase64String((Get-Content overlays/database.dart.gz.b64 -Raw))
+          [IO.File]::WriteAllBytes("$env:TEMP\database.dart.gz", $db)
+          gzip -dc "$env:TEMP\database.dart.gz" | Set-Content -Encoding utf8 lib\database.dart
           Copy-Item pubspec.yaml $env:TEMP\pubspec.yaml
           Copy-Item lib $env:TEMP\money_lib -Recurse
           Copy-Item test $env:TEMP\money_test -Recurse
@@ -61,5 +69,5 @@ jobs:
           flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-windows
+          name: money-calendar-windows-v0.2
           path: local_app/build/windows/x64/runner/Release/**

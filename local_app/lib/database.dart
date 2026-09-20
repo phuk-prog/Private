@@ -18,8 +18,13 @@ class LocalDatabase {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
     final path = '${dir.path}${Platform.pathSeparator}money_calendar.sqlite';
+    return openAtPath(path);
+  }
+
+  static Future<LocalDatabase> openAtPath(String path) async {
     final source=File(path);
-    final rollback=File('${dir.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite');
+    await source.parent.create(recursive:true);
+    final rollback=File('${source.parent.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite');
     if(await source.exists()){
       try{if(await rollback.exists())await rollback.delete();await source.copy(rollback.path);}catch(_){}
     }

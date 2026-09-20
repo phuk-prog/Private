@@ -30,7 +30,10 @@ class LocalDatabase {
       CREATE TABLE IF NOT EXISTS settings (
         id INTEGER PRIMARY KEY CHECK(id=1),
         low_balance_threshold_cents INTEGER NOT NULL DEFAULT 10000,
-        imported_from_excel INTEGER NOT NULL DEFAULT 0
+        imported_from_excel INTEGER NOT NULL DEFAULT 0,
+        pin_hash TEXT,
+        pin_salt TEXT,
+        lock_timeout_seconds INTEGER NOT NULL DEFAULT 0
       );
       INSERT OR IGNORE INTO settings(id) VALUES(1);
 
@@ -43,6 +46,8 @@ class LocalDatabase {
         start_date TEXT,
         end_date TEXT,
         working_day_rule TEXT NOT NULL DEFAULT 'exact',
+        custom_every INTEGER,
+        custom_unit TEXT,
         active INTEGER NOT NULL DEFAULT 1
       );
 
@@ -60,11 +65,23 @@ class LocalDatabase {
         note TEXT
       );
 
+      CREATE TABLE IF NOT EXISTS balance_account_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        anchor_date TEXT NOT NULL,
+        account_type TEXT NOT NULL,
+        account_name TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS debts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         original_balance_cents INTEGER NOT NULL,
         default_payment_cents INTEGER NOT NULL DEFAULT 0,
+        payment_frequency TEXT NOT NULL DEFAULT 'monthly',
+        payment_start_date TEXT,
+        custom_every INTEGER,
+        custom_unit TEXT,
         active INTEGER NOT NULL DEFAULT 1
       );
 
@@ -89,17 +106,40 @@ class LocalDatabase {
         details TEXT
       );
     ''');
+    _addColumnIfMissing('settings','pin_hash','TEXT');
+    _addColumnIfMissing('settings','pin_salt','TEXT');
+    _addColumnIfMissing('settings','lock_timeout_seconds','INTEGER NOT NULL DEFAULT 0');
+    _addColumnIfMissing('recurring_payments','custom_every','INTEGER');
+    _addColumnIfMissing('recurring_payments','custom_unit','TEXT');
+    _addColumnIfMissing('debts','payment_frequency',"TEXT NOT NULL DEFAULT 'monthly'");
+    _addColumnIfMissing('debts','payment_start_date','TEXT');
+    _addColumnIfMissing('debts','custom_every','INTEGER');
+    _addColumnIfMissing('debts','custom_unit','TEXT');
+  }
+
+  void _addColumnIfMissing(String table, String column, String definition) {
+    final names = db.select('PRAGMA table_info($table)').map((r)=>r['name'].toString()).toSet();
+    if (!names.contains(column)) db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
   }
 
   bool get hasImportedExcel => (db.select('SELECT imported_from_excel FROM settings WHERE id=1').first['imported_from_excel'] as int) == 1;
   int get lowBalanceThresholdCents => db.select('SELECT low_balance_threshold_cents FROM settings WHERE id=1').first['low_balance_threshold_cents'] as int;
   void setImportedExcel() => db.execute('UPDATE settings SET imported_from_excel=1 WHERE id=1');
+  void setLowBalanceThresholdCents(int cents) => db.execute('UPDATE settings SET low_balance_threshold_cents=? WHERE id=1', [cents]);
+  bool get pinEnabled => (db.select('SELECT pin_hash FROM settings WHERE id=1').first['pin_hash'] as String?)?.isNotEmpty == true;
+  String? get pinHash => db.select('SELECT pin_hash FROM settings WHERE id=1').first['pin_hash'] as String?;
+  String? get pinSalt => db.select('SELECT pin_salt FROM settings WHERE id=1').first['pin_salt'] as String?;
+  int get lockTimeoutSeconds => (db.select('SELECT lock_timeout_seconds FROM settings WHERE id=1').first['lock_timeout_seconds'] as int?) ?? 0;
+  void setPin(String hash, String salt) => db.execute('UPDATE settings SET pin_hash=?,pin_salt=? WHERE id=1',[hash,salt]);
+  void clearPin() => db.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL WHERE id=1');
+  void setLockTimeoutSeconds(int seconds) => db.execute('UPDATE settings SET lock_timeout_seconds=? WHERE id=1',[seconds]);
 
   void clearFinancialData() {
     db.execute('BEGIN');
     try {
       db.execute('DELETE FROM debt_repayments');
       db.execute('DELETE FROM debts');
+      db.execute('DELETE FROM balance_account_entries');
       db.execute('DELETE FROM balance_anchors');
       db.execute('DELETE FROM one_off_transactions');
       db.execute('DELETE FROM recurring_payments');
@@ -121,6 +161,8 @@ class LocalDatabase {
     startDate: r['start_date'] == null ? null : _parseDate(r['start_date']),
     endDate: r['end_date'] == null ? null : _parseDate(r['end_date']),
     workingDayRule: r['working_day_rule'] as String,
+    customEvery: r['custom_every'] as int?,
+    customUnit: r['custom_unit'] as String?,
     active: (r['active'] as int) == 1,
   )).toList();
 
@@ -136,6 +178,16 @@ class LocalDatabase {
     date: _parseDate(r['anchor_date']),
     totalCents: r['total_cents'] as int,
     note: r['note'] as String?,
+  )).toList();
+
+  List<BalanceAccountEntry> accountEntriesForDate(DateTime date) => db.select(
+    'SELECT * FROM balance_account_entries WHERE anchor_date=? ORDER BY id', [_date(date)]
+  ).map((r) => BalanceAccountEntry(
+    id: r['id'] as int,
+    date: _parseDate(r['anchor_date']),
+    accountType: r['account_type'] as String,
+    accountName: r['account_name'] as String,
+    amountCents: r['amount_cents'] as int,
   )).toList();
 
   Set<DateTime> holidays() => db.select('SELECT holiday_date FROM bank_holidays').map((r) => _parseDate(r['holiday_date'])).toSet();
@@ -155,6 +207,10 @@ class LocalDatabase {
         name: r['name'] as String,
         originalBalanceCents: r['original_balance_cents'] as int,
         defaultPaymentCents: r['default_payment_cents'] as int,
+        paymentFrequency: (r['payment_frequency'] as String?) ?? 'monthly',
+        paymentStartDate: r['payment_start_date'] == null ? (repayments.isNotEmpty ? repayments.first.date : DateTime.now()) : _parseDate(r['payment_start_date']),
+        customEvery: r['custom_every'] as int?,
+        customUnit: r['custom_unit'] as String?,
         active: (r['active'] as int) == 1,
         repayments: repayments,
       ));
@@ -167,35 +223,60 @@ class LocalDatabase {
     _audit('insert', 'balance_anchor', _date(a.date));
   }
 
+  void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries) {
+    final total = entries.fold<int>(0,(sum,e)=>sum+e.amountCents);
+    db.execute('BEGIN');
+    try {
+      db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note) VALUES(?,?,?)',[_date(date),total,'Combined account balance']);
+      db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
+      for(final e in entries) {
+        db.execute('INSERT INTO balance_account_entries(anchor_date,account_type,account_name,amount_cents) VALUES(?,?,?,?)',[_date(date),e.accountType,e.accountName,e.amountCents]);
+      }
+      db.execute('COMMIT');
+    } catch (_) { db.execute('ROLLBACK'); rethrow; }
+    _audit('insert','balance_check',_date(date));
+  }
+
   void addOneOff(OneOffTransaction t) {
     db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents) VALUES(?,?,?)', [_date(t.date), t.name, t.amountCents]);
     _audit('insert', 'one_off', t.name);
   }
 
   void addRecurring(RecurringPayment r) {
-    db.execute('''INSERT INTO recurring_payments(name,amount_cents,frequency,due_day,start_date,end_date,working_day_rule,active)
-      VALUES(?,?,?,?,?,?,?,?)''', [r.name, r.amountCents, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.active ? 1 : 0]);
+    db.execute('''INSERT INTO recurring_payments(name,amount_cents,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active)
+      VALUES(?,?,?,?,?,?,?,?,?,?)''', [r.name, r.amountCents, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0]);
     _audit('insert', 'recurring_payment', r.name);
   }
 
   void updateRecurring(RecurringPayment r) {
     if (r.id == null) throw ArgumentError('Recurring payment id is required for update');
     db.execute('''UPDATE recurring_payments
-      SET name=?, amount_cents=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, active=?
-      WHERE id=?''', [r.name, r.amountCents, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.active ? 1 : 0, r.id]);
+      SET name=?, amount_cents=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, custom_every=?, custom_unit=?, active=?
+      WHERE id=?''', [r.name, r.amountCents, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.id]);
     _audit('update', 'recurring_payment', r.name);
   }
 
   void insertHoliday(DateTime d, String name) => db.execute('INSERT OR REPLACE INTO bank_holidays(holiday_date,name) VALUES(?,?)', [_date(d), name]);
 
-  int insertDebt(String name, int originalBalanceCents, int defaultPaymentCents) {
-    db.execute('INSERT INTO debts(name,original_balance_cents,default_payment_cents,active) VALUES(?,?,?,1)', [name, originalBalanceCents, defaultPaymentCents]);
+  int insertDebt(String name, int originalBalanceCents, int defaultPaymentCents, {String paymentFrequency='monthly', required DateTime paymentStartDate, int? customEvery, String? customUnit}) {
+    db.execute('INSERT INTO debts(name,original_balance_cents,default_payment_cents,payment_frequency,payment_start_date,custom_every,custom_unit,active) VALUES(?,?,?,?,?,?,?,1)',
+      [name,originalBalanceCents,defaultPaymentCents,paymentFrequency,_date(paymentStartDate),customEvery,customUnit]);
     return db.lastInsertRowId;
   }
 
-  void insertRepayment(int debtId, DateTime date, int amountCents, {String status = 'planned'}) {
-    db.execute('INSERT INTO debt_repayments(debt_id,payment_date,amount_cents,status) VALUES(?,?,?,?)', [debtId, _date(date), amountCents, status]);
+  void updateDebt(Debt d) {
+    if (d.id == null) return;
+    db.execute('UPDATE debts SET name=?,original_balance_cents=?,default_payment_cents=?,payment_frequency=?,payment_start_date=?,custom_every=?,custom_unit=?,active=? WHERE id=?',
+      [d.name,d.originalBalanceCents,d.defaultPaymentCents,d.paymentFrequency,_date(d.paymentStartDate),d.customEvery,d.customUnit,d.active?1:0,d.id]);
   }
+
+  void upsertRepayment(int debtId, DateTime date, int amountCents, {String status='override'}) {
+    db.execute('DELETE FROM debt_repayments WHERE debt_id=? AND payment_date=?',[debtId,_date(date)]);
+    db.execute('INSERT INTO debt_repayments(debt_id,payment_date,amount_cents,status) VALUES(?,?,?,?)',[debtId,_date(date),amountCents,status]);
+  }
+  void insertRepayment(int debtId, DateTime date, int amountCents, {String status='override'}) => upsertRepayment(debtId,date,amountCents,status:status);
+  void deleteRepayment(int debtId, DateTime date) => db.execute('DELETE FROM debt_repayments WHERE debt_id=? AND payment_date=?',[debtId,_date(date)]);
+  void deleteDebt(int id) => db.execute('DELETE FROM debts WHERE id=?',[id]);
 
   void deleteRecurring(int id) {
     db.execute('DELETE FROM recurring_payments WHERE id=?', [id]);

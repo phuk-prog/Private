@@ -36,10 +36,20 @@ class _PinGate extends StatefulWidget {
   const _PinGate({required this.store});
   @override State<_PinGate> createState()=>_PinGateState();
 }
-class _PinGateState extends State<_PinGate>{
+class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   bool unlocked=false;
+  bool wasBackgrounded=false;
   final pin=TextEditingController();
-  @override void initState(){super.initState();unlocked=!widget.store.pinEnabled;}
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);pin.dispose();super.dispose();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){
+    if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive){wasBackgrounded=true;}
+    if(state==AppLifecycleState.resumed&&wasBackgrounded&&widget.store.pinEnabled){
+      pin.clear();
+      setState(()=>unlocked=false);
+      wasBackgrounded=false;
+    }
+  }
   void check(){
     final salt=widget.store.pinSalt, hash=widget.store.pinHash;
     if(salt!=null&&hash!=null&&PinSecurity.verify(pin.text.trim(),salt,hash)){setState(()=>unlocked=true);}
@@ -478,7 +488,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     Card(child:ListTile(
       leading:const Icon(Icons.lock_outline),
       title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
-      subtitle:const Text('Use a 4 or 6 digit PIN. The PIN is stored as a salted hash on this device.'),
+      subtitle:const Text('Use a 4 or 6 digit PIN. It locks again after the app leaves the screen. The PIN is stored as a salted hash on this device.'),
       trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
     )),
     Card(child:Column(children:[

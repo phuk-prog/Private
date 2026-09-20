@@ -371,19 +371,60 @@ class _DebtsTab extends StatefulWidget{
 }
 class _DebtsTabState extends State<_DebtsTab>{
   final name=TextEditingController(), total=TextEditingController(), payment=TextEditingController();
-  String frequency='monthly'; DateTime first=DateTime.now();
+  String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
 
-  void add(){
+  void reset(){
+    name.clear(); total.clear(); payment.clear();
+    setState((){frequency='monthly';first=DateTime.now();editingId=null;});
+  }
+
+  void editDebt(Debt d){
+    name.text=d.name;
+    total.text=(d.originalBalanceCents/100).toStringAsFixed(2);
+    payment.text=(d.defaultPaymentCents/100).toStringAsFixed(2);
+    setState((){frequency=d.paymentFrequency;first=d.paymentStartDate;editingId=d.id;});
+  }
+
+  void saveDebt(){
     final t=double.tryParse(total.text),p=double.tryParse(payment.text);
     if(name.text.trim().isEmpty||t==null||p==null||t<=0||p<=0)return;
-    widget.store.insertDebt(name.text.trim(),(t*100).round(),(p*100).round(),paymentFrequency:frequency,paymentStartDate:first);
-    name.clear();total.clear();payment.clear();widget.onChanged();setState((){});
+    if(editingId==null){
+      widget.store.insertDebt(name.text.trim(),(t*100).round(),(p*100).round(),paymentFrequency:frequency,paymentStartDate:first);
+    } else {
+      final old=widget.store.debts().firstWhere((d)=>d.id==editingId);
+      widget.store.updateDebt(Debt(
+        id:old.id,
+        name:name.text.trim(),
+        originalBalanceCents:(t*100).round(),
+        defaultPaymentCents:(p*100).round(),
+        paymentFrequency:frequency,
+        paymentStartDate:first,
+        customEvery:old.customEvery,
+        customUnit:old.customUnit,
+        active:old.active,
+        repayments:old.repayments,
+      ));
+    }
+    widget.onChanged(); reset();
+  }
+
+  Future<void> deleteDebt(Debt d) async {
+    if(d.id==null)return;
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:Text('Delete ${d.name}?'),
+      content:const Text('This also deletes its saved payment overrides.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Delete'))
+      ]
+    ));
+    if(ok==true){widget.store.deleteDebt(d.id!);widget.onChanged();if(editingId==d.id)reset();setState((){});}
   }
 
   Future<void> change(Debt d)async{
     final plan=allDebtPayments(d);if(plan.isEmpty)return;
-    var selected=plan.first.date;
-    final c=TextEditingController(text:(plan.first.amountCents/100).toStringAsFixed(2));
+    var selected=plan.firstWhere((p)=>!p.date.isBefore(day(DateTime.now())),orElse:()=>plan.last).date;
+    final c=TextEditingController(text:(plan.firstWhere((x)=>sameDay(x.date,selected)).amountCents/100).toStringAsFixed(2));
     final ok=await showDialog<bool>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
       title:Text('Change payment • ${d.name}'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -391,12 +432,16 @@ class _DebtsTabState extends State<_DebtsTab>{
           for(final x in plan)DropdownMenuItem(value:x.date,child:Text('${_dateText(x.date)} • ${_money(x.amountCents)}'))
         ],onChanged:(v){if(v!=null)setD((){selected=v;c.text=(plan.firstWhere((x)=>sameDay(x.date,v)).amountCents/100).toStringAsFixed(2);});}),
         const SizedBox(height:8),
-        TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Actual payment £',helperText:'Change this month only; later payments return to the default.'))
+        TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Actual payment £',helperText:'Change this payment only; later payments return to the default.'))
       ]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:(){
-        final v=double.tryParse(c.text);
-        if(v!=null&&v>=0&&d.id!=null){widget.store.upsertRepayment(d.id!,selected,(v*100).round());Navigator.pop(context,true);}
-      },child:const Text('Save payment'))]
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),
+        if(d.repayments.any((p)=>sameDay(p.date,selected)))TextButton(onPressed:(){widget.store.deleteRepayment(d.id!,selected);Navigator.pop(context,true);},child:const Text('Use default')),
+        FilledButton(onPressed:(){
+          final v=double.tryParse(c.text);
+          if(v!=null&&v>=0&&d.id!=null){widget.store.upsertRepayment(d.id!,selected,(v*100).round());Navigator.pop(context,true);}
+        },child:const Text('Save payment'))
+      ]
     )));
     if(ok==true){widget.onChanged();setState((){});}
   }
@@ -405,7 +450,7 @@ class _DebtsTabState extends State<_DebtsTab>{
     final ds=widget.store.debts();
     return ListView(padding:const EdgeInsets.all(12),children:[
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Text('Add a debt',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+        Text(editingId==null?'Add a debt':'Edit debt',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
         const SizedBox(height:8),
         TextField(controller:name,decoration:const InputDecoration(labelText:'Debt name')),
         const SizedBox(height:8),
@@ -425,22 +470,33 @@ class _DebtsTabState extends State<_DebtsTab>{
           final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:first);
           if(x!=null)setState(()=>first=x);
         },icon:const Icon(Icons.calendar_today),label:Text('First payment: ${_dateText(first)}')),
-        FilledButton(onPressed:add,child:const Text('Add debt'))
+        FilledButton(onPressed:saveDebt,child:Text(editingId==null?'Add debt':'Save debt')),
+        if(editingId!=null)TextButton(onPressed:reset,child:const Text('Cancel editing'))
       ]))),
       for(final d in ds)Builder(builder:(context){
         final p=projectDebt(d,DateTime.now());
         final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
         return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+          Row(children:[
+            Expanded(child:Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),
+            IconButton(icon:const Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
+            IconButton(icon:const Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
+          ]),
           Text('Outstanding: ${_money(p.outstandingCents)}'),
-          Text('Default payment: ${_money(d.defaultPaymentCents)}'),
+          Text('Default payment: ${_money(d.defaultPaymentCents)} • ${_debtFrequencyText(d.paymentFrequency)}'),
           Text('Future payments remaining: ${p.futurePayments.length}'),
           Text('Estimated payoff: ${p.payoffDate==null?'—':'${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}'),
           Text('Estimated final payment: ${_money(last)}'),
           const SizedBox(height:8),
           FilledButton.tonal(onPressed:()=>change(d),child:const Text('Change a payment')),
           ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
-            for(final x in p.futurePayments)ListTile(dense:true,title:Text(_dateText(x.date)),trailing:Text(_money(x.amountCents)))
+            for(final x in p.futurePayments)ListTile(
+              dense:true,
+              leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
+              title:Text(_dateText(x.date)),
+              subtitle:x.overridden?const Text('Changed from default'):null,
+              trailing:Text(_money(x.amountCents))
+            )
           ])
         ])));
       })
@@ -542,6 +598,12 @@ String _frequencyText(RecurringPayment r) {
   if(r.frequency=='custom') return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
   const labels={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly'};
   return labels[r.frequency] ?? r.frequency.replaceAll('_',' ');
+}
+
+
+String _debtFrequencyText(String f) {
+  const labels={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly'};
+  return labels[f] ?? f.replaceAll('_',' ');
 }
 
 String _payoffDuration(DateTime target) {

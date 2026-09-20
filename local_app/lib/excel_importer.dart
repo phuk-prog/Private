@@ -16,6 +16,39 @@ class ImportSummary {
 }
 
 class ExcelImporter {
+  static ImportSummary previewMoneyCalendar(Uint8List bytes) {
+    final excel=Excel.decodeBytes(bytes);
+    int recurring=0,anchors=0,holidays=0,debts=0,repayments=0;
+    final recurringSheet=excel.tables['Recurring Payments'];
+    if(recurringSheet!=null){
+      for(var r=4;r<recurringSheet.maxRows;r++){
+        if(_text(recurringSheet.cell(CellIndex.indexByColumnRow(columnIndex:0,rowIndex:r)).value).isNotEmpty)recurring++;
+      }
+    }
+    final correctionSheet=excel.tables['Balance Correction'];
+    if(correctionSheet!=null){
+      for(var r=4;r<correctionSheet.maxRows;r++){
+        if(_dateValue(correctionSheet.cell(CellIndex.indexByColumnRow(columnIndex:0,rowIndex:r)).value)!=null)anchors++;
+      }
+    }
+    final holidaySheet=excel.tables['Bank Holidays'];
+    if(holidaySheet!=null){
+      for(var r=2;r<holidaySheet.maxRows;r++){
+        if(_dateValue(holidaySheet.cell(CellIndex.indexByColumnRow(columnIndex:0,rowIndex:r)).value)!=null)holidays++;
+      }
+    }
+    final repaymentSheet=excel.tables['Repayments'];
+    if(repaymentSheet!=null){
+      if(_number(repaymentSheet.cell(CellIndex.indexByColumnRow(columnIndex:1,rowIndex:2)).value)>0)debts=1;
+      for(var r=7;r<repaymentSheet.maxRows;r++){
+        final d=_dateValue(repaymentSheet.cell(CellIndex.indexByColumnRow(columnIndex:0,rowIndex:r)).value);
+        final a=_number(repaymentSheet.cell(CellIndex.indexByColumnRow(columnIndex:1,rowIndex:r)).value);
+        if(d!=null&&a>0)repayments++;
+      }
+    }
+    return ImportSummary(recurring:recurring,anchors:anchors,holidays:holidays,debts:debts,repayments:repayments);
+  }
+
   static ImportSummary importMoneyCalendar(Uint8List bytes, LocalDatabase store) {
     final excel = Excel.decodeBytes(bytes);
     store.clearFinancialData();

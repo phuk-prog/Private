@@ -455,7 +455,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         FilledButton(onPressed:()=>Navigator.pop(context,c.text.trim()),child:const Text('Save'))
       ]
     ));
-    if(p!=null&&(p.length==4||p.length==6)&&RegExp(r'^\d+
+    if(p!=null&&(p.length==4||p.length==6)&&RegExp(r'^\d+$').hasMatch(p)){
       final salt=PinSecurity.newSalt();
       widget.store.setPin(PinSecurity.hashPin(p,salt),salt);
       setState((){});

@@ -8,6 +8,7 @@ import 'engine.dart';
 import 'excel_importer.dart';
 import 'models.dart';
 import 'security.dart';
+import 'secure_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -72,8 +73,20 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   bool wasBackgrounded=false;
   int failedAttempts=0;
   DateTime? retryAfter, backgroundedAt;
+  String? secureHash, secureSalt;
+  bool authReady=false, biometric=false;
   final pin=TextEditingController();
-  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;}
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;_loadAuth();}
+  Future<void> _loadAuth() async {
+    if(widget.store.pinEnabled){
+      var v=await SecureAuth.readVerifier();
+      if(v==null&&widget.store.pinHash!=null&&widget.store.pinSalt!=null){
+        await SecureAuth.saveVerifier(widget.store.pinHash!,widget.store.pinSalt!);v=await SecureAuth.readVerifier();
+      }
+      secureHash=v?['hash'];secureSalt=v?['salt'];biometric=await SecureAuth.biometricAvailable();
+    }
+    if(mounted)setState(()=>authReady=true);
+  }
   @override void dispose(){WidgetsBinding.instance.removeObserver(this);pin.dispose();super.dispose();}
   @override void didChangeAppLifecycleState(AppLifecycleState state){
     if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive){
@@ -95,7 +108,7 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
       final seconds=retryAfter!.difference(DateTime.now()).inSeconds+1;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Try again in $seconds seconds.')));return;
     }
-    final salt=widget.store.pinSalt, hash=widget.store.pinHash;
+    final salt=secureSalt??widget.store.pinSalt, hash=secureHash??widget.store.pinHash;
     if(salt!=null&&hash!=null&&PinSecurity.verify(pin.text.trim(),salt,hash)){
       failedAttempts=0;retryAfter=null;setState(()=>unlocked=true);
     } else {
@@ -105,11 +118,13 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
     }
   }
   @override Widget build(BuildContext context){
+    if(!authReady)return const Scaffold(body:Center(child:CircularProgressIndicator()));
     if(unlocked)return MoneyCalendarHome(store:widget.store,onAppSettingsChanged:widget.onAppSettingsChanged);
     return Scaffold(body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:360),child:Card(margin:const EdgeInsets.all(24),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
       const Icon(Icons.lock,size:48),Text('Money Calendar',style:Theme.of(context).textTheme.headlineSmall),const SizedBox(height:12),
       TextField(controller:pin,autofocus:true,obscureText:true,maxLength:6,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN'),onSubmitted:(_)=>check()),
-      SizedBox(width:double.infinity,child:FilledButton(onPressed:check,child:const Text('Unlock')))
+      SizedBox(width:double.infinity,child:FilledButton(onPressed:check,child:const Text('Unlock'))),
+      if(biometric)TextButton.icon(onPressed:()async{if(await SecureAuth.authenticateBiometric()&&mounted)setState(()=>unlocked=true);},icon:const Icon(Icons.fingerprint),label:const Text('Use biometrics'))
     ]))))));
   }
 }
@@ -791,8 +806,10 @@ class _SettingsTabState extends State<_SettingsTab>{
     ));
     if(p!=null){
       final salt=PinSecurity.newSalt();
-      widget.store.setPin(PinSecurity.hashPin(p,salt),salt);
-      if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('PIN saved')));}
+      final hash=PinSecurity.hashPin(p,salt);
+      await SecureAuth.saveVerifier(hash,salt);
+      widget.store.setPin(hash,salt);
+      if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('PIN saved securely')));}
     }
   }
 
@@ -801,7 +818,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       title:const Text('Turn PIN off?'),content:const Text('The app will open without asking for a PIN.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Turn off'))],
     ));
-    if(ok==true){widget.store.clearPin();if(mounted)setState((){});}
+    if(ok==true){await SecureAuth.clearVerifier();widget.store.clearPin();if(mounted)setState((){});}
   }
 
   Future<void> restore({bool asSync=false}) async {

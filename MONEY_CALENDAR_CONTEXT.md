@@ -6,7 +6,7 @@ This file is the handoff document for continuing development of the exact Money 
 - Private GitHub repo: `phuk-prog/Private`
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
-- Current app line: v0.3.x
+- Current app line: v0.4.x
 - Android and Windows builds are produced by:
   `.github/workflows/local-only-build.yml`
 
@@ -52,7 +52,7 @@ These are non-negotiable:
 - Day cells show events and running/closing balance.
 - Incoming amounts visually positive/green.
 - Outgoing amounts visually negative/red.
-- Low/negative balances strongly highlighted.
+- Low-balance days use a yellow border; day end-balance totals use the same dark blue as weekday headers with white text.
 
 ### Recurring
 - Add/edit/delete recurring payments.
@@ -76,8 +76,8 @@ These are non-negotiable:
 
 ### Settings
 - Offline-only information.
-- Local 4- or 6-digit PIN lock; PIN must not sync to other devices.
-- Local device sync via export/import of the SQLite data file; no cloud database.
+- Local 4- or 6-digit PIN lock; PIN must not sync to other devices. Secure system storage and optional biometric unlock are used where supported.
+- Local device sync via sanitized export/import files; no cloud database. Direct same-Wi-Fi pairing remains deferred while the no-network-permission rule is active.
 - Import Excel locally.
 - Export local SQLite backup.
 - Restore local SQLite backup.
@@ -141,3 +141,24 @@ For visual changes, do not modify the Flutter app until the user approves the mo
 - Debts: add debts with total owed, default payment, frequency and first payment date. Default payment is assumed for every future payment; an individual payment can be overridden for a particular occurrence. Show outstanding balance, future payment count, projected payoff date and final capped payment.
 - Settings: local PIN lock (4 or 6 digits), local device-to-device sync via exported/imported database file, backup/restore, and easy in-place signed APK update guidance.
 - App version line updated to v0.3.0.
+
+
+## Approved v0.4 decisions (21 Sep 2026)
+- Empty money figures display £0.00, with “No balance entered yet” only when no figure exists.
+- Calendar: tap a day for full details; show +N more overflow; Current month button; Actual/Projected indicator; every low-balance day uses a yellow border; end-of-day totals are dark blue with white text. Low-balance threshold is also editable in Settings.
+- Wide-screen/tablet layout uses larger calendar cells and a selected-day details pane on wide displays.
+- Recurring: next date, preview dates, pause/resume, duplicate, optional end date, search, sorting, and working-day-adjusted previews.
+- Balance correction: no account names; only account type plus balance. Credit cards are automatically treated as money owed. Combined total updates live. Saved balance checks can be opened, inspected, edited, and same-date replacement requires confirmation.
+- Debts: progress bar, payoff duration/date, expandable future schedule, override labels, Use default, past/future payment override editing, deletion confirmation + Undo, paid-off debts section, and recalculation after changed payments.
+- Security: Set/Change/Disable PIN, confirmation entry, lock timing, wrong-attempt delay, secure system storage, biometric unlock where supported, and app-switcher privacy cover.
+- Backups: automatic local backup (latest 2 automatic copies), 30-day manual-backup reminder, restore preview, safety backup before restore/import/update/reset, rollback on restore/import failure, and readable CSV export.
+- Settings: grouped sections; currency, date format, location/region, low-balance threshold, 9 app-wide design styles, reset data, change history, Help, and current version.
+- Region setting drives locally calculated UK bank holidays for England & Wales, Scotland, or Northern Ireland.
+- No analytics/ads/telemetry. No general Internet permission for now.
+- Database: indexes, duplicate-override protection, transactions, audit history, pre-migration rollback copy, and backward-compatible migrations.
+- Excel import: preview before applying, safety backup, and rollback if import fails.
+- App version line: v0.4.0.
+
+### Deferred by an approved constraint
+- Direct same-Wi-Fi pairing, QR/one-time-code pairing, and live conflict resolution require local-network/socket access. These remain deferred while the app is explicitly kept without general network permission. File-based device sync remains available.
+- Full active-database encryption is still a separate migration task and must not be enabled until a cross-platform encrypted SQLite migration is proven safe for existing Android/Windows databases.

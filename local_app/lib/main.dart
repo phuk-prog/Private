@@ -78,14 +78,19 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   final pin=TextEditingController();
   @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;_loadAuth();}
   Future<void> _loadAuth() async {
-    if(widget.store.pinEnabled){
-      var v=await SecureAuth.readVerifier();
-      if(v==null&&widget.store.pinHash!=null&&widget.store.pinSalt!=null){
-        await SecureAuth.saveVerifier(widget.store.pinHash!,widget.store.pinSalt!);v=await SecureAuth.readVerifier();
+    try{
+      if(widget.store.pinEnabled){
+        var v=await SecureAuth.readVerifier();
+        if(v==null&&widget.store.pinHash!=null&&widget.store.pinSalt!=null){
+          try{await SecureAuth.saveVerifier(widget.store.pinHash!,widget.store.pinSalt!);v=await SecureAuth.readVerifier();}catch(_){}
+        }
+        secureHash=v?['hash']??widget.store.pinHash;
+        secureSalt=v?['salt']??widget.store.pinSalt;
+        biometric=await SecureAuth.biometricAvailable();
       }
-      secureHash=v?['hash'];secureSalt=v?['salt'];biometric=await SecureAuth.biometricAvailable();
+    }finally{
+      if(mounted)setState(()=>authReady=true);
     }
-    if(mounted)setState(()=>authReady=true);
   }
   @override void dispose(){WidgetsBinding.instance.removeObserver(this);pin.dispose();super.dispose();}
   @override void didChangeAppLifecycleState(AppLifecycleState state){
@@ -858,7 +863,12 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(p!=null){
       final salt=PinSecurity.newSalt();
       final hash=PinSecurity.hashPin(p,salt);
-      await SecureAuth.saveVerifier(hash,salt);
+      try{
+        await SecureAuth.saveVerifier(hash,salt);
+      }catch(e){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Secure storage is unavailable: $e')));
+        return;
+      }
       widget.store.setPin(hash,salt);
       if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('PIN saved securely')));}
     }

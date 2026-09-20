@@ -30,26 +30,7 @@ jobs:
           cp -R /tmp/lib lib
           cp -R /tmp/test test
           base64 -d android_release_v2.jks.b64 > android/app/money-calendar-release.jks
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle.kts")
-          s = p.read_text()
-          marker = "    buildTypes {\n"
-          signing = """    signingConfigs {
-        create("release") {
-            keyAlias = "moneycalendar"
-            keyPassword = "android"
-            storeFile = file("money-calendar-release.jks")
-            storePassword = "android"
-        }
-    }
-
-"""
-          if 'create("release")' not in s:
-              s = s.replace(marker, signing + marker, 1)
-          s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
-          p.write_text(s)
-          PY
+          python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle.kts"); s=p.read_text(); marker="    buildTypes {\\n"; signing="    signingConfigs {\\n        create(\\\"release\\\") {\\n            keyAlias = \\\"moneycalendar\\\"\\n            keyPassword = \\\"android\\\"\\n            storeFile = file(\\\"money-calendar-release.jks\\\")\\n            storePassword = \\\"android\\\"\\n        }\\n    }\\n\\n"; s=s if "create(\\\"release\\\")" in s else s.replace(marker, signing+marker, 1); s=s.replace("signingConfig = signingConfigs.getByName(\\\"debug\\\")", "signingConfig = signingConfigs.getByName(\\\"release\\\")"); p.write_text(s)'
           flutter pub get
           flutter test
           flutter build apk --release

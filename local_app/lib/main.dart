@@ -579,7 +579,7 @@ class _SettingsTabState extends State<_SettingsTab>{
 }
 
 String _money(int? cents) {
-  if (cents == null) return '—';
+  if (cents == null) return '£0.00';
   final sign = cents < 0 ? '-' : '';
   final abs = cents.abs();
   return '$sign£${(abs / 100).toStringAsFixed(2)}';

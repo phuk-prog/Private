@@ -270,30 +270,45 @@ class _CalendarTab extends StatelessWidget {
           if (index < firstWeekday - 1) return Container(color: const Color(0xFFEAF4FB));
           final d = projection.days[index - (firstWeekday - 1)];
           final today = sameDay(d.date, now);
-          return Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: today ? const Color(0xFFFFE28A) : Colors.white,
-              border: Border.all(color: d.lowBalance ? Colors.yellow.shade700 : const Color(0xFF9FC2DD), width: d.lowBalance ? 2 : 1),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${d.date.day}', style: const TextStyle(fontWeight: FontWeight.bold)),
-              for (final e in d.events.take(2)) Text('${e.name} ${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}', maxLines:1, overflow:TextOverflow.ellipsis, style: TextStyle(fontSize:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
-              if (d.events.length > 2) Text('+${d.events.length - 2} more', style: const TextStyle(fontSize:7,fontWeight:FontWeight.w600)),
-              const Spacer(),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF123C63),
-                  borderRadius: BorderRadius.circular(3),
+          return InkWell(
+            onTap:()=>showDialog<void>(context:context,builder:(context)=>AlertDialog(
+              title:Text(_dateText(d.date)),
+              content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                Text(d.date.isAfter(day(now))?'Projected':'Actual',style:Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height:8),
+                if(d.events.isEmpty)const Text('No payments'),
+                for(final e in d.events)ListTile(
+                  dense:true,contentPadding:EdgeInsets.zero,title:Text(e.name),
+                  trailing:Text('${e.amountCents>=0?'+':''}${_money(e.amountCents)}',style:TextStyle(color:e.amountCents>=0?Colors.green:Colors.red))
                 ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('End', style: TextStyle(fontSize:7,color:Colors.white70)),
-                  Text(_money(d.closingBalanceCents), maxLines:1, overflow:TextOverflow.ellipsis, style: const TextStyle(fontSize:8,fontWeight:FontWeight.bold,color:Colors.white)),
-                ]),
+                const Divider(),
+                ListTile(contentPadding:EdgeInsets.zero,title:const Text('End-of-day balance'),trailing:Text(_money(d.closingBalanceCents))),
+              ]),
+              actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
+            )),
+            child:Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: today ? const Color(0xFFFFE28A) : Colors.white,
+                border: Border.all(color: d.lowBalance ? Colors.yellow.shade700 : const Color(0xFF9FC2DD), width: d.lowBalance ? 2 : 1),
               ),
-            ]),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children:[Expanded(child:Text('${d.date.day}', style: const TextStyle(fontWeight: FontWeight.bold))),Text(d.date.isAfter(day(now))?'P':'A',style:const TextStyle(fontSize:7,fontWeight:FontWeight.bold))]),
+                if(d.events.isEmpty)const Text('No payments',style:TextStyle(fontSize:7,color:Colors.black45)),
+                for (final e in d.events.take(2)) Text('${e.name} ${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}', maxLines:1, overflow:TextOverflow.ellipsis, style: TextStyle(fontSize:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
+                if (d.events.length > 2) Text('+${d.events.length - 2} more', style: const TextStyle(fontSize:7,fontWeight:FontWeight.w600)),
+                const Spacer(),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+                  decoration: BoxDecoration(color:const Color(0xFF123C63),borderRadius:BorderRadius.circular(3)),
+                  child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                    const Text('End',style:TextStyle(fontSize:7,color:Colors.white70)),
+                    Text(_money(d.closingBalanceCents),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:8,fontWeight:FontWeight.bold,color:Colors.white)),
+                  ]),
+                ),
+              ]),
+            ),
           );
         },
       ),

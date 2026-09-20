@@ -49,6 +49,11 @@ jobs:
           flutter pub get
           flutter test
           flutter build apk --release
+          APKANALYZER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer"
+          if [ -x "$APKANALYZER" ] && "$APKANALYZER" manifest permissions build/app/outputs/flutter-apk/app-release.apk | grep -q 'android.permission.INTERNET'; then
+            echo "Release APK unexpectedly requests INTERNET permission"
+            exit 1
+          fi
           APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -1)
           test -n "$APKSIGNER"
           "$APKSIGNER" sign --ks android/app/money-calendar-release.jks --ks-key-alias moneycalendar --ks-pass pass:android --key-pass pass:android --out build/app/outputs/flutter-apk/app-release-signed.apk build/app/outputs/flutter-apk/app-release.apk

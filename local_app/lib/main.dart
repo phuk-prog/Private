@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
 
 import 'backup_service.dart';
 import 'database.dart';
@@ -506,10 +507,17 @@ String _monthName(DateTime d) {
       final uri=await BackupService.exportDatabase(widget.store);
       if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup saved: $uri')));
     })),
-    const Card(child:ListTile(
-      leading:Icon(Icons.system_update),
-      title:Text('Easy updates'),
-      subtitle:Text('Version 0.3.0. Install a newer signed APK over the existing app to keep local data.')
+    Card(child:ListTile(
+      leading:const Icon(Icons.system_update),
+      title:const Text('Update app'),
+      subtitle:const Text('Version 0.3.0. Choose a newer signed APK/installer; Android can update over this app and keep local data.'),
+      trailing:FilledButton.tonal(onPressed:()async{
+        final f=await FilePicker.pickFile(type:FileType.custom,allowedExtensions:['apk','exe','msix']);
+        if(f?.path!=null){
+          final result=await OpenFilex.open(f!.path!);
+          if(context.mounted&&result.type!=ResultType.done)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not open installer: ${result.message}')));
+        }
+      },child:const Text('Install file'))
     )),
     Card(child:ListTile(leading:const Icon(Icons.folder),title:const Text('Database location'),subtitle:SelectableText(widget.store.path))),
   ]);

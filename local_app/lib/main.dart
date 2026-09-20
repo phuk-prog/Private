@@ -942,7 +942,7 @@ class _SettingsTabState extends State<_SettingsTab>{
                 child:ListTile(
                   leading:Container(width:42,height:42,decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(i==2?18:i==3?4:10)),child:const Icon(Icons.calendar_month,color:Colors.white)),
                   title:Text(layoutNames[i]),
-                  subtitle:Text(i==0?'Current default design':'Preview • sample balance ${_money(123456)}'),
+                  subtitle:Text(i==0?'Current default design':'Preview of this app-wide style'),
                   trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle):null,
                   onTap:()=>Navigator.pop(context,i),
                 ),

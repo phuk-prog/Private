@@ -87,15 +87,10 @@ The app should retain the visual language of the original workbook, modernised f
 - The current month label should be visible near the month title.
 
 ## Development workflow
-Do not rebuild the Android APK for every small visual change.
-
-Preferred workflow:
-1. Discuss one screen at a time.
-2. Produce a visual mockup/image for approval.
-3. User requests visual/layout changes.
-4. Iterate on mockups until approved.
-5. Only then implement the approved screen in Flutter.
-6. Batch several approved changes into one APK build.
+- Discuss and review one app screen at a time.
+- Use static design images when the user wants to review appearance before implementation.
+- Do not create or deploy interactive browser previews.
+- Once a screen design is approved, implement it in Flutter and batch changes into an APK build.
 
 The user has explicitly asked to review the app one page at a time, starting with the Calendar page.
 

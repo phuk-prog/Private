@@ -24,8 +24,33 @@ class MoneyCalendarApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Money Calendar',
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF355A7A)), useMaterial3: true),
-      home: MoneyCalendarHome(store: store),
+      home: _PinGate(store: store),
     );
+  }
+}
+
+
+class _PinGate extends StatefulWidget {
+  final LocalDatabase store;
+  const _PinGate({required this.store});
+  @override State<_PinGate> createState()=>_PinGateState();
+}
+class _PinGateState extends State<_PinGate>{
+  bool unlocked=false;
+  final pin=TextEditingController();
+  @override void initState(){super.initState();unlocked=!widget.store.pinEnabled;}
+  void check(){
+    final salt=widget.store.pinSalt, hash=widget.store.pinHash;
+    if(salt!=null&&hash!=null&&PinSecurity.verify(pin.text.trim(),salt,hash)){setState(()=>unlocked=true);}
+    else ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Incorrect PIN')));
+  }
+  @override Widget build(BuildContext context){
+    if(unlocked)return MoneyCalendarHome(store:widget.store);
+    return Scaffold(body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:360),child:Card(margin:const EdgeInsets.all(24),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Icon(Icons.lock,size:48),Text('Money Calendar',style:Theme.of(context).textTheme.headlineSmall),const SizedBox(height:12),
+      TextField(controller:pin,autofocus:true,obscureText:true,maxLength:6,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN'),onSubmitted:(_)=>check()),
+      SizedBox(width:double.infinity,child:FilledButton(onPressed:check,child:const Text('Unlock')))
+    ]))))));
   }
 }
 

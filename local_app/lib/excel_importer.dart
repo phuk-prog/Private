@@ -76,7 +76,7 @@ class ExcelImporter {
       final totalBorrowed = _number(repaymentSheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 2)).value);
       final defaultPayment = _number(repaymentSheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: 2)).value);
       if (totalBorrowed > 0) {
-        final debtId = store.insertDebt('Borrowed balance', (totalBorrowed * 100).round(), (defaultPayment * 100).round());
+        final debtId = store.insertDebt('Borrowed balance', (totalBorrowed * 100).round(), (defaultPayment * 100).round(), paymentStartDate: DateTime.now());
         debtCount = 1;
         for (var r = 7; r < repaymentSheet.maxRows; r++) {
           final date = _dateValue(repaymentSheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: r)).value);

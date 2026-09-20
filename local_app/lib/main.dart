@@ -6,6 +6,7 @@ import 'database.dart';
 import 'engine.dart';
 import 'excel_importer.dart';
 import 'models.dart';
+import 'security.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -411,16 +412,81 @@ class _DebtsTabState extends State<_DebtsTab>{
   }
 }
 
-class _SettingsTab extends StatelessWidget {
+class _SettingsTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onImport;
   const _SettingsTab({required this.store, required this.onImport});
-  @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
-    const Card(child: ListTile(leading: Icon(Icons.wifi_off), title: Text('Offline-only'), subtitle: Text('No account, server, analytics or internet connection is required.'))),
-    Card(child: ListTile(leading: const Icon(Icons.folder), title: const Text('Database location'), subtitle: SelectableText(store.path))),
-    Card(child: ListTile(leading: const Icon(Icons.file_open), title: const Text('Import original Excel workbook'), subtitle: const Text('Runs locally and replaces the current local financial records.'), onTap: onImport)),
-    Card(child: ListTile(leading: const Icon(Icons.backup), title: const Text('Export local backup'), subtitle: const Text('Choose exactly where the SQLite backup is saved.'), onTap: () async { final uri=await BackupService.exportDatabase(store); if(context.mounted && uri!=null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup saved: $uri'))); })),
+  @override State<_SettingsTab> createState()=>_SettingsTabState();
+}
+class _SettingsTabState extends State<_SettingsTab>{
+  Future<void> setPin() async {
+    final c=TextEditingController();
+    final p=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Set 4 or 6 digit PIN'),
+      content:TextField(controller:c,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'PIN')),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(context,c.text.trim()),child:const Text('Save'))
+      ]
+    ));
+    if(p!=null&&(p.length==4||p.length==6)&&RegExp(r'^\d+(int? cents) {
+  if (cents == null) return '—';
+  final sign = cents < 0 ? '-' : '';
+  final abs = cents.abs();
+  return '$sign£${(abs / 100).toStringAsFixed(2)}';
+}
+
+String _monthName(DateTime d) {
+  const names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  return '${names[d.month - 1]} ${d.year}';
+}
+).hasMatch(p)){
+      final salt=PinSecurity.newSalt();
+      widget.store.setPin(PinSecurity.hashPin(p,salt),salt);
+      setState((){});
+    }
+  }
+
+  Future<void> restore() async {
+    final path=await BackupService.chooseRestoreFile();
+    if(path==null)return;
+    widget.store.restoreFromBackup(path);
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup/sync file imported.')));
+  }
+
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
+    const Card(child:ListTile(
+      leading:Icon(Icons.wifi_off),
+      title:Text('Offline-first'),
+      subtitle:Text('Financial data stays on your devices. No cloud account, telemetry or server is required.')
+    )),
+    Card(child:ListTile(
+      leading:const Icon(Icons.lock_outline),
+      title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
+      subtitle:const Text('Use a 4 or 6 digit PIN. The PIN is stored as a salted hash on this device.'),
+      trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
+    )),
+    Card(child:Column(children:[
+      const ListTile(leading:Icon(Icons.sync),title:Text('Device sync'),subtitle:Text('Create or import a local sync file between your phone and computer.')),
+      ButtonBar(children:[
+        TextButton(onPressed:()async{
+          final uri=await BackupService.exportDatabase(widget.store);
+          if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Sync file saved: $uri')));
+        },child:const Text('Create sync file')),
+        TextButton(onPressed:restore,child:const Text('Import sync file'))
+      ])
+    ])),
+    Card(child:ListTile(leading:const Icon(Icons.file_open),title:const Text('Import original Excel workbook'),subtitle:const Text('Runs locally and replaces the current local financial records.'),onTap:widget.onImport)),
+    Card(child:ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),onTap:()async{
+      final uri=await BackupService.exportDatabase(widget.store);
+      if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup saved: $uri')));
+    })),
+    const Card(child:ListTile(
+      leading:Icon(Icons.system_update),
+      title:Text('Easy updates'),
+      subtitle:Text('Version 0.3.0. Install a newer signed APK over the existing app to keep local data.')
+    )),
+    Card(child:ListTile(leading:const Icon(Icons.folder),title:const Text('Database location'),subtitle:SelectableText(widget.store.path))),
   ]);
 }
 
@@ -434,4 +500,14 @@ String _money(int? cents) {
 String _monthName(DateTime d) {
   const names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   return '${names[d.month - 1]} ${d.year}';
+}
+
+
+String _dateText(DateTime d) => '${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')}/${d.year}';
+String _acctLabel(String t) => t=='current'?'Current account':t=='savings'?'Savings':t=='credit_card'?'Credit card':t=='cash'?'Cash':'Other';
+String _frequencyText(RecurringPayment r) {
+  if(r.frequency=='monthly') return 'Monthly • day ${r.dueDay ?? 1}';
+  if(r.frequency=='custom') return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
+  const labels={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly'};
+  return labels[r.frequency] ?? r.frequency.replaceAll('_',' ');
 }

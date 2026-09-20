@@ -362,12 +362,17 @@ class LocalDatabase {
         _copyCommonColumns(table);
       }
 
-      final restoredSettings = db.select('SELECT low_balance_threshold_cents, imported_from_excel FROM restore_db.settings WHERE id=1');
-      if (restoredSettings.isNotEmpty) {
-        db.execute(
-          'UPDATE settings SET low_balance_threshold_cents=?, imported_from_excel=? WHERE id=1',
-          [restoredSettings.first['low_balance_threshold_cents'], restoredSettings.first['imported_from_excel']],
-        );
+      final sourceSettings=db.select('PRAGMA restore_db.table_info(settings)').map((r)=>r['name'].toString()).toSet();
+      final restorable=<String>[
+        'low_balance_threshold_cents','imported_from_excel','currency_symbol','date_format','region','layout_style'
+      ].where(sourceSettings.contains).toList();
+      if(restorable.isNotEmpty){
+        final row=db.select('SELECT ${restorable.join(',')} FROM restore_db.settings WHERE id=1');
+        if(row.isNotEmpty){
+          for(final column in restorable){
+            db.execute('UPDATE settings SET $column=? WHERE id=1',[row.first[column]]);
+          }
+        }
       }
       db.execute('COMMIT');
     } catch (_) {

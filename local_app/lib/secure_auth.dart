@@ -36,7 +36,8 @@ class SecureAuth {
     try {
       return await _auth.authenticate(
         localizedReason:'Unlock Money Calendar',
-        options:const AuthenticationOptions(biometricOnly:true,stickyAuth:true),
+        biometricOnly:true,
+        persistAcrossBackgrounding:true,
       );
     } catch (_) {
       return false;

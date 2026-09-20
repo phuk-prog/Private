@@ -45,7 +45,7 @@ ThemeData _themeForStyle(int style) {
     const Color(0xFF8A4E2F), const Color(0xFF2F6F8A), const Color(0xFF6B5C3B),
     const Color(0xFF455A64), const Color(0xFF7A3654), const Color(0xFF2E5D34),
   ];
-  final seed=seeds[style.clamp(0,8)];
+  final seed=seeds[style.clamp(0,8).toInt()];
   final base=ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:seed),useMaterial3:true);
   switch(style) {
     case 1: return base.copyWith(cardTheme:const CardThemeData(margin:EdgeInsets.symmetric(vertical:5),elevation:1));
@@ -708,7 +708,7 @@ class _DebtsTabState extends State<_DebtsTab>{
           ]),
           if(p.outstandingCents==0)const Chip(label:Text('Paid off')),
           Text('Outstanding: ${_money(p.outstandingCents)}'),
-          Padding(padding:const EdgeInsets.symmetric(vertical:6),child:LinearProgressIndicator(value:d.originalBalanceCents<=0?0:((d.originalBalanceCents-p.outstandingCents)/d.originalBalanceCents).clamp(0.0,1.0))),
+          Padding(padding:const EdgeInsets.symmetric(vertical:6),child:LinearProgressIndicator(value:d.originalBalanceCents<=0?0.0:((d.originalBalanceCents-p.outstandingCents)/d.originalBalanceCents).clamp(0.0,1.0).toDouble())),
           Text('${_money(d.originalBalanceCents-p.outstandingCents)} repaid of ${_money(d.originalBalanceCents)}'),
           Text('Default payment: ${_money(d.defaultPaymentCents)} • ${_debtFrequencyText(d.paymentFrequency)}'),
           Text('Future payments remaining: ${p.futurePayments.length}'),
@@ -819,7 +819,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     return ListView(padding:const EdgeInsets.all(12),children:[
       Text('Appearance',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
       Card(child:Column(children:[
-        ListTile(leading:const Icon(Icons.palette_outlined),title:const Text('App layout / design'),subtitle:Text(layoutNames[widget.store.layoutStyle.clamp(0,8)])),
+        ListTile(leading:const Icon(Icons.palette_outlined),title:const Text('App layout / design'),subtitle:Text(layoutNames[widget.store.layoutStyle.clamp(0,8).toInt()])),
         Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<int>(
           value:widget.store.layoutStyle,decoration:const InputDecoration(labelText:'Design'),
           items:[for(var i=0;i<layoutNames.length;i++)DropdownMenuItem(value:i,child:Text(layoutNames[i]))],

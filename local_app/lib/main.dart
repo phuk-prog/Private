@@ -70,21 +70,39 @@ class _PinGate extends StatefulWidget {
 class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   bool unlocked=false;
   bool wasBackgrounded=false;
+  int failedAttempts=0;
+  DateTime? retryAfter, backgroundedAt;
   final pin=TextEditingController();
   @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;}
   @override void dispose(){WidgetsBinding.instance.removeObserver(this);pin.dispose();super.dispose();}
   @override void didChangeAppLifecycleState(AppLifecycleState state){
-    if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive){wasBackgrounded=true;}
+    if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive){
+      wasBackgrounded=true; backgroundedAt=DateTime.now();
+      if(widget.store.lockTimeoutSeconds==0&&widget.store.pinEnabled){pin.clear();setState(()=>unlocked=false);}
+    }
+    if(state==AppLifecycleState.detached&&widget.store.pinEnabled&&widget.store.lockTimeoutSeconds<0){
+      pin.clear(); if(mounted)setState(()=>unlocked=false);
+    }
     if(state==AppLifecycleState.resumed&&wasBackgrounded&&widget.store.pinEnabled){
-      pin.clear();
-      setState(()=>unlocked=false);
+      final timeout=widget.store.lockTimeoutSeconds;
+      final elapsed=backgroundedAt==null?0:DateTime.now().difference(backgroundedAt!).inSeconds;
+      if(timeout>0&&elapsed>=timeout){pin.clear();setState(()=>unlocked=false);}
       wasBackgrounded=false;
     }
   }
   void check(){
+    if(retryAfter!=null&&DateTime.now().isBefore(retryAfter!)){
+      final seconds=retryAfter!.difference(DateTime.now()).inSeconds+1;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Try again in $seconds seconds.')));return;
+    }
     final salt=widget.store.pinSalt, hash=widget.store.pinHash;
-    if(salt!=null&&hash!=null&&PinSecurity.verify(pin.text.trim(),salt,hash)){setState(()=>unlocked=true);}
-    else ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Incorrect PIN')));
+    if(salt!=null&&hash!=null&&PinSecurity.verify(pin.text.trim(),salt,hash)){
+      failedAttempts=0;retryAfter=null;setState(()=>unlocked=true);
+    } else {
+      failedAttempts++;
+      if(failedAttempts>=5){retryAfter=DateTime.now().add(const Duration(seconds:30));failedAttempts=0;}
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Incorrect PIN')));
+    }
   }
   @override Widget build(BuildContext context){
     if(unlocked)return MoneyCalendarHome(store:widget.store,onAppSettingsChanged:widget.onAppSettingsChanged);

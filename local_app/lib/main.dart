@@ -139,7 +139,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                   _RecurringTab(store: widget.store, onChanged: _refresh),
                   _ReconcileTab(store: widget.store, onChanged: _refresh),
                   _DebtsTab(store: widget.store, onChanged: _refresh),
-                  _SettingsTab(store: widget.store, onImport: _importExcel),
+                  _SettingsTab(store: widget.store, onImport: _importExcel, onChanged: _refresh),
                 ]),
       bottomNavigationBar: imported ? NavigationBar(
         selectedIndex: tab,
@@ -192,7 +192,11 @@ class _CalendarTab extends StatelessWidget {
     final firstWeekday = DateTime(selectedMonth.year, selectedMonth.month, 1).weekday;
     final now = DateTime.now();
     return ListView(padding: const EdgeInsets.all(10), children: [
-      Card(child: ListTile(title: const Text('Opening balance'), trailing: Text(_money(projection.openingBalanceCents), style: Theme.of(context).textTheme.titleLarge))),
+      Card(child: ListTile(
+        title: const Text('Opening balance'),
+        subtitle: projection.openingBalanceCents == null ? const Text('No balance entered yet') : null,
+        trailing: Text(_money(projection.openingBalanceCents), style: Theme.of(context).textTheme.titleLarge),
+      )),
       Row(children: [
         IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month - 1, 1)), icon: const Icon(Icons.chevron_left)),
         Expanded(child: Center(child: Text(_monthName(selectedMonth), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)))),
@@ -215,19 +219,34 @@ class _CalendarTab extends StatelessWidget {
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: today ? const Color(0xFFFFE28A) : Colors.white,
-              border: Border.all(color: d.lowBalance ? Colors.red : const Color(0xFF9FC2DD), width: d.lowBalance ? 2 : 1),
+              border: Border.all(color: d.lowBalance ? Colors.yellow.shade700 : const Color(0xFF9FC2DD), width: d.lowBalance ? 2 : 1),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${d.date.day}', style: const TextStyle(fontWeight: FontWeight.bold)),
               for (final e in d.events.take(2)) Text('${e.name} ${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}', maxLines:1, overflow:TextOverflow.ellipsis, style: TextStyle(fontSize:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
+              if (d.events.length > 2) Text('+${d.events.length - 2} more', style: const TextStyle(fontSize:7,fontWeight:FontWeight.w600)),
               const Spacer(),
-              const Text('End', style: TextStyle(fontSize:7,color:Colors.black54)),
-              Text(_money(d.closingBalanceCents), style: TextStyle(fontSize:8,fontWeight:FontWeight.bold,color:d.lowBalance?Colors.red:const Color(0xFF123C63))),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF123C63),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('End', style: TextStyle(fontSize:7,color:Colors.white70)),
+                  Text(_money(d.closingBalanceCents), maxLines:1, overflow:TextOverflow.ellipsis, style: const TextStyle(fontSize:8,fontWeight:FontWeight.bold,color:Colors.white)),
+                ]),
+              ),
             ]),
           );
         },
       ),
-      Card(child: ListTile(title: const Text('Closing balance'), trailing: Text(_money(projection.closingBalanceCents), style: Theme.of(context).textTheme.titleLarge))),
+      Card(child: ListTile(
+        title: const Text('Closing balance'),
+        subtitle: projection.closingBalanceCents == null ? const Text('No balance entered yet') : null,
+        trailing: Text(_money(projection.closingBalanceCents), style: Theme.of(context).textTheme.titleLarge),
+      )),
       Card(color: const Color(0xFFFFF7DD), child: ListTile(
         title: const Text('Low balance alert'),
         subtitle: Text('Alert me below ${_money(store.lowBalanceThresholdCents)}'),
@@ -507,7 +526,8 @@ class _DebtsTabState extends State<_DebtsTab>{
 class _SettingsTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onImport;
-  const _SettingsTab({required this.store, required this.onImport});
+  final VoidCallback onChanged;
+  const _SettingsTab({required this.store, required this.onImport, required this.onChanged});
   @override State<_SettingsTab> createState()=>_SettingsTabState();
 }
 class _SettingsTabState extends State<_SettingsTab>{
@@ -540,6 +560,27 @@ class _SettingsTabState extends State<_SettingsTab>{
       leading:Icon(Icons.wifi_off),
       title:Text('Offline-first'),
       subtitle:Text('Financial data stays on your devices. No cloud account, telemetry or server is required.')
+    )),
+    Card(child:ListTile(
+      leading:const Icon(Icons.warning_amber_outlined),
+      title:const Text('Low balance threshold'),
+      subtitle:Text('Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}'),
+      trailing:TextButton(onPressed:() async {
+        final c=TextEditingController(text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2));
+        final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(
+          title:const Text('Low balance threshold'),
+          content:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:const InputDecoration(labelText:'Amount £')),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
+            FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text.trim())),child:const Text('Save')),
+          ],
+        ));
+        if(v!=null){
+          widget.store.setLowBalanceThresholdCents((v*100).round());
+          widget.onChanged();
+          if(mounted)setState((){});
+        }
+      }, child:const Text('Change')),
     )),
     Card(child:ListTile(
       leading:const Icon(Icons.lock_outline),
@@ -579,7 +620,7 @@ class _SettingsTabState extends State<_SettingsTab>{
 }
 
 String _money(int? cents) {
-  if (cents == null) return '—';
+  if (cents == null) return '£0.00';
   final sign = cents < 0 ? '-' : '';
   final abs = cents.abs();
   return '$sign£${(abs / 100).toStringAsFixed(2)}';

@@ -1020,7 +1020,7 @@ class _SettingsTabState extends State<_SettingsTab>{
           leading:const Icon(Icons.sync),title:const Text('Device sync'),
           subtitle:Text(widget.store.lastSyncAt==null
             ? 'Create or import a local sync file. Direct Wi-Fi pairing remains disabled while the app has no network permission.'
-            : 'Last synced ${_dateText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
+            : 'Last synced ${_dateText(widget.store.lastSyncAt!)} ${_timeText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
         ),
         ButtonBar(children:[
           TextButton(onPressed:()async{final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){widget.store.setLastSync(DateTime.now(),'Created sync file');setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sync file saved')));}},child:const Text('Create sync file')),
@@ -1061,6 +1061,7 @@ class _SettingsTabState extends State<_SettingsTab>{
 }
 
 String _regionLabel(String r)=>r=='scotland'?'Scotland':r=='northern_ireland'?'Northern Ireland':'England & Wales';
+String _timeText(DateTime d)=>'${d.hour.toString().padLeft(2,'0')}:${d.minute.toString().padLeft(2,'0')}';
 
 String _money(int? cents) {
   if (cents == null) return '${_currencySymbol}0.00';

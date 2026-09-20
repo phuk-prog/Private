@@ -6,7 +6,7 @@ This file is the handoff document for continuing development of the exact Money 
 - Private GitHub repo: `phuk-prog/Private`
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
-- Current app line: v0.2.x
+- Current app line: v0.3.x
 - Android and Windows builds are produced by:
   `.github/workflows/local-only-build.yml`
 
@@ -47,7 +47,8 @@ These are non-negotiable:
 - Month navigation.
 - Clearly highlight today's date.
 - Clearly indicate the current month.
-- Show opening balance, closing balance, lowest balance and low-balance threshold.
+- Show monthly opening balance above the calendar, monthly closing balance below it, and an editable low-balance threshold below the calendar.
+- Each day cell shows its end-of-day balance.
 - Day cells show events and running/closing balance.
 - Incoming amounts visually positive/green.
 - Outgoing amounts visually negative/red.
@@ -55,24 +56,32 @@ These are non-negotiable:
 
 ### Recurring
 - Add/edit/delete recurring payments.
-- Monthly or Every 4 weeks.
-- Every 4 weeks requires an explicit known payment date.
-- Existing 4-week payments must display and allow editing of that date.
+- Frequencies: weekly, every 2 weeks, monthly, every 4 weeks, quarterly, yearly, and custom.
+- Custom supports an interval in days, weeks, or months; custom controls only appear when Custom is selected.
+- Every 4 weeks means exactly every 28 days and requires an explicit known payment date.
+- Non-monthly schedules use an explicit known/first payment date.
 - Working-day rule is editable.
 
 ### Balance
 - Add balance anchors/reconciliations.
-- Anchor is the confirmed balance for that date.
+- Accounts appear only after the user taps Add account and chooses an account type.
+- The user enters each current account balance; Save balance check adds them to create the confirmed combined balance anchor for that date.
 
 ### Debts
 - Local debt and repayment tracking.
-- Repayments capped at remaining balance.
+- Each debt has total owed, default payment, payment frequency, and first/default payment date.
+- Default payment is assumed for each future occurrence unless that individual payment is overridden.
+- Show outstanding balance, future payment count/list, estimated payoff timing/date, and the final capped payment.
+- Repayments must never exceed remaining debt.
 
 ### Settings
 - Offline-only information.
+- Local 4- or 6-digit PIN lock; PIN must not sync to other devices.
+- Local device sync via export/import of the SQLite data file; no cloud database.
 - Import Excel locally.
 - Export local SQLite backup.
 - Restore local SQLite backup.
+- In-place signed app updates should preserve local data.
 
 ## Visual direction
 The app should retain the visual language of the original workbook, modernised for phone:
@@ -123,3 +132,12 @@ Tell ChatGPT:
 For code changes, ChatGPT should inspect the current files in `local_app/` before editing rather than relying on remembered snippets.
 
 For visual changes, do not modify the Flutter app until the user approves the mockup.
+
+
+## Approved v0.3 screen decisions (20 Sep 2026)
+- Calendar: Monday-Sunday columns side by side; monthly opening balance at top; closing balance below the calendar; every day shows its end-of-day balance; remove the separate lowest-balance card; editable low-balance threshold below the calendar.
+- Recurring: weekly, every 2 weeks, monthly, every 4 weeks, quarterly, yearly and custom. Custom interval fields only appear when Custom is selected and support days/weeks/months. Recurring payments are editable.
+- Balance correction: accounts are added explicitly with Add account; each added account gets a balance field; saving sums all accounts into the balance anchor. Copy: "Enter the current balances for every account below."
+- Debts: add debts with total owed, default payment, frequency and first payment date. Default payment is assumed for every future payment; an individual payment can be overridden for a particular occurrence. Show outstanding balance, future payment count, projected payoff date and final capped payment.
+- Settings: local PIN lock (4 or 6 digits), local device-to-device sync via exported/imported database file, backup/restore, and easy in-place signed APK update guidance.
+- App version line updated to v0.3.0.

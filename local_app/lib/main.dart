@@ -1,11 +1,13 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
 
 import 'backup_service.dart';
 import 'database.dart';
 import 'engine.dart';
 import 'excel_importer.dart';
 import 'models.dart';
+import 'security.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,8 +25,43 @@ class MoneyCalendarApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Money Calendar',
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF355A7A)), useMaterial3: true),
-      home: MoneyCalendarHome(store: store),
+      home: _PinGate(store: store),
     );
+  }
+}
+
+
+class _PinGate extends StatefulWidget {
+  final LocalDatabase store;
+  const _PinGate({required this.store});
+  @override State<_PinGate> createState()=>_PinGateState();
+}
+class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
+  bool unlocked=false;
+  bool wasBackgrounded=false;
+  final pin=TextEditingController();
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);pin.dispose();super.dispose();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){
+    if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive){wasBackgrounded=true;}
+    if(state==AppLifecycleState.resumed&&wasBackgrounded&&widget.store.pinEnabled){
+      pin.clear();
+      setState(()=>unlocked=false);
+      wasBackgrounded=false;
+    }
+  }
+  void check(){
+    final salt=widget.store.pinSalt, hash=widget.store.pinHash;
+    if(salt!=null&&hash!=null&&PinSecurity.verify(pin.text.trim(),salt,hash)){setState(()=>unlocked=true);}
+    else ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Incorrect PIN')));
+  }
+  @override Widget build(BuildContext context){
+    if(unlocked)return MoneyCalendarHome(store:widget.store);
+    return Scaffold(body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:360),child:Card(margin:const EdgeInsets.all(24),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Icon(Icons.lock,size:48),Text('Money Calendar',style:Theme.of(context).textTheme.headlineSmall),const SizedBox(height:12),
+      TextField(controller:pin,autofocus:true,obscureText:true,maxLength:6,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN'),onSubmitted:(_)=>check()),
+      SizedBox(width:double.infinity,child:FilledButton(onPressed:check,child:const Text('Unlock')))
+    ]))))));
   }
 }
 
@@ -98,10 +135,10 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           : !imported
               ? _Welcome(onImport: _importExcel, onStartFresh: () { widget.store.setImportedExcel(); _refresh(); })
               : IndexedStack(index: tab, children: [
-                  _CalendarTab(projection: projection!, selectedMonth: selectedMonth, onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); }),
+                  _CalendarTab(store: widget.store, projection: projection!, selectedMonth: selectedMonth, onChanged: _refresh, onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); }),
                   _RecurringTab(store: widget.store, onChanged: _refresh),
                   _ReconcileTab(store: widget.store, onChanged: _refresh),
-                  _DebtsTab(store: widget.store),
+                  _DebtsTab(store: widget.store, onChanged: _refresh),
                   _SettingsTab(store: widget.store, onImport: _importExcel),
                 ]),
       bottomNavigationBar: imported ? NavigationBar(
@@ -143,51 +180,66 @@ class _Welcome extends StatelessWidget {
 }
 
 class _CalendarTab extends StatelessWidget {
+  final LocalDatabase store;
   final MonthProjection projection;
   final DateTime selectedMonth;
   final ValueChanged<DateTime> onMonthChanged;
-  const _CalendarTab({required this.projection, required this.selectedMonth, required this.onMonthChanged});
+  final VoidCallback onChanged;
+  const _CalendarTab({required this.store, required this.projection, required this.selectedMonth, required this.onMonthChanged, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     final firstWeekday = DateTime(selectedMonth.year, selectedMonth.month, 1).weekday;
-    return ListView(padding: const EdgeInsets.all(12), children: [
+    final now = DateTime.now();
+    return ListView(padding: const EdgeInsets.all(10), children: [
+      Card(child: ListTile(title: const Text('Opening balance'), trailing: Text(_money(projection.openingBalanceCents), style: Theme.of(context).textTheme.titleLarge))),
       Row(children: [
         IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month - 1, 1)), icon: const Icon(Icons.chevron_left)),
-        Expanded(child: Center(child: Text(_monthName(selectedMonth), style: Theme.of(context).textTheme.titleLarge))),
+        Expanded(child: Center(child: Text(_monthName(selectedMonth), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)))),
         IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month + 1, 1)), icon: const Icon(Icons.chevron_right)),
       ]),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        _Metric('Opening', _money(projection.openingBalanceCents)),
-        _Metric('Month end', _money(projection.closingBalanceCents)),
-        _Metric('Lowest', _money(projection.lowestBalanceCents)),
-        _Metric('Low limit', _money(projection.thresholdCents)),
-      ]),
-      const SizedBox(height: 12),
+      Container(color: const Color(0xFF123C63), child: Row(children: [
+        for (final x in const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical:8), child: Text(x,textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.bold))))
+      ])),
       GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: .72, crossAxisSpacing: 3, mainAxisSpacing: 3),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: .55, crossAxisSpacing: 2, mainAxisSpacing: 2),
         itemCount: (firstWeekday - 1) + projection.days.length,
         itemBuilder: (context, index) {
-          if (index < firstWeekday - 1) return const SizedBox.shrink();
+          if (index < firstWeekday - 1) return Container(color: const Color(0xFFEAF4FB));
           final d = projection.days[index - (firstWeekday - 1)];
+          final today = sameDay(d.date, now);
           return Container(
-            padding: const EdgeInsets.all(5),
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              border: Border.all(color: d.lowBalance ? Theme.of(context).colorScheme.error : Theme.of(context).dividerColor),
-              borderRadius: BorderRadius.circular(8),
-              color: d.closingBalanceCents != null && d.closingBalanceCents! < 0 ? Theme.of(context).colorScheme.errorContainer : null,
+              color: today ? const Color(0xFFFFE28A) : Colors.white,
+              border: Border.all(color: d.lowBalance ? Colors.red : const Color(0xFF9FC2DD), width: d.lowBalance ? 2 : 1),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${d.date.day}', style: const TextStyle(fontWeight: FontWeight.bold)),
-              for (final e in d.events.take(2)) Text('${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)} ${e.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9)),
+              for (final e in d.events.take(2)) Text('${e.name} ${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}', maxLines:1, overflow:TextOverflow.ellipsis, style: TextStyle(fontSize:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
               const Spacer(),
-              Text(_money(d.closingBalanceCents), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+              const Text('End', style: TextStyle(fontSize:7,color:Colors.black54)),
+              Text(_money(d.closingBalanceCents), style: TextStyle(fontSize:8,fontWeight:FontWeight.bold,color:d.lowBalance?Colors.red:const Color(0xFF123C63))),
             ]),
           );
         },
       ),
+      Card(child: ListTile(title: const Text('Closing balance'), trailing: Text(_money(projection.closingBalanceCents), style: Theme.of(context).textTheme.titleLarge))),
+      Card(color: const Color(0xFFFFF7DD), child: ListTile(
+        title: const Text('Low balance alert'),
+        subtitle: Text('Alert me below ${_money(store.lowBalanceThresholdCents)}'),
+        trailing: TextButton(onPressed: () async {
+          final c=TextEditingController(text:(store.lowBalanceThresholdCents/100).toStringAsFixed(2));
+          final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(title:const Text('Low balance alert'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount £')),actions:[
+            TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
+            FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text)),child:const Text('Save')),
+          ]));
+          if(v!=null){store.setLowBalanceThresholdCents((v*100).round());onChanged();}
+        }, child: const Text('Change')),
+      )),
     ]);
   }
 }
@@ -204,102 +256,325 @@ class _RecurringTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onChanged;
   const _RecurringTab({required this.store, required this.onChanged});
-  @override
-  State<_RecurringTab> createState() => _RecurringTabState();
+  @override State<_RecurringTab> createState() => _RecurringTabState();
 }
-
 class _RecurringTabState extends State<_RecurringTab> {
-  final name = TextEditingController();
-  final amount = TextEditingController();
-  int dueDay = 1;
-  String frequency = 'monthly';
-  String rule = 'exact';
+  final name=TextEditingController(), amount=TextEditingController(), customEvery=TextEditingController(text:'1');
+  int dueDay=1; String frequency='monthly', rule='exact', customUnit='days'; DateTime? startDate; int? editingId;
+  static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom'};
 
-  @override
-  Widget build(BuildContext context) {
-    final rows = widget.store.recurringPayments();
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      Card(child: Padding(padding: const EdgeInsets.all(12), child: Wrap(spacing: 8, runSpacing: 8, children: [
-        SizedBox(width: 220, child: TextField(controller: name, decoration: const InputDecoration(labelText: 'Name'))),
-        SizedBox(width: 140, child: TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount £', helperText: 'Use - for outgoing'))),
-        DropdownButton<String>(value: frequency, items: const [DropdownMenuItem(value: 'monthly', child: Text('Monthly')), DropdownMenuItem(value: 'every_4_weeks', child: Text('Every 4 weeks'))], onChanged: (v) => setState(() => frequency = v!)),
-        if (frequency == 'monthly') DropdownButton<int>(value: dueDay, items: [for (var i=1;i<=31;i++) DropdownMenuItem(value:i, child:Text('Day $i'))], onChanged: (v)=>setState(()=>dueDay=v!)),
-        DropdownButton<String>(value: rule, items: const [
-          DropdownMenuItem(value:'exact', child:Text('Exact date')),
-          DropdownMenuItem(value:'next_working_day', child:Text('Next working day')),
-          DropdownMenuItem(value:'previous_working_day', child:Text('Previous working day')),
-          DropdownMenuItem(value:'first_working_day', child:Text('First working day')),
-          DropdownMenuItem(value:'last_working_day', child:Text('Last working day')),
-        ], onChanged:(v)=>setState(()=>rule=v!)),
-        FilledButton(onPressed: () {
-          final pounds = double.tryParse(amount.text.trim());
-          if (name.text.trim().isEmpty || pounds == null) return;
-          widget.store.addRecurring(RecurringPayment(name:name.text.trim(), amountCents:(pounds*100).round(), frequency:frequency, dueDay:frequency=='monthly'?dueDay:null, startDate:frequency=='every_4_weeks'?DateTime.now():null, workingDayRule:rule));
-          name.clear(); amount.clear(); widget.onChanged(); setState((){});
-        }, child: const Text('Add')),
+  void edit(RecurringPayment r){
+    name.text=r.name; amount.text=(r.amountCents/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
+    setState((){editingId=r.id;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;});
+  }
+  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;dueDay=1;frequency='monthly';rule='exact';customUnit='days';startDate=null;});}
+  Future<void> pickDate() async {final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:startDate??DateTime.now());if(x!=null)setState(()=>startDate=x);}
+  void save(){
+    final p=double.tryParse(amount.text.trim()), ce=int.tryParse(customEvery.text.trim());
+    if(name.text.trim().isEmpty||p==null)return;
+    if(frequency!='monthly'&&startDate==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Choose a known / first payment date.')));return;}
+    if(frequency=='custom'&&(ce==null||ce<=0))return;
+    final item=RecurringPayment(id:editingId,name:name.text.trim(),amountCents:(p*100).round(),frequency:frequency,dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?null:startDate,workingDayRule:rule,customEvery:frequency=='custom'?ce:null,customUnit:frequency=='custom'?customUnit:null);
+    if(editingId==null)widget.store.addRecurring(item);else widget.store.updateRecurring(item);
+    widget.onChanged(); reset();
+  }
+
+  @override Widget build(BuildContext context){
+    final rows=widget.store.recurringPayments();
+    return ListView(padding:const EdgeInsets.all(12),children:[
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(editingId==null?'Add recurring payment':'Edit recurring payment',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),TextField(controller:name,decoration:const InputDecoration(labelText:'Payment name')),
+        const SizedBox(height:8),TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount £',helperText:'Use - for outgoing')),
+        const SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Frequency'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
+        if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:const InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
+        if(frequency!='monthly')OutlinedButton.icon(onPressed:pickDate,icon:const Icon(Icons.calendar_today),label:Text(startDate==null?'Choose known / first payment date':'First payment: ${_dateText(startDate!)}')),
+        if(frequency=='custom')...[
+          const SizedBox(height:8),
+          Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Every'))),const SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:const InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])
+        ],
+        const SizedBox(height:8),DropdownButtonFormField<String>(value:rule,decoration:const InputDecoration(labelText:'Working-day rule'),items:const[
+          DropdownMenuItem(value:'exact',child:Text('Exact date')),DropdownMenuItem(value:'next_working_day',child:Text('Next working day')),DropdownMenuItem(value:'previous_working_day',child:Text('Previous working day')),DropdownMenuItem(value:'first_working_day',child:Text('First working day')),DropdownMenuItem(value:'last_working_day',child:Text('Last working day'))
+        ],onChanged:(v)=>setState(()=>rule=v!)),
+        const SizedBox(height:8),FilledButton(onPressed:save,child:Text(editingId==null?'Add payment':'Save changes')),if(editingId!=null)TextButton(onPressed:reset,child:const Text('Cancel'))
       ]))),
-      for (final r in rows) ListTile(
-        title: Text(r.name),
-        subtitle: Text('${_money(r.amountCents)} • ${r.frequency.replaceAll('_', ' ')} • ${r.workingDayRule.replaceAll('_', ' ')}'),
-        trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () { if (r.id != null) widget.store.deleteRecurring(r.id!); widget.onChanged(); setState((){}); }),
-      ),
+      for(final r in rows)Card(child:ListTile(
+        title:Text(r.name),
+        subtitle:Text('${_money(r.amountCents)} • ${_frequencyText(r)}'),
+        trailing:Wrap(children:[IconButton(icon:const Icon(Icons.edit),onPressed:()=>edit(r)),IconButton(icon:const Icon(Icons.delete_outline),onPressed:(){if(r.id!=null)widget.store.deleteRecurring(r.id!);widget.onChanged();setState((){});})])
+      ))
     ]);
   }
 }
 
 class _ReconcileTab extends StatefulWidget {
-  final LocalDatabase store;
-  final VoidCallback onChanged;
+  final LocalDatabase store; final VoidCallback onChanged;
   const _ReconcileTab({required this.store, required this.onChanged});
-  @override
-  State<_ReconcileTab> createState() => _ReconcileTabState();
+  @override State<_ReconcileTab> createState()=>_ReconcileTabState();
 }
+class _Acct {String type,name; final c=TextEditingController(); _Acct(this.type,this.name);}
+class _ReconcileTabState extends State<_ReconcileTab>{
+  DateTime date=DateTime.now(); final accounts=<_Acct>[];
+  int get total=>accounts.fold(0,(s,a)=>s+((double.tryParse(a.c.text)??0)*100).round());
 
-class _ReconcileTabState extends State<_ReconcileTab> {
-  final balance = TextEditingController();
-  DateTime date = DateTime.now();
-  @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
-    Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Balance check', style: Theme.of(context).textTheme.titleLarge),
-      const Text('Enter the real combined balance. This becomes the trusted anchor for forecasts after this date.'),
-      const SizedBox(height: 12),
-      TextButton.icon(onPressed: () async { final x = await showDatePicker(context: context, firstDate: DateTime(2000), lastDate: DateTime(2100), initialDate: date); if (x != null) setState(()=>date=x); }, icon: const Icon(Icons.calendar_today), label: Text('${date.day}/${date.month}/${date.year}')),
-      TextField(controller: balance, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Combined balance £')),
-      const SizedBox(height: 8),
-      FilledButton(onPressed: () { final v=double.tryParse(balance.text); if(v==null)return; widget.store.addAnchor(BalanceAnchor(date:date,totalCents:(v*100).round())); balance.clear(); widget.onChanged(); setState((){}); }, child: const Text('Save balance check')),
+  Future<void> addAccount() async {
+    String type='current'; final n=TextEditingController();
+    final x=await showDialog<List<String>>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
+      title:const Text('Add account'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Account type'),items:const[
+          DropdownMenuItem(value:'current',child:Text('Current account')),
+          DropdownMenuItem(value:'savings',child:Text('Savings')),
+          DropdownMenuItem(value:'credit_card',child:Text('Credit card')),
+          DropdownMenuItem(value:'cash',child:Text('Cash')),
+          DropdownMenuItem(value:'other',child:Text('Other'))
+        ],onChanged:(v)=>setD(()=>type=v!)),
+        const SizedBox(height:8),
+        TextField(controller:n,decoration:const InputDecoration(labelText:'Account name (optional)'))
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,[type,n.text.trim()]),child:const Text('Add account'))]
+    )));
+    if(x!=null)setState(()=>accounts.add(_Acct(x[0],x[1].isEmpty?_acctLabel(x[0]):x[1])));
+  }
+
+  void save(){
+    if(accounts.isEmpty||accounts.any((a)=>double.tryParse(a.c.text)==null))return;
+    widget.store.saveBalanceCheck(date,[for(final a in accounts)BalanceAccountEntry(date:date,accountType:a.type,accountName:a.name,amountCents:(double.parse(a.c.text)*100).round())]);
+    accounts.clear();widget.onChanged();setState((){});
+  }
+
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
+    Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text('Balance correction',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+      const Text('Enter the current balances for every account below.'),
+      const SizedBox(height:10),
+      OutlinedButton.icon(onPressed:()async{final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:date);if(x!=null)setState(()=>date=x);},icon:const Icon(Icons.calendar_today),label:Text(_dateText(date))),
+      OutlinedButton.icon(onPressed:addAccount,icon:const Icon(Icons.add),label:const Text('Add account')),
+      if(accounts.isEmpty)const Padding(padding:EdgeInsets.all(18),child:Text('No accounts added yet.\nTap “Add account” to start.',textAlign:TextAlign.center)),
+      for(var i=0;i<accounts.length;i++)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(children:[
+        Row(children:[Expanded(child:Text('Account balance ${i+1} • ${accounts[i].name}',style:const TextStyle(fontWeight:FontWeight.bold))),IconButton(icon:const Icon(Icons.close),onPressed:()=>setState(()=>accounts.removeAt(i)))]),
+        TextField(controller:accounts[i].c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Current balance £'),onChanged:(_)=>setState((){}))
+      ]))),
+      ListTile(title:const Text('Combined total'),trailing:Text(_money(total),style:Theme.of(context).textTheme.titleLarge)),
+      FilledButton(onPressed:accounts.isNotEmpty?save:null,child:const Text('Save balance check'))
     ]))),
-    for (final a in widget.store.anchors().reversed) ListTile(title: Text('${a.date.day}/${a.date.month}/${a.date.year}'), trailing: Text(_money(a.totalCents))),
+    const SizedBox(height:8),
+    Text('Balance check history',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+    for(final a in widget.store.anchors().reversed)ListTile(title:Text(_dateText(a.date)),subtitle:const Text('Combined account balance'),trailing:Text(_money(a.totalCents)))
   ]);
 }
 
-class _DebtsTab extends StatelessWidget {
-  final LocalDatabase store;
-  const _DebtsTab({required this.store});
-  @override
-  Widget build(BuildContext context) {
-    final debts = store.debts();
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      for (final d in debts) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(d.name, style: Theme.of(context).textTheme.titleMedium),
-        Text('Original: ${_money(d.originalBalanceCents)}'),
-        for(final p in d.repayments) Text('${p.date.day}/${p.date.month}/${p.date.year}: ${_money(p.amountCents)} (${p.status})'),
+class _DebtsTab extends StatefulWidget{
+  final LocalDatabase store; final VoidCallback onChanged;
+  const _DebtsTab({required this.store, required this.onChanged});
+  @override State<_DebtsTab> createState()=>_DebtsTabState();
+}
+class _DebtsTabState extends State<_DebtsTab>{
+  final name=TextEditingController(), total=TextEditingController(), payment=TextEditingController();
+  String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
+
+  void reset(){
+    name.clear(); total.clear(); payment.clear();
+    setState((){frequency='monthly';first=DateTime.now();editingId=null;});
+  }
+
+  void editDebt(Debt d){
+    name.text=d.name;
+    total.text=(d.originalBalanceCents/100).toStringAsFixed(2);
+    payment.text=(d.defaultPaymentCents/100).toStringAsFixed(2);
+    setState((){frequency=d.paymentFrequency;first=d.paymentStartDate;editingId=d.id;});
+  }
+
+  void saveDebt(){
+    final t=double.tryParse(total.text),p=double.tryParse(payment.text);
+    if(name.text.trim().isEmpty||t==null||p==null||t<=0||p<=0)return;
+    if(editingId==null){
+      widget.store.insertDebt(name.text.trim(),(t*100).round(),(p*100).round(),paymentFrequency:frequency,paymentStartDate:first);
+    } else {
+      final old=widget.store.debts().firstWhere((d)=>d.id==editingId);
+      widget.store.updateDebt(Debt(
+        id:old.id,
+        name:name.text.trim(),
+        originalBalanceCents:(t*100).round(),
+        defaultPaymentCents:(p*100).round(),
+        paymentFrequency:frequency,
+        paymentStartDate:first,
+        customEvery:old.customEvery,
+        customUnit:old.customUnit,
+        active:old.active,
+        repayments:old.repayments,
+      ));
+    }
+    widget.onChanged(); reset();
+  }
+
+  Future<void> deleteDebt(Debt d) async {
+    if(d.id==null)return;
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:Text('Delete ${d.name}?'),
+      content:const Text('This also deletes its saved payment overrides.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Delete'))
+      ]
+    ));
+    if(ok==true){widget.store.deleteDebt(d.id!);widget.onChanged();if(editingId==d.id)reset();setState((){});}
+  }
+
+  Future<void> change(Debt d)async{
+    final plan=allDebtPayments(d);if(plan.isEmpty)return;
+    var selected=plan.firstWhere((p)=>!p.date.isBefore(day(DateTime.now())),orElse:()=>plan.last).date;
+    final c=TextEditingController(text:(plan.firstWhere((x)=>sameDay(x.date,selected)).amountCents/100).toStringAsFixed(2));
+    final ok=await showDialog<bool>(context:context,builder:(context)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
+      title:Text('Change payment • ${d.name}'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<DateTime>(value:selected,decoration:const InputDecoration(labelText:'Payment date'),items:[
+          for(final x in plan)DropdownMenuItem(value:x.date,child:Text('${_dateText(x.date)} • ${_money(x.amountCents)}'))
+        ],onChanged:(v){if(v!=null)setD((){selected=v;c.text=(plan.firstWhere((x)=>sameDay(x.date,v)).amountCents/100).toStringAsFixed(2);});}),
+        const SizedBox(height:8),
+        TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Actual payment £',helperText:'Change this payment only; later payments return to the default.'))
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),
+        if(d.repayments.any((p)=>sameDay(p.date,selected)))TextButton(onPressed:(){widget.store.deleteRepayment(d.id!,selected);Navigator.pop(context,true);},child:const Text('Use default')),
+        FilledButton(onPressed:(){
+          final v=double.tryParse(c.text);
+          if(v!=null&&v>=0&&d.id!=null){widget.store.upsertRepayment(d.id!,selected,(v*100).round());Navigator.pop(context,true);}
+        },child:const Text('Save payment'))
+      ]
+    )));
+    if(ok==true){widget.onChanged();setState((){});}
+  }
+
+  @override Widget build(BuildContext context){
+    final ds=widget.store.debts();
+    return ListView(padding:const EdgeInsets.all(12),children:[
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(editingId==null?'Add a debt':'Edit debt',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        TextField(controller:name,decoration:const InputDecoration(labelText:'Debt name')),
+        const SizedBox(height:8),
+        TextField(controller:total,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Total amount owed £')),
+        const SizedBox(height:8),
+        TextField(controller:payment,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Default payment £')),
+        const SizedBox(height:8),
+        DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Default payment frequency'),items:const[
+          DropdownMenuItem(value:'weekly',child:Text('Weekly')),
+          DropdownMenuItem(value:'every_2_weeks',child:Text('Every 2 weeks')),
+          DropdownMenuItem(value:'monthly',child:Text('Monthly')),
+          DropdownMenuItem(value:'every_4_weeks',child:Text('Every 4 weeks')),
+          DropdownMenuItem(value:'quarterly',child:Text('Quarterly')),
+          DropdownMenuItem(value:'yearly',child:Text('Yearly'))
+        ],onChanged:(v)=>setState(()=>frequency=v!)),
+        OutlinedButton.icon(onPressed:()async{
+          final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:first);
+          if(x!=null)setState(()=>first=x);
+        },icon:const Icon(Icons.calendar_today),label:Text('First payment: ${_dateText(first)}')),
+        FilledButton(onPressed:saveDebt,child:Text(editingId==null?'Add debt':'Save debt')),
+        if(editingId!=null)TextButton(onPressed:reset,child:const Text('Cancel editing'))
       ]))),
-      if (debts.isEmpty) const Center(child: Text('No debts recorded.')),
+      for(final d in ds)Builder(builder:(context){
+        final p=projectDebt(d,DateTime.now());
+        final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
+        return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Row(children:[
+            Expanded(child:Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),
+            IconButton(icon:const Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
+            IconButton(icon:const Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
+          ]),
+          Text('Outstanding: ${_money(p.outstandingCents)}'),
+          Text('Default payment: ${_money(d.defaultPaymentCents)} • ${_debtFrequencyText(d.paymentFrequency)}'),
+          Text('Future payments remaining: ${p.futurePayments.length}'),
+          Text('Estimated payoff: ${p.payoffDate==null?'—':'${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}'),
+          Text('Estimated final payment: ${_money(last)}'),
+          const SizedBox(height:8),
+          FilledButton.tonal(onPressed:()=>change(d),child:const Text('Change a payment')),
+          ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
+            for(final x in p.futurePayments)ListTile(
+              dense:true,
+              leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
+              title:Text(_dateText(x.date)),
+              subtitle:x.overridden?const Text('Changed from default'):null,
+              trailing:Text(_money(x.amountCents))
+            )
+          ])
+        ])));
+      })
     ]);
   }
 }
 
-class _SettingsTab extends StatelessWidget {
+class _SettingsTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onImport;
   const _SettingsTab({required this.store, required this.onImport});
-  @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
-    const Card(child: ListTile(leading: Icon(Icons.wifi_off), title: Text('Offline-only'), subtitle: Text('No account, server, analytics or internet connection is required.'))),
-    Card(child: ListTile(leading: const Icon(Icons.folder), title: const Text('Database location'), subtitle: SelectableText(store.path))),
-    Card(child: ListTile(leading: const Icon(Icons.file_open), title: const Text('Import original Excel workbook'), subtitle: const Text('Runs locally and replaces the current local financial records.'), onTap: onImport)),
-    Card(child: ListTile(leading: const Icon(Icons.backup), title: const Text('Export local backup'), subtitle: const Text('Choose exactly where the SQLite backup is saved.'), onTap: () async { final uri=await BackupService.exportDatabase(store); if(context.mounted && uri!=null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup saved: $uri'))); })),
+  @override State<_SettingsTab> createState()=>_SettingsTabState();
+}
+class _SettingsTabState extends State<_SettingsTab>{
+  Future<void> setPin() async {
+    final c=TextEditingController();
+    final p=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Set 4 or 6 digit PIN'),
+      content:TextField(controller:c,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'PIN')),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(context,c.text.trim()),child:const Text('Save'))
+      ]
+    ));
+    if(p!=null&&(p.length==4||p.length==6)&&RegExp(r'^\d+$').hasMatch(p)){
+      final salt=PinSecurity.newSalt();
+      widget.store.setPin(PinSecurity.hashPin(p,salt),salt);
+      setState((){});
+    }
+  }
+
+  Future<void> restore() async {
+    final path=await BackupService.chooseRestoreFile();
+    if(path==null)return;
+    widget.store.restoreFromBackup(path);
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup/sync file imported.')));
+  }
+
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
+    const Card(child:ListTile(
+      leading:Icon(Icons.wifi_off),
+      title:Text('Offline-first'),
+      subtitle:Text('Financial data stays on your devices. No cloud account, telemetry or server is required.')
+    )),
+    Card(child:ListTile(
+      leading:const Icon(Icons.lock_outline),
+      title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
+      subtitle:const Text('Use a 4 or 6 digit PIN. It locks again after the app leaves the screen. The PIN is stored as a salted hash on this device.'),
+      trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
+    )),
+    Card(child:Column(children:[
+      const ListTile(leading:Icon(Icons.sync),title:Text('Device sync'),subtitle:Text('Create or import a local sync file between your phone and computer.')),
+      ButtonBar(children:[
+        TextButton(onPressed:()async{
+          final uri=await BackupService.exportDatabase(widget.store);
+          if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Sync file saved: $uri')));
+        },child:const Text('Create sync file')),
+        TextButton(onPressed:restore,child:const Text('Import sync file'))
+      ])
+    ])),
+    Card(child:ListTile(leading:const Icon(Icons.file_open),title:const Text('Import original Excel workbook'),subtitle:const Text('Runs locally and replaces the current local financial records.'),onTap:widget.onImport)),
+    Card(child:ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),onTap:()async{
+      final uri=await BackupService.exportDatabase(widget.store);
+      if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup saved: $uri')));
+    })),
+    Card(child:ListTile(
+      leading:const Icon(Icons.system_update),
+      title:const Text('Update app'),
+      subtitle:const Text('Version 0.3.0. Choose a newer signed APK/installer; Android can update over this app and keep local data.'),
+      trailing:FilledButton.tonal(onPressed:()async{
+        final f=await FilePicker.pickFile(type:FileType.custom,allowedExtensions:['apk','exe','msix']);
+        if(f?.path!=null){
+          final result=await OpenFilex.open(f!.path!);
+          if(context.mounted&&result.type!=ResultType.done)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not open installer: ${result.message}')));
+        }
+      },child:const Text('Install file'))
+    )),
+    Card(child:ListTile(leading:const Icon(Icons.folder),title:const Text('Database location'),subtitle:SelectableText(widget.store.path))),
   ]);
 }
 
@@ -313,4 +588,32 @@ String _money(int? cents) {
 String _monthName(DateTime d) {
   const names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   return '${names[d.month - 1]} ${d.year}';
+}
+
+
+String _dateText(DateTime d) => '${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')}/${d.year}';
+String _acctLabel(String t) => t=='current'?'Current account':t=='savings'?'Savings':t=='credit_card'?'Credit card':t=='cash'?'Cash':'Other';
+String _frequencyText(RecurringPayment r) {
+  if(r.frequency=='monthly') return 'Monthly • day ${r.dueDay ?? 1}';
+  if(r.frequency=='custom') return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
+  const labels={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly'};
+  return labels[r.frequency] ?? r.frequency.replaceAll('_',' ');
+}
+
+
+String _debtFrequencyText(String f) {
+  const labels={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly'};
+  return labels[f] ?? f.replaceAll('_',' ');
+}
+
+String _payoffDuration(DateTime target) {
+  final today=DateTime.now();
+  final days = DateTime(target.year,target.month,target.day).difference(DateTime(today.year,today.month,today.day)).inDays;
+  if(days <= 0) return 'Paid off';
+  if(days < 14) return '${days} days';
+  if(days < 60) return '${(days/7).ceil()} weeks';
+  if(days < 730) return '${(days/30.44).ceil()} months';
+  final years=days~/365;
+  final months=((days%365)/30.44).round();
+  return months==0?'${years} years':'${years} years ${months} months';
 }

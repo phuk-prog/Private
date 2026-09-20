@@ -7,6 +7,8 @@ class RecurringPayment {
   final DateTime? startDate;
   final DateTime? endDate;
   final String workingDayRule;
+  final int? customEvery;
+  final String? customUnit;
   final bool active;
 
   const RecurringPayment({
@@ -18,8 +20,41 @@ class RecurringPayment {
     this.startDate,
     this.endDate,
     this.workingDayRule = 'exact',
+    this.customEvery,
+    this.customUnit,
     this.active = true,
   });
+
+  RecurringPayment copyWith({
+    int? id,
+    String? name,
+    int? amountCents,
+    String? frequency,
+    int? dueDay,
+    bool clearDueDay = false,
+    DateTime? startDate,
+    bool clearStartDate = false,
+    DateTime? endDate,
+    bool clearEndDate = false,
+    String? workingDayRule,
+    int? customEvery,
+    bool clearCustomEvery = false,
+    String? customUnit,
+    bool clearCustomUnit = false,
+    bool? active,
+  }) => RecurringPayment(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    amountCents: amountCents ?? this.amountCents,
+    frequency: frequency ?? this.frequency,
+    dueDay: clearDueDay ? null : (dueDay ?? this.dueDay),
+    startDate: clearStartDate ? null : (startDate ?? this.startDate),
+    endDate: clearEndDate ? null : (endDate ?? this.endDate),
+    workingDayRule: workingDayRule ?? this.workingDayRule,
+    customEvery: clearCustomEvery ? null : (customEvery ?? this.customEvery),
+    customUnit: clearCustomUnit ? null : (customUnit ?? this.customUnit),
+    active: active ?? this.active,
+  );
 }
 
 class BalanceAnchor {
@@ -29,6 +64,22 @@ class BalanceAnchor {
   final String? note;
 
   const BalanceAnchor({this.id, required this.date, required this.totalCents, this.note});
+}
+
+class BalanceAccountEntry {
+  final int? id;
+  final DateTime date;
+  final String accountType;
+  final String accountName;
+  final int amountCents;
+
+  const BalanceAccountEntry({
+    this.id,
+    required this.date,
+    required this.accountType,
+    required this.accountName,
+    required this.amountCents,
+  });
 }
 
 class OneOffTransaction {
@@ -46,7 +97,7 @@ class DebtRepayment {
   final int amountCents;
   final String status;
 
-  const DebtRepayment({this.id, required this.date, required this.amountCents, this.status = 'planned'});
+  const DebtRepayment({this.id, required this.date, required this.amountCents, this.status = 'override'});
 }
 
 class Debt {
@@ -54,6 +105,10 @@ class Debt {
   final String name;
   final int originalBalanceCents;
   final int defaultPaymentCents;
+  final String paymentFrequency;
+  final DateTime paymentStartDate;
+  final int? customEvery;
+  final String? customUnit;
   final bool active;
   final List<DebtRepayment> repayments;
 
@@ -62,9 +117,29 @@ class Debt {
     required this.name,
     required this.originalBalanceCents,
     required this.defaultPaymentCents,
+    this.paymentFrequency = 'monthly',
+    required this.paymentStartDate,
+    this.customEvery,
+    this.customUnit,
     this.active = true,
     this.repayments = const [],
   });
+}
+
+class DebtPaymentProjection {
+  final DateTime date;
+  final int amountCents;
+  final bool overridden;
+
+  const DebtPaymentProjection({required this.date, required this.amountCents, this.overridden = false});
+}
+
+class DebtPayoffProjection {
+  final int outstandingCents;
+  final List<DebtPaymentProjection> futurePayments;
+  final DateTime? payoffDate;
+
+  const DebtPayoffProjection({required this.outstandingCents, required this.futurePayments, required this.payoffDate});
 }
 
 class MoneyEvent {

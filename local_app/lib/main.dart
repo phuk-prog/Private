@@ -428,6 +428,14 @@ class _RecurringTabState extends State<_RecurringTab> {
   }
 
   void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;dueDay=1;frequency='monthly';rule='exact';customUnit='days';startDate=null;endDate=null;});}
+  Future<void> cancelEdit() async {
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Discard unsaved changes?'),
+      content:const Text('Changes made to this recurring payment have not been saved.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Keep editing')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Discard'))],
+    ));
+    if(ok==true)reset();
+  }
 
   Future<void> pickStart() async {
     final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:startDate??DateTime.now());
@@ -517,7 +525,7 @@ class _RecurringTabState extends State<_RecurringTab> {
         OutlinedButton.icon(onPressed:pickEnd,icon:const Icon(Icons.event_busy),label:Text(endDate==null?'Optional end date':'Ends: ${_dateText(endDate!)}')),
         if(endDate!=null)TextButton(onPressed:()=>setState(()=>endDate=null),child:const Text('Remove end date')),
         if(preview.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('Next dates: ${preview.map(_dateText).join(' • ')}')),
-        const SizedBox(height:8),FilledButton(onPressed:save,child:Text(editingId==null?'Add payment':'Save changes')),if(editingId!=null)TextButton(onPressed:reset,child:const Text('Cancel'))
+        const SizedBox(height:8),FilledButton(onPressed:save,child:Text(editingId==null?'Add payment':'Save changes')),if(editingId!=null)TextButton(onPressed:cancelEdit,child:const Text('Cancel'))
       ]))),
       Row(children:[
         Expanded(child:TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'Search recurring payments'),onChanged:(_)=>setState((){}))),
@@ -663,6 +671,13 @@ class _DebtsTabState extends State<_DebtsTab>{
     name.clear(); total.clear(); payment.clear();
     setState((){frequency='monthly';first=DateTime.now();editingId=null;});
   }
+  Future<void> cancelDebtEdit() async {
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Discard unsaved changes?'),content:const Text('Changes made to this debt have not been saved.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Keep editing')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Discard'))],
+    ));
+    if(ok==true)reset();
+  }
 
   void editDebt(Debt d){
     name.text=d.name;
@@ -803,7 +818,7 @@ class _DebtsTabState extends State<_DebtsTab>{
           if(x!=null)setState(()=>first=x);
         },icon:const Icon(Icons.calendar_today),label:Text('First payment: ${_dateText(first)}')),
         FilledButton(onPressed:saveDebt,child:Text(editingId==null?'Add debt':'Save debt')),
-        if(editingId!=null)TextButton(onPressed:reset,child:const Text('Cancel editing'))
+        if(editingId!=null)TextButton(onPressed:cancelDebtEdit,child:const Text('Cancel editing'))
       ]))),
       for(final d in active)debtCard(d),
       if(paid.isNotEmpty)ExpansionTile(

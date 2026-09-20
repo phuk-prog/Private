@@ -12,28 +12,59 @@ import 'security.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final db = await LocalDatabase.open();
+  await BackupService.createAutomaticBackupIfDue(db);
   runApp(MoneyCalendarApp(store: db));
 }
 
-class MoneyCalendarApp extends StatelessWidget {
+String _currencySymbol='£';
+String _displayDateFormat='DD/MM/YYYY';
+
+class MoneyCalendarApp extends StatefulWidget {
   final LocalDatabase store;
   const MoneyCalendarApp({super.key, required this.store});
+  @override State<MoneyCalendarApp> createState()=>_MoneyCalendarAppState();
+}
 
-  @override
-  Widget build(BuildContext context) {
+class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
+  void refreshPreferences()=>setState((){});
+  @override Widget build(BuildContext context) {
+    _currencySymbol=widget.store.currencySymbol;
+    _displayDateFormat=widget.store.dateFormat;
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Money Calendar',
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF355A7A)), useMaterial3: true),
-      home: _PinGate(store: store),
+      debugShowCheckedModeBanner:false,
+      title:'Money Calendar',
+      theme:_themeForStyle(widget.store.layoutStyle),
+      home:_PinGate(store:widget.store,onAppSettingsChanged:refreshPreferences),
     );
+  }
+}
+
+ThemeData _themeForStyle(int style) {
+  final seeds=<Color>[
+    const Color(0xFF355A7A), const Color(0xFF1E6B52), const Color(0xFF5A3E85),
+    const Color(0xFF8A4E2F), const Color(0xFF2F6F8A), const Color(0xFF6B5C3B),
+    const Color(0xFF455A64), const Color(0xFF7A3654), const Color(0xFF2E5D34),
+  ];
+  final seed=seeds[style.clamp(0,8)];
+  final base=ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:seed),useMaterial3:true);
+  switch(style) {
+    case 1: return base.copyWith(cardTheme:const CardThemeData(margin:EdgeInsets.symmetric(vertical:5),elevation:1));
+    case 2: return base.copyWith(cardTheme:CardThemeData(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(22))));
+    case 3: return base.copyWith(visualDensity:VisualDensity.compact,cardTheme:CardThemeData(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(6))));
+    case 4: return base.copyWith(cardTheme:const CardThemeData(elevation:0),dividerTheme:const DividerThemeData(space:1));
+    case 5: return base.copyWith(inputDecorationTheme:const InputDecorationTheme(filled:true));
+    case 6: return base.copyWith(visualDensity:VisualDensity.comfortable);
+    case 7: return base.copyWith(cardTheme:CardThemeData(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:base.colorScheme.outlineVariant))));
+    case 8: return base.copyWith(cardTheme:const CardThemeData(elevation:3));
+    default: return base;
   }
 }
 
 
 class _PinGate extends StatefulWidget {
   final LocalDatabase store;
-  const _PinGate({required this.store});
+  final VoidCallback onAppSettingsChanged;
+  const _PinGate({required this.store, required this.onAppSettingsChanged});
   @override State<_PinGate> createState()=>_PinGateState();
 }
 class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
@@ -56,7 +87,7 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
     else ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Incorrect PIN')));
   }
   @override Widget build(BuildContext context){
-    if(unlocked)return MoneyCalendarHome(store:widget.store);
+    if(unlocked)return MoneyCalendarHome(store:widget.store,onAppSettingsChanged:widget.onAppSettingsChanged);
     return Scaffold(body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:360),child:Card(margin:const EdgeInsets.all(24),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
       const Icon(Icons.lock,size:48),Text('Money Calendar',style:Theme.of(context).textTheme.headlineSmall),const SizedBox(height:12),
       TextField(controller:pin,autofocus:true,obscureText:true,maxLength:6,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN'),onSubmitted:(_)=>check()),
@@ -67,7 +98,8 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
 
 class MoneyCalendarHome extends StatefulWidget {
   final LocalDatabase store;
-  const MoneyCalendarHome({super.key, required this.store});
+  final VoidCallback onAppSettingsChanged;
+  const MoneyCalendarHome({super.key, required this.store, required this.onAppSettingsChanged});
 
   @override
   State<MoneyCalendarHome> createState() => _MoneyCalendarHomeState();
@@ -97,7 +129,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         recurring: widget.store.recurringPayments(),
         oneOffs: widget.store.oneOffs(),
         debts: widget.store.debts(),
-        holidays: widget.store.holidays(),
+        holidays: holidaysForRange(DateTime(selectedMonth.year,selectedMonth.month,1),DateTime(selectedMonth.year,selectedMonth.month+1,0),widget.store.region,widget.store.holidays()),
       );
     });
   }
@@ -139,7 +171,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                   _RecurringTab(store: widget.store, onChanged: _refresh),
                   _ReconcileTab(store: widget.store, onChanged: _refresh),
                   _DebtsTab(store: widget.store, onChanged: _refresh),
-                  _SettingsTab(store: widget.store, onImport: _importExcel, onChanged: _refresh),
+                  _SettingsTab(store: widget.store, onImport: _importExcel, onChanged: _refresh, onAppSettingsChanged: widget.onAppSettingsChanged),
                 ]),
       bottomNavigationBar: imported ? NavigationBar(
         selectedIndex: tab,
@@ -199,7 +231,12 @@ class _CalendarTab extends StatelessWidget {
       )),
       Row(children: [
         IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month - 1, 1)), icon: const Icon(Icons.chevron_left)),
-        Expanded(child: Center(child: Text(_monthName(selectedMonth), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)))),
+        Expanded(child: Column(children:[
+          Text(_monthName(selectedMonth),style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+          TextButton(onPressed:(){
+            final n=DateTime.now(); onMonthChanged(DateTime(n.year,n.month,1));
+          },child:const Text('Current month'))
+        ])),
         IconButton(onPressed: () => onMonthChanged(DateTime(selectedMonth.year, selectedMonth.month + 1, 1)), icon: const Icon(Icons.chevron_right)),
       ]),
       Container(color: const Color(0xFF123C63), child: Row(children: [
@@ -527,7 +564,8 @@ class _SettingsTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onImport;
   final VoidCallback onChanged;
-  const _SettingsTab({required this.store, required this.onImport, required this.onChanged});
+  final VoidCallback onAppSettingsChanged;
+  const _SettingsTab({required this.store, required this.onImport, required this.onChanged, required this.onAppSettingsChanged});
   @override State<_SettingsTab> createState()=>_SettingsTabState();
 }
 class _SettingsTabState extends State<_SettingsTab>{
@@ -623,7 +661,11 @@ String _money(int? cents) {
   if (cents == null) return '£0.00';
   final sign = cents < 0 ? '-' : '';
   final abs = cents.abs();
-  return '$sign£${(abs / 100).toStringAsFixed(2)}';
+  final value=(abs/100).toStringAsFixed(2);
+  final parts=value.split('.');
+  final digits=parts[0];
+  final grouped=digits.replaceAllMapped(RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),(m)=>',');
+  return '$sign$_currencySymbol$grouped.${parts[1]}';
 }
 
 String _monthName(DateTime d) {
@@ -632,7 +674,12 @@ String _monthName(DateTime d) {
 }
 
 
-String _dateText(DateTime d) => '${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')}/${d.year}';
+String _dateText(DateTime d) {
+  final dd=d.day.toString().padLeft(2,'0'), mm=d.month.toString().padLeft(2,'0'), yyyy=d.year.toString();
+  if(_displayDateFormat=='MM/DD/YYYY') return '$mm/$dd/$yyyy';
+  if(_displayDateFormat=='YYYY-MM-DD') return '$yyyy-$mm-$dd';
+  return '$dd/$mm/$yyyy';
+}
 String _acctLabel(String t) => t=='current'?'Current account':t=='savings'?'Savings':t=='credit_card'?'Credit card':t=='cash'?'Cash':'Other';
 String _frequencyText(RecurringPayment r) {
   if(r.frequency=='monthly') return 'Monthly • day ${r.dueDay ?? 1}';

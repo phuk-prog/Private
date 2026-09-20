@@ -45,8 +45,9 @@ class BackupService {
     final now = DateTime.now();
     final stamp = '${now.year}${now.month.toString().padLeft(2,'0')}${now.day.toString().padLeft(2,'0')}-${now.hour.toString().padLeft(2,'0')}${now.minute.toString().padLeft(2,'0')}${now.second.toString().padLeft(2,'0')}';
     final target = File('${backupDir.path}${Platform.pathSeparator}money-calendar-$reason-$stamp.sqlite');
-    await File(store.path).copy(target.path);
-    await _retainLatest(backupDir, 2);
+    final sanitized=await _sanitizedCopy(store,name:'money-calendar-safety.sqlite');
+    await sanitized.copy(target.path);
+    if(reason=='auto') await _retainLatest(backupDir, 2, prefix:'money-calendar-auto-');
     store.setLastBackupAt(now);
     return target;
   }
@@ -59,8 +60,8 @@ class BackupService {
     }
   }
 
-  static Future<void> _retainLatest(Directory dir, int count) async {
-    final files = await dir.list().where((e)=>e is File && e.path.endsWith('.sqlite')).cast<File>().toList();
+  static Future<void> _retainLatest(Directory dir, int count, {String? prefix}) async {
+    final files = await dir.list().where((e)=>e is File && e.path.endsWith('.sqlite') && (prefix==null || e.uri.pathSegments.last.startsWith(prefix))).cast<File>().toList();
     files.sort((a,b)=>b.lastModifiedSync().compareTo(a.lastModifiedSync()));
     for (final f in files.skip(count)) {
       try { await f.delete(); } catch (_) {}

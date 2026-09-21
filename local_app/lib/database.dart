@@ -11,8 +11,9 @@ DateTime _parseDate(Object? v) => DateTime.parse(v.toString());
 class LocalDatabase {
   final Database db;
   final String path;
+  final String? encryptionHexKey;
 
-  LocalDatabase._(this.db, this.path);
+  LocalDatabase._(this.db, this.path, this.encryptionHexKey);
 
   static Future<LocalDatabase> open({String? encryptionHexKey}) async {
     final dir = await getApplicationSupportDirectory();
@@ -66,7 +67,7 @@ class LocalDatabase {
       }
 
       opened.execute('PRAGMA foreign_keys = ON');
-      final store=LocalDatabase._(opened,path);
+      final store=LocalDatabase._(opened,path,encryptionHexKey);
       store._migrate();
       return store;
     }catch(_){
@@ -447,8 +448,16 @@ class LocalDatabase {
     if(await target.exists())await target.delete();
     final out=sqlite3.open(targetPath);
     try{
-      await db.backup(out).drain<void>();
+      if(encryptionHexKey!=null){
+        out.execute("PRAGMA hexkey='$encryptionHexKey'");
+      }
+      await db.backup(out).drain<double>();
       out.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL WHERE id=1');
+      if(encryptionHexKey!=null){
+        // Decrypt only the exported recovery copy. The live database remains encrypted.
+        out.execute("PRAGMA rekey=''");
+        out.select('SELECT count(*) AS n FROM sqlite_master');
+      }
     }finally{
       out.close();
     }

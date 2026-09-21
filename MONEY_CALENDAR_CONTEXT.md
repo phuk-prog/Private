@@ -6,7 +6,7 @@ This file is the handoff document for continuing development of the exact Money 
 - Private GitHub repo: `phuk-prog/Private`
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
-- Current app line: v0.4.x
+- Current app line: v0.5.x
 - Android and Windows builds are produced by:
   `.github/workflows/local-only-build.yml`
 
@@ -209,3 +209,13 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - When a secure verifier already exists, app startup now authenticates before opening the financial database. Legacy installs still retain a safe one-time migration path.
 - Encrypted backup restore is being tested without decrypting the database to a temporary plaintext file.
 - These changes are not considered complete until Android/Windows CI and migration/recovery tests pass.
+
+
+## v0.5.1 visual refresh (21 Sep 2026)
+- The approved default Calendar layout is refreshed without changing the underlying finance calculations.
+- Opening balance remains above the calendar; closing balance and editable low-balance threshold remain below it.
+- Each calendar day keeps an explicit dark-navy End balance strip so daily totals are always visible.
+- Actual and Projected day indicators are shown, while low-balance days retain the yellow/gold warning border.
+- The default app styling uses the established navy / pale-blue / cream-gold Money Calendar visual language.
+- Android launcher icon is replaced with a Money Calendar calendar/planning design.
+- Version/build line: v0.5.1+9.

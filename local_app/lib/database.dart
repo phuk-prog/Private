@@ -94,6 +94,7 @@ class LocalDatabase {
         date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
         region TEXT NOT NULL DEFAULT 'england_wales',
         layout_style INTEGER NOT NULL DEFAULT 0,
+        backup_reminder_days INTEGER NOT NULL DEFAULT 30,
         last_backup_at TEXT,
         last_sync_at TEXT,
         last_sync_device TEXT
@@ -179,6 +180,7 @@ class LocalDatabase {
     _addColumnIfMissing('settings','date_format',"TEXT NOT NULL DEFAULT 'DD/MM/YYYY'");
     _addColumnIfMissing('settings','region',"TEXT NOT NULL DEFAULT 'england_wales'");
     _addColumnIfMissing('settings','layout_style','INTEGER NOT NULL DEFAULT 0');
+    _addColumnIfMissing('settings','backup_reminder_days','INTEGER NOT NULL DEFAULT 30');
     _addColumnIfMissing('settings','last_backup_at','TEXT');
     _addColumnIfMissing('settings','last_sync_at','TEXT');
     _addColumnIfMissing('settings','last_sync_device','TEXT');
@@ -227,6 +229,8 @@ class LocalDatabase {
   void setRegion(String value) { db.execute('UPDATE settings SET region=? WHERE id=1',[value]); _audit('update','setting','region=$value'); }
   int get layoutStyle => (db.select('SELECT layout_style FROM settings WHERE id=1').first['layout_style'] as int?) ?? 0;
   void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _audit('update','setting','layout_style=$value'); }
+  int get backupReminderDays => (db.select('SELECT backup_reminder_days FROM settings WHERE id=1').first['backup_reminder_days'] as int?) ?? 30;
+  void setBackupReminderDays(int days) { db.execute('UPDATE settings SET backup_reminder_days=? WHERE id=1',[days]); _audit('update','setting','backup_reminder_days=$days'); }
   DateTime? get lastBackupAt { final v=db.select('SELECT last_backup_at FROM settings WHERE id=1').first['last_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   void setLastBackupAt(DateTime value) => db.execute('UPDATE settings SET last_backup_at=? WHERE id=1',[value.toIso8601String()]);
   DateTime? get lastSyncAt { final v=db.select('SELECT last_sync_at FROM settings WHERE id=1').first['last_sync_at'] as String?; return v==null?null:DateTime.tryParse(v); }
@@ -413,7 +417,7 @@ class LocalDatabase {
 
       final sourceSettings=restoreDb.select('PRAGMA table_info(settings)').map((r)=>r['name'].toString()).toSet();
       final restorable=<String>[
-        'low_balance_threshold_cents','imported_from_excel','currency_symbol','date_format','region','layout_style'
+        'low_balance_threshold_cents','imported_from_excel','currency_symbol','date_format','region','layout_style','backup_reminder_days'
       ].where(sourceSettings.contains).toList();
       if(restorable.isNotEmpty){
         final row=restoreDb.select('SELECT ${restorable.join(',')} FROM settings WHERE id=1');

@@ -59,7 +59,7 @@ void main() {
   test('encrypted database hides the SQLite header and portable export remains recoverable', () async {
     store.close();
     final encryptedPath='${dir.path}${Platform.pathSeparator}encrypted.sqlite';
-    final key='11'*32;
+    final key=List.filled(64,'1').join();
     store=await LocalDatabase.openAtPath(encryptedPath,encryptionHexKey:key);
     store.addAnchor(BalanceAnchor(date:DateTime(2026,9,21),totalCents:123400));
     store.close();
@@ -84,7 +84,7 @@ void main() {
     plain.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:77700));
     plain.close();
 
-    final key='22'*32;
+    final key=List.filled(64,'2').join();
     var encrypted=await LocalDatabase.openAtPath(path,encryptionHexKey:key);
     expect(encrypted.anchors().single.totalCents,77700);
     encrypted.close();

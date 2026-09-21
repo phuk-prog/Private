@@ -73,9 +73,8 @@ class _PinGate extends StatefulWidget {
 class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   bool unlocked=false;
   bool wasBackgrounded=false;
-  int failedAttempts=0;
   DateTime? retryAfter, backgroundedAt;
-  String? secureHash, secureSalt;
+  String? secureHash, secureSalt, secureAlgorithm;
   bool authReady=false, biometric=false, privacyHidden=false;
   final pin=TextEditingController();
   @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;_loadAuth();}
@@ -84,10 +83,18 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
       if(widget.store.pinEnabled){
         var v=await SecureAuth.readVerifier();
         if(v==null&&widget.store.pinHash!=null&&widget.store.pinSalt!=null){
-          try{await SecureAuth.saveVerifier(widget.store.pinHash!,widget.store.pinSalt!);v=await SecureAuth.readVerifier();}catch(_){}
+          try{
+            await SecureAuth.saveVerifier(widget.store.pinHash!,widget.store.pinSalt!,PinSecurity.legacyAlgorithm);
+            v=await SecureAuth.readVerifier();
+            if(v!=null)widget.store.migrateLegacyPinToSecureStorage();
+          }catch(_){}
+        } else if(v!=null&&(widget.store.pinHash?.isNotEmpty??false)) {
+          widget.store.migrateLegacyPinToSecureStorage();
         }
         secureHash=v?['hash']??widget.store.pinHash;
         secureSalt=v?['salt']??widget.store.pinSalt;
+        secureAlgorithm=v?['algorithm']??PinSecurity.legacyAlgorithm;
+        retryAfter=await SecureAuth.pinRetryAfter();
         biometric=await SecureAuth.biometricAvailable();
       }
     }finally{
@@ -114,18 +121,34 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
       wasBackgrounded=false;
     }
   }
-  void check(){
+  Future<void> check() async {
+    retryAfter=await SecureAuth.pinRetryAfter();
     if(retryAfter!=null&&DateTime.now().isBefore(retryAfter!)){
       final seconds=retryAfter!.difference(DateTime.now()).inSeconds+1;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Try again in $seconds seconds.')));return;
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Try again in $seconds seconds.')));
+      return;
     }
     final salt=secureSalt??widget.store.pinSalt, hash=secureHash??widget.store.pinHash;
-    if(salt!=null&&hash!=null&&PinSecurity.verify(pin.text.trim(),salt,hash)){
-      failedAttempts=0;retryAfter=null;setState(()=>unlocked=true);
+    final algorithm=secureAlgorithm??PinSecurity.legacyAlgorithm;
+    final ok=salt!=null&&hash!=null&&await PinSecurity.verify(pin.text.trim(),salt,hash,algorithm:algorithm);
+    if(ok){
+      if(algorithm==PinSecurity.legacyAlgorithm){
+        final newSalt=PinSecurity.newSalt();
+        final newHash=await PinSecurity.hashPin(pin.text.trim(),newSalt);
+        await SecureAuth.saveVerifier(newHash,newSalt,PinSecurity.currentAlgorithm);
+        secureHash=newHash;secureSalt=newSalt;secureAlgorithm=PinSecurity.currentAlgorithm;
+        widget.store.migrateLegacyPinToSecureStorage();
+      }
+      await SecureAuth.clearPinFailures();
+      retryAfter=null;
+      if(mounted)setState(()=>unlocked=true);
     } else {
-      failedAttempts++;
-      if(failedAttempts>=5){retryAfter=DateTime.now().add(const Duration(seconds:30));failedAttempts=0;}
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Incorrect PIN')));
+      retryAfter=await SecureAuth.recordFailedPinAttempt();
+      if(!mounted)return;
+      final message=retryAfter==null
+        ? 'Incorrect PIN'
+        : 'Incorrect PIN. Try again in ${retryAfter!.difference(DateTime.now()).inSeconds+1} seconds.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));
     }
   }
   @override Widget build(BuildContext context){
@@ -136,7 +159,7 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
       const Icon(Icons.lock,size:48),Text('Money Calendar',style:Theme.of(context).textTheme.headlineSmall),const SizedBox(height:12),
       TextField(controller:pin,autofocus:true,obscureText:true,maxLength:6,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN'),onSubmitted:(_)=>check()),
       SizedBox(width:double.infinity,child:FilledButton(onPressed:check,child:const Text('Unlock'))),
-      if(biometric)TextButton.icon(onPressed:()async{if(await SecureAuth.authenticateBiometric()&&mounted)setState(()=>unlocked=true);},icon:const Icon(Icons.fingerprint),label:const Text('Use biometrics'))
+      if(biometric)TextButton.icon(onPressed:()async{if(await SecureAuth.authenticateBiometric()){await SecureAuth.clearPinFailures();if(mounted)setState(()=>unlocked=true);}},icon:const Icon(Icons.fingerprint),label:const Text('Use biometrics'))
     ]))))));
   }
 }
@@ -864,14 +887,14 @@ class _SettingsTabState extends State<_SettingsTab>{
     ));
     if(p!=null){
       final salt=PinSecurity.newSalt();
-      final hash=PinSecurity.hashPin(p,salt);
+      final hash=await PinSecurity.hashPin(p,salt);
       try{
-        await SecureAuth.saveVerifier(hash,salt);
+        await SecureAuth.saveVerifier(hash,salt,PinSecurity.currentAlgorithm);
       }catch(e){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Secure storage is unavailable: $e')));
         return;
       }
-      widget.store.setPin(hash,salt);
+      widget.store.setPinEnabled();
       if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('PIN saved securely')));}
     }
   }

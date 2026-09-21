@@ -15,15 +15,15 @@ Replace the user's existing Excel money calendar with a clearer, safer, offline-
 
 ## Privacy / architecture rules
 These are non-negotiable:
-- Actual financial data stays on the user's own device.
-- Finished app must work fully offline.
-- No cloud database.
-- No server login.
-- No runtime API calls.
-- No telemetry.
-- Local SQLite is the app database.
-- Import/export/backups are local files.
-- Cloud/GitHub/Railway/Supabase may be used for code/build/test infrastructure only, never for financial records.
+- Money Calendar remains offline-first and all manual/core finance features must work fully offline.
+- Local SQLite is the authoritative on-device database.
+- No telemetry, ads, analytics or hidden remote services.
+- Financial data must never be committed to GitHub or sent to development/build infrastructure.
+- Local Wi-Fi sync is an approved optional feature: paired Money Calendar devices may exchange encrypted sync data directly on the same trusted network.
+- Future encrypted Google Drive/online sync and future read-only Open Banking connectivity may be added only as explicit opt-in modules; neither may become required for normal app use.
+- Never collect or store a user's bank password/PIN. Regulated bank connectivity must use the bank/provider authorization flow.
+- Network permissions and runtime network calls are allowed only for an approved, user-visible sync/bank/update feature and must remain absent from unrelated features.
+- Manual import/export/backups remain available as fallbacks. Automatic and safety database backups must not silently create plaintext financial databases.
 - Do not commit any workbook data or personal financial records to GitHub.
 
 ## Core finance-engine semantics
@@ -159,9 +159,11 @@ For visual changes, do not modify the Flutter app until the user approves the mo
 - Excel import: preview before applying, safety backup, and rollback if import fails.
 - App version line: v0.4.0.
 
-### Deferred by an approved constraint
-- Direct same-Wi-Fi pairing, QR/one-time-code pairing, and live conflict resolution require local-network/socket access. These remain deferred while the app is explicitly kept without general network permission. File-based device sync remains available.
-- The active SQLite database is encrypted with SQLite3 Multiple Ciphers. A random 256-bit key is kept in OS secure storage; existing plaintext databases are backed up then migrated in place. Portable backup/sync exports are deliberately decrypted copies with PIN credentials removed so they can be restored on a fresh install.
+### Updated approved direction after v0.4
+- Direct same-Wi-Fi pairing is now approved. When implemented, an unlocked app should look for previously paired Money Calendar devices on the local network and sync changes automatically when possible. Pairing should use a QR code or one-time code, traffic must be authenticated/encrypted, and conflicting edits must not be silently overwritten.
+- The sync engine should be transport-independent so an optional encrypted Google Drive/online relay can be added later without replacing the local data model. Manual transfer remains a fallback.
+- The active SQLite database is encrypted with SQLite3 Multiple Ciphers and a random 256-bit key stored in OS secure storage.
+- Automatic, safety and normal database backups must be encrypted. A future portable device-transfer backup should use user-supplied passphrase encryption rather than a silent plaintext SQLite copy.
 
 
 ## Approved v0.4.1 refinements (21 Sep 2026)
@@ -200,8 +202,10 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 
 ## v0.5 security-foundation work in progress
 - Development branch: money-calendar-v0.5-security-foundation.
-- Automatic and safety backups are being changed to remain encrypted with the device database key instead of silently creating plaintext copies.
+- Automatic, safety and normal database backups are being changed to remain encrypted instead of silently creating plaintext copies.
 - PIN hashing is being upgraded from salted SHA-256 to Argon2id while retaining one-time migration support for existing PINs.
 - PIN failure throttling is being moved into secure storage so restarting the app does not reset the lockout.
 - PIN enabled state is being separated from the legacy database-stored verifier so the verifier can live only in secure storage.
+- When a secure verifier already exists, app startup now authenticates before opening the financial database. Legacy installs still retain a safe one-time migration path.
+- Encrypted backup restore is being tested without decrypting the database to a temporary plaintext file.
 - These changes are not considered complete until Android/Windows CI and migration/recovery tests pass.

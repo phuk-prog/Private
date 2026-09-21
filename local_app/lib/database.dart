@@ -87,6 +87,7 @@ class LocalDatabase {
         imported_from_excel INTEGER NOT NULL DEFAULT 0,
         pin_hash TEXT,
         pin_salt TEXT,
+        pin_enabled INTEGER NOT NULL DEFAULT 0,
         lock_timeout_seconds INTEGER NOT NULL DEFAULT 0,
         currency_symbol TEXT NOT NULL DEFAULT '£',
         date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
@@ -169,6 +170,8 @@ class LocalDatabase {
     ''');
     _addColumnIfMissing('settings','pin_hash','TEXT');
     _addColumnIfMissing('settings','pin_salt','TEXT');
+    _addColumnIfMissing('settings','pin_enabled','INTEGER NOT NULL DEFAULT 0');
+    db.execute("UPDATE settings SET pin_enabled=1 WHERE id=1 AND pin_hash IS NOT NULL AND pin_hash<>''");
     _addColumnIfMissing('settings','lock_timeout_seconds','INTEGER NOT NULL DEFAULT 0');
     _addColumnIfMissing('settings','currency_symbol',"TEXT NOT NULL DEFAULT '£'");
     _addColumnIfMissing('settings','date_format',"TEXT NOT NULL DEFAULT 'DD/MM/YYYY'");
@@ -204,12 +207,13 @@ class LocalDatabase {
   int get lowBalanceThresholdCents => db.select('SELECT low_balance_threshold_cents FROM settings WHERE id=1').first['low_balance_threshold_cents'] as int;
   void setImportedExcel() => db.execute('UPDATE settings SET imported_from_excel=1 WHERE id=1');
   void setLowBalanceThresholdCents(int cents) { db.execute('UPDATE settings SET low_balance_threshold_cents=? WHERE id=1', [cents]); _audit('update','setting','low_balance_threshold=$cents'); }
-  bool get pinEnabled => (db.select('SELECT pin_hash FROM settings WHERE id=1').first['pin_hash'] as String?)?.isNotEmpty == true;
+  bool get pinEnabled => ((db.select('SELECT pin_enabled FROM settings WHERE id=1').first['pin_enabled'] as int?) ?? 0) == 1;
   String? get pinHash => db.select('SELECT pin_hash FROM settings WHERE id=1').first['pin_hash'] as String?;
   String? get pinSalt => db.select('SELECT pin_salt FROM settings WHERE id=1').first['pin_salt'] as String?;
   int get lockTimeoutSeconds => (db.select('SELECT lock_timeout_seconds FROM settings WHERE id=1').first['lock_timeout_seconds'] as int?) ?? 0;
-  void setPin(String hash, String salt) { db.execute('UPDATE settings SET pin_hash=?,pin_salt=? WHERE id=1',[hash,salt]); _audit('update','security','pin_enabled'); }
-  void clearPin() { db.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL WHERE id=1'); _audit('update','security','pin_disabled'); }
+  void setPinEnabled() { db.execute('UPDATE settings SET pin_enabled=1,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _audit('update','security','pin_enabled'); }
+  void migrateLegacyPinToSecureStorage() { db.execute('UPDATE settings SET pin_enabled=1,pin_hash=NULL,pin_salt=NULL WHERE id=1'); }
+  void clearPin() { db.execute('UPDATE settings SET pin_enabled=0,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _audit('update','security','pin_disabled'); }
   void setLockTimeoutSeconds(int seconds) { db.execute('UPDATE settings SET lock_timeout_seconds=? WHERE id=1',[seconds]); _audit('update','setting','lock_timeout_seconds=$seconds'); }
   String get currencySymbol => (db.select('SELECT currency_symbol FROM settings WHERE id=1').first['currency_symbol'] as String?) ?? '£';
   void setCurrencySymbol(String value) { db.execute('UPDATE settings SET currency_symbol=? WHERE id=1',[value]); _audit('update','setting','currency=$value'); }
@@ -378,9 +382,12 @@ class LocalDatabase {
   }
 
   void restoreFromBackup(String backupPath) {
-    // Portable backup/sync files are intentionally plaintext recovery copies.
-    // Explicitly attach them with an empty key even when the live database is encrypted.
-    db.execute("ATTACH DATABASE ? AS restore_db KEY ''", [backupPath]);
+    final backupKey = _detectBackupEncryptionKey(backupPath);
+    if (backupKey == null) {
+      db.execute("ATTACH DATABASE ? AS restore_db KEY ''", [backupPath]);
+    } else {
+      db.execute('ATTACH DATABASE ? AS restore_db KEY "x\'${backupKey}\'"', [backupPath]);
+    }
     db.execute('BEGIN');
     try {
       db.execute('DELETE FROM debt_repayments');
@@ -427,6 +434,32 @@ class LocalDatabase {
     _audit('restore', 'database', backupPath);
   }
 
+  String? _detectBackupEncryptionKey(String backupPath) {
+    Database? probe;
+    try {
+      probe=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+      probe.select('SELECT count(*) AS n FROM sqlite_master');
+      return null;
+    } catch (_) {
+      try{probe?.close();}catch(_){}
+      probe=null;
+      final key=encryptionHexKey;
+      if(key==null)throw const FormatException('Encrypted backup cannot be opened on this device.');
+      try {
+        probe=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+        probe.execute("PRAGMA hexkey='$key'");
+        probe.select('SELECT count(*) AS n FROM sqlite_master');
+        return key;
+      } catch (_) {
+        throw const FormatException('Backup is not a readable Money Calendar database.');
+      } finally {
+        try{probe?.close();}catch(_){}
+      }
+    } finally {
+      try{probe?.close();}catch(_){}
+    }
+  }
+
   void _copyCommonColumns(String table) {
     final exists = db.select("SELECT name FROM restore_db.sqlite_master WHERE type='table' AND name=?", [table]).isNotEmpty;
     if (!exists) return;
@@ -458,6 +491,21 @@ class LocalDatabase {
         out.execute("PRAGMA rekey=''");
         out.select('SELECT count(*) AS n FROM sqlite_master');
       }
+    }finally{
+      out.close();
+    }
+  }
+
+  Future<void> exportEncryptedCopy(String targetPath) async {
+    final key=encryptionHexKey;
+    if(key==null)throw StateError('Encrypted backup requires an encrypted live database.');
+    final target=File(targetPath);
+    if(await target.exists())await target.delete();
+    final out=sqlite3.open(targetPath);
+    try{
+      out.execute("PRAGMA hexkey='$key'");
+      await db.backup(out).drain();
+      out.select('SELECT count(*) AS n FROM sqlite_master');
     }finally{
       out.close();
     }

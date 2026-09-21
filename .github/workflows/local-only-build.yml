@@ -32,6 +32,7 @@ jobs:
           cp -R lib /tmp/lib
           cp -R test /tmp/test
           flutter create . --platforms=android --project-name money_calendar --org uk.local.moneycalendar
+          sed -i 's#<application#<application android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"#' android/app/src/main/AndroidManifest.xml
           cat > android/app/src/main/kotlin/uk/local/moneycalendar/money_calendar/MainActivity.kt <<'EOF'
           package uk.local.moneycalendar.money_calendar
           import io.flutter.embedding.android.FlutterFragmentActivity

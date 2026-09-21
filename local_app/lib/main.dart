@@ -418,21 +418,22 @@ class _RecurringTabState extends State<_RecurringTab> {
   String frequency='monthly', rule='exact', customUnit='days', sortBy='next';
   DateTime? startDate, endDate;
   int? editingId;
+  bool editingActive=true;
   static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom'};
 
   @override void dispose(){name.dispose();amount.dispose();customEvery.dispose();search.dispose();super.dispose();}
 
   void edit(RecurringPayment r){
     name.text=r.name; amount.text=(r.amountCents/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=r.id;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
+    setState((){editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
   }
 
   void duplicate(RecurringPayment r){
     name.text='${r.name} copy'; amount.text=(r.amountCents/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=null;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
+    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
   }
 
-  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;dueDay=1;frequency='monthly';rule='exact';customUnit='days';startDate=null;endDate=null;});}
+  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;dueDay=1;frequency='monthly';rule='exact';customUnit='days';startDate=null;endDate=null;});}
   Future<void> cancelEdit() async {
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Discard unsaved changes?'),
@@ -460,7 +461,7 @@ class _RecurringTabState extends State<_RecurringTab> {
     return RecurringPayment(
       id:editingId,name:name.text.trim(),amountCents:(p*100).round(),frequency:frequency,
       dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?DateTime.now():startDate,
-      endDate:endDate,workingDayRule:rule,customEvery:frequency=='custom'?ce:null,customUnit:frequency=='custom'?customUnit:null,
+      endDate:endDate,workingDayRule:rule,customEvery:frequency=='custom'?ce:null,customUnit:frequency=='custom'?customUnit:null,active:editingActive,
     );
   }
 

@@ -32,6 +32,7 @@ jobs:
           cp -R lib /tmp/lib
           cp -R test /tmp/test
           flutter create . --platforms=android --project-name money_calendar --org uk.local.moneycalendar
+          sed -i 's#<application#<application android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"#' android/app/src/main/AndroidManifest.xml
           cat > android/app/src/main/kotlin/uk/local/moneycalendar/money_calendar/MainActivity.kt <<'EOF'
           package uk.local.moneycalendar.money_calendar
           import io.flutter.embedding.android.FlutterFragmentActivity
@@ -51,6 +52,10 @@ jobs:
           cp -R /tmp/test test
           base64 -d android_release_v2.jks.b64 > android/app/money-calendar-release.jks
           flutter pub get
+          if grep -RniE 'HttpClient|WebSocket|RawSocket|Socket\.connect|firebase|crashlytics|sentry|mixpanel|amplitude|appsflyer|datadog|newrelic|openai|anthropic' lib pubspec.yaml; then
+            echo "Disallowed network/telemetry/remote-service code detected"
+            exit 1
+          fi
           flutter test
           flutter build apk --release
           APKANALYZER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer"
@@ -65,7 +70,7 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-android-v0.4.0
+          name: money-calendar-android-v0.4.1
           path: local_app/build/app/outputs/flutter-apk/app-release.apk
 
   windows:
@@ -95,5 +100,5 @@ jobs:
           flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-windows-v0.4.0
+          name: money-calendar-windows-v0.4.1
           path: local_app/build/windows/x64/runner/Release/**

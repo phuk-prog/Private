@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'backup_service.dart';
 import 'database.dart';
@@ -292,7 +293,6 @@ class _CalendarTabState extends State<_CalendarTab> {
     final now=DateTime.now();
     return Padding(padding:const EdgeInsets.all(12),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text(_dateText(d.date),style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      Text(d.date.isAfter(day(now))?'Projected':'Actual',style:Theme.of(context).textTheme.labelLarge),
       const SizedBox(height:8),
       if(d.events.isEmpty)const Text('No payments'),
       for(final e in d.events)ListTile(
@@ -300,7 +300,7 @@ class _CalendarTabState extends State<_CalendarTab> {
         trailing:Text('${e.amountCents>=0?'+':''}${_money(e.amountCents)}',style:TextStyle(color:e.amountCents>=0?Colors.green:Colors.red))
       ),
       const Divider(),
-      ListTile(contentPadding:EdgeInsets.zero,title:const Text('End-of-day balance'),trailing:Text(_money(d.closingBalanceCents))),
+      ListTile(contentPadding:EdgeInsets.zero,title:const Text('Balance'),trailing:_moneyValue(context,d.closingBalanceCents)),
     ]));
   }
 
@@ -312,7 +312,7 @@ class _CalendarTabState extends State<_CalendarTab> {
       Card(child:ListTile(
         title:const Text('Opening balance'),
         subtitle:projection.openingBalanceCents==null?const Text('No balance entered yet'):null,
-        trailing:Text(_money(projection.openingBalanceCents),style:Theme.of(context).textTheme.titleLarge),
+        trailing:_moneyValue(context,projection.openingBalanceCents,style:Theme.of(context).textTheme.titleLarge),
       )),
       Row(children:[
         IconButton(onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month-1,1)),icon:const Icon(Icons.chevron_left)),
@@ -350,7 +350,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                 border:Border.all(color:d.lowBalance?Colors.yellow.shade700:selected?Theme.of(context).colorScheme.primary:const Color(0xFF9FC2DD),width:(d.lowBalance||selected)?2:1),
               ),
               child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                Row(children:[Expanded(child:Text('${d.date.day}',style:const TextStyle(fontWeight:FontWeight.bold))),Text(d.date.isAfter(day(now))?'P':'A',style:const TextStyle(fontSize:7,fontWeight:FontWeight.bold))]),
+                Text('${d.date.day}',style:const TextStyle(fontWeight:FontWeight.bold)),
                 if(d.events.isEmpty)const Text('No payments',style:TextStyle(fontSize:7,color:Colors.black45)),
                 for(final e in d.events.take(wide?3:2))Text('${e.name} ${e.amountCents>=0?'+':''}${_money(e.amountCents)}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:wide?9:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
                 if(d.events.length>(wide?3:2))Text('+${d.events.length-(wide?3:2)} more',style:const TextStyle(fontSize:7,fontWeight:FontWeight.w600)),
@@ -359,7 +359,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                   width:double.infinity,padding:const EdgeInsets.symmetric(horizontal:3,vertical:3),
                   decoration:BoxDecoration(color:const Color(0xFF123C63),borderRadius:BorderRadius.circular(3)),
                   child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                    const Text('End',style:TextStyle(fontSize:7,color:Colors.white70)),
+                    const Text('Balance',style:TextStyle(fontSize:7,color:Colors.white70)),
                     Text(_money(d.closingBalanceCents),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:wide?10:8,fontWeight:FontWeight.bold,color:Colors.white)),
                   ]),
                 ),
@@ -371,7 +371,7 @@ class _CalendarTabState extends State<_CalendarTab> {
       Card(child:ListTile(
         title:const Text('Closing balance'),
         subtitle:projection.closingBalanceCents==null?const Text('No balance entered yet'):null,
-        trailing:Text(_money(projection.closingBalanceCents),style:Theme.of(context).textTheme.titleLarge),
+        trailing:_moneyValue(context,projection.closingBalanceCents,style:Theme.of(context).textTheme.titleLarge),
       )),
       Card(color:const Color(0xFFFFF7DD),child:ListTile(
         title:const Text('Low balance alert'),subtitle:Text('Alert me below ${_money(store.lowBalanceThresholdCents)}'),
@@ -546,7 +546,7 @@ class _RecurringTabState extends State<_RecurringTab> {
           widget.store.updateRecurring(r.copyWith(active:!r.active));widget.onChanged();setState((){});
         }),
         title:Text(r.name,style:TextStyle(decoration:r.active?null:TextDecoration.lineThrough)),
-        subtitle:Text('${_money(r.amountCents)} • ${_frequencyText(r)}\n${nextDate(r)==null?'No future payment':'Next: ${_dateText(nextDate(r)!)}'}'),
+        subtitle:Text('${_money(r.amountCents)} • ${_frequencyText(r)}\n${nextDate(r)==null?'No future payment':'Next: ${_dateText(nextDate(r)!)}'}',style:TextStyle(color:_moneyColor(r.amountCents,positiveColor:Colors.green.shade700))),
         isThreeLine:true,
         trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')edit(r);if(v=='duplicate')duplicate(r);if(v=='delete')remove(r);},itemBuilder:(context)=>const[
           PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'duplicate',child:Text('Duplicate')),PopupMenuItem(value:'delete',child:Text('Delete'))
@@ -613,9 +613,9 @@ class _ReconcileTabState extends State<_ReconcileTab>{
         for(final e in entries)ListTile(
           dense:true,title:Text(_acctLabel(e.accountType)),
           subtitle:e.accountType=='credit_card'?const Text('Credit card treated as money owed'):null,
-          trailing:Text(_money(e.amountCents))
+          trailing:_moneyValue(context,e.amountCents,positiveGreen:true)
         ),
-        const Divider(),ListTile(title:const Text('Combined total'),trailing:Text(_money(a.totalCents)))
+        const Divider(),ListTile(title:const Text('Combined total'),trailing:_moneyValue(context,a.totalCents))
       ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close')),
@@ -654,13 +654,13 @@ class _ReconcileTabState extends State<_ReconcileTab>{
         Row(children:[Expanded(child:Text(_acctLabel(accounts[i].type),style:const TextStyle(fontWeight:FontWeight.bold))),IconButton(icon:const Icon(Icons.close),onPressed:()=>setState(()=>accounts.removeAt(i)))]),
         TextField(controller:accounts[i].c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),decoration:InputDecoration(labelText:'Current balance $_currencySymbol',helperText:accounts[i].type=='credit_card'?'Enter the amount owed as a positive number; it is deducted automatically.':null),onChanged:(_)=>setState((){}))
       ]))),
-      ListTile(title:const Text('Combined total'),trailing:Text(_money(total),style:Theme.of(context).textTheme.titleLarge)),
+      ListTile(title:const Text('Combined total'),trailing:_moneyValue(context,total,style:Theme.of(context).textTheme.titleLarge)),
       FilledButton(onPressed:accounts.isNotEmpty?save:null,child:const Text('Save balance check'))
     ]))),
     const SizedBox(height:8),
     Text('Balance check history',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
     for(final a in widget.store.anchors().reversed)ListTile(
-      onTap:()=>showDetails(a),title:Text(_dateText(a.date)),subtitle:const Text('Tap for account details / edit'),trailing:Text(_money(a.totalCents))
+      onTap:()=>showDetails(a),title:Text(_dateText(a.date)),subtitle:const Text('Tap for account details / edit'),trailing:_moneyValue(context,a.totalCents)
     )
   ]);
 }
@@ -777,13 +777,13 @@ class _DebtsTabState extends State<_DebtsTab>{
         IconButton(icon:const Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
       ]),
       if(p.outstandingCents==0)const Chip(label:Text('Paid off')),
-      Text('Outstanding: ${_money(p.outstandingCents)}'),
+      Row(children:[const Text('Outstanding: '),_moneyValue(context,p.outstandingCents)]),
       Padding(padding:const EdgeInsets.symmetric(vertical:6),child:LinearProgressIndicator(value:d.originalBalanceCents<=0?0.0:((d.originalBalanceCents-p.outstandingCents)/d.originalBalanceCents).clamp(0.0,1.0).toDouble())),
-      Text('${_money(d.originalBalanceCents-p.outstandingCents)} repaid of ${_money(d.originalBalanceCents)}'),
-      Text('Default payment: ${_money(d.defaultPaymentCents)} • ${_debtFrequencyText(d.paymentFrequency)}'),
+      Row(children:[_moneyValue(context,d.originalBalanceCents-p.outstandingCents),Text(' repaid of ${_money(d.originalBalanceCents)}')]),
+      Row(children:[const Text('Default payment: '),_moneyValue(context,d.defaultPaymentCents),Text(' • ${_debtFrequencyText(d.paymentFrequency)}')]),
       Text('Future payments remaining: ${p.futurePayments.length}'),
       Text('Estimated payoff: ${p.payoffDate==null?'—':'${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}'),
-      Text('Estimated final payment: ${_money(last)}'),
+      Row(children:[const Text('Estimated final payment: '),_moneyValue(context,last)]),
       const SizedBox(height:8),
       if(p.outstandingCents>0)FilledButton.tonal(onPressed:()=>change(d),child:const Text('Change a payment')),
       ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
@@ -792,7 +792,7 @@ class _DebtsTabState extends State<_DebtsTab>{
           leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
           title:Text(_dateText(x.date)),
           subtitle:x.overridden?const Text('Changed from default'):null,
-          trailing:Text(_money(x.amountCents))
+          trailing:_moneyValue(context,x.amountCents)
         )
       ])
     ])));
@@ -936,143 +936,206 @@ class _SettingsTabState extends State<_SettingsTab>{
     ));
   }
 
+  Future<void> openGithubUpdates() async {
+    final uri=Uri.parse('https://github.com/phuk-prog/Private/actions/workflows/local-only-build.yml');
+    final ok=await launchUrl(uri,mode:LaunchMode.externalApplication);
+    if(!ok&&mounted){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not open GitHub.')));
+    }
+  }
+
   @override Widget build(BuildContext context){
     final lastBackup=widget.store.lastBackupAt;
     final backupDue=lastBackup==null||DateTime.now().difference(lastBackup).inDays>=30;
     const layoutNames=['Default','Clean green','Rounded violet','Compact earth','Flat blue','Filled fields','Comfort','Outlined cards','Raised forest'];
     return ListView(padding:const EdgeInsets.all(12),children:[
-      Text('Appearance',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      Card(child:ListTile(
-        leading:const Icon(Icons.palette_outlined),title:const Text('App layout / design'),
-        subtitle:Text('${layoutNames[widget.store.layoutStyle.clamp(0,8).toInt()]} • 9 styles available'),
-        trailing:FilledButton.tonal(onPressed:()async{
-          final selected=await showDialog<int>(context:context,builder:(context)=>AlertDialog(
-            title:const Text('Choose app design'),
-            content:SizedBox(width:520,child:ListView(shrinkWrap:true,children:[
-              for(var i=0;i<layoutNames.length;i)Card(
-                color:ColorScheme.fromSeed(seedColor:_layoutSeeds[i]).surfaceContainerLow,
-                child:ListTile(
-                  leading:Container(width:42,height:42,decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(i==2?18:i==3?4:10)),child:const Icon(Icons.calendar_month,color:Colors.white)),
-                  title:Text(layoutNames[i]),
-                  subtitle:Text(i==0?'Current default design':'Preview of this app-wide style'),
-                  trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle):null,
-                  onTap:()=>Navigator.pop(context,i),
+      Text('Settings',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.bold)),
+      const SizedBox(height:8),
+
+      Card(child:ExpansionTile(
+        leading:const Icon(Icons.palette_outlined),
+        title:const Text('Appearance'),
+        subtitle:const Text('Layout, currency and date display'),
+        children:[
+          ListTile(
+            title:const Text('App layout / design'),
+            subtitle:Text('${layoutNames[widget.store.layoutStyle.clamp(0,8).toInt()]} • 9 styles available'),
+            trailing:FilledButton.tonal(onPressed:()async{
+              final selected=await showDialog<int>(
+                context:context,
+                builder:(dialogContext)=>AlertDialog(
+                  title:const Text('Choose app design'),
+                  content:ConstrainedBox(
+                    constraints:BoxConstraints(maxWidth:520,maxHeight:MediaQuery.sizeOf(dialogContext).height*0.62),
+                    child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+                      for(var i=0;i<layoutNames.length;i)Card(
+                        color:ColorScheme.fromSeed(seedColor:_layoutSeeds[i]).surfaceContainerLow,
+                        child:ListTile(
+                          leading:Container(width:42,height:42,decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(i==2?18:i==3?4:10)),child:const Icon(Icons.calendar_month,color:Colors.white)),
+                          title:Text(layoutNames[i]),
+                          subtitle:Text(i==0?'Current default design':'Preview of this app-wide style'),
+                          trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle):null,
+                          onTap:()=>Navigator.pop(dialogContext,i),
+                        ),
+                      ),
+                    ])),
+                  ),
+                  actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel'))],
                 ),
-              )
-            ])),
-            actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel'))],
-          ));
-          if(selected!=null){widget.store.setLayoutStyle(selected);widget.onAppSettingsChanged();if(mounted)setState((){});}
-        },child:const Text('Preview / change')),
-      )),
-      Card(child:Column(children:[
-        ListTile(leading:const Icon(Icons.currency_pound),title:const Text('Currency'),subtitle:Text(widget.store.currencySymbol)),
-        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
-          value:widget.store.currencySymbol,decoration:const InputDecoration(labelText:'Currency symbol'),
-          items:const[DropdownMenuItem(value:'£',child:Text('£ Pound')),DropdownMenuItem(value:'€',child:Text('€ Euro')),DropdownMenuItem(value:'\$',child:Text('\$ Dollar'))],
-          onChanged:(v){if(v!=null){widget.store.setCurrencySymbol(v);widget.onAppSettingsChanged();setState((){});}}
-        ))
-      ])),
-      Card(child:Column(children:[
-        ListTile(leading:const Icon(Icons.date_range),title:const Text('Date format'),subtitle:Text(widget.store.dateFormat)),
-        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
-          value:widget.store.dateFormat,decoration:const InputDecoration(labelText:'Date format'),
-          items:const[DropdownMenuItem(value:'DD/MM/YYYY',child:Text('DD/MM/YYYY')),DropdownMenuItem(value:'MM/DD/YYYY',child:Text('MM/DD/YYYY')),DropdownMenuItem(value:'YYYY-MM-DD',child:Text('YYYY-MM-DD'))],
-          onChanged:(v){if(v!=null){widget.store.setDateFormat(v);widget.onAppSettingsChanged();setState((){});}}
-        ))
-      ])),
-      Card(child:Column(children:[
-        ListTile(leading:const Icon(Icons.location_on_outlined),title:const Text('Location / bank holidays'),subtitle:Text(_regionLabel(widget.store.region))),
-        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
-          value:widget.store.region,decoration:const InputDecoration(labelText:'Region'),
-          items:const[DropdownMenuItem(value:'england_wales',child:Text('England & Wales')),DropdownMenuItem(value:'scotland',child:Text('Scotland')),DropdownMenuItem(value:'northern_ireland',child:Text('Northern Ireland'))],
-          onChanged:(v){if(v!=null){widget.store.setRegion(v);widget.onChanged();setState((){});}}
-        ))
-      ])),
-
-      Text('Calendar',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      Card(child:ListTile(
-        leading:const Icon(Icons.warning_amber_outlined),title:const Text('Low balance threshold'),
-        subtitle:Text('Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}'),
-        trailing:TextButton(onPressed:() async {
-          final c=TextEditingController(text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2));
-          final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(
-            title:const Text('Low balance threshold'),
-            content:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:InputDecoration(labelText:'Amount $_currencySymbol')),
-            actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text.trim())),child:const Text('Save'))],
-          ));
-          if(v!=null){widget.store.setLowBalanceThresholdCents((v*100).round());widget.onChanged();if(mounted)setState((){});}
-        }, child:const Text('Change')),
+              );
+              if(selected!=null&&mounted){
+                await Future<void>.delayed(const Duration(milliseconds:80));
+                if(!mounted)return;
+                widget.store.setLayoutStyle(selected);
+                widget.onAppSettingsChanged();
+                setState((){});
+              }
+            },child:const Text('Preview / change')),
+          ),
+          Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
+            value:widget.store.currencySymbol,decoration:const InputDecoration(labelText:'Currency'),
+            items:const[DropdownMenuItem(value:'£',child:Text('£ Pound')),DropdownMenuItem(value:'€',child:Text('€ Euro')),DropdownMenuItem(value:'\$',child:Text('\$ Dollar'))],
+            onChanged:(v){if(v!=null){widget.store.setCurrencySymbol(v);widget.onAppSettingsChanged();setState((){});}}
+          )),
+          Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
+            value:widget.store.dateFormat,decoration:const InputDecoration(labelText:'Date format'),
+            items:const[DropdownMenuItem(value:'DD/MM/YYYY',child:Text('DD/MM/YYYY')),DropdownMenuItem(value:'MM/DD/YYYY',child:Text('MM/DD/YYYY')),DropdownMenuItem(value:'YYYY-MM-DD',child:Text('YYYY-MM-DD'))],
+            onChanged:(v){if(v!=null){widget.store.setDateFormat(v);widget.onAppSettingsChanged();setState((){});}}
+          )),
+        ],
       )),
 
-      Text('Security',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      const Card(child:ListTile(
-        leading:Icon(Icons.enhanced_encryption_outlined),
-        title:Text('Encrypted local database'),
-        subtitle:Text('The live database is encrypted with a device key stored in secure system storage. Portable backup/sync files are recovery copies and should be stored securely.')
+      Card(child:ExpansionTile(
+        leading:const Icon(Icons.calendar_month_outlined),
+        title:const Text('Calendar'),
+        subtitle:const Text('Low balance, location and bank-holiday rules'),
+        children:[
+          ListTile(
+            leading:const Icon(Icons.warning_amber_outlined),title:const Text('Low balance threshold'),
+            subtitle:Text('Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}'),
+            trailing:TextButton(onPressed:() async {
+              final c=TextEditingController(text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2));
+              final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(
+                title:const Text('Low balance threshold'),
+                content:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:InputDecoration(labelText:'Amount $_currencySymbol')),
+                actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text.trim())),child:const Text('Save'))],
+              ));
+              if(v!=null){widget.store.setLowBalanceThresholdCents((v*100).round());widget.onChanged();if(mounted)setState((){});}
+            }, child:const Text('Change')),
+          ),
+          Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
+            value:widget.store.region,decoration:const InputDecoration(labelText:'Location / bank holidays'),
+            items:const[DropdownMenuItem(value:'england_wales',child:Text('England & Wales')),DropdownMenuItem(value:'scotland',child:Text('Scotland')),DropdownMenuItem(value:'northern_ireland',child:Text('Northern Ireland'))],
+            onChanged:(v){if(v!=null){widget.store.setRegion(v);widget.onChanged();setState((){});}}
+          )),
+        ],
       )),
-      Card(child:Column(children:[
-        ListTile(
-          leading:const Icon(Icons.lock_outline),title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
-          subtitle:const Text('Use a 4 or 6 digit PIN. Repeated incorrect attempts are temporarily delayed.'),
-          trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
-        ),
-        if(widget.store.pinEnabled)TextButton(onPressed:disablePin,child:const Text('Turn PIN off')),
-        if(widget.store.pinEnabled)Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<int>(
-          value:widget.store.lockTimeoutSeconds,decoration:const InputDecoration(labelText:'Lock again'),
-          items:const[
-            DropdownMenuItem(value:0,child:Text('Immediately when backgrounded')),
-            DropdownMenuItem(value:60,child:Text('After 1 minute')),
-            DropdownMenuItem(value:300,child:Text('After 5 minutes')),
-            DropdownMenuItem(value:-1,child:Text('When app is closed'))
-          ],
-          onChanged:(v){if(v!=null){widget.store.setLockTimeoutSeconds(v);setState((){});}}
-        ))
-      ])),
 
-      Text('Backup & sync',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      if(backupDue)const Card(color:Color(0xFFFFF7DD),child:ListTile(leading:Icon(Icons.backup_outlined),title:Text('Backup reminder'),subtitle:Text('It has been about 30 days or more since the last recorded backup.'))),
-      Card(child:Column(children:[
-        ListTile(
-          leading:const Icon(Icons.sync),title:const Text('Device sync'),
-          subtitle:Text(widget.store.lastSyncAt==null
-            ? 'Create or import a local sync file. Direct Wi-Fi pairing remains disabled while the app has no network permission.'
-            : 'Last synced ${_dateText(widget.store.lastSyncAt!)} ${_timeText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
-        ),
-        ButtonBar(children:[
-          TextButton(onPressed:()async{final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){widget.store.setLastSync(DateTime.now(),'Created sync file');setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sync file saved')));}},child:const Text('Create sync file')),
-          TextButton(onPressed:()=>restore(asSync:true),child:const Text('Import sync file'))
-        ])
-      ])),
-      Card(child:ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),subtitle:const Text('Automatic local backups keep the latest 2 copies.'),onTap:()async{
-        final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup saved')));}
-      })),
-      Card(child:ListTile(leading:const Icon(Icons.table_view_outlined),title:const Text('Export CSV report'),subtitle:const Text('Readable balances, recurring payments and debts.'),onTap:()async{
-        final uri=await BackupService.exportCsvReport(widget.store);if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('CSV report saved')));
-      })),
-      Card(child:ListTile(leading:const Icon(Icons.file_open),title:const Text('Import original Excel workbook'),subtitle:const Text('Runs locally. You will see an import summary before applying it.'),onTap:widget.onImport)),
-
-      Text('Maintenance',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      Card(child:ListTile(
-        leading:const Icon(Icons.system_update),title:const Text('Update app'),
-        subtitle:const Text('Version 0.4.0. Choose a newer signed APK/installer; local data is preserved across compatible upgrades.'),
-        trailing:FilledButton.tonal(onPressed:()async{
-          await BackupService.createSafetyBackup(widget.store,reason:'before-update');
-          final f=await FilePicker.pickFile(type:FileType.custom,allowedExtensions:['apk','exe','msix']);
-          if(f?.path!=null){final result=await OpenFilex.open(f!.path!);if(context.mounted&&result.type!=ResultType.done)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not open installer: ${result.message}')));}
-        },child:const Text('Install file'))
+      Card(child:ExpansionTile(
+        leading:const Icon(Icons.security_outlined),
+        title:const Text('Security'),
+        subtitle:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock, biometrics and encryption'),
+        children:[
+          const ListTile(
+            leading:Icon(Icons.enhanced_encryption_outlined),
+            title:Text('Encrypted local database'),
+            subtitle:Text('The live database is encrypted with a device key stored in secure system storage.')
+          ),
+          ListTile(
+            leading:const Icon(Icons.lock_outline),title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
+            subtitle:const Text('Use a 4 or 6 digit PIN. Biometrics are available on supported devices.'),
+            trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
+          ),
+          if(widget.store.pinEnabled)TextButton(onPressed:disablePin,child:const Text('Turn PIN off')),
+          if(widget.store.pinEnabled)Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<int>(
+            value:widget.store.lockTimeoutSeconds,decoration:const InputDecoration(labelText:'Lock again'),
+            items:const[
+              DropdownMenuItem(value:0,child:Text('Immediately when backgrounded')),
+              DropdownMenuItem(value:60,child:Text('After 1 minute')),
+              DropdownMenuItem(value:300,child:Text('After 5 minutes')),
+              DropdownMenuItem(value:-1,child:Text('When app is closed'))
+            ],
+            onChanged:(v){if(v!=null){widget.store.setLockTimeoutSeconds(v);setState((){});}}
+          )),
+        ],
       )),
-      Card(child:ListTile(leading:const Icon(Icons.history),title:const Text('Change history'),subtitle:Text('${widget.store.recentAudit(limit:100).length} recent recorded changes'),onTap:()async{
-        final rows=widget.store.recentAudit(limit:100);
-        await showDialog<void>(context:context,builder:(context)=>AlertDialog(title:const Text('Recent changes'),content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:[
-          if(rows.isEmpty)const Text('No recorded changes yet.'),
-          for(final r in rows)ListTile(dense:true,title:Text('${r['action']} • ${r['entity_type']}'),subtitle:Text('${r['created_at']}  ${r['details']??''}'))
-        ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))]));
-      })),
-      Card(child:ListTile(leading:const Icon(Icons.help_outline),title:const Text('Offline help'),onTap:showHelp)),
-      Card(child:ListTile(leading:const Icon(Icons.delete_sweep_outlined),title:const Text('Reset financial data'),subtitle:const Text('Creates a safety backup first.'),onTap:resetData)),
-      Card(child:ListTile(leading:const Icon(Icons.folder),title:const Text('Database location'),subtitle:SelectableText(widget.store.path))),
-      const Card(child:ListTile(leading:Icon(Icons.wifi_off),title:Text('Offline-first'),subtitle:Text('No analytics, advertising trackers, telemetry or cloud database.'))),
+
+      Card(child:ExpansionTile(
+        leading:const Icon(Icons.backup_outlined),
+        title:const Text('Backup & sync'),
+        subtitle:Text(backupDue?'Backup recommended':'Local backups and device sync'),
+        children:[
+          if(backupDue)const ListTile(leading:Icon(Icons.warning_amber),title:Text('Backup reminder'),subtitle:Text('It has been about 30 days or more since the last recorded backup.')),
+          ListTile(
+            leading:const Icon(Icons.sync),title:const Text('Device sync'),
+            subtitle:Text(widget.store.lastSyncAt==null
+              ? 'Create or import a local sync file.'
+              : 'Last synced ${_dateText(widget.store.lastSyncAt!)} ${_timeText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
+          ),
+          ButtonBar(children:[
+            TextButton(onPressed:()async{final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){widget.store.setLastSync(DateTime.now(),'Created sync file');setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sync file saved')));}},child:const Text('Create sync file')),
+            TextButton(onPressed:()=>restore(asSync:true),child:const Text('Import sync file'))
+          ]),
+          ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),subtitle:const Text('Automatic local backups keep the latest 2 copies.'),onTap:()async{
+            final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup saved')));}
+          }),
+        ],
+      )),
+
+      Card(child:ExpansionTile(
+        leading:const Icon(Icons.system_update_alt),
+        title:const Text('Updates'),
+        subtitle:const Text('Current version 0.4.1'),
+        children:[
+          ListTile(
+            leading:const Icon(Icons.travel_explore),
+            title:const Text('Check GitHub for a newer version'),
+            subtitle:const Text('Opens the private GitHub build page in your browser. Sign in to GitHub if asked.'),
+            trailing:const Icon(Icons.open_in_new),
+            onTap:openGithubUpdates,
+          ),
+          ListTile(
+            leading:const Icon(Icons.install_mobile),
+            title:const Text('Install downloaded update'),
+            subtitle:const Text('Choose a signed APK/installer you already downloaded.'),
+            onTap:()async{
+              await BackupService.createSafetyBackup(widget.store,reason:'before-update');
+              final f=await FilePicker.pickFile(type:FileType.custom,allowedExtensions:['apk','exe','msix']);
+              if(f?.path!=null){final result=await OpenFilex.open(f!.path!);if(context.mounted&&result.type!=ResultType.done)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not open installer: ${result.message}')));}
+            },
+          ),
+        ],
+      )),
+
+      Card(child:ExpansionTile(
+        leading:const Icon(Icons.folder_copy_outlined),
+        title:const Text('Data & import/export'),
+        subtitle:const Text('Excel, reports, history and reset'),
+        children:[
+          ListTile(leading:const Icon(Icons.table_view_outlined),title:const Text('Export CSV report'),subtitle:const Text('Readable balances, recurring payments and debts.'),onTap:()async{
+            final uri=await BackupService.exportCsvReport(widget.store);if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('CSV report saved')));
+          }),
+          ListTile(leading:const Icon(Icons.file_open),title:const Text('Import original Excel workbook'),subtitle:const Text('Runs locally. You will see an import summary before applying it.'),onTap:widget.onImport),
+          ListTile(leading:const Icon(Icons.history),title:const Text('Change history'),subtitle:Text('${widget.store.recentAudit(limit:100).length} recent recorded changes'),onTap:()async{
+            final rows=widget.store.recentAudit(limit:100);
+            await showDialog<void>(context:context,builder:(context)=>AlertDialog(title:const Text('Recent changes'),content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:[
+              if(rows.isEmpty)const Text('No recorded changes yet.'),
+              for(final r in rows)ListTile(dense:true,title:Text('${r['action']} • ${r['entity_type']}'),subtitle:Text('${r['created_at']}  ${r['details']??''}'))
+            ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))]));
+          }),
+          ListTile(leading:const Icon(Icons.delete_sweep_outlined),title:const Text('Reset financial data'),subtitle:const Text('Creates a safety backup first.'),onTap:resetData),
+        ],
+      )),
+
+      Card(child:ExpansionTile(
+        leading:const Icon(Icons.help_outline),
+        title:const Text('Help & about'),
+        children:[
+          ListTile(leading:const Icon(Icons.help_outline),title:const Text('Offline help'),onTap:showHelp),
+          ListTile(leading:const Icon(Icons.folder),title:const Text('Database location'),subtitle:SelectableText(widget.store.path)),
+          const ListTile(leading:Icon(Icons.wifi_off),title:Text('Offline-first'),subtitle:Text('Financial data stays local. No analytics, advertising trackers, telemetry or cloud database.')),
+        ],
+      )),
     ]);
   }
 }
@@ -1089,6 +1152,26 @@ String _money(int? cents) {
   final digits=parts[0];
   final grouped=digits.replaceAllMapped(RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),(m)=>',');
   return '$sign$_currencySymbol$grouped.${parts[1]}';
+}
+
+Color _moneyColor(int? cents,{Color? zeroColor,Color? positiveColor}) {
+  if(cents==null||cents==0)return zeroColor??Colors.black87;
+  return cents<0?Colors.red:(positiveColor??Colors.green.shade700);
+}
+
+Text _moneyValue(
+  BuildContext context,
+  int? cents, {
+  TextStyle? style,
+  bool positiveGreen=false,
+  Color? zeroColor,
+}) {
+  return Text(
+    _money(cents),
+    style:(style??DefaultTextStyle.of(context).style).copyWith(
+      color:_moneyColor(cents,zeroColor:zeroColor,positiveColor:positiveGreen?Colors.green.shade700:(style?.color??DefaultTextStyle.of(context).style.color)),
+    ),
+  );
 }
 
 String _monthName(DateTime d) {

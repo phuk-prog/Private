@@ -162,3 +162,12 @@ For visual changes, do not modify the Flutter app until the user approves the mo
 ### Deferred by an approved constraint
 - Direct same-Wi-Fi pairing, QR/one-time-code pairing, and live conflict resolution require local-network/socket access. These remain deferred while the app is explicitly kept without general network permission. File-based device sync remains available.
 - The active SQLite database is encrypted with SQLite3 Multiple Ciphers. A random 256-bit key is kept in OS secure storage; existing plaintext databases are backed up then migrated in place. Portable backup/sync exports are deliberately decrypted copies with PIN credentials removed so they can be restored on a fresh install.
+
+
+## Approved v0.4.1 refinements (21 Sep 2026)
+- Money values use currency formatting consistently. Negative money values are shown in red where the design permits; calendar end-of-day totals remain white on the approved dark-blue total strip.
+- Settings is grouped into expandable section buttons: Appearance, Calendar, Security, Backup & sync, Updates, Data & import/export, and Help & about.
+- Calendar-related Settings, including low-balance threshold and region/bank-holiday rules, are grouped together.
+- Updates section shows the current version, opens the private GitHub Actions build page in the external browser to check for a newer build, and retains installation from a downloaded signed APK/installer.
+- Because the source repository is private, the app does not embed a GitHub token or silently query private GitHub APIs. Opening GitHub externally preserves repository security and keeps financial-data networking out of the app.
+- Layout picker Android freeze fix is included in v0.4.1.

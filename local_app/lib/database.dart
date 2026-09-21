@@ -377,7 +377,9 @@ class LocalDatabase {
   }
 
   void restoreFromBackup(String backupPath) {
-    db.execute('ATTACH DATABASE ? AS restore_db', [backupPath]);
+    // Portable backup/sync files are intentionally plaintext recovery copies.
+    // Explicitly attach them with an empty key even when the live database is encrypted.
+    db.execute("ATTACH DATABASE ? AS restore_db KEY ''", [backupPath]);
     db.execute('BEGIN');
     try {
       db.execute('DELETE FROM debt_repayments');

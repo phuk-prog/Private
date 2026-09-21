@@ -19,13 +19,7 @@ class BackupService {
     final temp = await getTemporaryDirectory();
     final file = File('${temp.path}${Platform.pathSeparator}${name ?? 'money-calendar-export.sqlite'}');
     if (await file.exists()) await file.delete();
-    await File(store.path).copy(file.path);
-    final copy = sqlite3.open(file.path);
-    try {
-      copy.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL');
-    } finally {
-      copy.dispose();
-    }
+    await store.exportPortableCopy(file.path);
     return file;
   }
 

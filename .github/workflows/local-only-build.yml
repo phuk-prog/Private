@@ -33,11 +33,7 @@ jobs:
           cp -R test /tmp/test
           flutter create . --platforms=android --project-name money_calendar --org uk.local.moneycalendar
           sed -i 's#<application#<application android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"#' android/app/src/main/AndroidManifest.xml
-          cat > android/app/src/main/kotlin/uk/local/moneycalendar/money_calendar/MainActivity.kt <<'EOF'
-          package uk.local.moneycalendar.money_calendar
-          import io.flutter.embedding.android.FlutterFragmentActivity
-          class MainActivity: FlutterFragmentActivity()
-          EOF
+          cp android_support/MainActivity.kt android/app/src/main/kotlin/uk/local/moneycalendar/money_calendar/MainActivity.kt
           sed -i '/<manifest/a\    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>' android/app/src/main/AndroidManifest.xml
           sed -i 's#@android:style/Theme.Light.NoTitleBar#Theme.AppCompat.DayNight.NoActionBar#g; s#@android:style/Theme.Black.NoTitleBar#Theme.AppCompat.DayNight.NoActionBar#g' android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night/styles.xml
           cat >> android/app/build.gradle.kts <<'EOF'

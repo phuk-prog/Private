@@ -62,7 +62,7 @@ void main() {
     expect(store.anchors().single.totalCents,50000);
   });
 
-  test('encrypted database hides the SQLite header and portable export remains recoverable', () async {
+  test('encrypted database and passphrase transfer hide SQLite headers and remain recoverable', () async {
     store.close();
     final encryptedPath='${dir.path}${Platform.pathSeparator}encrypted.sqlite';
     final key=List.filled(64,'1').join();
@@ -76,8 +76,17 @@ void main() {
 
     store=await LocalDatabase.openAtPath(encryptedPath,encryptionHexKey:key);
     final portable='${dir.path}${Platform.pathSeparator}portable.sqlite';
-    await store.exportPortableCopy(portable);
-    final restored=await LocalDatabase.openAtPath(portable);
+    await store.exportPortableCopy(portable,'correct horse battery staple');
+    final portableHeader=File(portable).readAsBytesSync().take(16).toList();
+    expect(portableHeader.take(plainHeader.length).toList(),isNot(plainHeader));
+
+    final restoredPath='${dir.path}${Platform.pathSeparator}restored.sqlite';
+    final restored=await LocalDatabase.openAtPath(restoredPath);
+    expect(
+      ()=>restored.inspectBackupCounts(portable,passphrase:'wrong passphrase'),
+      throwsA(isA<FormatException>()),
+    );
+    restored.restoreFromBackup(portable,passphrase:'correct horse battery staple');
     expect(restored.anchors().single.totalCents,123400);
     expect(restored.pinEnabled,false);
     restored.close();

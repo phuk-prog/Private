@@ -17,7 +17,7 @@ DateTime advanceFrequency(DateTime from, String frequency, {int? customEvery, St
   if (f == 'monthly') return addMonths(from, 1);
   if (f == 'quarterly') return addMonths(from, 3);
   if (f == 'yearly' || f == 'annually') return addMonths(from, 12);
-  if (f == 'custom') {
+  if (f == 'custom' || f == 'other') {
     final n = customEvery ?? 0;
     if (n <= 0) throw ArgumentError('Custom interval must be greater than zero');
     final u = (customUnit ?? '').toLowerCase();

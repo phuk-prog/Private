@@ -89,6 +89,7 @@ class LocalDatabase {
         pin_salt TEXT,
         pin_enabled INTEGER NOT NULL DEFAULT 0,
         lock_timeout_seconds INTEGER NOT NULL DEFAULT 0,
+        screen_privacy_enabled INTEGER NOT NULL DEFAULT 1,
         currency_symbol TEXT NOT NULL DEFAULT '£',
         date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
         region TEXT NOT NULL DEFAULT 'england_wales',
@@ -173,6 +174,7 @@ class LocalDatabase {
     _addColumnIfMissing('settings','pin_enabled','INTEGER NOT NULL DEFAULT 0');
     db.execute("UPDATE settings SET pin_enabled=1 WHERE id=1 AND pin_hash IS NOT NULL AND pin_hash<>''");
     _addColumnIfMissing('settings','lock_timeout_seconds','INTEGER NOT NULL DEFAULT 0');
+    _addColumnIfMissing('settings','screen_privacy_enabled','INTEGER NOT NULL DEFAULT 1');
     _addColumnIfMissing('settings','currency_symbol',"TEXT NOT NULL DEFAULT '£'");
     _addColumnIfMissing('settings','date_format',"TEXT NOT NULL DEFAULT 'DD/MM/YYYY'");
     _addColumnIfMissing('settings','region',"TEXT NOT NULL DEFAULT 'england_wales'");
@@ -215,6 +217,8 @@ class LocalDatabase {
   void migrateLegacyPinToSecureStorage() { db.execute('UPDATE settings SET pin_enabled=1,pin_hash=NULL,pin_salt=NULL WHERE id=1'); }
   void clearPin() { db.execute('UPDATE settings SET pin_enabled=0,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _audit('update','security','pin_disabled'); }
   void setLockTimeoutSeconds(int seconds) { db.execute('UPDATE settings SET lock_timeout_seconds=? WHERE id=1',[seconds]); _audit('update','setting','lock_timeout_seconds=$seconds'); }
+  bool get screenPrivacyEnabled => ((db.select('SELECT screen_privacy_enabled FROM settings WHERE id=1').first['screen_privacy_enabled'] as int?) ?? 1) == 1;
+  void setScreenPrivacyEnabled(bool enabled) { db.execute('UPDATE settings SET screen_privacy_enabled=? WHERE id=1',[enabled?1:0]); _audit('update','setting','screen_privacy_enabled=${enabled?1:0}'); }
   String get currencySymbol => (db.select('SELECT currency_symbol FROM settings WHERE id=1').first['currency_symbol'] as String?) ?? '£';
   void setCurrencySymbol(String value) { db.execute('UPDATE settings SET currency_symbol=? WHERE id=1',[value]); _audit('update','setting','currency=$value'); }
   String get dateFormat => (db.select('SELECT date_format FROM settings WHERE id=1').first['date_format'] as String?) ?? 'DD/MM/YYYY';

@@ -1072,6 +1072,32 @@ class _SettingsTab extends StatefulWidget {
   @override State<_SettingsTab> createState()=>_SettingsTabState();
 }
 class _SettingsTabState extends State<_SettingsTab>{
+  Future<String?> _transferPassphrase({required bool confirm}) async {
+    final a=TextEditingController(),b=TextEditingController();
+    final result=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
+      title:Text(confirm?'Protect transfer file':'Transfer passphrase'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(confirm
+          ? 'Use a passphrase of at least 8 characters. You will need the same passphrase on the other device.'
+          : 'Enter the passphrase used when this transfer file was created.'),
+        const SizedBox(height:12),
+        TextField(controller:a,obscureText:true,decoration:const InputDecoration(labelText:'Passphrase')),
+        if(confirm)TextField(controller:b,obscureText:true,decoration:const InputDecoration(labelText:'Confirm passphrase')),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
+        FilledButton(onPressed:(){
+          final value=a.text;
+          if(value.length<8)return;
+          if(confirm&&value!=b.text)return;
+          Navigator.pop(context,value);
+        },child:Text(confirm?'Create':'Unlock'))
+      ],
+    ));
+    a.dispose();b.dispose();
+    return result;
+  }
+
   Future<void> setPin() async {
     final a=TextEditingController(),b=TextEditingController();
     final p=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
@@ -1114,8 +1140,18 @@ class _SettingsTabState extends State<_SettingsTab>{
     final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
     BackupPreview preview;
-    try{preview=BackupService.inspectBackup(widget.store,path);}catch(e){
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup rejected: $e')));return;
+    String? passphrase;
+    try{
+      preview=BackupService.inspectBackup(widget.store,path);
+    }catch(_){
+      passphrase=await _transferPassphrase(confirm:false);
+      if(passphrase==null)return;
+      try{
+        preview=BackupService.inspectBackup(widget.store,path,passphrase:passphrase);
+      }catch(e){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup rejected: $e')));
+        return;
+      }
     }
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Restore backup?'),
@@ -1125,14 +1161,14 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(ok!=true)return;
     final safety=await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
     try{
-      widget.store.restoreFromBackup(path);
+      widget.store.restoreFromBackup(path,passphrase:passphrase);
     }catch(e){
       try{widget.store.restoreFromBackup(safety.path);}catch(_){}
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Restore failed; previous data was recovered. $e')));return;
     }
-    if(asSync)widget.store.setLastSync(DateTime.now(),'Imported sync file');
+    if(asSync)widget.store.setLastSync(DateTime.now(),'Imported transfer file');
     widget.onChanged();widget.onAppSettingsChanged();
-    if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup/sync file imported.')));}
+    if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup/transfer file imported.')));}
   }
 
   Future<void> resetData() async {
@@ -1156,7 +1192,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         'Recurring: payments are generated from their schedule and working-day rule. Every 4 weeks means an exact 28-day interval.\n\n'
         'Balance correction: enter the current figures for the account types you choose. Credit-card amounts are treated as money owed. The combined total becomes the balance anchor for that date.\n\n'
         'Debts: the default payment repeats on the selected schedule. Individual payments can be overridden and the final payment is capped at the amount still owed.\n\n'
-        'Backup & sync: automatic, safety and normal database backups are encrypted. Portable transfer files are separate and do not carry your app PIN.'
+        'Backup & sync: automatic, safety and normal database backups are encrypted. Portable transfer files use a passphrase and do not carry your app PIN.'
       )),
       actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
     ));
@@ -1306,12 +1342,21 @@ class _SettingsTabState extends State<_SettingsTab>{
           ListTile(
             leading:const Icon(Icons.sync),title:const Text('Device sync'),
             subtitle:Text(widget.store.lastSyncAt==null
-              ? 'Create or import a local sync file.'
+              ? 'Create or import an encrypted transfer file.'
               : 'Last synced ${_dateText(widget.store.lastSyncAt!)} ${_timeText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
           ),
           ButtonBar(children:[
-            TextButton(onPressed:()async{final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){widget.store.setLastSync(DateTime.now(),'Created sync file');setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sync file saved')));}},child:const Text('Create sync file')),
-            TextButton(onPressed:()=>restore(asSync:true),child:const Text('Import sync file'))
+            TextButton(onPressed:()async{
+              final passphrase=await _transferPassphrase(confirm:true);
+              if(passphrase==null)return;
+              final uri=await BackupService.exportPortableDatabase(widget.store,passphrase);
+              if(context.mounted&&uri!=null){
+                widget.store.setLastSync(DateTime.now(),'Created encrypted transfer file');
+                setState((){});
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Encrypted transfer file saved')));
+              }
+            },child:const Text('Create transfer file')),
+            TextButton(onPressed:()=>restore(asSync:true),child:const Text('Import transfer file'))
           ]),
           ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),subtitle:const Text('Encrypted device backup. Automatic backups keep the latest 2 copies.'),onTap:()async{
             final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup saved')));}

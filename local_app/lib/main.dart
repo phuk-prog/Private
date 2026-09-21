@@ -1541,8 +1541,12 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){
           if(v!=null){
             widget.store.setCurrencySymbol(v);
-            widget.onAppSettingsChanged();
-            if(mounted)setState((){});
+            if(mounted){
+              setState((){});
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content:Text('Currency saved. It will be applied next time Money Calendar opens.')),
+              );
+            }
           }
         },
       ),
@@ -1558,8 +1562,12 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){
           if(v!=null){
             widget.store.setDateFormat(v);
-            widget.onAppSettingsChanged();
-            if(mounted)setState((){});
+            if(mounted){
+              setState((){});
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content:Text('Date format saved. It will be applied next time Money Calendar opens.')),
+              );
+            }
           }
         },
       ),

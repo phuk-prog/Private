@@ -11,18 +11,72 @@ DateTime _parseDate(Object? v) => DateTime.parse(v.toString());
 class LocalDatabase {
   final Database db;
   final String path;
+  final String? encryptionHexKey;
 
-  LocalDatabase._(this.db, this.path);
+  LocalDatabase._(this.db, this.path, this.encryptionHexKey);
 
-  static Future<LocalDatabase> open() async {
+  static Future<LocalDatabase> open({String? encryptionHexKey}) async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
     final path = '${dir.path}${Platform.pathSeparator}money_calendar.sqlite';
-    final db = sqlite3.open(path);
-    db.execute('PRAGMA foreign_keys = ON');
-    final store = LocalDatabase._(db, path);
-    store._migrate();
-    return store;
+    return openAtPath(path,encryptionHexKey:encryptionHexKey);
+  }
+
+  static Future<LocalDatabase> openAtPath(String path,{String? encryptionHexKey}) async {
+    final source=File(path);
+    await source.parent.create(recursive:true);
+    final rollback=File('${source.parent.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite');
+    if(await source.exists()){
+      try{
+        if(await rollback.exists())await rollback.delete();
+        await source.copy(rollback.path);
+      }catch(_){}
+    }
+
+    Database? opened;
+    try{
+      opened=sqlite3.open(path);
+      if(encryptionHexKey!=null){
+        final existed=await source.exists() && await source.length()>0;
+        if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(encryptionHexKey)){
+          throw const FormatException('Invalid database encryption key.');
+        }
+
+        opened.execute("PRAGMA hexkey='$encryptionHexKey'");
+        if(existed){
+          try{
+            opened.select('SELECT count(*) AS n FROM sqlite_master');
+          }catch(_){
+            opened.close();
+            opened=sqlite3.open(path);
+            try{
+              opened.select('SELECT count(*) AS n FROM sqlite_master');
+            }catch(_){
+              throw StateError('The local database is encrypted but its device key is unavailable.');
+            }
+
+            opened.execute('PRAGMA journal_mode=DELETE');
+            opened.execute("PRAGMA hexrekey='$encryptionHexKey'");
+            opened.close();
+
+            opened=sqlite3.open(path);
+            opened.execute("PRAGMA hexkey='$encryptionHexKey'");
+            opened.select('SELECT count(*) AS n FROM sqlite_master');
+          }
+        }
+      }
+
+      opened.execute('PRAGMA foreign_keys = ON');
+      final store=LocalDatabase._(opened,path,encryptionHexKey);
+      store._migrate();
+      return store;
+    }catch(_){
+      try{opened?.close();}catch(_){}
+      if(await rollback.exists()){
+        try{await rollback.copy(path);}catch(_){}
+      }
+      rethrow;
+    }
   }
 
   void _migrate() {
@@ -33,7 +87,14 @@ class LocalDatabase {
         imported_from_excel INTEGER NOT NULL DEFAULT 0,
         pin_hash TEXT,
         pin_salt TEXT,
-        lock_timeout_seconds INTEGER NOT NULL DEFAULT 0
+        lock_timeout_seconds INTEGER NOT NULL DEFAULT 0,
+        currency_symbol TEXT NOT NULL DEFAULT '£',
+        date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
+        region TEXT NOT NULL DEFAULT 'england_wales',
+        layout_style INTEGER NOT NULL DEFAULT 0,
+        last_backup_at TEXT,
+        last_sync_at TEXT,
+        last_sync_device TEXT
       );
       INSERT OR IGNORE INTO settings(id) VALUES(1);
 
@@ -109,12 +170,29 @@ class LocalDatabase {
     _addColumnIfMissing('settings','pin_hash','TEXT');
     _addColumnIfMissing('settings','pin_salt','TEXT');
     _addColumnIfMissing('settings','lock_timeout_seconds','INTEGER NOT NULL DEFAULT 0');
+    _addColumnIfMissing('settings','currency_symbol',"TEXT NOT NULL DEFAULT '£'");
+    _addColumnIfMissing('settings','date_format',"TEXT NOT NULL DEFAULT 'DD/MM/YYYY'");
+    _addColumnIfMissing('settings','region',"TEXT NOT NULL DEFAULT 'england_wales'");
+    _addColumnIfMissing('settings','layout_style','INTEGER NOT NULL DEFAULT 0');
+    _addColumnIfMissing('settings','last_backup_at','TEXT');
+    _addColumnIfMissing('settings','last_sync_at','TEXT');
+    _addColumnIfMissing('settings','last_sync_device','TEXT');
     _addColumnIfMissing('recurring_payments','custom_every','INTEGER');
     _addColumnIfMissing('recurring_payments','custom_unit','TEXT');
     _addColumnIfMissing('debts','payment_frequency',"TEXT NOT NULL DEFAULT 'monthly'");
     _addColumnIfMissing('debts','payment_start_date','TEXT');
     _addColumnIfMissing('debts','custom_every','INTEGER');
     _addColumnIfMissing('debts','custom_unit','TEXT');
+
+    // Keep lookups fast as history grows and prevent duplicate debt overrides.
+    db.execute('DELETE FROM debt_repayments WHERE id NOT IN (SELECT MAX(id) FROM debt_repayments GROUP BY debt_id,payment_date)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_recurring_active_name ON recurring_payments(active,name)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_one_off_date ON one_off_transactions(transaction_date)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_anchor_date ON balance_anchors(anchor_date)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_account_anchor_date ON balance_account_entries(anchor_date)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_active ON debts(active)');
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_payment_unique ON debt_repayments(debt_id,payment_date)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_payment_date ON debt_repayments(payment_date)');
   }
 
   void _addColumnIfMissing(String table, String column, String definition) {
@@ -125,14 +203,27 @@ class LocalDatabase {
   bool get hasImportedExcel => (db.select('SELECT imported_from_excel FROM settings WHERE id=1').first['imported_from_excel'] as int) == 1;
   int get lowBalanceThresholdCents => db.select('SELECT low_balance_threshold_cents FROM settings WHERE id=1').first['low_balance_threshold_cents'] as int;
   void setImportedExcel() => db.execute('UPDATE settings SET imported_from_excel=1 WHERE id=1');
-  void setLowBalanceThresholdCents(int cents) => db.execute('UPDATE settings SET low_balance_threshold_cents=? WHERE id=1', [cents]);
+  void setLowBalanceThresholdCents(int cents) { db.execute('UPDATE settings SET low_balance_threshold_cents=? WHERE id=1', [cents]); _audit('update','setting','low_balance_threshold=$cents'); }
   bool get pinEnabled => (db.select('SELECT pin_hash FROM settings WHERE id=1').first['pin_hash'] as String?)?.isNotEmpty == true;
   String? get pinHash => db.select('SELECT pin_hash FROM settings WHERE id=1').first['pin_hash'] as String?;
   String? get pinSalt => db.select('SELECT pin_salt FROM settings WHERE id=1').first['pin_salt'] as String?;
   int get lockTimeoutSeconds => (db.select('SELECT lock_timeout_seconds FROM settings WHERE id=1').first['lock_timeout_seconds'] as int?) ?? 0;
-  void setPin(String hash, String salt) => db.execute('UPDATE settings SET pin_hash=?,pin_salt=? WHERE id=1',[hash,salt]);
-  void clearPin() => db.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL WHERE id=1');
-  void setLockTimeoutSeconds(int seconds) => db.execute('UPDATE settings SET lock_timeout_seconds=? WHERE id=1',[seconds]);
+  void setPin(String hash, String salt) { db.execute('UPDATE settings SET pin_hash=?,pin_salt=? WHERE id=1',[hash,salt]); _audit('update','security','pin_enabled'); }
+  void clearPin() { db.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL WHERE id=1'); _audit('update','security','pin_disabled'); }
+  void setLockTimeoutSeconds(int seconds) { db.execute('UPDATE settings SET lock_timeout_seconds=? WHERE id=1',[seconds]); _audit('update','setting','lock_timeout_seconds=$seconds'); }
+  String get currencySymbol => (db.select('SELECT currency_symbol FROM settings WHERE id=1').first['currency_symbol'] as String?) ?? '£';
+  void setCurrencySymbol(String value) { db.execute('UPDATE settings SET currency_symbol=? WHERE id=1',[value]); _audit('update','setting','currency=$value'); }
+  String get dateFormat => (db.select('SELECT date_format FROM settings WHERE id=1').first['date_format'] as String?) ?? 'DD/MM/YYYY';
+  void setDateFormat(String value) { db.execute('UPDATE settings SET date_format=? WHERE id=1',[value]); _audit('update','setting','date_format=$value'); }
+  String get region => (db.select('SELECT region FROM settings WHERE id=1').first['region'] as String?) ?? 'england_wales';
+  void setRegion(String value) { db.execute('UPDATE settings SET region=? WHERE id=1',[value]); _audit('update','setting','region=$value'); }
+  int get layoutStyle => (db.select('SELECT layout_style FROM settings WHERE id=1').first['layout_style'] as int?) ?? 0;
+  void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _audit('update','setting','layout_style=$value'); }
+  DateTime? get lastBackupAt { final v=db.select('SELECT last_backup_at FROM settings WHERE id=1').first['last_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
+  void setLastBackupAt(DateTime value) => db.execute('UPDATE settings SET last_backup_at=? WHERE id=1',[value.toIso8601String()]);
+  DateTime? get lastSyncAt { final v=db.select('SELECT last_sync_at FROM settings WHERE id=1').first['last_sync_at'] as String?; return v==null?null:DateTime.tryParse(v); }
+  String? get lastSyncDevice => db.select('SELECT last_sync_device FROM settings WHERE id=1').first['last_sync_device'] as String?;
+  void setLastSync(DateTime value,String device){db.execute('UPDATE settings SET last_sync_at=?,last_sync_device=? WHERE id=1',[value.toIso8601String(),device]);_audit('update','sync',device);}
 
   void clearFinancialData() {
     db.execute('BEGIN');
@@ -172,6 +263,8 @@ class LocalDatabase {
     name: r['name'] as String,
     amountCents: r['amount_cents'] as int,
   )).toList();
+
+  bool hasAnchorOn(DateTime date) => db.select('SELECT 1 FROM balance_anchors WHERE anchor_date=? LIMIT 1',[_date(date)]).isNotEmpty;
 
   List<BalanceAnchor> anchors() => db.select('SELECT * FROM balance_anchors ORDER BY anchor_date').map((r) => BalanceAnchor(
     id: r['id'] as int,
@@ -261,13 +354,14 @@ class LocalDatabase {
   int insertDebt(String name, int originalBalanceCents, int defaultPaymentCents, {String paymentFrequency='monthly', required DateTime paymentStartDate, int? customEvery, String? customUnit}) {
     db.execute('INSERT INTO debts(name,original_balance_cents,default_payment_cents,payment_frequency,payment_start_date,custom_every,custom_unit,active) VALUES(?,?,?,?,?,?,?,1)',
       [name,originalBalanceCents,defaultPaymentCents,paymentFrequency,_date(paymentStartDate),customEvery,customUnit]);
-    return db.lastInsertRowId;
+    final id=db.lastInsertRowId; _audit('insert','debt',name); return id;
   }
 
   void updateDebt(Debt d) {
     if (d.id == null) return;
     db.execute('UPDATE debts SET name=?,original_balance_cents=?,default_payment_cents=?,payment_frequency=?,payment_start_date=?,custom_every=?,custom_unit=?,active=? WHERE id=?',
       [d.name,d.originalBalanceCents,d.defaultPaymentCents,d.paymentFrequency,_date(d.paymentStartDate),d.customEvery,d.customUnit,d.active?1:0,d.id]);
+    _audit('update','debt',d.name);
   }
 
   void upsertRepayment(int debtId, DateTime date, int amountCents, {String status='override'}) {
@@ -276,7 +370,7 @@ class LocalDatabase {
   }
   void insertRepayment(int debtId, DateTime date, int amountCents, {String status='override'}) => upsertRepayment(debtId,date,amountCents,status:status);
   void deleteRepayment(int debtId, DateTime date) => db.execute('DELETE FROM debt_repayments WHERE debt_id=? AND payment_date=?',[debtId,_date(date)]);
-  void deleteDebt(int id) => db.execute('DELETE FROM debts WHERE id=?',[id]);
+  void deleteDebt(int id) { db.execute('DELETE FROM debts WHERE id=?',[id]); _audit('delete','debt','$id'); }
 
   void deleteRecurring(int id) {
     db.execute('DELETE FROM recurring_payments WHERE id=?', [id]);
@@ -284,7 +378,9 @@ class LocalDatabase {
   }
 
   void restoreFromBackup(String backupPath) {
-    db.execute('ATTACH DATABASE ? AS restore_db', [backupPath]);
+    // Portable backup/sync files are intentionally plaintext recovery copies.
+    // Explicitly attach them with an empty key even when the live database is encrypted.
+    db.execute("ATTACH DATABASE ? AS restore_db KEY ''", [backupPath]);
     db.execute('BEGIN');
     try {
       db.execute('DELETE FROM debt_repayments');
@@ -309,12 +405,17 @@ class LocalDatabase {
         _copyCommonColumns(table);
       }
 
-      final restoredSettings = db.select('SELECT low_balance_threshold_cents, imported_from_excel FROM restore_db.settings WHERE id=1');
-      if (restoredSettings.isNotEmpty) {
-        db.execute(
-          'UPDATE settings SET low_balance_threshold_cents=?, imported_from_excel=? WHERE id=1',
-          [restoredSettings.first['low_balance_threshold_cents'], restoredSettings.first['imported_from_excel']],
-        );
+      final sourceSettings=db.select('PRAGMA restore_db.table_info(settings)').map((r)=>r['name'].toString()).toSet();
+      final restorable=<String>[
+        'low_balance_threshold_cents','imported_from_excel','currency_symbol','date_format','region','layout_style'
+      ].where(sourceSettings.contains).toList();
+      if(restorable.isNotEmpty){
+        final row=db.select('SELECT ${restorable.join(',')} FROM restore_db.settings WHERE id=1');
+        if(row.isNotEmpty){
+          for(final column in restorable){
+            db.execute('UPDATE settings SET $column=? WHERE id=1',[row.first[column]]);
+          }
+        }
       }
       db.execute('COMMIT');
     } catch (_) {
@@ -341,6 +442,28 @@ class LocalDatabase {
   void _audit(String action, String entity, String details) {
     db.execute('INSERT INTO audit_log(action,entity_type,details) VALUES(?,?,?)', [action, entity, details]);
   }
+
+  Future<void> exportPortableCopy(String targetPath) async {
+    final target=File(targetPath);
+    if(await target.exists())await target.delete();
+    final out=sqlite3.open(targetPath);
+    try{
+      if(encryptionHexKey!=null){
+        out.execute("PRAGMA hexkey='$encryptionHexKey'");
+      }
+      await db.backup(out).drain();
+      out.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL WHERE id=1');
+      if(encryptionHexKey!=null){
+        // Decrypt only the exported recovery copy. The live database remains encrypted.
+        out.execute("PRAGMA rekey=''");
+        out.select('SELECT count(*) AS n FROM sqlite_master');
+      }
+    }finally{
+      out.close();
+    }
+  }
+
+  List<Map<String,Object?>> recentAudit({int limit=100}) => db.select('SELECT created_at,action,entity_type,details FROM audit_log ORDER BY id DESC LIMIT ?',[limit]).map((r)=>Map<String,Object?>.from(r)).toList();
 
   void close() => db.dispose();
 }

@@ -17,7 +17,7 @@ DateTime advanceFrequency(DateTime from, String frequency, {int? customEvery, St
   if (f == 'monthly') return addMonths(from, 1);
   if (f == 'quarterly') return addMonths(from, 3);
   if (f == 'yearly' || f == 'annually') return addMonths(from, 12);
-  if (f == 'custom') {
+  if (f == 'custom' || f == 'other') {
     final n = customEvery ?? 0;
     if (n <= 0) throw ArgumentError('Custom interval must be greater than zero');
     final u = (customUnit ?? '').toLowerCase();
@@ -29,6 +29,90 @@ DateTime advanceFrequency(DateTime from, String frequency, {int? customEvery, St
 }
 
 bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+DateTime _nthWeekday(int year, int month, int weekday, int n) {
+  var d = DateTime(year, month, 1);
+  while (d.weekday != weekday) {
+    d = d.add(const Duration(days: 1));
+  }
+  return d.add(Duration(days: 7 * (n - 1)));
+}
+
+DateTime _lastWeekday(int year, int month, int weekday) {
+  var d = lastDayOfMonth(year, month);
+  while (d.weekday != weekday) {
+    d = d.subtract(const Duration(days: 1));
+  }
+  return d;
+}
+
+DateTime _easterSunday(int year) {
+  final a = year % 19;
+  final b = year ~/ 100;
+  final c = year % 100;
+  final d = b ~/ 4;
+  final e = b % 4;
+  final f = (b + 8) ~/ 25;
+  final g = (b - f + 1) ~/ 3;
+  final h = (19 * a + b - d - g + 15) % 30;
+  final i = c ~/ 4;
+  final k = c % 4;
+  final l = (32 + 2 * e + 2 * i - h - k) % 7;
+  final m = (a + 11 * h + 22 * l) ~/ 451;
+  final month = (h + l - 7 * m + 114) ~/ 31;
+  final dayOfMonth = ((h + l - 7 * m + 114) % 31) + 1;
+  return DateTime(year, month, dayOfMonth);
+}
+
+DateTime _substituteIfWeekend(DateTime d, Set<DateTime> used) {
+  var x = d;
+  while (x.weekday == DateTime.saturday || x.weekday == DateTime.sunday || used.any((u)=>sameDay(u,x))) {
+    x = x.add(const Duration(days: 1));
+  }
+  return x;
+}
+
+Set<DateTime> regionalBankHolidays(int year, String region) {
+  final out = <DateTime>{};
+  void addObserved(DateTime d) {
+    final observed = _substituteIfWeekend(d, out);
+    out.add(day(observed));
+  }
+
+  addObserved(DateTime(year, 1, 1));
+  if (region == 'scotland') addObserved(DateTime(year, 1, 2));
+
+  final easter = _easterSunday(year);
+  out.add(easter.subtract(const Duration(days: 2))); // Good Friday
+  out.add(easter.add(const Duration(days: 1))); // Easter Monday
+
+  out.add(_nthWeekday(year, 5, DateTime.monday, 1));
+  out.add(_lastWeekday(year, 5, DateTime.monday));
+
+  if (region == 'scotland') {
+    out.add(_nthWeekday(year, 8, DateTime.monday, 1));
+    addObserved(DateTime(year, 11, 30));
+  } else {
+    out.add(_lastWeekday(year, 8, DateTime.monday));
+  }
+
+  if (region == 'northern_ireland') {
+    addObserved(DateTime(year, 3, 17));
+    addObserved(DateTime(year, 7, 12));
+  }
+
+  addObserved(DateTime(year, 12, 25));
+  addObserved(DateTime(year, 12, 26));
+  return out;
+}
+
+Set<DateTime> holidaysForRange(DateTime start, DateTime end, String region, Set<DateTime> custom) {
+  final out = <DateTime>{...custom};
+  for (var y=start.year-1; y<=end.year+1; y++) {
+    out.addAll(regionalBankHolidays(y, region));
+  }
+  return out;
+}
 
 bool isWorkingDay(DateTime d, Set<DateTime> holidays) {
   final normalized = day(d);

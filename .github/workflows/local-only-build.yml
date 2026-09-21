@@ -1,5 +1,9 @@
 name: Build local-only Money Calendar
 
+concurrency:
+  group: money-calendar-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   pull_request:
@@ -28,6 +32,19 @@ jobs:
           cp -R lib /tmp/lib
           cp -R test /tmp/test
           flutter create . --platforms=android --project-name money_calendar --org uk.local.moneycalendar
+          cat > android/app/src/main/kotlin/uk/local/moneycalendar/money_calendar/MainActivity.kt <<'EOF'
+          package uk.local.moneycalendar.money_calendar
+          import io.flutter.embedding.android.FlutterFragmentActivity
+          class MainActivity: FlutterFragmentActivity()
+          EOF
+          sed -i '/<manifest/a\    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>' android/app/src/main/AndroidManifest.xml
+          sed -i 's#@android:style/Theme.Light.NoTitleBar#Theme.AppCompat.DayNight.NoActionBar#g; s#@android:style/Theme.Black.NoTitleBar#Theme.AppCompat.DayNight.NoActionBar#g' android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night/styles.xml
+          cat >> android/app/build.gradle.kts <<'EOF'
+          
+          dependencies {
+              implementation("androidx.appcompat:appcompat:1.7.1")
+          }
+          EOF
           cp /tmp/pubspec.yaml pubspec.yaml
           rm -rf lib test
           cp -R /tmp/lib lib
@@ -36,6 +53,11 @@ jobs:
           flutter pub get
           flutter test
           flutter build apk --release
+          APKANALYZER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer"
+          if [ -x "$APKANALYZER" ] && "$APKANALYZER" manifest permissions build/app/outputs/flutter-apk/app-release.apk | grep -q 'android.permission.INTERNET'; then
+            echo "Release APK unexpectedly requests INTERNET permission"
+            exit 1
+          fi
           APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -1)
           test -n "$APKSIGNER"
           "$APKSIGNER" sign --ks android/app/money-calendar-release.jks --ks-key-alias moneycalendar --ks-pass pass:android --key-pass pass:android --out build/app/outputs/flutter-apk/app-release-signed.apk build/app/outputs/flutter-apk/app-release.apk
@@ -43,7 +65,7 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-android-v0.3.0
+          name: money-calendar-android-v0.4.0
           path: local_app/build/app/outputs/flutter-apk/app-release.apk
 
   windows:
@@ -62,6 +84,8 @@ jobs:
           Copy-Item lib $env:TEMP\money_lib -Recurse
           Copy-Item test $env:TEMP\money_test -Recurse
           flutter create . --platforms=windows --project-name money_calendar --org uk.local.moneycalendar
+          $cmake = Get-Content windows\CMakeLists.txt -Raw
+          Set-Content windows\CMakeLists.txt ("add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)`r`n" + $cmake)
           Copy-Item $env:TEMP\pubspec.yaml pubspec.yaml -Force
           Remove-Item lib,test -Recurse -Force
           Copy-Item $env:TEMP\money_lib lib -Recurse
@@ -71,5 +95,5 @@ jobs:
           flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
-          name: money-calendar-windows-v0.3.0
+          name: money-calendar-windows-v0.4.0
           path: local_app/build/windows/x64/runner/Release/**

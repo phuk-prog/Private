@@ -1,0 +1,97 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_calendar/database.dart';
+import 'package:money_calendar/models.dart';
+
+void main() {
+  late Directory dir;
+  late LocalDatabase store;
+
+  setUp(() async {
+    dir=Directory.systemTemp.createTempSync('money_calendar_test_');
+    store=await LocalDatabase.openAtPath('${dir.path}${Platform.pathSeparator}test.sqlite');
+  });
+
+  tearDown(() {
+    store.close();
+    if(dir.existsSync())dir.deleteSync(recursive:true);
+  });
+
+  test('fresh database has v0.4 settings defaults', () {
+    expect(store.currencySymbol,'£');
+    expect(store.dateFormat,'DD/MM/YYYY');
+    expect(store.region,'england_wales');
+    expect(store.layoutStyle,0);
+  });
+
+  test('balance check stores one combined anchor and account rows', () {
+    final d=DateTime(2026,9,21);
+    store.saveBalanceCheck(d,[
+      BalanceAccountEntry(date:d,accountType:'current',accountName:'Current account',amountCents:120000),
+      BalanceAccountEntry(date:d,accountType:'credit_card',accountName:'Credit card',amountCents:-20000),
+    ]);
+    expect(store.anchors().single.totalCents,100000);
+    expect(store.accountEntriesForDate(d).length,2);
+    expect(store.hasAnchorOn(d),true);
+  });
+
+  test('repayment upsert prevents duplicate date overrides', () {
+    final id=store.insertDebt('Loan',100000,20000,paymentStartDate:DateTime(2026,10,1));
+    store.upsertRepayment(id,DateTime(2026,10,1),15000);
+    store.upsertRepayment(id,DateTime(2026,10,1),25000);
+    final debt=store.debts().single;
+    expect(debt.repayments.length,1);
+    expect(debt.repayments.single.amountCents,25000);
+  });
+
+  test('PIN verifier is not restored from another database', () async {
+    store.setPin('hash','salt');
+    final otherPath='${dir.path}${Platform.pathSeparator}other.sqlite';
+    final other=await LocalDatabase.openAtPath(otherPath);
+    other.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:50000));
+    other.close();
+    store.restoreFromBackup(otherPath);
+    expect(store.pinEnabled,true);
+    expect(store.anchors().single.totalCents,50000);
+  });
+
+  test('encrypted database hides the SQLite header and portable export remains recoverable', () async {
+    store.close();
+    final encryptedPath='${dir.path}${Platform.pathSeparator}encrypted.sqlite';
+    final key=List.filled(64,'1').join();
+    store=await LocalDatabase.openAtPath(encryptedPath,encryptionHexKey:key);
+    store.addAnchor(BalanceAnchor(date:DateTime(2026,9,21),totalCents:123400));
+    store.close();
+
+    final header=File(encryptedPath).readAsBytesSync().take(16).toList();
+    final plainHeader='SQLite format 3'.codeUnits;
+    expect(header.take(plainHeader.length).toList(),isNot(plainHeader));
+
+    store=await LocalDatabase.openAtPath(encryptedPath,encryptionHexKey:key);
+    final portable='${dir.path}${Platform.pathSeparator}portable.sqlite';
+    await store.exportPortableCopy(portable);
+    final restored=await LocalDatabase.openAtPath(portable);
+    expect(restored.anchors().single.totalCents,123400);
+    expect(restored.pinEnabled,false);
+    restored.close();
+  });
+
+  test('plaintext database is migrated in-place to encryption without losing data', () async {
+    store.close();
+    final path='${dir.path}${Platform.pathSeparator}migrate.sqlite';
+    var plain=await LocalDatabase.openAtPath(path);
+    plain.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:77700));
+    plain.close();
+
+    final key=List.filled(64,'2').join();
+    var encrypted=await LocalDatabase.openAtPath(path,encryptionHexKey:key);
+    expect(encrypted.anchors().single.totalCents,77700);
+    encrypted.close();
+
+    encrypted=await LocalDatabase.openAtPath(path,encryptionHexKey:key);
+    expect(encrypted.anchors().single.totalCents,77700);
+    encrypted.close();
+    store=await LocalDatabase.openAtPath('${dir.path}${Platform.pathSeparator}test.sqlite');
+  });
+}

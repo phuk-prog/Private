@@ -52,6 +52,10 @@ jobs:
           cp -R /tmp/test test
           base64 -d android_release_v2.jks.b64 > android/app/money-calendar-release.jks
           flutter pub get
+          if grep -RniE 'HttpClient|WebSocket|RawSocket|Socket\.connect|firebase|crashlytics|sentry|mixpanel|amplitude|appsflyer|datadog|newrelic|openai|anthropic' lib pubspec.yaml; then
+            echo "Disallowed network/telemetry/remote-service code detected"
+            exit 1
+          fi
           flutter test
           flutter build apk --release
           APKANALYZER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer"

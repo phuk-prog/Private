@@ -494,23 +494,32 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     final imported = widget.store.hasImportedExcel || widget.store.recurringPayments().isNotEmpty || widget.store.anchors().isNotEmpty;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Money Calendar'),
+        toolbarHeight:82,
+        titleSpacing:16,
+        title:const Column(
+          crossAxisAlignment:CrossAxisAlignment.start,
+          mainAxisSize:MainAxisSize.min,
+          children:[
+            Text('Money Calendar',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900,letterSpacing:-0.5)),
+            SizedBox(height:1),
+            Text('Plan today. A calmer tomorrow.',style:TextStyle(fontSize:11.5,fontWeight:FontWeight.w500,color:Colors.white70)),
+          ],
+        ),
         actions: [
           Container(
-            margin:const EdgeInsets.symmetric(vertical:10,horizontal:4),
+            margin:const EdgeInsets.fromLTRB(4,15,10,15),
             padding:const EdgeInsets.symmetric(horizontal:10),
             decoration:BoxDecoration(
-              color:Colors.white.withValues(alpha:0.14),
-              borderRadius:BorderRadius.circular(20),
-              border:Border.all(color:Colors.white24),
+              color:const Color(0xFF17324D),
+              borderRadius:BorderRadius.circular(22),
+              border:Border.all(color:_brandGold,width:1.2),
             ),
             child:const Row(children:[
-              Icon(Icons.lock_outline,size:14,color:Colors.white),
-              SizedBox(width:5),
-              Text('OFFLINE',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:Colors.white)),
+              Icon(Icons.bolt_rounded,size:15,color:_brandGold),
+              SizedBox(width:4),
+              Text('OFFLINE',style:TextStyle(fontSize:10.5,fontWeight:FontWeight.w900,color:_brandGold)),
             ]),
           ),
-          IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
         ],
       ),
       body: busy
@@ -600,38 +609,56 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 
   Widget _calendar(BuildContext context,{required bool wide}){
-    final projection=widget.projection, selectedMonth=widget.selectedMonth, store=widget.store;
+    final projection=widget.projection, selectedMonth=widget.selectedMonth;
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
     final todayDate=DateTime(now.year,now.month,now.day);
     final currentMonth=selectedMonth.year==now.year&&selectedMonth.month==now.month;
 
-    Widget moneyOnDark(int? cents,{double size=22}){
-      final colour=cents!=null&&cents<0?Colors.red.shade200:Colors.white;
-      return Text(_money(cents),style:TextStyle(fontSize:size,fontWeight:FontWeight.w800,color:colour));
-    }
-
     return ListView(padding:const EdgeInsets.fromLTRB(10,10,10,18),children:[
       Container(
-        padding:const EdgeInsets.all(16),
+        padding:const EdgeInsets.all(14),
         decoration:BoxDecoration(
-          gradient:const LinearGradient(colors:[_brandNavy,Color(0xFF1E557F)],begin:Alignment.topLeft,end:Alignment.bottomRight),
+          gradient:const LinearGradient(colors:[Color(0xFFFFFCF2),Color(0xFFFFF4D8)],begin:Alignment.topLeft,end:Alignment.bottomRight),
           borderRadius:BorderRadius.circular(18),
+          border:Border.all(color:const Color(0xFFF2DFC0)),
           boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:10,offset:Offset(0,4))],
         ),
         child:Row(children:[
           Container(
-            width:42,height:42,
-            decoration:BoxDecoration(color:Colors.white.withValues(alpha:0.12),borderRadius:BorderRadius.circular(12)),
-            child:const Icon(Icons.account_balance_wallet_outlined,color:Colors.white),
+            width:52,height:52,
+            decoration:BoxDecoration(
+              color:_brandNavy,
+              shape:BoxShape.circle,
+              border:Border.all(color:_brandGold,width:1.2),
+              boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:7,offset:Offset(0,3))],
+            ),
+            child:const Icon(Icons.account_balance_wallet_rounded,color:_brandGold,size:27),
           ),
           const SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('Opening balance',style:TextStyle(color:Colors.white70,fontSize:12,fontWeight:FontWeight.w700)),
+            const Text('Opening balance',style:TextStyle(color:_brandBlue,fontSize:12,fontWeight:FontWeight.w700)),
+            Text(
+              _money(projection.openingBalanceCents),
+              maxLines:1,
+              overflow:TextOverflow.ellipsis,
+              style:const TextStyle(color:_brandNavy,fontSize:25,fontWeight:FontWeight.w900,letterSpacing:-0.5),
+            ),
             if(projection.openingBalanceCents==null)
-              const Text('No balance entered yet',style:TextStyle(color:Colors.white70,fontSize:11)),
+              const Text('No balance entered yet',style:TextStyle(color:Colors.black54,fontSize:10.5)),
           ])),
-          moneyOnDark(projection.openingBalanceCents),
+          Container(
+            padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),
+            decoration:BoxDecoration(color:Colors.white.withValues(alpha:0.55),borderRadius:BorderRadius.circular(13)),
+            child:Column(mainAxisSize:MainAxisSize.min,children:[
+              const Icon(Icons.spa_outlined,color:Color(0xFFB8861A),size:21),
+              const SizedBox(height:2),
+              Text(
+                'Plan ${_monthName(selectedMonth).split(' ').first}',
+                style:const TextStyle(color:_brandBlue,fontSize:9.5,fontStyle:FontStyle.italic,fontWeight:FontWeight.w600),
+              ),
+            ]),
+          ),
         ]),
       ),
       const SizedBox(height:8),
@@ -774,14 +801,21 @@ class _CalendarTabState extends State<_CalendarTab> {
                 Container(
                   width:double.infinity,
                   padding:const EdgeInsets.symmetric(horizontal:3,vertical:3),
-                  decoration:BoxDecoration(color:_brandNavy,borderRadius:BorderRadius.circular(4)),
+                  decoration:BoxDecoration(
+                    color:d.lowBalance?const Color(0xFF665000):_brandNavy,
+                    borderRadius:BorderRadius.circular(4),
+                    border:d.lowBalance?Border.all(color:_brandGold,width:0.8):null,
+                  ),
                   child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                    const Text('End balance',style:TextStyle(fontSize:6.5,color:Colors.white70,fontWeight:FontWeight.w600)),
+                    Text(
+                      'End balance',
+                      style:TextStyle(fontSize:6.5,color:d.lowBalance?const Color(0xFFFFE28A):Colors.white70,fontWeight:FontWeight.w600),
+                    ),
                     Text(
                       _money(d.closingBalanceCents),
                       maxLines:1,
                       overflow:TextOverflow.ellipsis,
-                      style:TextStyle(fontSize:wide?10:7.5,fontWeight:FontWeight.w900,color:Colors.white),
+                      style:TextStyle(fontSize:wide?10:7.5,fontWeight:FontWeight.w900,color:d.lowBalance?const Color(0xFFFFE28A):Colors.white),
                     ),
                   ]),
                 ),
@@ -790,37 +824,35 @@ class _CalendarTabState extends State<_CalendarTab> {
           );
         },
       ),
-      const SizedBox(height:8),
-      Card(child:ListTile(
-        leading:Container(
-          width:42,height:42,
-          decoration:BoxDecoration(color:_brandPale,borderRadius:BorderRadius.circular(12)),
-          child:const Icon(Icons.flag_outlined,color:_brandNavy),
+      const SizedBox(height:9),
+      Container(
+        padding:const EdgeInsets.all(14),
+        decoration:BoxDecoration(
+          gradient:const LinearGradient(colors:[Color(0xFFEAF4FB),Color(0xFFDCEEFE)],begin:Alignment.topLeft,end:Alignment.bottomRight),
+          borderRadius:BorderRadius.circular(18),
+          border:Border.all(color:const Color(0xFFC9E0F0)),
+          boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:8,offset:Offset(0,3))],
         ),
-        title:const Text('Closing balance',style:TextStyle(fontWeight:FontWeight.w700)),
-        subtitle:projection.closingBalanceCents==null?const Text('No balance entered yet'):const Text('Projected end of month'),
-        trailing:_moneyValue(context,projection.closingBalanceCents,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900,color:_brandNavy)),
-      )),
-      Card(
-        color:const Color(0xFFFFF8DD),
-        child:ListTile(
-          leading:Container(
-            width:42,height:42,
-            decoration:BoxDecoration(color:const Color(0xFFFFEDAA),borderRadius:BorderRadius.circular(12)),
-            child:const Icon(Icons.notifications_active_outlined,color:Color(0xFF8A6500)),
+        child:Row(children:[
+          Container(
+            width:48,height:48,
+            decoration:BoxDecoration(color:const Color(0xFFCFE9FF),borderRadius:BorderRadius.circular(14)),
+            child:const Icon(Icons.bar_chart_rounded,color:_brandNavy,size:28),
           ),
-          title:const Text('Low balance threshold',style:TextStyle(fontWeight:FontWeight.w700)),
-          subtitle:Text('Highlight days below ${_money(store.lowBalanceThresholdCents)}'),
-          trailing:TextButton(onPressed:()async{
-            final c=TextEditingController(text:(store.lowBalanceThresholdCents/100).toStringAsFixed(2));
-            final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(
-              title:const Text('Low balance threshold'),
-              content:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:InputDecoration(labelText:'Amount $_currencySymbol')),
-              actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text)),child:const Text('Save'))],
-            ));
-            if(v!=null){store.setLowBalanceThresholdCents((v*100).round());widget.onChanged();}
-          },child:const Text('Change')),
-        ),
+          const SizedBox(width:12),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            const Text('Closing balance',style:TextStyle(fontWeight:FontWeight.w800,color:_brandNavy)),
+            if(projection.closingBalanceCents==null)
+              const Text('No balance entered yet',style:TextStyle(fontSize:10.5,color:Colors.black54))
+            else
+              Text('At ${_dateText(DateTime(selectedMonth.year,selectedMonth.month+1,0))}',style:const TextStyle(fontSize:10.5,color:_brandBlue)),
+          ])),
+          _moneyValue(
+            context,
+            projection.closingBalanceCents,
+            style:Theme.of(context).textTheme.titleLarge?.copyWith(fontSize:23,fontWeight:FontWeight.w900,color:_brandNavy),
+          ),
+        ]),
       ),
     ]);
   }
@@ -1436,34 +1468,35 @@ class _SettingsTabState extends State<_SettingsTab>{
             trailing:FilledButton.tonal(onPressed:()async{
               final selected=await showDialog<int>(
                 context:context,
-                builder:(dialogContext)=>AlertDialog(
+                barrierDismissible:true,
+                builder:(dialogContext)=>SimpleDialog(
                   title:const Text('Choose app design'),
-                  content:ConstrainedBox(
-                    constraints:BoxConstraints(maxWidth:520,maxHeight:MediaQuery.sizeOf(dialogContext).height*0.62),
-                    child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-                      for(var i=0;i<layoutNames.length;i)Card(
-                        color:ColorScheme.fromSeed(seedColor:_layoutSeeds[i]).surfaceContainerLow,
-                        child:ListTile(
-                          leading:Container(width:42,height:42,decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(i==2?18:i==3?4:10)),child:const Icon(Icons.calendar_month,color:Colors.white)),
-                          title:Text(layoutNames[i]),
-                          subtitle:Text(i==0?'Current default design':'Preview of this app-wide style'),
-                          trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle):null,
-                          onTap:()=>Navigator.pop(dialogContext,i),
-                        ),
+                  children:[
+                    for(var i=0;i<layoutNames.length;i)
+                      SimpleDialogOption(
+                        onPressed:()=>Navigator.of(dialogContext).pop(i),
+                        padding:const EdgeInsets.symmetric(horizontal:18,vertical:10),
+                        child:Row(children:[
+                          Container(
+                            width:34,height:34,
+                            decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(9)),
+                            child:const Icon(Icons.calendar_month,color:Colors.white,size:19),
+                          ),
+                          const SizedBox(width:12),
+                          Expanded(child:Text(layoutNames[i],style:const TextStyle(fontWeight:FontWeight.w600))),
+                          if(i==widget.store.layoutStyle)const Icon(Icons.check_circle,color:_brandBlue,size:20),
+                        ]),
                       ),
-                    ])),
-                  ),
-                  actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel'))],
+                  ],
                 ),
               );
-              if(selected!=null&&mounted){
-                await Future<void>.delayed(const Duration(milliseconds:80));
-                if(!mounted)return;
-                widget.store.setLayoutStyle(selected);
-                widget.onAppSettingsChanged();
-                setState((){});
-              }
-            },child:const Text('Preview / change')),
+              if(selected==null||!mounted)return;
+              if(selected==widget.store.layoutStyle)return;
+              widget.store.setLayoutStyle(selected);
+              WidgetsBinding.instance.addPostFrameCallback((_){
+                if(mounted)widget.onAppSettingsChanged();
+              });
+            },child:const Text('Change')),
           ),
           Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
             value:widget.store.currencySymbol,decoration:const InputDecoration(labelText:'Currency'),
@@ -1578,7 +1611,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       Card(child:ExpansionTile(
         leading:const Icon(Icons.system_update_alt),
         title:const Text('Updates'),
-        subtitle:const Text('Current version 0.5.0'),
+        subtitle:const Text('Current version 0.5.2'),
         children:[
           ListTile(
             leading:const Icon(Icons.travel_explore),

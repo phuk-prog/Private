@@ -454,6 +454,24 @@ class LocalDatabase {
     }
   }
 
+  Map<String,int> inspectBackupCounts(String backupPath) {
+    final source=_openBackupDatabase(backupPath);
+    try{
+      final tables=source.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'].toString()).toSet();
+      const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments'};
+      if(!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar backup.');
+      int count(String table)=>(source.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
+      return {
+        'recurring':count('recurring_payments'),
+        'balances':count('balance_anchors'),
+        'debts':count('debts'),
+        'repayments':count('debt_repayments'),
+      };
+    }finally{
+      source.close();
+    }
+  }
+
   void _copyCommonColumnsFrom(Database sourceDb,String table) {
     final exists=sourceDb.select("SELECT name FROM sqlite_master WHERE type='table' AND name=?",[table]).isNotEmpty;
     if(!exists)return;

@@ -946,23 +946,50 @@ class _SettingsTabState extends State<_SettingsTab>{
         leading:const Icon(Icons.palette_outlined),title:const Text('App layout / design'),
         subtitle:Text('${layoutNames[widget.store.layoutStyle.clamp(0,8).toInt()]} • 9 styles available'),
         trailing:FilledButton.tonal(onPressed:()async{
-          final selected=await showDialog<int>(context:context,builder:(context)=>AlertDialog(
-            title:const Text('Choose app design'),
-            content:SizedBox(width:520,child:ListView(shrinkWrap:true,children:[
-              for(var i=0;i<layoutNames.length;i)Card(
-                color:ColorScheme.fromSeed(seedColor:_layoutSeeds[i]).surfaceContainerLow,
-                child:ListTile(
-                  leading:Container(width:42,height:42,decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(i==2?18:i==3?4:10)),child:const Icon(Icons.calendar_month,color:Colors.white)),
-                  title:Text(layoutNames[i]),
-                  subtitle:Text(i==0?'Current default design':'Preview of this app-wide style'),
-                  trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle):null,
-                  onTap:()=>Navigator.pop(context,i),
+          final selected=await showDialog<int>(
+            context:context,
+            builder:(dialogContext)=>AlertDialog(
+              title:const Text('Choose app design'),
+              content:ConstrainedBox(
+                constraints:BoxConstraints(
+                  maxWidth:520,
+                  maxHeight:MediaQuery.sizeOf(dialogContext).height*0.62,
                 ),
-              )
-            ])),
-            actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel'))],
-          ));
-          if(selected!=null){widget.store.setLayoutStyle(selected);widget.onAppSettingsChanged();if(mounted)setState((){});}
+                child:SingleChildScrollView(
+                  child:Column(mainAxisSize:MainAxisSize.min,children:[
+                    for(var i=0;i<layoutNames.length;i)Card(
+                      color:ColorScheme.fromSeed(seedColor:_layoutSeeds[i]).surfaceContainerLow,
+                      child:ListTile(
+                        leading:Container(
+                          width:42,height:42,
+                          decoration:BoxDecoration(
+                            color:_layoutSeeds[i],
+                            borderRadius:BorderRadius.circular(i==2?18:i==3?4:10),
+                          ),
+                          child:const Icon(Icons.calendar_month,color:Colors.white),
+                        ),
+                        title:Text(layoutNames[i]),
+                        subtitle:Text(i==0?'Current default design':'Preview of this app-wide style'),
+                        trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle):null,
+                        onTap:()=>Navigator.pop(dialogContext,i),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+              actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel'))],
+            ),
+          );
+          if(selected!=null&&mounted){
+            // Apply only after the picker route has fully closed. Rebuilding the
+            // MaterialApp while the dialog is still being laid out can stall
+            // some Android devices.
+            await Future<void>.delayed(const Duration(milliseconds:80));
+            if(!mounted)return;
+            widget.store.setLayoutStyle(selected);
+            widget.onAppSettingsChanged();
+            setState((){});
+          }
         },child:const Text('Preview / change')),
       )),
       Card(child:Column(children:[

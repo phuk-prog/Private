@@ -451,7 +451,7 @@ class LocalDatabase {
       if(encryptionHexKey!=null){
         out.execute("PRAGMA hexkey='$encryptionHexKey'");
       }
-      await db.backup(out).drain<double>();
+      await db.backup(out).drain();
       out.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL WHERE id=1');
       if(encryptionHexKey!=null){
         // Decrypt only the exported recovery copy. The live database remains encrypted.

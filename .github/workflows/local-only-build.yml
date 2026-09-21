@@ -84,6 +84,7 @@ jobs:
           Copy-Item lib $env:TEMP\money_lib -Recurse
           Copy-Item test $env:TEMP\money_test -Recurse
           flutter create . --platforms=windows --project-name money_calendar --org uk.local.moneycalendar
+          Add-Content windows\CMakeLists.txt 'add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)'
           Copy-Item $env:TEMP\pubspec.yaml pubspec.yaml -Force
           Remove-Item lib,test -Recurse -Force
           Copy-Item $env:TEMP\money_lib lib -Recurse

@@ -1103,7 +1103,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
     BackupPreview preview;
-    try{preview=BackupService.inspectBackup(path);}catch(e){
+    try{preview=BackupService.inspectBackup(widget.store,path);}catch(e){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Backup rejected: $e')));return;
     }
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
@@ -1145,7 +1145,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         'Recurring: payments are generated from their schedule and working-day rule. Every 4 weeks means an exact 28-day interval.\n\n'
         'Balance correction: enter the current figures for the account types you choose. Credit-card amounts are treated as money owed. The combined total becomes the balance anchor for that date.\n\n'
         'Debts: the default payment repeats on the selected schedule. Individual payments can be overridden and the final payment is capped at the amount still owed.\n\n'
-        'Backup & sync: exports are local files. The PIN is removed from exported database copies.'
+        'Backup & sync: automatic, safety and normal database backups are encrypted. Portable transfer files are separate and do not carry your app PIN.'
       )),
       actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
     ));
@@ -1291,7 +1291,7 @@ class _SettingsTabState extends State<_SettingsTab>{
             TextButton(onPressed:()async{final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){widget.store.setLastSync(DateTime.now(),'Created sync file');setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sync file saved')));}},child:const Text('Create sync file')),
             TextButton(onPressed:()=>restore(asSync:true),child:const Text('Import sync file'))
           ]),
-          ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),subtitle:const Text('Automatic local backups keep the latest 2 copies.'),onTap:()async{
+          ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),subtitle:const Text('Encrypted device backup. Automatic backups keep the latest 2 copies.'),onTap:()async{
             final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup saved')));}
           }),
         ],

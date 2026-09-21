@@ -45,9 +45,9 @@ class SecureAuth {
 
   static Duration _delayForAttempt(int attempts) {
     if(attempts<5)return Duration.zero;
-    final exponent=(attempts-5).clamp(0,5);
+    final exponent=(attempts-5).clamp(0,5).toInt();
     final seconds=30*(1<<exponent);
-    return Duration(seconds:seconds.clamp(30,600));
+    return Duration(seconds:seconds.clamp(30,600).toInt());
   }
 
   static Future<DateTime?> recordFailedPinAttempt() async {

@@ -46,7 +46,7 @@ void main() {
   });
 
   test('PIN verifier is not restored from another database', () async {
-    store.setPin('hash','salt');
+    store.setPinEnabled();
     final otherPath='${dir.path}${Platform.pathSeparator}other.sqlite';
     final other=await LocalDatabase.openAtPath(otherPath);
     other.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:50000));
@@ -75,6 +75,24 @@ void main() {
     expect(restored.anchors().single.totalCents,123400);
     expect(restored.pinEnabled,false);
     restored.close();
+  });
+
+  test('encrypted internal backup restores with the device database key', () async {
+    store.close();
+    final encryptedPath='${dir.path}${Platform.pathSeparator}encrypted-live.sqlite';
+    final key=List.filled(64,'3').join();
+    store=await LocalDatabase.openAtPath(encryptedPath,encryptionHexKey:key);
+    store.addAnchor(BalanceAnchor(date:DateTime(2026,9,21),totalCents:456700));
+
+    final backup='${dir.path}${Platform.pathSeparator}internal-backup.sqlite';
+    await store.exportEncryptedCopy(backup);
+    final header=File(backup).readAsBytesSync().take(16).toList();
+    expect(header.take('SQLite format 3'.length).toList(),isNot('SQLite format 3'.codeUnits));
+
+    store.addAnchor(BalanceAnchor(date:DateTime(2026,9,22),totalCents:999900));
+    store.restoreFromBackup(backup);
+    expect(store.anchors().length,1);
+    expect(store.anchors().single.totalCents,456700);
   });
 
   test('plaintext database is migrated in-place to encryption without losing data', () async {

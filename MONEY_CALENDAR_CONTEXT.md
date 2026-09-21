@@ -226,3 +226,13 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Removed the duplicate editable low-balance threshold/warning card from the Calendar screen. The threshold remains editable in Settings > Calendar and still drives low-balance day highlighting.
 - Replaced the crash-prone layout/design preview dialog with a simpler safe style selector. Theme changes are applied only after the selector route has closed.
 - Version/build line: v0.5.2+10.
+
+
+## v0.5.3 settings redesign (21 Sep 2026)
+- Settings is now a lightweight home screen with separate buttons for Appearance & display, Calendar & planning, Security & privacy, Backup & sync, Updates, Data & history, and Help & about.
+- The Settings home shows at-a-glance encryption, PIN and backup status.
+- Added a configurable backup reminder interval: 7, 14, 30, 60 or 90 days, or Off. Default remains 30 days.
+- Appearance choices no longer trigger a live whole-app theme rebuild while Settings is open. Layout, currency and date-format changes are saved and applied on the next app launch.
+- MaterialApp theme animation is disabled to avoid repeated global theme interpolation/rebuild work.
+- CI is pinned to Flutter 3.47.5 while the layout-change crash path is stabilized and tested.
+- Version/build line: v0.5.3+11.

@@ -1371,7 +1371,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       Card(child:ExpansionTile(
         leading:const Icon(Icons.system_update_alt),
         title:const Text('Updates'),
-        subtitle:const Text('Current version 0.4.1'),
+        subtitle:const Text('Current version 0.5.0'),
         children:[
           ListTile(
             leading:const Icon(Icons.travel_explore),

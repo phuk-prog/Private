@@ -32,6 +32,9 @@ jobs:
           cp -R lib /tmp/lib
           cp -R test /tmp/test
           flutter create . --platforms=android --project-name money_calendar --org uk.local.moneycalendar
+          mkdir -p android/app/src/main/res/drawable
+          cp android_support/money_calendar_icon.xml android/app/src/main/res/drawable/money_calendar_icon.xml
+          sed -i 's#android:icon="@mipmap/ic_launcher"#android:icon="@drawable/money_calendar_icon"#; s#android:label="money_calendar"#android:label="Money Calendar"#' android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<application android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"#' android/app/src/main/AndroidManifest.xml
           cp android_support/MainActivity.kt android/app/src/main/kotlin/uk/local/moneycalendar/money_calendar/MainActivity.kt
           sed -i '/<manifest/a\    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>' android/app/src/main/AndroidManifest.xml
@@ -66,7 +69,7 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: money-calendar-android-v0.5.0
+          name: money-calendar-android-v0.5.1
           path: local_app/build/app/outputs/flutter-apk/app-release.apk
 
   windows:
@@ -96,5 +99,5 @@ jobs:
           flutter build windows --release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: money-calendar-windows-v0.5.0
+          name: money-calendar-windows-v0.5.1
           path: local_app/build/windows/x64/runner/Release/**

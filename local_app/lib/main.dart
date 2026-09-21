@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +11,15 @@ import 'excel_importer.dart';
 import 'models.dart';
 import 'security.dart';
 import 'secure_auth.dart';
+
+class ScreenPrivacy {
+  static const MethodChannel _channel=MethodChannel('money_calendar/privacy');
+  static Future<void> setSecure(bool enabled) async {
+    try{
+      await _channel.invokeMethod<void>('setSecure',{'enabled':enabled});
+    }catch(_){}
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,6 +65,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       if(alreadyUnlocked&&(db.pinHash?.isNotEmpty??false)){
         db.migrateLegacyPinToSecureStorage();
       }
+      await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
       await BackupService.createAutomaticBackupIfDue(db);
       if(!mounted){db.close();return;}
       setState((){store=db;databaseKey=key;loading=false;error=null;});
@@ -297,7 +308,7 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   @override void didChangeAppLifecycleState(AppLifecycleState state){
     if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive){
       wasBackgrounded=true; backgroundedAt=DateTime.now();
-      if(mounted)setState(()=>privacyHidden=true);
+      if(widget.store.screenPrivacyEnabled&&mounted)setState(()=>privacyHidden=true);
       if(widget.store.lockTimeoutSeconds==0&&widget.store.pinEnabled){pin.clear();setState(()=>unlocked=false);}
     }
     if(state==AppLifecycleState.detached&&widget.store.pinEnabled&&widget.store.lockTimeoutSeconds<0){
@@ -1260,6 +1271,17 @@ class _SettingsTabState extends State<_SettingsTab>{
             leading:const Icon(Icons.lock_outline),title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
             subtitle:const Text('Use a 4 or 6 digit PIN. Biometrics are available on supported devices.'),
             trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
+          ),
+          SwitchListTile(
+            secondary:const Icon(Icons.visibility_off_outlined),
+            title:const Text('Protect screenshots and recent-app previews'),
+            subtitle:const Text('Blocks Android screenshots/screen recording where supported and hides financial details in app previews.'),
+            value:widget.store.screenPrivacyEnabled,
+            onChanged:(value)async{
+              widget.store.setScreenPrivacyEnabled(value);
+              await ScreenPrivacy.setSecure(value);
+              if(mounted)setState((){});
+            },
           ),
           if(widget.store.pinEnabled)TextButton(onPressed:disablePin,child:const Text('Turn PIN off')),
           if(widget.store.pinEnabled)Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<int>(

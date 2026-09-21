@@ -9,23 +9,60 @@ class SecureAuth {
 
   static const _hashKey='money_calendar_pin_hash';
   static const _saltKey='money_calendar_pin_salt';
+  static const _algorithmKey='money_calendar_pin_algorithm';
   static const _databaseKey='money_calendar_database_hex_key';
+  static const _failedAttemptsKey='money_calendar_pin_failed_attempts';
+  static const _retryAfterKey='money_calendar_pin_retry_after';
 
-  static Future<void> saveVerifier(String hash,String salt) async {
+  static Future<void> saveVerifier(String hash,String salt,String algorithm) async {
     await _storage.write(key:_hashKey,value:hash);
     await _storage.write(key:_saltKey,value:salt);
+    await _storage.write(key:_algorithmKey,value:algorithm);
   }
 
   static Future<Map<String,String>?> readVerifier() async {
     final hash=await _storage.read(key:_hashKey);
     final salt=await _storage.read(key:_saltKey);
     if(hash==null||salt==null||hash.isEmpty||salt.isEmpty)return null;
-    return {'hash':hash,'salt':salt};
+    final algorithm=await _storage.read(key:_algorithmKey);
+    return {'hash':hash,'salt':salt,'algorithm':algorithm??'sha256-v0'};
   }
 
   static Future<void> clearVerifier() async {
     await _storage.delete(key:_hashKey);
     await _storage.delete(key:_saltKey);
+    await _storage.delete(key:_algorithmKey);
+    await clearPinFailures();
+  }
+
+  static Future<int> failedPinAttempts() async =>
+      int.tryParse(await _storage.read(key:_failedAttemptsKey)??'')??0;
+
+  static Future<DateTime?> pinRetryAfter() async {
+    final raw=await _storage.read(key:_retryAfterKey);
+    return raw==null?null:DateTime.tryParse(raw);
+  }
+
+  static Duration _delayForAttempt(int attempts) {
+    if(attempts<5)return Duration.zero;
+    final exponent=(attempts-5).clamp(0,5);
+    final seconds=30*(1<<exponent);
+    return Duration(seconds:seconds.clamp(30,600));
+  }
+
+  static Future<DateTime?> recordFailedPinAttempt() async {
+    final attempts=await failedPinAttempts()+1;
+    await _storage.write(key:_failedAttemptsKey,value:'$attempts');
+    final delay=_delayForAttempt(attempts);
+    if(delay==Duration.zero)return null;
+    final retry=DateTime.now().add(delay);
+    await _storage.write(key:_retryAfterKey,value:retry.toIso8601String());
+    return retry;
+  }
+
+  static Future<void> clearPinFailures() async {
+    await _storage.delete(key:_failedAttemptsKey);
+    await _storage.delete(key:_retryAfterKey);
   }
 
   static Future<String> databaseHexKey() async {

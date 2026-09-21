@@ -1006,6 +1006,11 @@ class _SettingsTabState extends State<_SettingsTab>{
       )),
 
       Text('Security',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+      const Card(child:ListTile(
+        leading:Icon(Icons.enhanced_encryption_outlined),
+        title:Text('Encrypted local database'),
+        subtitle:Text('The live database is encrypted with a device key stored in secure system storage. Portable backup/sync files are recovery copies and should be stored securely.')
+      )),
       Card(child:Column(children:[
         ListTile(
           leading:const Icon(Icons.lock_outline),title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),

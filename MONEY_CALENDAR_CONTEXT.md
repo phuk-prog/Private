@@ -155,10 +155,10 @@ For visual changes, do not modify the Flutter app until the user approves the mo
 - Settings: grouped sections; currency, date format, location/region, low-balance threshold, 9 app-wide design styles, reset data, change history, Help, and current version.
 - Region setting drives locally calculated UK bank holidays for England & Wales, Scotland, or Northern Ireland.
 - No analytics/ads/telemetry. No general Internet permission for now.
-- Database: indexes, duplicate-override protection, transactions, audit history, pre-migration rollback copy, and backward-compatible migrations.
+- Database: SQLite3 Multiple Ciphers encryption with OS-secured random key, indexes, duplicate-override protection, transactions, audit history, pre-migration rollback copy, and backward-compatible migrations.
 - Excel import: preview before applying, safety backup, and rollback if import fails.
 - App version line: v0.4.0.
 
 ### Deferred by an approved constraint
 - Direct same-Wi-Fi pairing, QR/one-time-code pairing, and live conflict resolution require local-network/socket access. These remain deferred while the app is explicitly kept without general network permission. File-based device sync remains available.
-- Full active-database encryption is still a separate migration task and must not be enabled until a cross-platform encrypted SQLite migration is proven safe for existing Android/Windows databases.
+- The active SQLite database is encrypted with SQLite3 Multiple Ciphers. A random 256-bit key is kept in OS secure storage; existing plaintext databases are backed up then migrated in place. Portable backup/sync exports are deliberately decrypted copies with PIN credentials removed so they can be restored on a fresh install.

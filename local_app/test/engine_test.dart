@@ -83,4 +83,13 @@ void main() {
     final plan=allDebtPayments(debt);
     expect(plan.map((p)=>p.amountCents).toList(),[10000,30000,30000,30000]);
   });
+
+  test('other recurring interval uses user-defined cadence', () {
+    final rule=RecurringPayment(
+      name:'Other',amountCents:-500,frequency:'other',
+      startDate:DateTime(2026,1,1),customEvery:10,customUnit:'days',
+    );
+    final events=recurringOccurrences(rule,DateTime(2026,1,1),DateTime(2026,1,31),<DateTime>{});
+    expect(events.map((e)=>e.date.day).toList(),[1,11,21,31]);
+  });
 }

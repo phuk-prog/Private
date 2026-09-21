@@ -420,7 +420,7 @@ class _RecurringTabState extends State<_RecurringTab> {
   DateTime? startDate, endDate;
   int? editingId;
   bool editingActive=true;
-  static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom'};
+  static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom','other':'Other'};
 
   @override void dispose(){name.dispose();amount.dispose();customEvery.dispose();search.dispose();super.dispose();}
 
@@ -458,11 +458,11 @@ class _RecurringTabState extends State<_RecurringTab> {
     final p=double.tryParse(amount.text.trim()), ce=int.tryParse(customEvery.text.trim());
     if(name.text.trim().isEmpty||p==null) return null;
     if(frequency!='monthly'&&startDate==null) return null;
-    if(frequency=='custom'&&(ce==null||ce<=0)) return null;
+    if((frequency=='custom'||frequency=='other')&&(ce==null||ce<=0)) return null;
     return RecurringPayment(
       id:editingId,name:name.text.trim(),amountCents:(p*100).round(),frequency:frequency,
       dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?DateTime.now():startDate,
-      endDate:endDate,workingDayRule:rule,customEvery:frequency=='custom'?ce:null,customUnit:frequency=='custom'?customUnit:null,active:editingActive,
+      endDate:endDate,workingDayRule:rule,customEvery:(frequency=='custom'||frequency=='other')?ce:null,customUnit:(frequency=='custom'||frequency=='other')?customUnit:null,active:editingActive,
     );
   }
 
@@ -522,7 +522,7 @@ class _RecurringTabState extends State<_RecurringTab> {
         const SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Frequency'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
         if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:const InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
         if(frequency!='monthly')OutlinedButton.icon(onPressed:pickStart,icon:const Icon(Icons.calendar_today),label:Text(startDate==null?'Choose known / first payment date':'First payment: ${_dateText(startDate!)}')),
-        if(frequency=='custom')...[
+        if(frequency=='custom'||frequency=='other')...[
           const SizedBox(height:8),
           Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Every'),onChanged:(_)=>setState((){}))),const SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:const InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])
         ],
@@ -1106,7 +1106,7 @@ String _dateText(DateTime d) {
 String _acctLabel(String t) => t=='current'?'Current account':t=='savings'?'Savings':t=='credit_card'?'Credit card':t=='cash'?'Cash':'Other';
 String _frequencyText(RecurringPayment r) {
   if(r.frequency=='monthly') return 'Monthly • day ${r.dueDay ?? 1}';
-  if(r.frequency=='custom') return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
+  if(r.frequency=='custom'||r.frequency=='other') return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
   const labels={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly'};
   return labels[r.frequency] ?? r.frequency.replaceAll('_',' ');
 }

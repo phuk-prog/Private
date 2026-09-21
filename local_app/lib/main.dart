@@ -13,10 +13,200 @@ import 'secure_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final databaseKey=await SecureAuth.databaseHexKey();
-  final db = await LocalDatabase.open(encryptionHexKey:databaseKey);
-  await BackupService.createAutomaticBackupIfDue(db);
-  runApp(MoneyCalendarApp(store: db));
+  runApp(const MoneyCalendarBootstrap());
+}
+
+class MoneyCalendarBootstrap extends StatefulWidget {
+  const MoneyCalendarBootstrap({super.key});
+  @override State<MoneyCalendarBootstrap> createState()=>_MoneyCalendarBootstrapState();
+}
+
+class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
+  LocalDatabase? store;
+  String? databaseKey;
+  Map<String,String>? verifier;
+  Object? error;
+  bool loading=true;
+
+  @override void initState(){
+    super.initState();
+    _prepare();
+  }
+
+  Future<void> _prepare() async {
+    try{
+      final key=await SecureAuth.databaseHexKey();
+      final v=await SecureAuth.readVerifier();
+      if(!mounted)return;
+      if(v==null){
+        await _openDatabase(key,alreadyUnlocked:false);
+      }else{
+        setState((){databaseKey=key;verifier=v;loading=false;});
+      }
+    }catch(e){
+      if(mounted)setState((){error=e;loading=false;});
+    }
+  }
+
+  Future<void> _openDatabase(String key,{required bool alreadyUnlocked}) async {
+    try{
+      if(mounted)setState(()=>loading=true);
+      final db=await LocalDatabase.open(encryptionHexKey:key);
+      if(alreadyUnlocked&&(db.pinHash?.isNotEmpty??false)){
+        db.migrateLegacyPinToSecureStorage();
+      }
+      await BackupService.createAutomaticBackupIfDue(db);
+      if(!mounted){db.close();return;}
+      setState((){store=db;databaseKey=key;loading=false;error=null;});
+    }catch(e){
+      if(mounted)setState((){error=e;loading=false;});
+    }
+  }
+
+  @override void dispose(){
+    store?.close();
+    super.dispose();
+  }
+
+  @override Widget build(BuildContext context){
+    if(store!=null)return MoneyCalendarApp(store:store!,initiallyUnlocked:verifier!=null);
+    if(error!=null){
+      return MaterialApp(
+        debugShowCheckedModeBanner:false,
+        home:Scaffold(body:Center(child:Padding(
+          padding:const EdgeInsets.all(24),
+          child:Text('Money Calendar could not open its secure local database.\n\n$error'),
+        ))),
+      );
+    }
+    if(!loading&&verifier!=null&&databaseKey!=null){
+      return MaterialApp(
+        debugShowCheckedModeBanner:false,
+        title:'Money Calendar',
+        home:_PreDatabasePinGate(
+          verifier:verifier!,
+          onUnlocked:()async=>_openDatabase(databaseKey!,alreadyUnlocked:true),
+        ),
+      );
+    }
+    return const MaterialApp(
+      debugShowCheckedModeBanner:false,
+      home:Scaffold(body:Center(child:CircularProgressIndicator())),
+    );
+  }
+}
+
+class _PreDatabasePinGate extends StatefulWidget {
+  final Map<String,String> verifier;
+  final Future<void> Function() onUnlocked;
+  const _PreDatabasePinGate({required this.verifier,required this.onUnlocked});
+  @override State<_PreDatabasePinGate> createState()=>_PreDatabasePinGateState();
+}
+
+class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
+  final pin=TextEditingController();
+  bool busy=false,biometric=false;
+  DateTime? retryAfter;
+
+  @override void initState(){
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    retryAfter=await SecureAuth.pinRetryAfter();
+    biometric=await SecureAuth.biometricAvailable();
+    if(mounted)setState((){});
+  }
+
+  @override void dispose(){
+    pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _unlockWithPin() async {
+    if(busy)return;
+    retryAfter=await SecureAuth.pinRetryAfter();
+    if(retryAfter!=null&&DateTime.now().isBefore(retryAfter!)){
+      final seconds=retryAfter!.difference(DateTime.now()).inSeconds+1;
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Try again in $seconds seconds.')));
+      return;
+    }
+    setState(()=>busy=true);
+    final salt=widget.verifier['salt'];
+    final hash=widget.verifier['hash'];
+    final algorithm=widget.verifier['algorithm']??PinSecurity.legacyAlgorithm;
+    final value=pin.text.trim();
+    final ok=salt!=null&&hash!=null&&await PinSecurity.verify(value,salt,hash,algorithm:algorithm);
+    if(ok){
+      if(algorithm==PinSecurity.legacyAlgorithm){
+        final newSalt=PinSecurity.newSalt();
+        final newHash=await PinSecurity.hashPin(value,newSalt);
+        await SecureAuth.saveVerifier(newHash,newSalt,PinSecurity.currentAlgorithm);
+      }
+      await SecureAuth.clearPinFailures();
+      if(mounted)setState(()=>busy=false);
+      await widget.onUnlocked();
+      return;
+    }
+    retryAfter=await SecureAuth.recordFailedPinAttempt();
+    if(!mounted)return;
+    setState(()=>busy=false);
+    final message=retryAfter==null
+      ? 'Incorrect PIN'
+      : 'Incorrect PIN. Try again in ${retryAfter!.difference(DateTime.now()).inSeconds+1} seconds.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));
+  }
+
+  Future<void> _unlockBiometric() async {
+    if(busy)return;
+    setState(()=>busy=true);
+    final ok=await SecureAuth.authenticateBiometric();
+    if(ok){
+      await SecureAuth.clearPinFailures();
+      if(mounted)setState(()=>busy=false);
+      await widget.onUnlocked();
+      return;
+    }
+    if(mounted)setState(()=>busy=false);
+  }
+
+  @override Widget build(BuildContext context)=>Scaffold(
+    body:Center(child:ConstrainedBox(
+      constraints:const BoxConstraints(maxWidth:360),
+      child:Card(margin:const EdgeInsets.all(24),child:Padding(
+        padding:const EdgeInsets.all(24),
+        child:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Icon(Icons.lock,size:48),
+          Text('Money Calendar',style:Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height:12),
+          const Text('Unlock before your financial database is opened.'),
+          const SizedBox(height:12),
+          TextField(
+            controller:pin,
+            autofocus:true,
+            obscureText:true,
+            maxLength:6,
+            keyboardType:TextInputType.number,
+            decoration:const InputDecoration(labelText:'PIN'),
+            onSubmitted:(_)=>_unlockWithPin(),
+          ),
+          SizedBox(
+            width:double.infinity,
+            child:FilledButton(
+              onPressed:busy?null:_unlockWithPin,
+              child:busy?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):const Text('Unlock'),
+            ),
+          ),
+          if(biometric)TextButton.icon(
+            onPressed:busy?null:_unlockBiometric,
+            icon:const Icon(Icons.fingerprint),
+            label:const Text('Use biometrics'),
+          ),
+        ]),
+      )),
+    )),
+  );
 }
 
 String _currencySymbol='£';
@@ -24,7 +214,8 @@ String _displayDateFormat='DD/MM/YYYY';
 
 class MoneyCalendarApp extends StatefulWidget {
   final LocalDatabase store;
-  const MoneyCalendarApp({super.key, required this.store});
+  final bool initiallyUnlocked;
+  const MoneyCalendarApp({super.key, required this.store, this.initiallyUnlocked=false});
   @override State<MoneyCalendarApp> createState()=>_MoneyCalendarAppState();
 }
 
@@ -37,7 +228,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
       debugShowCheckedModeBanner:false,
       title:'Money Calendar',
       theme:_themeForStyle(widget.store.layoutStyle),
-      home:_PinGate(store:widget.store,onAppSettingsChanged:refreshPreferences),
+      home:_PinGate(store:widget.store,onAppSettingsChanged:refreshPreferences,initiallyUnlocked:widget.initiallyUnlocked),
     );
   }
 }
@@ -67,7 +258,8 @@ ThemeData _themeForStyle(int style) {
 class _PinGate extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onAppSettingsChanged;
-  const _PinGate({required this.store, required this.onAppSettingsChanged});
+  final bool initiallyUnlocked;
+  const _PinGate({required this.store, required this.onAppSettingsChanged, this.initiallyUnlocked=false});
   @override State<_PinGate> createState()=>_PinGateState();
 }
 class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
@@ -77,7 +269,7 @@ class _PinGateState extends State<_PinGate> with WidgetsBindingObserver{
   String? secureHash, secureSalt, secureAlgorithm;
   bool authReady=false, biometric=false, privacyHidden=false;
   final pin=TextEditingController();
-  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=!widget.store.pinEnabled;_loadAuth();}
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unlocked=widget.initiallyUnlocked||!widget.store.pinEnabled;_loadAuth();}
   Future<void> _loadAuth() async {
     try{
       if(widget.store.pinEnabled){

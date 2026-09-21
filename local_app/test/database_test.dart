@@ -18,11 +18,19 @@ void main() {
     if(dir.existsSync())dir.deleteSync(recursive:true);
   });
 
-  test('fresh database has v0.4 settings defaults', () {
+  test('fresh database has settings defaults', () {
     expect(store.currencySymbol,'£');
     expect(store.dateFormat,'DD/MM/YYYY');
     expect(store.region,'england_wales');
     expect(store.layoutStyle,0);
+    expect(store.backupReminderDays,30);
+  });
+
+  test('backup reminder interval can be changed or disabled', () {
+    store.setBackupReminderDays(60);
+    expect(store.backupReminderDays,60);
+    store.setBackupReminderDays(0);
+    expect(store.backupReminderDays,0);
   });
 
   test('screen privacy defaults on and can be changed', () {

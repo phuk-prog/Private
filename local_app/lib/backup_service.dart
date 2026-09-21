@@ -4,8 +4,6 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:sqlite3/sqlite3.dart';
-
 import 'database.dart';
 
 class BackupPreview {
@@ -24,7 +22,10 @@ class BackupService {
   }
 
   static Future<Uri?> exportDatabase(LocalDatabase store) async {
-    final source = await _sanitizedCopy(store);
+    final temp=await getTemporaryDirectory();
+    final source=File('${temp.path}${Platform.pathSeparator}money-calendar-device-backup.sqlite');
+    if(await source.exists())await source.delete();
+    await store.exportEncryptedCopy(source.path);
     final bytes = await source.readAsBytes();
     final now = DateTime.now();
     final name = 'money-calendar-backup-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.sqlite';
@@ -38,23 +39,17 @@ class BackupService {
     return file?.path;
   }
 
-  static BackupPreview inspectBackup(String path) {
+  static BackupPreview inspectBackup(LocalDatabase store,String path) {
     final file=File(path);
     if(!file.existsSync()) throw const FormatException('Backup file does not exist.');
-    final db=sqlite3.open(path,mode:OpenMode.readOnly);
-    try{
-      final tables=db.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'].toString()).toSet();
-      const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments'};
-      if(!tables.containsAll(required)) throw const FormatException('This is not a valid Money Calendar backup.');
-      int count(String table)=>(db.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
-      return BackupPreview(
-        modified:file.lastModifiedSync(),
-        recurring:count('recurring_payments'),
-        balances:count('balance_anchors'),
-        debts:count('debts'),
-        repayments:count('debt_repayments'),
-      );
-    }finally{db.dispose();}
+    final counts=store.inspectBackupCounts(path);
+    return BackupPreview(
+      modified:file.lastModifiedSync(),
+      recurring:counts['recurring']??0,
+      balances:counts['balances']??0,
+      debts:counts['debts']??0,
+      repayments:counts['repayments']??0,
+    );
   }
 
   static Future<File> createSafetyBackup(LocalDatabase store, {String reason='safety'}) async {

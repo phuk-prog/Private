@@ -13,12 +13,20 @@ class BackupPreview {
 }
 
 class BackupService {
-  static Future<File> _sanitizedCopy(LocalDatabase store, {String? name}) async {
+  static Future<File> _sanitizedCopy(LocalDatabase store, String passphrase, {String? name}) async {
     final temp = await getTemporaryDirectory();
     final file = File('${temp.path}${Platform.pathSeparator}${name ?? 'money-calendar-export.sqlite'}');
     if (await file.exists()) await file.delete();
-    await store.exportPortableCopy(file.path);
+    await store.exportPortableCopy(file.path,passphrase);
     return file;
+  }
+
+  static Future<Uri?> exportPortableDatabase(LocalDatabase store,String passphrase) async {
+    final source=await _sanitizedCopy(store,passphrase,name:'money-calendar-transfer.sqlite');
+    final bytes=await source.readAsBytes();
+    final now=DateTime.now();
+    final name='money-calendar-transfer-${now.year}-${now.month.toString().padLeft(2,'0')}-${now.day.toString().padLeft(2,'0')}.sqlite';
+    return FilePicker.saveFile(fileName:name,bytes:Uint8List.fromList(bytes));
   }
 
   static Future<Uri?> exportDatabase(LocalDatabase store) async {
@@ -39,10 +47,10 @@ class BackupService {
     return file?.path;
   }
 
-  static BackupPreview inspectBackup(LocalDatabase store,String path) {
+  static BackupPreview inspectBackup(LocalDatabase store,String path,{String? passphrase}) {
     final file=File(path);
     if(!file.existsSync()) throw const FormatException('Backup file does not exist.');
-    final counts=store.inspectBackupCounts(path);
+    final counts=store.inspectBackupCounts(path,passphrase:passphrase);
     return BackupPreview(
       modified:file.lastModifiedSync(),
       recurring:counts['recurring']??0,

@@ -171,3 +171,37 @@ For visual changes, do not modify the Flutter app until the user approves the mo
 - Updates section shows the current version, opens the private GitHub Actions build page in the external browser to check for a newer build, and retains installation from a downloaded signed APK/installer.
 - Because the source repository is private, the app does not embed a GitHub token or silently query private GitHub APIs. Opening GitHub externally preserves repository security and keeps financial-data networking out of the app.
 - Layout picker Android freeze fix is included in v0.4.1.
+
+
+## Approved improvement roadmap (21 Sep 2026)
+The user approved a broad next-stage roadmap. Implement in safe, tested stages rather than as one large change.
+- Forecast area with graph + upcoming list; no what-if scenarios.
+- Calculation breakdowns/explanations for projected balances.
+- Encrypted automatic/safety backups; portable/manual exports must be deliberately handled and clearly identified.
+- Harden Android signing-key handling while preserving the existing signing identity.
+- Stronger PIN security, persistent throttling, and move PIN verifier out of the financial database.
+- Gate sensitive database access behind unlock where safely achievable without risking data loss.
+- Optional screenshot/screen-recording privacy controls.
+- Reproducible/pinned build dependencies and stronger release checks.
+- Properly signed Windows installer.
+- Official/bundled UK bank-holiday data plus manual one-off holiday overrides.
+- User-facing one-off income/payment entry.
+- Optional local payment/low-balance/balance-check reminders.
+- Activity/transactions history, global search, Data Health/integrity checks.
+- Better Excel export, safer import diff preview, and richer change history.
+- Explicit numbered database migrations and stronger database constraints.
+- Split the large UI into feature modules; centralise settings state; move heavy work off the UI thread.
+- Expand widget/integration/upgrade tests and accessibility support with device defaults plus app overrides.
+- Keep frequent areas in primary navigation and lower-frequency tools in a menu/side panel.
+- Real automatic local-Wi-Fi sync between paired devices, while retaining manual transfer. Design the sync engine so an encrypted Google Drive/online transport can be added later.
+- Optional future read-only Open Banking connection; manual/offline operation must remain fully usable.
+- Lightweight categories/spending breakdowns and optional savings goals/sinking funds.
+- Replace the launcher icon with a simple money + calendar/planning design.
+
+## v0.5 security-foundation work in progress
+- Development branch: money-calendar-v0.5-security-foundation.
+- Automatic and safety backups are being changed to remain encrypted with the device database key instead of silently creating plaintext copies.
+- PIN hashing is being upgraded from salted SHA-256 to Argon2id while retaining one-time migration support for existing PINs.
+- PIN failure throttling is being moved into secure storage so restarting the app does not reset the lockout.
+- PIN enabled state is being separated from the legacy database-stored verifier so the verifier can live only in secure storage.
+- These changes are not considered complete until Android/Windows CI and migration/recovery tests pass.

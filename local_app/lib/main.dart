@@ -293,7 +293,6 @@ class _CalendarTabState extends State<_CalendarTab> {
     final now=DateTime.now();
     return Padding(padding:const EdgeInsets.all(12),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text(_dateText(d.date),style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      Text(d.date.isAfter(day(now))?'Projected':'Actual',style:Theme.of(context).textTheme.labelLarge),
       const SizedBox(height:8),
       if(d.events.isEmpty)const Text('No payments'),
       for(final e in d.events)ListTile(
@@ -301,7 +300,7 @@ class _CalendarTabState extends State<_CalendarTab> {
         trailing:Text('${e.amountCents>=0?'+':''}${_money(e.amountCents)}',style:TextStyle(color:e.amountCents>=0?Colors.green:Colors.red))
       ),
       const Divider(),
-      ListTile(contentPadding:EdgeInsets.zero,title:const Text('End-of-day balance'),trailing:_moneyValue(context,d.closingBalanceCents)),
+      ListTile(contentPadding:EdgeInsets.zero,title:const Text('Balance'),trailing:_moneyValue(context,d.closingBalanceCents)),
     ]));
   }
 
@@ -351,7 +350,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                 border:Border.all(color:d.lowBalance?Colors.yellow.shade700:selected?Theme.of(context).colorScheme.primary:const Color(0xFF9FC2DD),width:(d.lowBalance||selected)?2:1),
               ),
               child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                Row(children:[Expanded(child:Text('${d.date.day}',style:const TextStyle(fontWeight:FontWeight.bold))),Text(d.date.isAfter(day(now))?'P':'A',style:const TextStyle(fontSize:7,fontWeight:FontWeight.bold))]),
+                Text('${d.date.day}',style:const TextStyle(fontWeight:FontWeight.bold)),
                 if(d.events.isEmpty)const Text('No payments',style:TextStyle(fontSize:7,color:Colors.black45)),
                 for(final e in d.events.take(wide?3:2))Text('${e.name} ${e.amountCents>=0?'+':''}${_money(e.amountCents)}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:wide?9:7.5,color:e.amountCents>=0?Colors.green:Colors.red)),
                 if(d.events.length>(wide?3:2))Text('+${d.events.length-(wide?3:2)} more',style:const TextStyle(fontSize:7,fontWeight:FontWeight.w600)),
@@ -360,7 +359,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                   width:double.infinity,padding:const EdgeInsets.symmetric(horizontal:3,vertical:3),
                   decoration:BoxDecoration(color:const Color(0xFF123C63),borderRadius:BorderRadius.circular(3)),
                   child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                    const Text('End',style:TextStyle(fontSize:7,color:Colors.white70)),
+                    const Text('Balance',style:TextStyle(fontSize:7,color:Colors.white70)),
                     Text(_money(d.closingBalanceCents),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:wide?10:8,fontWeight:FontWeight.bold,color:Colors.white)),
                   ]),
                 ),

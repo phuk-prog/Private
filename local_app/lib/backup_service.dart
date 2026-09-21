@@ -64,8 +64,7 @@ class BackupService {
     final now = DateTime.now();
     final stamp = '${now.year}${now.month.toString().padLeft(2,'0')}${now.day.toString().padLeft(2,'0')}-${now.hour.toString().padLeft(2,'0')}${now.minute.toString().padLeft(2,'0')}${now.second.toString().padLeft(2,'0')}';
     final target = File('${backupDir.path}${Platform.pathSeparator}money-calendar-$reason-$stamp.sqlite');
-    final sanitized=await _sanitizedCopy(store,name:'money-calendar-safety.sqlite');
-    await sanitized.copy(target.path);
+    await store.exportEncryptedCopy(target.path);
     if(reason=='auto') await _retainLatest(backupDir, 2, prefix:'money-calendar-auto-');
     return target;
   }

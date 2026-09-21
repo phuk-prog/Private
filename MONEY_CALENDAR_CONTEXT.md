@@ -213,9 +213,16 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 
 ## v0.5.1 visual refresh (21 Sep 2026)
 - The approved default Calendar layout is refreshed without changing the underlying finance calculations.
-- Opening balance remains above the calendar; closing balance and editable low-balance threshold remain below it.
+- Opening balance remains above the calendar and closing balance remains below it. The low-balance threshold is edited only in Settings; the duplicate Calendar editor was removed.
 - Each calendar day keeps an explicit dark-navy End balance strip so daily totals are always visible.
 - Actual and Projected day indicators are shown, while low-balance days retain the yellow/gold warning border.
 - The default app styling uses the established navy / pale-blue / cream-gold Money Calendar visual language.
 - Android launcher icon is replaced with a Money Calendar calendar/planning design.
 - Version/build line: v0.5.1+9.
+
+
+## v0.5.2 calendar implementation (21 Sep 2026)
+- Implemented the approved jazzed-up Calendar design: richer header, cream opening-balance card, refined month navigation/legend, clearer day cells, gold treatment for low-balance totals, and a polished closing-balance card.
+- Removed the duplicate editable low-balance threshold/warning card from the Calendar screen. The threshold remains editable in Settings > Calendar and still drives low-balance day highlighting.
+- Replaced the crash-prone layout/design preview dialog with a simpler safe style selector. Theme changes are applied only after the selector route has closed.
+- Version/build line: v0.5.2+10.

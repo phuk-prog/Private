@@ -1,5 +1,9 @@
 name: Build local-only Money Calendar
 
+concurrency:
+  group: money-calendar-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   pull_request:

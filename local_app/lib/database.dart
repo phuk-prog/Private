@@ -26,14 +26,56 @@ class LocalDatabase {
     await source.parent.create(recursive:true);
     final rollback=File('${source.parent.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite');
     if(await source.exists()){
-      try{if(await rollback.exists())await rollback.delete();await source.copy(rollback.path);}catch(_){}
+      try{
+        if(await rollback.exists())await rollback.delete();
+        await source.copy(rollback.path);
+      }catch(_){}
     }
+
     Database? opened;
     try{
       opened=sqlite3.open(path);
       if(encryptionHexKey!=null){
         final existed=await source.exists() && await source.length()>0;
-        if(!RegExp(r'^[0-9a-fA-F]{64}
+        if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(encryptionHexKey)){
+          throw const FormatException('Invalid database encryption key.');
+        }
+
+        opened.execute("PRAGMA hexkey='$encryptionHexKey'");
+        if(existed){
+          try{
+            opened.select('SELECT count(*) AS n FROM sqlite_master');
+          }catch(_){
+            opened.close();
+            opened=sqlite3.open(path);
+            try{
+              opened.select('SELECT count(*) AS n FROM sqlite_master');
+            }catch(_){
+              throw StateError('The local database is encrypted but its device key is unavailable.');
+            }
+
+            opened.execute('PRAGMA journal_mode=DELETE');
+            opened.execute("PRAGMA hexrekey='$encryptionHexKey'");
+            opened.close();
+
+            opened=sqlite3.open(path);
+            opened.execute("PRAGMA hexkey='$encryptionHexKey'");
+            opened.select('SELECT count(*) AS n FROM sqlite_master');
+          }
+        }
+      }
+
+      opened.execute('PRAGMA foreign_keys = ON');
+      final store=LocalDatabase._(opened,path);
+      store._migrate();
+      return store;
+    }catch(_){
+      try{opened?.close();}catch(_){}
+      if(await rollback.exists()){
+        try{await rollback.copy(path);}catch(_){}
+      }
+      rethrow;
+    }
   }
 
   void _migrate() {

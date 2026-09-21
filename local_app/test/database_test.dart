@@ -25,6 +25,12 @@ void main() {
     expect(store.layoutStyle,0);
   });
 
+  test('screen privacy defaults on and can be changed', () {
+    expect(store.screenPrivacyEnabled,true);
+    store.setScreenPrivacyEnabled(false);
+    expect(store.screenPrivacyEnabled,false);
+  });
+
   test('balance check stores one combined anchor and account rows', () {
     final d=DateTime(2026,9,21);
     store.saveBalanceCheck(d,[
@@ -93,6 +99,20 @@ void main() {
     store.restoreFromBackup(backup);
     expect(store.anchors().length,1);
     expect(store.anchors().single.totalCents,456700);
+  });
+
+  test('encrypted backup can be inspected before restore', () async {
+    store.close();
+    final encryptedPath='${dir.path}${Platform.pathSeparator}inspect-live.sqlite';
+    final key=List.filled(64,'4').join();
+    store=await LocalDatabase.openAtPath(encryptedPath,encryptionHexKey:key);
+    store.addAnchor(BalanceAnchor(date:DateTime(2026,9,21),totalCents:321000));
+
+    final backup='${dir.path}${Platform.pathSeparator}inspect-backup.sqlite';
+    await store.exportEncryptedCopy(backup);
+    final counts=store.inspectBackupCounts(backup);
+    expect(counts['balances'],1);
+    expect(counts['recurring'],0);
   });
 
   test('plaintext database is migrated in-place to encryption without losing data', () async {

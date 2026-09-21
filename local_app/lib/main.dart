@@ -33,7 +33,6 @@ class MoneyCalendarBootstrap extends StatefulWidget {
 
 class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
   LocalDatabase? store;
-  String? databaseKey;
   Map<String,String>? verifier;
   Object? error;
   bool loading=true;
@@ -45,17 +44,22 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
 
   Future<void> _prepare() async {
     try{
-      final key=await SecureAuth.databaseHexKey();
       final v=await SecureAuth.readVerifier();
       if(!mounted)return;
       if(v==null){
+        final key=await SecureAuth.databaseHexKey();
         await _openDatabase(key,alreadyUnlocked:false);
       }else{
-        setState((){databaseKey=key;verifier=v;loading=false;});
+        setState((){verifier=v;loading=false;});
       }
     }catch(e){
       if(mounted)setState((){error=e;loading=false;});
     }
+  }
+
+  Future<void> _openAfterUnlock() async {
+    final key=await SecureAuth.databaseHexKey();
+    await _openDatabase(key,alreadyUnlocked:true);
   }
 
   Future<void> _openDatabase(String key,{required bool alreadyUnlocked}) async {
@@ -68,7 +72,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
       await BackupService.createAutomaticBackupIfDue(db);
       if(!mounted){db.close();return;}
-      setState((){store=db;databaseKey=key;loading=false;error=null;});
+      setState((){store=db;loading=false;error=null;});
     }catch(e){
       if(mounted)setState((){error=e;loading=false;});
     }
@@ -90,13 +94,13 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         ))),
       );
     }
-    if(!loading&&verifier!=null&&databaseKey!=null){
+    if(!loading&&verifier!=null){
       return MaterialApp(
         debugShowCheckedModeBanner:false,
         title:'Money Calendar',
         home:_PreDatabasePinGate(
           verifier:verifier!,
-          onUnlocked:()async=>_openDatabase(databaseKey!,alreadyUnlocked:true),
+          onUnlocked:_openAfterUnlock,
         ),
       );
     }

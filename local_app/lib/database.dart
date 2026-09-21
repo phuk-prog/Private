@@ -382,12 +382,7 @@ class LocalDatabase {
   }
 
   void restoreFromBackup(String backupPath) {
-    final backupKey = _detectBackupEncryptionKey(backupPath);
-    if (backupKey == null) {
-      db.execute("ATTACH DATABASE ? AS restore_db KEY ''", [backupPath]);
-    } else {
-      db.execute('ATTACH DATABASE ? AS restore_db KEY "x\'${backupKey}\'"', [backupPath]);
-    }
+    final restoreDb=_openBackupDatabase(backupPath);
     db.execute('BEGIN');
     try {
       db.execute('DELETE FROM debt_repayments');
@@ -409,15 +404,15 @@ class LocalDatabase {
         'bank_holidays',
         'audit_log'
       ]) {
-        _copyCommonColumns(table);
+        _copyCommonColumnsFrom(restoreDb,table);
       }
 
-      final sourceSettings=db.select('PRAGMA restore_db.table_info(settings)').map((r)=>r['name'].toString()).toSet();
+      final sourceSettings=restoreDb.select('PRAGMA table_info(settings)').map((r)=>r['name'].toString()).toSet();
       final restorable=<String>[
         'low_balance_threshold_cents','imported_from_excel','currency_symbol','date_format','region','layout_style'
       ].where(sourceSettings.contains).toList();
       if(restorable.isNotEmpty){
-        final row=db.select('SELECT ${restorable.join(',')} FROM restore_db.settings WHERE id=1');
+        final row=restoreDb.select('SELECT ${restorable.join(',')} FROM settings WHERE id=1');
         if(row.isNotEmpty){
           for(final column in restorable){
             db.execute('UPDATE settings SET $column=? WHERE id=1',[row.first[column]]);
@@ -429,47 +424,54 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     } finally {
-      db.execute('DETACH DATABASE restore_db');
+      restoreDb.close();
     }
     _audit('restore', 'database', backupPath);
   }
 
-  String? _detectBackupEncryptionKey(String backupPath) {
-    Database? probe;
+  Database _openBackupDatabase(String backupPath) {
+    final file=File(backupPath);
+    if(!file.existsSync())throw const FormatException('Backup file does not exist.');
+
+    Database? source;
     try {
-      probe=sqlite3.open(backupPath,mode:OpenMode.readOnly);
-      probe.select('SELECT count(*) AS n FROM sqlite_master');
-      return null;
+      source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+      source.select('SELECT count(*) AS n FROM sqlite_master');
+      return source;
     } catch (_) {
-      try{probe?.close();}catch(_){}
-      probe=null;
+      try{source?.close();}catch(_){}
       final key=encryptionHexKey;
       if(key==null)throw const FormatException('Encrypted backup cannot be opened on this device.');
       try {
-        probe=sqlite3.open(backupPath,mode:OpenMode.readOnly);
-        probe.execute("PRAGMA hexkey='$key'");
-        probe.select('SELECT count(*) AS n FROM sqlite_master');
-        return key;
+        source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+        source.execute("PRAGMA hexkey='$key'");
+        source.select('SELECT count(*) AS n FROM sqlite_master');
+        return source;
       } catch (_) {
+        try{source?.close();}catch(_){}
         throw const FormatException('Backup is not a readable Money Calendar database.');
-      } finally {
-        try{probe?.close();}catch(_){}
       }
-    } finally {
-      try{probe?.close();}catch(_){}
     }
   }
 
-  void _copyCommonColumns(String table) {
-    final exists = db.select("SELECT name FROM restore_db.sqlite_master WHERE type='table' AND name=?", [table]).isNotEmpty;
-    if (!exists) return;
-    final local = db.select('PRAGMA table_info($table)').map((r) => r['name'].toString()).toSet();
-    final source = db.select('PRAGMA restore_db.table_info($table)').map((r) => r['name'].toString()).toSet();
-    final common = local.where(source.contains).toList();
-    if (common.isEmpty) return;
-    String q(String value) => '"${value.replaceAll('"', '""')}"';
-    final columns = common.map(q).join(',');
-    db.execute('INSERT INTO ${q(table)} ($columns) SELECT $columns FROM restore_db.${q(table)}');
+  void _copyCommonColumnsFrom(Database sourceDb,String table) {
+    final exists=sourceDb.select("SELECT name FROM sqlite_master WHERE type='table' AND name=?",[table]).isNotEmpty;
+    if(!exists)return;
+    final local=db.select('PRAGMA table_info($table)').map((r)=>r['name'].toString()).toSet();
+    final source=sourceDb.select('PRAGMA table_info($table)').map((r)=>r['name'].toString()).toSet();
+    final common=local.where(source.contains).toList();
+    if(common.isEmpty)return;
+
+    String q(String value)=>'"${value.replaceAll('"','""')}"';
+    final columns=common.map(q).join(',');
+    final placeholders=List.filled(common.length,'?').join(',');
+    final rows=sourceDb.select('SELECT $columns FROM ${q(table)}');
+    for(final row in rows){
+      db.execute(
+        'INSERT INTO ${q(table)} ($columns) VALUES ($placeholders)',
+        [for(final column in common)row[column]],
+      );
+    }
   }
 
   void _audit(String action, String entity, String details) {

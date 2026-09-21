@@ -55,4 +55,43 @@ void main() {
     expect(store.pinEnabled,true);
     expect(store.anchors().single.totalCents,50000);
   });
+
+  test('encrypted database hides the SQLite header and portable export remains recoverable', () async {
+    store.close();
+    final encryptedPath='${dir.path}${Platform.pathSeparator}encrypted.sqlite';
+    final key='11'*32;
+    store=await LocalDatabase.openAtPath(encryptedPath,encryptionHexKey:key);
+    store.addAnchor(BalanceAnchor(date:DateTime(2026,9,21),totalCents:123400));
+    store.close();
+
+    final header=File(encryptedPath).readAsBytesSync().take(16).toList();
+    final plainHeader='SQLite format 3'.codeUnits;
+    expect(header.take(plainHeader.length).toList(),isNot(plainHeader));
+
+    store=await LocalDatabase.openAtPath(encryptedPath,encryptionHexKey:key);
+    final portable='${dir.path}${Platform.pathSeparator}portable.sqlite';
+    await store.exportPortableCopy(portable);
+    final restored=await LocalDatabase.openAtPath(portable);
+    expect(restored.anchors().single.totalCents,123400);
+    expect(restored.pinEnabled,false);
+    restored.close();
+  });
+
+  test('plaintext database is migrated in-place to encryption without losing data', () async {
+    store.close();
+    final path='${dir.path}${Platform.pathSeparator}migrate.sqlite';
+    var plain=await LocalDatabase.openAtPath(path);
+    plain.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:77700));
+    plain.close();
+
+    final key='22'*32;
+    var encrypted=await LocalDatabase.openAtPath(path,encryptionHexKey:key);
+    expect(encrypted.anchors().single.totalCents,77700);
+    encrypted.close();
+
+    encrypted=await LocalDatabase.openAtPath(path,encryptionHexKey:key);
+    expect(encrypted.anchors().single.totalCents,77700);
+    encrypted.close();
+    store=await LocalDatabase.openAtPath('${dir.path}${Platform.pathSeparator}test.sqlite');
+  });
 }

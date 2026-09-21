@@ -385,8 +385,8 @@ class LocalDatabase {
     _audit('delete', 'recurring_payment', '$id');
   }
 
-  void restoreFromBackup(String backupPath) {
-    final restoreDb=_openBackupDatabase(backupPath);
+  void restoreFromBackup(String backupPath,{String? passphrase}) {
+    final restoreDb=_openBackupDatabase(backupPath,passphrase:passphrase);
     db.execute('BEGIN');
     try {
       db.execute('DELETE FROM debt_repayments');
@@ -433,7 +433,7 @@ class LocalDatabase {
     _audit('restore', 'database', backupPath);
   }
 
-  Database _openBackupDatabase(String backupPath) {
+  Database _openBackupDatabase(String backupPath,{String? passphrase}) {
     final file=File(backupPath);
     if(!file.existsSync())throw const FormatException('Backup file does not exist.');
 
@@ -445,21 +445,34 @@ class LocalDatabase {
     } catch (_) {
       try{source?.close();}catch(_){}
       final key=encryptionHexKey;
-      if(key==null)throw const FormatException('Encrypted backup cannot be opened on this device.');
-      try {
-        source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
-        source.execute("PRAGMA hexkey='$key'");
-        source.select('SELECT count(*) AS n FROM sqlite_master');
-        return source;
-      } catch (_) {
-        try{source?.close();}catch(_){}
-        throw const FormatException('Backup is not a readable Money Calendar database.');
+      if(key!=null){
+        try {
+          source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+          source.execute("PRAGMA hexkey='$key'");
+          source.select('SELECT count(*) AS n FROM sqlite_master');
+          return source;
+        } catch (_) {
+          try{source?.close();}catch(_){}
+          source=null;
+        }
       }
+      if(passphrase!=null&&passphrase.isNotEmpty){
+        try{
+          source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+          final escaped=passphrase.replaceAll("'","''");
+          source.execute("PRAGMA key='$escaped'");
+          source.select('SELECT count(*) AS n FROM sqlite_master');
+          return source;
+        }catch(_){
+          try{source?.close();}catch(_){}
+        }
+      }
+      throw const FormatException('Backup is encrypted with another key or is not a readable Money Calendar database.');
     }
   }
 
-  Map<String,int> inspectBackupCounts(String backupPath) {
-    final source=_openBackupDatabase(backupPath);
+  Map<String,int> inspectBackupCounts(String backupPath,{String? passphrase}) {
+    final source=_openBackupDatabase(backupPath,passphrase:passphrase);
     try{
       final tables=source.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'].toString()).toSet();
       const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments'};
@@ -500,21 +513,17 @@ class LocalDatabase {
     db.execute('INSERT INTO audit_log(action,entity_type,details) VALUES(?,?,?)', [action, entity, details]);
   }
 
-  Future<void> exportPortableCopy(String targetPath) async {
+  Future<void> exportPortableCopy(String targetPath,String passphrase) async {
+    if(passphrase.length<8)throw const FormatException('Transfer passphrase must be at least 8 characters.');
     final target=File(targetPath);
     if(await target.exists())await target.delete();
     final out=sqlite3.open(targetPath);
     try{
-      if(encryptionHexKey!=null){
-        out.execute("PRAGMA hexkey='$encryptionHexKey'");
-      }
+      final escaped=passphrase.replaceAll("'","''");
+      out.execute("PRAGMA key='$escaped'");
       await db.backup(out).drain();
-      out.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL WHERE id=1');
-      if(encryptionHexKey!=null){
-        // Decrypt only the exported recovery copy. The live database remains encrypted.
-        out.execute("PRAGMA rekey=''");
-        out.select('SELECT count(*) AS n FROM sqlite_master');
-      }
+      out.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL,pin_enabled=0 WHERE id=1');
+      out.select('SELECT count(*) AS n FROM sqlite_master');
     }finally{
       out.close();
     }

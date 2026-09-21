@@ -243,6 +243,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
       debugShowCheckedModeBanner:false,
       title:'Money Calendar',
       theme:_themeForStyle(widget.store.layoutStyle),
+      themeAnimationDuration:Duration.zero,
       home:_PinGate(store:widget.store,onAppSettingsChanged:refreshPreferences,initiallyUnlocked:widget.initiallyUnlocked),
     );
   }
@@ -1449,219 +1450,418 @@ class _SettingsTabState extends State<_SettingsTab>{
     }
   }
 
-  @override Widget build(BuildContext context){
-    final lastBackup=widget.store.lastBackupAt;
-    final backupDue=lastBackup==null||DateTime.now().difference(lastBackup).inDays>=30;
-    const layoutNames=['Default','Clean green','Rounded violet','Compact earth','Flat blue','Filled fields','Comfort','Outlined cards','Raised forest'];
-    return ListView(padding:const EdgeInsets.all(12),children:[
-      Text('Settings',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.bold)),
-      const SizedBox(height:8),
 
-      Card(child:ExpansionTile(
-        leading:const Icon(Icons.palette_outlined),
-        title:const Text('Appearance'),
-        subtitle:const Text('Layout, currency and date display'),
-        children:[
-          ListTile(
-            title:const Text('App layout / design'),
-            subtitle:Text('${layoutNames[widget.store.layoutStyle.clamp(0,8).toInt()]} • 9 styles available'),
-            trailing:FilledButton.tonal(onPressed:()async{
-              final selected=await showDialog<int>(
-                context:context,
-                barrierDismissible:true,
-                builder:(dialogContext)=>SimpleDialog(
-                  title:const Text('Choose app design'),
-                  children:[
-                    for(var i=0;i<layoutNames.length;i)
-                      SimpleDialogOption(
-                        onPressed:()=>Navigator.of(dialogContext).pop(i),
-                        padding:const EdgeInsets.symmetric(horizontal:18,vertical:10),
-                        child:Row(children:[
-                          Container(
-                            width:34,height:34,
-                            decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(9)),
-                            child:const Icon(Icons.calendar_month,color:Colors.white,size:19),
-                          ),
-                          const SizedBox(width:12),
-                          Expanded(child:Text(layoutNames[i],style:const TextStyle(fontWeight:FontWeight.w600))),
-                          if(i==widget.store.layoutStyle)const Icon(Icons.check_circle,color:_brandBlue,size:20),
-                        ]),
-                      ),
-                  ],
-                ),
-              );
-              if(selected==null||!mounted)return;
-              if(selected==widget.store.layoutStyle)return;
-              widget.store.setLayoutStyle(selected);
-              WidgetsBinding.instance.addPostFrameCallback((_){
-                if(mounted)widget.onAppSettingsChanged();
-              });
-            },child:const Text('Change')),
+  Future<void> _showSettingsSection(String title,Widget child) async {
+    await showDialog<void>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:Text(title),
+        content:SizedBox(
+          width:560,
+          child:ConstrainedBox(
+            constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(dialogContext).height*0.68),
+            child:SingleChildScrollView(child:child),
           ),
-          Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
-            value:widget.store.currencySymbol,decoration:const InputDecoration(labelText:'Currency'),
-            items:const[DropdownMenuItem(value:'£',child:Text('£ Pound')),DropdownMenuItem(value:'€',child:Text('€ Euro')),DropdownMenuItem(value:'\$',child:Text('\$ Dollar'))],
-            onChanged:(v){if(v!=null){widget.store.setCurrencySymbol(v);widget.onAppSettingsChanged();setState((){});}}
-          )),
-          Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
-            value:widget.store.dateFormat,decoration:const InputDecoration(labelText:'Date format'),
-            items:const[DropdownMenuItem(value:'DD/MM/YYYY',child:Text('DD/MM/YYYY')),DropdownMenuItem(value:'MM/DD/YYYY',child:Text('MM/DD/YYYY')),DropdownMenuItem(value:'YYYY-MM-DD',child:Text('YYYY-MM-DD'))],
-            onChanged:(v){if(v!=null){widget.store.setDateFormat(v);widget.onAppSettingsChanged();setState((){});}}
-          )),
-        ],
-      )),
+        ),
+        actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Close'))],
+      ),
+    );
+    if(mounted)setState((){});
+  }
 
-      Card(child:ExpansionTile(
-        leading:const Icon(Icons.calendar_month_outlined),
-        title:const Text('Calendar'),
-        subtitle:const Text('Low balance, location and bank-holiday rules'),
-        children:[
-          ListTile(
-            leading:const Icon(Icons.warning_amber_outlined),title:const Text('Low balance threshold'),
-            subtitle:Text('Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}'),
-            trailing:TextButton(onPressed:() async {
-              final c=TextEditingController(text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2));
-              final v=await showDialog<double>(context:context,builder:(context)=>AlertDialog(
-                title:const Text('Low balance threshold'),
-                content:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:InputDecoration(labelText:'Amount $_currencySymbol')),
-                actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,double.tryParse(c.text.trim())),child:const Text('Save'))],
-              ));
-              if(v!=null){widget.store.setLowBalanceThresholdCents((v*100).round());widget.onChanged();if(mounted)setState((){});}
-            }, child:const Text('Change')),
-          ),
-          Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<String>(
-            value:widget.store.region,decoration:const InputDecoration(labelText:'Location / bank holidays'),
-            items:const[DropdownMenuItem(value:'england_wales',child:Text('England & Wales')),DropdownMenuItem(value:'scotland',child:Text('Scotland')),DropdownMenuItem(value:'northern_ireland',child:Text('Northern Ireland'))],
-            onChanged:(v){if(v!=null){widget.store.setRegion(v);widget.onChanged();setState((){});}}
-          )),
-        ],
-      )),
-
-      Card(child:ExpansionTile(
-        leading:const Icon(Icons.security_outlined),
-        title:const Text('Security'),
-        subtitle:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock, biometrics and encryption'),
-        children:[
-          const ListTile(
-            leading:Icon(Icons.enhanced_encryption_outlined),
-            title:Text('Encrypted local database'),
-            subtitle:Text('The live database is encrypted with a device key stored in secure system storage.')
-          ),
-          ListTile(
-            leading:const Icon(Icons.lock_outline),title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
-            subtitle:const Text('Use a 4 or 6 digit PIN. Biometrics are available on supported devices.'),
-            trailing:FilledButton.tonal(onPressed:setPin,child:Text(widget.store.pinEnabled?'Change':'Set PIN'))
-          ),
-          SwitchListTile(
-            secondary:const Icon(Icons.visibility_off_outlined),
-            title:const Text('Protect screenshots and recent-app previews'),
-            subtitle:const Text('Blocks Android screenshots/screen recording where supported and hides financial details in app previews.'),
-            value:widget.store.screenPrivacyEnabled,
-            onChanged:(value)async{
-              widget.store.setScreenPrivacyEnabled(value);
-              await ScreenPrivacy.setSecure(value);
-              if(mounted)setState((){});
-            },
-          ),
-          if(widget.store.pinEnabled)TextButton(onPressed:disablePin,child:const Text('Turn PIN off')),
-          if(widget.store.pinEnabled)Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:DropdownButtonFormField<int>(
-            value:widget.store.lockTimeoutSeconds,decoration:const InputDecoration(labelText:'Lock again'),
-            items:const[
-              DropdownMenuItem(value:0,child:Text('Immediately when backgrounded')),
-              DropdownMenuItem(value:60,child:Text('After 1 minute')),
-              DropdownMenuItem(value:300,child:Text('After 5 minutes')),
-              DropdownMenuItem(value:-1,child:Text('When app is closed'))
-            ],
-            onChanged:(v){if(v!=null){widget.store.setLockTimeoutSeconds(v);setState((){});}}
-          )),
-        ],
-      )),
-
-      Card(child:ExpansionTile(
-        leading:const Icon(Icons.backup_outlined),
-        title:const Text('Backup & sync'),
-        subtitle:Text(backupDue?'Backup recommended':'Local backups and device sync'),
-        children:[
-          if(backupDue)const ListTile(leading:Icon(Icons.warning_amber),title:Text('Backup reminder'),subtitle:Text('It has been about 30 days or more since the last recorded backup.')),
-          ListTile(
-            leading:const Icon(Icons.sync),title:const Text('Device sync'),
-            subtitle:Text(widget.store.lastSyncAt==null
-              ? 'Create or import an encrypted transfer file.'
-              : 'Last synced ${_dateText(widget.store.lastSyncAt!)} ${_timeText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
-          ),
-          ButtonBar(children:[
-            TextButton(onPressed:()async{
-              final passphrase=await _transferPassphrase(confirm:true);
-              if(passphrase==null)return;
-              final uri=await BackupService.exportPortableDatabase(widget.store,passphrase);
-              if(context.mounted&&uri!=null){
-                widget.store.setLastSync(DateTime.now(),'Created encrypted transfer file');
-                setState((){});
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Encrypted transfer file saved')));
-              }
-            },child:const Text('Create transfer file')),
-            TextButton(onPressed:()=>restore(asSync:true),child:const Text('Import transfer file'))
+  Widget _settingsButton(IconData icon,String title,String subtitle,VoidCallback onTap,{Color? iconBackground,Widget? trailing}){
+    return Card(
+      margin:const EdgeInsets.only(bottom:9),
+      child:InkWell(
+        borderRadius:BorderRadius.circular(16),
+        onTap:onTap,
+        child:Padding(
+          padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),
+          child:Row(children:[
+            Container(
+              width:46,height:46,
+              decoration:BoxDecoration(color:iconBackground??_brandPale,borderRadius:BorderRadius.circular(13)),
+              child:Icon(icon,color:_brandNavy,size:25),
+            ),
+            const SizedBox(width:12),
+            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(title,style:const TextStyle(fontSize:15.5,fontWeight:FontWeight.w800,color:_brandNavy)),
+              const SizedBox(height:2),
+              Text(subtitle,style:const TextStyle(fontSize:11.5,color:Colors.black54)),
+            ])),
+            trailing??const Icon(Icons.chevron_right,color:_brandBlue),
           ]),
-          ListTile(leading:const Icon(Icons.backup),title:const Text('Export local backup'),subtitle:const Text('Encrypted device backup. Automatic backups keep the latest 2 copies.'),onTap:()async{
-            final uri=await BackupService.exportDatabase(widget.store);if(context.mounted&&uri!=null){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup saved')));}
-          }),
-        ],
-      )),
+        ),
+      ),
+    );
+  }
 
-      Card(child:ExpansionTile(
-        leading:const Icon(Icons.system_update_alt),
-        title:const Text('Updates'),
-        subtitle:const Text('Current version 0.5.2'),
-        children:[
-          ListTile(
-            leading:const Icon(Icons.travel_explore),
-            title:const Text('Check GitHub for a newer version'),
-            subtitle:const Text('Opens the private GitHub build page in your browser. Sign in to GitHub if asked.'),
-            trailing:const Icon(Icons.open_in_new),
-            onTap:openGithubUpdates,
-          ),
-          ListTile(
-            leading:const Icon(Icons.install_mobile),
-            title:const Text('Install downloaded update'),
-            subtitle:const Text('Choose a signed APK/installer you already downloaded.'),
-            onTap:()async{
-              await BackupService.createSafetyBackup(widget.store,reason:'before-update');
-              final f=await FilePicker.pickFile(type:FileType.custom,allowedExtensions:['apk','exe','msix']);
-              if(f?.path!=null){final result=await OpenFilex.open(f!.path!);if(context.mounted&&result.type!=ResultType.done)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not open installer: ${result.message}')));}
+  Future<void> _showAppearance() async {
+    const layoutNames=['Default','Clean green','Rounded violet','Compact earth','Flat blue','Filled fields','Comfort','Outlined cards','Raised forest'];
+    await _showSettingsSection('Appearance & display',Column(mainAxisSize:MainAxisSize.min,children:[
+      const Align(
+        alignment:Alignment.centerLeft,
+        child:Padding(
+          padding:EdgeInsets.only(bottom:8),
+          child:Text('App design',style:TextStyle(fontWeight:FontWeight.w800)),
+        ),
+      ),
+      for(var i=0;i<layoutNames.length;i)
+        Card(
+          color:i==widget.store.layoutStyle?const Color(0xFFE8F3FB):Colors.white,
+          child:ListTile(
+            onTap:(){
+              if(i==widget.store.layoutStyle)return;
+              widget.store.setLayoutStyle(i);
+              if(mounted){
+                setState((){});
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content:Text('Design saved. It will be applied next time Money Calendar opens.')),
+                );
+              }
             },
+            leading:Container(
+              width:34,height:34,
+              decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(9)),
+              child:const Icon(Icons.calendar_month,color:Colors.white,size:19),
+            ),
+            title:Text(layoutNames[i]),
+            trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle,color:_brandBlue):null,
           ),
+        ),
+      const SizedBox(height:8),
+      DropdownButtonFormField<String>(
+        value:widget.store.currencySymbol,
+        decoration:const InputDecoration(labelText:'Currency'),
+        items:const[
+          DropdownMenuItem(value:'£',child:Text('£ Pound')),
+          DropdownMenuItem(value:'€',child:Text('€ Euro')),
+          DropdownMenuItem(value:'\$',child:Text('\$ Dollar')),
         ],
-      )),
+        onChanged:(v){
+          if(v!=null){
+            widget.store.setCurrencySymbol(v);
+            widget.onAppSettingsChanged();
+            if(mounted)setState((){});
+          }
+        },
+      ),
+      const SizedBox(height:10),
+      DropdownButtonFormField<String>(
+        value:widget.store.dateFormat,
+        decoration:const InputDecoration(labelText:'Date format'),
+        items:const[
+          DropdownMenuItem(value:'DD/MM/YYYY',child:Text('DD/MM/YYYY')),
+          DropdownMenuItem(value:'MM/DD/YYYY',child:Text('MM/DD/YYYY')),
+          DropdownMenuItem(value:'YYYY-MM-DD',child:Text('YYYY-MM-DD')),
+        ],
+        onChanged:(v){
+          if(v!=null){
+            widget.store.setDateFormat(v);
+            widget.onAppSettingsChanged();
+            if(mounted)setState((){});
+          }
+        },
+      ),
+    ]));
+  }
 
-      Card(child:ExpansionTile(
-        leading:const Icon(Icons.folder_copy_outlined),
-        title:const Text('Data & import/export'),
-        subtitle:const Text('Excel, reports, history and reset'),
-        children:[
-          ListTile(leading:const Icon(Icons.table_view_outlined),title:const Text('Export CSV report'),subtitle:const Text('Readable balances, recurring payments and debts.'),onTap:()async{
-            final uri=await BackupService.exportCsvReport(widget.store);if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('CSV report saved')));
-          }),
-          ListTile(leading:const Icon(Icons.file_open),title:const Text('Import original Excel workbook'),subtitle:const Text('Runs locally. You will see an import summary before applying it.'),onTap:widget.onImport),
-          ListTile(leading:const Icon(Icons.history),title:const Text('Change history'),subtitle:Text('${widget.store.recentAudit(limit:100).length} recent recorded changes'),onTap:()async{
-            final rows=widget.store.recentAudit(limit:100);
-            await showDialog<void>(context:context,builder:(context)=>AlertDialog(title:const Text('Recent changes'),content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:[
+  Future<void> _showCalendarSettings() async {
+    await _showSettingsSection('Calendar & planning',Column(mainAxisSize:MainAxisSize.min,children:[
+      ListTile(
+        leading:const Icon(Icons.warning_amber_outlined),
+        title:const Text('Low balance threshold'),
+        subtitle:Text('Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}'),
+        trailing:TextButton(onPressed:()async{
+          final c=TextEditingController(text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2));
+          final v=await showDialog<double>(context:context,builder:(d)=>AlertDialog(
+            title:const Text('Low balance threshold'),
+            content:TextField(
+              controller:c,
+              keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),
+              decoration:InputDecoration(labelText:'Amount $_currencySymbol'),
+            ),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),
+              FilledButton(onPressed:()=>Navigator.pop(d,double.tryParse(c.text.trim())),child:const Text('Save')),
+            ],
+          ));
+          c.dispose();
+          if(v!=null){
+            widget.store.setLowBalanceThresholdCents((v*100).round());
+            widget.onChanged();
+            if(mounted)setState((){});
+          }
+        },child:const Text('Change')),
+      ),
+      const SizedBox(height:8),
+      DropdownButtonFormField<String>(
+        value:widget.store.region,
+        decoration:const InputDecoration(labelText:'Location / bank holidays'),
+        items:const[
+          DropdownMenuItem(value:'england_wales',child:Text('England & Wales')),
+          DropdownMenuItem(value:'scotland',child:Text('Scotland')),
+          DropdownMenuItem(value:'northern_ireland',child:Text('Northern Ireland')),
+        ],
+        onChanged:(v){
+          if(v!=null){
+            widget.store.setRegion(v);
+            widget.onChanged();
+            if(mounted)setState((){});
+          }
+        },
+      ),
+      const SizedBox(height:10),
+      const ListTile(
+        leading:Icon(Icons.info_outline),
+        title:Text('Working-day rules'),
+        subtitle:Text('Regional bank holidays are used when recurring payments apply their working-day adjustment.'),
+      ),
+    ]));
+  }
+
+  Future<void> _showSecuritySettings() async {
+    await _showSettingsSection('Security & privacy',Column(mainAxisSize:MainAxisSize.min,children:[
+      const ListTile(
+        leading:Icon(Icons.enhanced_encryption_outlined),
+        title:Text('Encrypted local database'),
+        subtitle:Text('The live database is encrypted with a device key stored in secure system storage.'),
+      ),
+      ListTile(
+        leading:const Icon(Icons.lock_outline),
+        title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
+        subtitle:const Text('Use a 4 or 6 digit PIN. Biometrics are available on supported devices.'),
+        trailing:FilledButton.tonal(
+          onPressed:()async{await setPin();if(mounted)setState((){});},
+          child:Text(widget.store.pinEnabled?'Change':'Set PIN'),
+        ),
+      ),
+      SwitchListTile(
+        secondary:const Icon(Icons.visibility_off_outlined),
+        title:const Text('Protect screenshots and recent-app previews'),
+        subtitle:const Text('Blocks Android screenshots/screen recording where supported and masks financial details in app previews.'),
+        value:widget.store.screenPrivacyEnabled,
+        onChanged:(value)async{
+          widget.store.setScreenPrivacyEnabled(value);
+          await ScreenPrivacy.setSecure(value);
+          if(mounted)setState((){});
+        },
+      ),
+      if(widget.store.pinEnabled)DropdownButtonFormField<int>(
+        value:widget.store.lockTimeoutSeconds,
+        decoration:const InputDecoration(labelText:'Lock again'),
+        items:const[
+          DropdownMenuItem(value:0,child:Text('Immediately when backgrounded')),
+          DropdownMenuItem(value:60,child:Text('After 1 minute')),
+          DropdownMenuItem(value:300,child:Text('After 5 minutes')),
+          DropdownMenuItem(value:-1,child:Text('When app is closed')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setLockTimeoutSeconds(v);if(mounted)setState((){});}},
+      ),
+      if(widget.store.pinEnabled)TextButton(onPressed:disablePin,child:const Text('Turn PIN off')),
+    ]));
+  }
+
+  Future<void> _showBackupSettings() async {
+    await _showSettingsSection('Backup & sync',Column(mainAxisSize:MainAxisSize.min,children:[
+      DropdownButtonFormField<int>(
+        value:widget.store.backupReminderDays,
+        decoration:const InputDecoration(labelText:'Backup reminder'),
+        items:const[
+          DropdownMenuItem(value:7,child:Text('Every 7 days')),
+          DropdownMenuItem(value:14,child:Text('Every 14 days')),
+          DropdownMenuItem(value:30,child:Text('Every 30 days')),
+          DropdownMenuItem(value:60,child:Text('Every 60 days')),
+          DropdownMenuItem(value:90,child:Text('Every 90 days')),
+          DropdownMenuItem(value:0,child:Text('Off')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setBackupReminderDays(v);if(mounted)setState((){});}},
+      ),
+      const SizedBox(height:8),
+      ListTile(
+        leading:const Icon(Icons.sync),
+        title:const Text('Device transfer'),
+        subtitle:Text(widget.store.lastSyncAt==null
+          ? 'Create or import an encrypted transfer file.'
+          : 'Last synced ${_dateText(widget.store.lastSyncAt!)} ${_timeText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
+      ),
+      FilledButton.tonalIcon(
+        onPressed:()async{
+          final passphrase=await _transferPassphrase(confirm:true);
+          if(passphrase==null)return;
+          final uri=await BackupService.exportPortableDatabase(widget.store,passphrase);
+          if(context.mounted&&uri!=null){
+            widget.store.setLastSync(DateTime.now(),'Created encrypted transfer file');
+            if(mounted)setState((){});
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Encrypted transfer file saved')));
+          }
+        },
+        icon:const Icon(Icons.upload_file),
+        label:const Text('Create transfer file'),
+      ),
+      const SizedBox(height:6),
+      OutlinedButton.icon(onPressed:()=>restore(asSync:true),icon:const Icon(Icons.download),label:const Text('Import transfer file')),
+      const Divider(height:24),
+      ListTile(
+        leading:const Icon(Icons.backup),
+        title:const Text('Export local backup'),
+        subtitle:const Text('Encrypted device backup. Automatic backups keep the latest 2 copies.'),
+        onTap:()async{
+          final uri=await BackupService.exportDatabase(widget.store);
+          if(context.mounted&&uri!=null){
+            if(mounted)setState((){});
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup saved')));
+          }
+        },
+      ),
+    ]));
+  }
+
+  Future<void> _showUpdates() async {
+    await _showSettingsSection('Updates',Column(mainAxisSize:MainAxisSize.min,children:[
+      const ListTile(
+        leading:Icon(Icons.verified_outlined),
+        title:Text('Money Calendar v0.5.3'),
+        subtitle:Text('Private Android and Windows build.'),
+      ),
+      ListTile(
+        leading:const Icon(Icons.travel_explore),
+        title:const Text('Check GitHub for a newer version'),
+        subtitle:const Text('Opens the private GitHub build page in your browser.'),
+        trailing:const Icon(Icons.open_in_new),
+        onTap:openGithubUpdates,
+      ),
+      ListTile(
+        leading:const Icon(Icons.install_mobile),
+        title:const Text('Install downloaded update'),
+        subtitle:const Text('Creates a safety backup first.'),
+        onTap:()async{
+          await BackupService.createSafetyBackup(widget.store,reason:'before-update');
+          final file=await FilePicker.pickFile(type:FileType.custom,allowedExtensions:['apk','exe','msix']);
+          if(file?.path!=null){
+            final result=await OpenFilex.open(file!.path!);
+            if(context.mounted&&result.type!=ResultType.done){
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not open installer: ${result.message}')));
+            }
+          }
+        },
+      ),
+    ]));
+  }
+
+  Future<void> _showDataHistory() async {
+    await _showSettingsSection('Data & history',Column(mainAxisSize:MainAxisSize.min,children:[
+      ListTile(
+        leading:const Icon(Icons.table_view_outlined),
+        title:const Text('Export CSV report'),
+        subtitle:const Text('Readable balances, recurring payments and debts.'),
+        onTap:()async{
+          final uri=await BackupService.exportCsvReport(widget.store);
+          if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('CSV report saved')));
+        },
+      ),
+      ListTile(
+        leading:const Icon(Icons.file_open),
+        title:const Text('Import original Excel workbook'),
+        subtitle:const Text('Runs locally and shows an import summary before applying it.'),
+        onTap:widget.onImport,
+      ),
+      ListTile(
+        leading:const Icon(Icons.history),
+        title:const Text('Change history'),
+        subtitle:Text('${widget.store.recentAudit(limit:100).length} recent recorded changes'),
+        onTap:()async{
+          final rows=widget.store.recentAudit(limit:100);
+          await showDialog<void>(context:context,builder:(d)=>AlertDialog(
+            title:const Text('Recent changes'),
+            content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:[
               if(rows.isEmpty)const Text('No recorded changes yet.'),
-              for(final r in rows)ListTile(dense:true,title:Text('${r['action']} • ${r['entity_type']}'),subtitle:Text('${r['created_at']}  ${r['details']??''}'))
-            ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))]));
-          }),
-          ListTile(leading:const Icon(Icons.delete_sweep_outlined),title:const Text('Reset financial data'),subtitle:const Text('Creates a safety backup first.'),onTap:resetData),
-        ],
-      )),
+              for(final r in rows)ListTile(
+                dense:true,
+                title:Text('${r['action']} • ${r['entity_type']}'),
+                subtitle:Text('${r['created_at']}  ${r['details']??''}'),
+              ),
+            ])),
+            actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))],
+          ));
+        },
+      ),
+      ListTile(
+        leading:const Icon(Icons.delete_sweep_outlined,color:Colors.red),
+        title:const Text('Reset financial data'),
+        subtitle:const Text('Creates a safety backup first.'),
+        onTap:resetData,
+      ),
+    ]));
+  }
 
-      Card(child:ExpansionTile(
-        leading:const Icon(Icons.help_outline),
-        title:const Text('Help & about'),
-        children:[
-          ListTile(leading:const Icon(Icons.help_outline),title:const Text('Offline help'),onTap:showHelp),
-          ListTile(leading:const Icon(Icons.folder),title:const Text('Database location'),subtitle:SelectableText(widget.store.path)),
-          const ListTile(leading:Icon(Icons.wifi_off),title:Text('Offline-first'),subtitle:Text('Financial data stays local. No analytics, advertising trackers, telemetry or cloud database.')),
-        ],
-      )),
+  Future<void> _showHelpAbout() async {
+    await _showSettingsSection('Help & about',Column(mainAxisSize:MainAxisSize.min,children:[
+      ListTile(leading:const Icon(Icons.help_outline),title:const Text('Offline help'),onTap:showHelp),
+      ListTile(leading:const Icon(Icons.folder_outlined),title:const Text('Database location'),subtitle:SelectableText(widget.store.path)),
+      const ListTile(
+        leading:Icon(Icons.wifi_off),
+        title:Text('Offline-first'),
+        subtitle:Text('Financial data stays local. No analytics, advertising trackers, telemetry or cloud database.'),
+      ),
+      const ListTile(
+        leading:Icon(Icons.info_outline),
+        title:Text('Money Calendar v0.5.3'),
+        subtitle:Text('Android and Windows • private local-first build'),
+      ),
+    ]));
+  }
+
+
+  @override Widget build(BuildContext context){
+    final reminder=widget.store.backupReminderDays;
+    final lastBackup=widget.store.lastBackupAt;
+    final backupDue=reminder>0&&(lastBackup==null||DateTime.now().difference(lastBackup).inDays>=reminder);
+    final backupLabel=reminder==0
+      ? 'Reminder off'
+      : backupDue
+        ? 'Backup recommended'
+        : lastBackup==null?'No backup recorded':'Last backup ${_dateText(lastBackup)}';
+
+    return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,20),children:[
+      Container(
+        padding:const EdgeInsets.all(16),
+        decoration:BoxDecoration(
+          gradient:const LinearGradient(colors:[_brandNavy,Color(0xFF1E557F)],begin:Alignment.topLeft,end:Alignment.bottomRight),
+          borderRadius:BorderRadius.circular(18),
+          boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:10,offset:Offset(0,4))],
+        ),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Row(children:[
+            Icon(Icons.tune_rounded,color:_brandGold,size:25),
+            SizedBox(width:9),
+            Text('Settings',style:TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.w900)),
+          ]),
+          const SizedBox(height:5),
+          const Text('Open only the area you want to change.',style:TextStyle(color:Colors.white70,fontSize:11.5)),
+          const SizedBox(height:12),
+          Wrap(spacing:8,runSpacing:8,children:[
+            Chip(avatar:const Icon(Icons.enhanced_encryption_outlined,size:15),label:const Text('Encrypted')),
+            Chip(avatar:Icon(widget.store.pinEnabled?Icons.lock:Icons.lock_open,size:15),label:Text(widget.store.pinEnabled?'PIN on':'PIN off')),
+            Chip(avatar:Icon(backupDue?Icons.warning_amber_rounded:Icons.backup_outlined,size:15),label:Text(backupLabel)),
+          ]),
+        ]),
+      ),
+      const SizedBox(height:12),
+      _settingsButton(Icons.palette_outlined,'Appearance & display','App design, currency and date format',_showAppearance),
+      _settingsButton(Icons.calendar_month_outlined,'Calendar & planning','Low balance, location and bank holidays',_showCalendarSettings,iconBackground:const Color(0xFFFFF4D8)),
+      _settingsButton(Icons.security_outlined,'Security & privacy',widget.store.pinEnabled?'PIN enabled • encryption • screen privacy':'PIN, biometrics, encryption and screen privacy',_showSecuritySettings,iconBackground:const Color(0xFFE9F5EC)),
+      _settingsButton(
+        Icons.backup_outlined,
+        'Backup & sync',
+        backupLabel,
+        _showBackupSettings,
+        iconBackground:backupDue?const Color(0xFFFFF0C2):_brandPale,
+        trailing:backupDue?const Icon(Icons.warning_amber_rounded,color:Color(0xFF9A6A00)):null,
+      ),
+      _settingsButton(Icons.system_update_alt,'Updates','Check GitHub and install downloaded updates',_showUpdates),
+      _settingsButton(Icons.folder_copy_outlined,'Data & history','Import, export, history and reset',_showDataHistory,iconBackground:const Color(0xFFF1ECFA)),
+      _settingsButton(Icons.help_outline,'Help & about','Offline help, database location and app information',_showHelpAbout),
     ]);
   }
 }

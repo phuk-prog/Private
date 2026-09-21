@@ -12,7 +12,8 @@ import 'secure_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final db = await LocalDatabase.open();
+  final databaseKey=await SecureAuth.databaseHexKey();
+  final db = await LocalDatabase.open(encryptionHexKey:databaseKey);
   await BackupService.createAutomaticBackupIfDue(db);
   runApp(MoneyCalendarApp(store: db));
 }

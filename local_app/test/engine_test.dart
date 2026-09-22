@@ -92,4 +92,41 @@ void main() {
     final events=recurringOccurrences(rule,DateTime(2026,1,1),DateTime(2026,1,31),<DateTime>{});
     expect(events.map((e)=>e.date.day).toList(),[1,11,21,31]);
   });
+
+  test('money direction controls sign and default working-day rule', () {
+    expect(signedPaymentAmount(12345,'in'),12345);
+    expect(signedPaymentAmount(12345,'out'),-12345);
+    expect(defaultWorkingDayRuleForDirection('in'),'previous_working_day');
+    expect(defaultWorkingDayRuleForDirection('out'),'next_working_day');
+  });
+
+  test('incoming and outgoing working-day defaults move in opposite directions', () {
+    final weekend=DateTime(2026,9,26); // Saturday
+    final incoming=applyWorkingDayRule(weekend,defaultWorkingDayRuleForDirection('in'),<DateTime>{});
+    final outgoing=applyWorkingDayRule(weekend,defaultWorkingDayRuleForDirection('out'),<DateTime>{});
+    expect(incoming,DateTime(2026,9,25));
+    expect(outgoing,DateTime(2026,9,28));
+  });
+
+  test('frozen recurring history is used while future dates follow the live rule', () {
+    final rule=RecurringPayment(
+      id:1,name:'Rent',amountCents:-10000,direction:'out',category:'Housing',iconKey:'home',
+      frequency:'weekly',startDate:DateTime(2026,9,1),frozenThrough:DateTime(2026,9,8),
+    );
+    final events=generateEvents(
+      recurring:[rule],
+      oneOffs:const[],
+      debts:const[],
+      paymentOccurrences:[
+        PaymentOccurrence(recurringPaymentId:1,date:DateTime(2026,9,1),name:'Rent',amountCents:-10000,direction:'out',category:'Housing',iconKey:'home'),
+        PaymentOccurrence(recurringPaymentId:1,date:DateTime(2026,9,8),name:'Rent',amountCents:-10000,direction:'out',category:'Housing',iconKey:'home'),
+      ],
+      holidays:<DateTime>{},
+      start:DateTime(2026,9,1),
+      end:DateTime(2026,9,22),
+    );
+    expect(events.map((x)=>x.date.day).toList(),[1,8,15,22]);
+    expect(events.where((x)=>x.kind=='actual_recurring').length,2);
+    expect(events.where((x)=>x.kind=='recurring').length,2);
+  });
 }

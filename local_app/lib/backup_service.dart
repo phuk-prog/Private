@@ -69,6 +69,7 @@ class BackupService {
     final target = File('${backupDir.path}${Platform.pathSeparator}money-calendar-$reason-$stamp.sqlite');
     await store.exportEncryptedCopy(target.path);
     if(reason=='auto') await _retainLatest(backupDir, 2, prefix:'money-calendar-auto-');
+    if(reason=='auto'||reason=='manual') store.setLastBackupAt(now);
     return target;
   }
 

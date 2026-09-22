@@ -1121,14 +1121,14 @@ class _CalendarTabState extends State<_CalendarTab> {
               label:const Text('Calendar'),
             )
             :FilledButton.tonalIcon(
-              onPressed:null,
+              onPressed:()=>setState(()=>showingForecast=false),
               icon:const Icon(Icons.calendar_month_rounded),
               label:const Text('Calendar'),
             )),
           const SizedBox(width:6),
           Expanded(child:showingForecast
             ?FilledButton.tonalIcon(
-              onPressed:null,
+              onPressed:()=>setState(()=>showingForecast=true),
               icon:const Icon(Icons.show_chart_rounded),
               label:const Text('Forecast'),
             )
@@ -1148,6 +1148,7 @@ class _CalendarTabState extends State<_CalendarTab> {
     final visible=upcoming.take(80).toList();
     final todayBalance=forecast.days.isEmpty?forecast.openingBalanceCents:forecast.days.first.closingBalanceCents;
     final firstLow=forecast.firstLowBalanceDate;
+    final hasProjection=forecast.days.any((d)=>d.closingBalanceCents!=null);
     return ListView(
       padding:const EdgeInsets.fromLTRB(10,10,10,28),
       children:[
@@ -1208,23 +1209,28 @@ class _CalendarTabState extends State<_CalendarTab> {
         Container(
           padding:const EdgeInsets.all(13),
           decoration:BoxDecoration(
-            color:firstLow==null?_darkTeal.withValues(alpha:0.09):_darkCoral.withValues(alpha:0.11),
+            color:!hasProjection?_darkCyan.withValues(alpha:0.09):(firstLow==null?_darkTeal.withValues(alpha:0.09):_darkCoral.withValues(alpha:0.11)),
             borderRadius:BorderRadius.circular(14),
-            border:Border.all(color:firstLow==null?_darkTeal:_darkCoral),
+            border:Border.all(color:!hasProjection?_darkCyan:(firstLow==null?_darkTeal:_darkCoral)),
           ),
           child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Icon(firstLow==null?Icons.check_circle_outline:Icons.warning_amber_rounded,color:firstLow==null?_darkTeal:_darkCoral),
+            Icon(
+              !hasProjection?Icons.account_balance_wallet_outlined:(firstLow==null?Icons.check_circle_outline:Icons.warning_amber_rounded),
+              color:!hasProjection?_darkCyan:(firstLow==null?_darkTeal:_darkCoral),
+            ),
             const SizedBox(width:9),
             Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text(
-                firstLow==null?'No projected low-balance date':'Projected low balance',
+                !hasProjection?'Balance check needed':(firstLow==null?'No projected low-balance date':'Projected low balance'),
                 style:const TextStyle(fontWeight:FontWeight.w900),
               ),
               const SizedBox(height:2),
               Text(
-                firstLow==null
-                  ?'Balance stays at or above ${_money(forecast.thresholdCents)} through ${_dateText(forecast.end)}.'
-                  :'First below ${_money(forecast.thresholdCents)}: ${_dateText(firstLow)}.',
+                !hasProjection
+                  ?'Add a balance check so Money Calendar has a trusted starting point for the forecast.'
+                  :(firstLow==null
+                    ?'Balance stays at or above ${_money(forecast.thresholdCents)} through ${_dateText(forecast.end)}.'
+                    :'First below ${_money(forecast.thresholdCents)}: ${_dateText(firstLow)}.'),
                 style:const TextStyle(color:_darkMuted,fontSize:11),
               ),
             ])),
@@ -1765,8 +1771,8 @@ class _ForecastBalancePainter extends CustomPainter {
     }
 
     const left=8.0,right=8.0,top=10.0,bottom=18.0;
-    final w=(size.width-left-right).clamp(1.0,double.infinity);
-    final h=(size.height-top-bottom).clamp(1.0,double.infinity);
+    final w=(size.width-left-right).clamp(1.0,double.infinity).toDouble();
+    final h=(size.height-top-bottom).clamp(1.0,double.infinity).toDouble();
     double xFor(int index)=>left+(valid.length==1?0:w*index/(valid.length-1));
     double yFor(double value)=>top+h-(value-minValue)/(maxValue-minValue)*h;
 

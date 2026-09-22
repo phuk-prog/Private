@@ -107,20 +107,63 @@ class BalanceAnchor {
   const BalanceAnchor({this.id, required this.date, required this.totalCents, this.note});
 }
 
+class FinanceAccount {
+  final int? id;
+  final String name;
+  final String accountType;
+  final String accountKind;
+  final int? linkedDebtId;
+  final bool active;
+
+  const FinanceAccount({
+    this.id,
+    required this.name,
+    required this.accountType,
+    required this.accountKind,
+    this.linkedDebtId,
+    this.active = true,
+  });
+
+  bool get isLiability => accountKind == 'liability';
+
+  FinanceAccount copyWith({
+    int? id,
+    String? name,
+    String? accountType,
+    String? accountKind,
+    int? linkedDebtId,
+    bool clearLinkedDebt = false,
+    bool? active,
+  }) => FinanceAccount(
+    id:id ?? this.id,
+    name:name ?? this.name,
+    accountType:accountType ?? this.accountType,
+    accountKind:accountKind ?? this.accountKind,
+    linkedDebtId:clearLinkedDebt ? null : (linkedDebtId ?? this.linkedDebtId),
+    active:active ?? this.active,
+  );
+}
+
 class BalanceAccountEntry {
   final int? id;
+  final int? accountId;
   final DateTime date;
   final String accountType;
   final String accountName;
+  final String accountKind;
   final int amountCents;
 
   const BalanceAccountEntry({
     this.id,
+    this.accountId,
     required this.date,
     required this.accountType,
     required this.accountName,
+    String? accountKind,
     required this.amountCents,
-  });
+  }) : accountKind = accountKind ?? (accountType == 'credit_card' ? 'liability' : 'cash');
+
+  bool get isLiability => accountKind == 'liability';
 }
 
 class OneOffTransaction {

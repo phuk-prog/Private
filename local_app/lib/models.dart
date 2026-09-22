@@ -2,6 +2,9 @@ class RecurringPayment {
   final int? id;
   final String name;
   final int amountCents;
+  final String direction;
+  final String category;
+  final String iconKey;
   final String frequency;
   final int? dueDay;
   final DateTime? startDate;
@@ -10,11 +13,15 @@ class RecurringPayment {
   final int? customEvery;
   final String? customUnit;
   final bool active;
+  final DateTime? frozenThrough;
 
   const RecurringPayment({
     this.id,
     required this.name,
     required this.amountCents,
+    String? direction,
+    this.category = 'Other',
+    this.iconKey = 'repeat',
     required this.frequency,
     this.dueDay,
     this.startDate,
@@ -23,12 +30,16 @@ class RecurringPayment {
     this.customEvery,
     this.customUnit,
     this.active = true,
-  });
+    this.frozenThrough,
+  }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
 
   RecurringPayment copyWith({
     int? id,
     String? name,
     int? amountCents,
+    String? direction,
+    String? category,
+    String? iconKey,
     String? frequency,
     int? dueDay,
     bool clearDueDay = false,
@@ -42,10 +53,15 @@ class RecurringPayment {
     String? customUnit,
     bool clearCustomUnit = false,
     bool? active,
+    DateTime? frozenThrough,
+    bool clearFrozenThrough = false,
   }) => RecurringPayment(
     id: id ?? this.id,
     name: name ?? this.name,
     amountCents: amountCents ?? this.amountCents,
+    direction: direction ?? this.direction,
+    category: category ?? this.category,
+    iconKey: iconKey ?? this.iconKey,
     frequency: frequency ?? this.frequency,
     dueDay: clearDueDay ? null : (dueDay ?? this.dueDay),
     startDate: clearStartDate ? null : (startDate ?? this.startDate),
@@ -54,7 +70,32 @@ class RecurringPayment {
     customEvery: clearCustomEvery ? null : (customEvery ?? this.customEvery),
     customUnit: clearCustomUnit ? null : (customUnit ?? this.customUnit),
     active: active ?? this.active,
+    frozenThrough: clearFrozenThrough ? null : (frozenThrough ?? this.frozenThrough),
   );
+
+  int get unsignedAmountCents => amountCents.abs();
+}
+
+class PaymentOccurrence {
+  final int? id;
+  final int? recurringPaymentId;
+  final DateTime date;
+  final String name;
+  final int amountCents;
+  final String direction;
+  final String category;
+  final String iconKey;
+
+  const PaymentOccurrence({
+    this.id,
+    this.recurringPaymentId,
+    required this.date,
+    required this.name,
+    required this.amountCents,
+    String? direction,
+    this.category = 'Other',
+    this.iconKey = 'repeat',
+  }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
 }
 
 class BalanceAnchor {

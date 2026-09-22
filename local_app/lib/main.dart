@@ -1680,6 +1680,152 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 }
 
+class _ForecastMetricCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final bool positive;
+  final String? caption;
+
+  const _ForecastMetricCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.positive,
+    this.caption,
+  });
+
+  @override Widget build(BuildContext context){
+    final accent=positive?_darkTeal:_darkCoral;
+    return SizedBox(
+      width:170,
+      child:Card(
+        margin:EdgeInsets.zero,
+        child:Padding(
+          padding:const EdgeInsets.all(11),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Row(children:[
+              Icon(icon,size:17,color:accent),
+              const SizedBox(width:6),
+              Expanded(child:Text(label,style:const TextStyle(color:_darkMuted,fontSize:11,fontWeight:FontWeight.w700))),
+            ]),
+            const SizedBox(height:6),
+            Text(value,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:17,fontWeight:FontWeight.w900,color:accent)),
+            if(caption!=null)...[
+              const SizedBox(height:2),
+              Text(caption!,style:const TextStyle(color:_darkMuted,fontSize:9.5)),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ForecastBalanceChart extends StatelessWidget {
+  final ForecastProjection projection;
+  const _ForecastBalanceChart({required this.projection});
+
+  @override Widget build(BuildContext context){
+    final valid=projection.days.where((d)=>d.closingBalanceCents!=null).toList();
+    if(valid.isEmpty){
+      return const Center(child:Text(
+        'Add a balance check to start forecasting.',
+        style:TextStyle(color:_darkMuted),
+      ));
+    }
+    return CustomPaint(
+      painter:_ForecastBalancePainter(projection),
+      child:const SizedBox.expand(),
+    );
+  }
+}
+
+class _ForecastBalancePainter extends CustomPainter {
+  final ForecastProjection projection;
+  _ForecastBalancePainter(this.projection);
+
+  @override void paint(Canvas canvas,Size size){
+    final valid=projection.days.where((d)=>d.closingBalanceCents!=null).toList();
+    if(valid.isEmpty)return;
+
+    var minValue=valid.first.closingBalanceCents!.toDouble();
+    var maxValue=minValue;
+    for(final d in valid.skip(1)){
+      final v=d.closingBalanceCents!.toDouble();
+      if(v<minValue)minValue=v;
+      if(v>maxValue)maxValue=v;
+    }
+    final threshold=projection.thresholdCents.toDouble();
+    if(threshold<minValue)minValue=threshold;
+    if(threshold>maxValue)maxValue=threshold;
+    if(maxValue==minValue){
+      maxValue+=10000;
+      minValue-=10000;
+    }
+
+    const left=8.0,right=8.0,top=10.0,bottom=18.0;
+    final w=(size.width-left-right).clamp(1.0,double.infinity);
+    final h=(size.height-top-bottom).clamp(1.0,double.infinity);
+    double xFor(int index)=>left+(valid.length==1?0:w*index/(valid.length-1));
+    double yFor(double value)=>top+h-(value-minValue)/(maxValue-minValue)*h;
+
+    final grid=Paint()
+      ..color=_darkBorder.withValues(alpha:0.65)
+      ..strokeWidth=1;
+    for(var i=0;i<=4;i++){
+      final y=top+h*i/4;
+      canvas.drawLine(Offset(left,y),Offset(left+w,y),grid);
+    }
+
+    final thresholdPaint=Paint()
+      ..color=_darkCoral.withValues(alpha:0.65)
+      ..strokeWidth=1.2;
+    final thresholdY=yFor(threshold);
+    canvas.drawLine(Offset(left,thresholdY),Offset(left+w,thresholdY),thresholdPaint);
+
+    final resetPaint=Paint()
+      ..color=_darkCyan.withValues(alpha:0.45)
+      ..strokeWidth=1;
+    for(var i=0;i<valid.length;i++){
+      if(valid[i].events.any((e)=>e.kind=='balance_anchor')){
+        final x=xFor(i);
+        canvas.drawLine(Offset(x,top),Offset(x,top+h),resetPaint);
+        canvas.drawCircle(Offset(x,yFor(valid[i].closingBalanceCents!.toDouble())),3.5,Paint()..color=_darkCyan);
+      }
+    }
+
+    final path=Path();
+    for(var i=0;i<valid.length;i++){
+      final point=Offset(xFor(i),yFor(valid[i].closingBalanceCents!.toDouble()));
+      if(i==0)path.moveTo(point.dx,point.dy);else path.lineTo(point.dx,point.dy);
+    }
+    canvas.drawPath(path,Paint()
+      ..color=_darkTeal
+      ..strokeWidth=2.3
+      ..style=PaintingStyle.stroke
+      ..strokeCap=StrokeCap.round
+      ..strokeJoin=StrokeJoin.round);
+
+    final labelStyle=const TextStyle(color:_darkMuted,fontSize:9,fontWeight:FontWeight.w600);
+    final startPainter=TextPainter(
+      text:TextSpan(text:_dateText(projection.start),style:labelStyle),
+      textDirection:TextDirection.ltr,
+    )..layout();
+    startPainter.paint(canvas,Offset(left,size.height-startPainter.height));
+
+    final endPainter=TextPainter(
+      text:TextSpan(text:_dateText(projection.end),style:labelStyle),
+      textDirection:TextDirection.ltr,
+    )..layout();
+    endPainter.paint(canvas,Offset(size.width-right-endPainter.width,size.height-endPainter.height));
+  }
+
+  @override bool shouldRepaint(covariant _ForecastBalancePainter oldDelegate){
+    return oldDelegate.projection!=projection;
+  }
+}
+
 class _Metric extends StatelessWidget {
   final String label;
   final String value;

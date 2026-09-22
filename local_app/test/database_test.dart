@@ -222,4 +222,23 @@ void main() {
     expect(store.recurringPayments(),isEmpty);
     expect(store.paymentOccurrences().single.recurringPaymentId,isNull);
   });
+
+  test('one-off transactions support metadata edit and delete', () {
+    final date=DateTime(2026,9,18);
+    store.addOneOff(OneOffTransaction(
+      date:date,name:'Car repair',amountCents:-21500,direction:'out',category:'Transport',iconKey:'car',
+    ));
+    var tx=store.oneOffs().single;
+    expect(tx.direction,'out');
+    expect(tx.category,'Transport');
+    expect(tx.iconKey,'car');
+
+    store.updateOneOff(tx.copyWith(name:'Car service',amountCents:-22000));
+    tx=store.oneOffs().single;
+    expect(tx.name,'Car service');
+    expect(tx.amountCents,-22000);
+
+    store.deleteOneOff(tx.id!);
+    expect(store.oneOffs(),isEmpty);
+  });
 }

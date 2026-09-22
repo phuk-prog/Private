@@ -71,6 +71,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       }
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
       await BackupService.createAutomaticBackupIfDue(db);
+      db.markSuccessfulStartup(DateTime.now());
       if(!mounted){db.close();return;}
       setState((){store=db;loading=false;error=null;});
     }catch(e){
@@ -239,11 +240,29 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
   @override Widget build(BuildContext context) {
     _currencySymbol=widget.store.currencySymbol;
     _displayDateFormat=widget.store.dateFormat;
+    final mode=widget.store.themeMode=='light'
+      ? ThemeMode.light
+      : widget.store.themeMode=='system'
+        ? ThemeMode.system
+        : ThemeMode.dark;
+    final scale=widget.store.textSize=='large'?1.14:widget.store.textSize=='small'?0.92:1.0;
     return MaterialApp(
       debugShowCheckedModeBanner:false,
       title:'Money Calendar',
-      theme:_themeForStyle(widget.store.layoutStyle),
+      theme:_themeForPreferences(widget.store,Brightness.light),
+      darkTheme:_themeForPreferences(widget.store,Brightness.dark),
+      themeMode:mode,
       themeAnimationDuration:Duration.zero,
+      builder:(context,child){
+        final media=MediaQuery.of(context);
+        return MediaQuery(
+          data:media.copyWith(
+            textScaler:TextScaler.linear(scale),
+            disableAnimations:widget.store.reduceAnimation,
+          ),
+          child:child??const SizedBox.shrink(),
+        );
+      },
       home:_PinGate(store:widget.store,onAppSettingsChanged:refreshPreferences,initiallyUnlocked:widget.initiallyUnlocked),
     );
   }
@@ -268,6 +287,119 @@ const _layoutSeeds=<Color>[
   Color(0xFF8A4E2F),Color(0xFF2F6F8A),Color(0xFF6B5C3B),
   Color(0xFF455A64),Color(0xFF7A3654),Color(0xFF2E5D34),
 ];
+Color _accentFor(String value){
+  switch(value){
+    case 'blue': return const Color(0xFF2AA8FF);
+    case 'purple': return const Color(0xFF8B6CFF);
+    case 'orange': return const Color(0xFFFFA24A);
+    case 'coral': return const Color(0xFFFF6B73);
+    case 'pink': return const Color(0xFFF56BC0);
+    default: return _darkTeal;
+  }
+}
+
+ThemeData _themeForPreferences(LocalDatabase store,Brightness brightness){
+  final accent=_accentFor(store.accentColor);
+  final compact=store.layoutDensity=='compact';
+  final contrast=store.highContrast;
+  if(brightness==Brightness.dark){
+    final level=store.brightnessLevel;
+    final canvas=level==1?_darkCanvas:level==2?const Color(0xFF0A2032):const Color(0xFF102A3D);
+    final surface=level==1?_darkSurface:level==2?const Color(0xFF102B40):const Color(0xFF17364C);
+    final surface2=level==1?_darkSurface2:level==2?const Color(0xFF15354B):const Color(0xFF1D4057);
+    final border=contrast?const Color(0xFF79CBE5):_darkBorder;
+    final scheme=ColorScheme.dark(
+      primary:accent,
+      secondary:_darkCyan,
+      surface:surface,
+      error:_darkCoral,
+      onPrimary:_darkCanvas,
+      onSecondary:_darkCanvas,
+      onSurface:Colors.white,
+      onError:Colors.white,
+    );
+    return ThemeData(
+      colorScheme:scheme,
+      brightness:Brightness.dark,
+      useMaterial3:true,
+      visualDensity:compact?VisualDensity.compact:VisualDensity.comfortable,
+      scaffoldBackgroundColor:canvas,
+      canvasColor:canvas,
+      dividerColor:border,
+      appBarTheme:AppBarTheme(
+        backgroundColor:canvas,
+        foregroundColor:Colors.white,
+        elevation:0,
+        scrolledUnderElevation:0,
+        titleTextStyle:TextStyle(fontSize:20,fontWeight:contrast?FontWeight.w900:FontWeight.w800,color:Colors.white),
+      ),
+      cardTheme:CardThemeData(
+        color:surface,elevation:0,margin:const EdgeInsets.symmetric(vertical:5),
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:border,width:contrast?1.5:1)),
+      ),
+      navigationBarTheme:NavigationBarThemeData(
+        backgroundColor:canvas,
+        indicatorColor:surface2,
+        iconTheme:WidgetStateProperty.resolveWith((states)=>IconThemeData(color:states.contains(WidgetState.selected)?accent:_darkMuted)),
+        labelTextStyle:WidgetStateProperty.resolveWith((states)=>TextStyle(
+          fontSize:11,fontWeight:states.contains(WidgetState.selected)?FontWeight.w800:FontWeight.w600,
+          color:states.contains(WidgetState.selected)?accent:_darkMuted,
+        )),
+      ),
+      inputDecorationTheme:InputDecorationTheme(
+        filled:true,fillColor:surface2,labelStyle:const TextStyle(color:_darkMuted),hintStyle:const TextStyle(color:_darkMuted),
+        border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
+        enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:border)),
+        focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:accent,width:1.5)),
+      ),
+      filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(
+        backgroundColor:accent,foregroundColor:_darkCanvas,
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+      )),
+      outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(
+        foregroundColor:accent,side:BorderSide(color:border),
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+      )),
+      listTileTheme:ListTileThemeData(iconColor:accent,textColor:Colors.white),
+      dialogTheme:DialogThemeData(backgroundColor:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18))),
+      snackBarTheme:SnackBarThemeData(backgroundColor:surface2,contentTextStyle:const TextStyle(color:Colors.white)),
+    );
+  }
+
+  final level=store.brightnessLevel;
+  final canvas=level==1?const Color(0xFFF5F9FC):level==2?const Color(0xFFEEF5F9):const Color(0xFFE7F0F5);
+  final border=contrast?const Color(0xFF315E73):const Color(0xFFC8DCE7);
+  final scheme=ColorScheme.fromSeed(seedColor:accent,brightness:Brightness.light,surface:Colors.white);
+  return ThemeData(
+    colorScheme:scheme,
+    brightness:Brightness.light,
+    useMaterial3:true,
+    visualDensity:compact?VisualDensity.compact:VisualDensity.comfortable,
+    scaffoldBackgroundColor:canvas,
+    cardTheme:CardThemeData(
+      color:Colors.white,elevation:0,margin:const EdgeInsets.symmetric(vertical:5),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:border,width:contrast?1.5:1)),
+    ),
+    appBarTheme:AppBarTheme(backgroundColor:canvas,foregroundColor:const Color(0xFF0A2134),elevation:0,scrolledUnderElevation:0),
+    navigationBarTheme:NavigationBarThemeData(
+      backgroundColor:Colors.white,
+      indicatorColor:accent.withValues(alpha:0.14),
+      iconTheme:WidgetStateProperty.resolveWith((states)=>IconThemeData(color:states.contains(WidgetState.selected)?accent:const Color(0xFF536A7D))),
+    ),
+    inputDecorationTheme:InputDecorationTheme(
+      filled:true,fillColor:Colors.white,
+      border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
+      enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:border)),
+      focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:accent,width:1.5)),
+    ),
+    filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(
+      backgroundColor:accent,foregroundColor:const Color(0xFF071820),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+    )),
+    listTileTheme:ListTileThemeData(iconColor:accent),
+  );
+}
+
 ThemeData _themeForStyle(int style) {
   if(style==0){
     const scheme=ColorScheme.dark(
@@ -415,7 +547,7 @@ ThemeData _themeForStyle(int style) {
 }
 
 
-class _PinGateclass _PinGate extends StatefulWidget {
+class _PinGate extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onAppSettingsChanged;
   final bool initiallyUnlocked;
@@ -1579,7 +1711,7 @@ class _SettingsTabState extends State<_SettingsTab>{
               const SizedBox(height:2),
               Text(subtitle,style:TextStyle(fontSize:11.5,color:Theme.of(context).colorScheme.onSurface.withValues(alpha:0.68))),
             ])),
-            trailing??const Icon(Icons.chevron_right,color:_brandBlue),
+            trailing??Icon(Icons.chevron_right,color:Theme.of(context).colorScheme.secondary),
           ]),
         ),
       ),
@@ -1587,58 +1719,86 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> _showAppearance() async {
-    const layoutNames=['Default','Clean green','Rounded violet','Compact earth','Flat blue','Filled fields','Comfort','Outlined cards','Raised forest'];
+    void saved(){
+      if(!mounted)return;
+      setState((){});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('Appearance saved. It will be fully applied next time Money Calendar opens.')),
+      );
+    }
     await _showSettingsSection('Appearance & display',Column(mainAxisSize:MainAxisSize.min,children:[
-      const Align(
-        alignment:Alignment.centerLeft,
-        child:Padding(
-          padding:EdgeInsets.only(bottom:8),
-          child:Text('App design',style:TextStyle(fontWeight:FontWeight.w800)),
-        ),
+      const ListTile(
+        contentPadding:EdgeInsets.zero,
+        leading:Icon(Icons.palette_outlined),
+        title:Text('App design'),
+        subtitle:Text('Approved dark navy / teal Money Calendar layout'),
       ),
-      for(var i=0;i<layoutNames.length;i)
-        Card(
-          color:i==widget.store.layoutStyle?const Color(0xFFE8F3FB):Colors.white,
-          child:ListTile(
-            onTap:(){
-              if(i==widget.store.layoutStyle)return;
-              widget.store.setLayoutStyle(i);
-              if(mounted){
-                setState((){});
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content:Text('Design saved. It will be applied next time Money Calendar opens.')),
-                );
-              }
-            },
-            leading:Container(
-              width:34,height:34,
-              decoration:BoxDecoration(color:_layoutSeeds[i],borderRadius:BorderRadius.circular(9)),
-              child:const Icon(Icons.calendar_month,color:Colors.white,size:19),
-            ),
-            title:Text(layoutNames[i]),
-            trailing:i==widget.store.layoutStyle?const Icon(Icons.check_circle,color:_brandBlue):null,
-          ),
-        ),
-      const SizedBox(height:8),
+      DropdownButtonFormField<String>(
+        value:widget.store.themeMode,
+        decoration:const InputDecoration(labelText:'Theme mode'),
+        items:const[
+          DropdownMenuItem(value:'dark',child:Text('Dark')),
+          DropdownMenuItem(value:'light',child:Text('Light')),
+          DropdownMenuItem(value:'system',child:Text('System')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setThemeMode(v);saved();}},
+      ),
+      const SizedBox(height:10),
+      DropdownButtonFormField<int>(
+        value:widget.store.brightnessLevel,
+        decoration:const InputDecoration(labelText:'App brightness'),
+        items:const[
+          DropdownMenuItem(value:1,child:Text('Level 1 • darkest')),
+          DropdownMenuItem(value:2,child:Text('Level 2')),
+          DropdownMenuItem(value:3,child:Text('Level 3 • brightest')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setBrightnessLevel(v);saved();}},
+      ),
+      const SizedBox(height:10),
+      DropdownButtonFormField<String>(
+        value:widget.store.textSize,
+        decoration:const InputDecoration(labelText:'Text size'),
+        items:const[
+          DropdownMenuItem(value:'small',child:Text('Small')),
+          DropdownMenuItem(value:'normal',child:Text('Normal')),
+          DropdownMenuItem(value:'large',child:Text('Large')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setTextSize(v);saved();}},
+      ),
+      const SizedBox(height:10),
+      DropdownButtonFormField<String>(
+        value:widget.store.layoutDensity,
+        decoration:const InputDecoration(labelText:'Layout density'),
+        items:const[
+          DropdownMenuItem(value:'comfortable',child:Text('Comfortable')),
+          DropdownMenuItem(value:'compact',child:Text('Compact')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setLayoutDensity(v);saved();}},
+      ),
+      const SizedBox(height:10),
+      DropdownButtonFormField<String>(
+        value:widget.store.accentColor,
+        decoration:const InputDecoration(labelText:'Accent colour'),
+        items:const[
+          DropdownMenuItem(value:'teal',child:Text('Teal')),
+          DropdownMenuItem(value:'blue',child:Text('Blue')),
+          DropdownMenuItem(value:'purple',child:Text('Purple')),
+          DropdownMenuItem(value:'orange',child:Text('Orange')),
+          DropdownMenuItem(value:'coral',child:Text('Coral')),
+          DropdownMenuItem(value:'pink',child:Text('Pink')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setAccentColor(v);saved();}},
+      ),
+      const SizedBox(height:10),
       DropdownButtonFormField<String>(
         value:widget.store.currencySymbol,
         decoration:const InputDecoration(labelText:'Currency'),
         items:const[
-          DropdownMenuItem(value:'£',child:Text('£ Pound')),
-          DropdownMenuItem(value:'€',child:Text('€ Euro')),
-          DropdownMenuItem(value:'\$',child:Text('\$ Dollar')),
+          DropdownMenuItem(value:'£',child:Text('GBP (£)')),
+          DropdownMenuItem(value:'€',child:Text('Euro (€)')),
+          DropdownMenuItem(value:'\$',child:Text('Dollar (\$)')),
         ],
-        onChanged:(v){
-          if(v!=null){
-            widget.store.setCurrencySymbol(v);
-            if(mounted){
-              setState((){});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content:Text('Currency saved. It will be applied next time Money Calendar opens.')),
-              );
-            }
-          }
-        },
+        onChanged:(v){if(v!=null){widget.store.setCurrencySymbol(v);saved();}},
       ),
       const SizedBox(height:10),
       DropdownButtonFormField<String>(
@@ -1649,17 +1809,23 @@ class _SettingsTabState extends State<_SettingsTab>{
           DropdownMenuItem(value:'MM/DD/YYYY',child:Text('MM/DD/YYYY')),
           DropdownMenuItem(value:'YYYY-MM-DD',child:Text('YYYY-MM-DD')),
         ],
-        onChanged:(v){
-          if(v!=null){
-            widget.store.setDateFormat(v);
-            if(mounted){
-              setState((){});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content:Text('Date format saved. It will be applied next time Money Calendar opens.')),
-              );
-            }
-          }
-        },
+        onChanged:(v){if(v!=null){widget.store.setDateFormat(v);saved();}},
+      ),
+      SwitchListTile(
+        contentPadding:EdgeInsets.zero,
+        secondary:const Icon(Icons.contrast),
+        title:const Text('High contrast'),
+        subtitle:const Text('Increase edge and text contrast for readability'),
+        value:widget.store.highContrast,
+        onChanged:(v){widget.store.setHighContrast(v);saved();},
+      ),
+      SwitchListTile(
+        contentPadding:EdgeInsets.zero,
+        secondary:const Icon(Icons.animation),
+        title:const Text('Reduce animation'),
+        subtitle:const Text('Minimise motion effects and animated transitions'),
+        value:widget.store.reduceAnimation,
+        onChanged:(v){widget.store.setReduceAnimation(v);saved();},
       ),
     ]));
   }
@@ -1761,7 +1927,14 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> _showBackupSettings() async {
+    final last=widget.store.lastBackupAt;
     await _showSettingsSection('Backup & sync',Column(mainAxisSize:MainAxisSize.min,children:[
+      const ListTile(
+        leading:Icon(Icons.wifi_rounded),
+        title:Text('Home Wi-Fi sync'),
+        subtitle:Text('Planned. Pairing and conflict-safe local Wi-Fi sync will be enabled only when the sync engine is ready.'),
+        trailing:Chip(label:Text('PLANNED')),
+      ),
       DropdownButtonFormField<int>(
         value:widget.store.backupReminderDays,
         decoration:const InputDecoration(labelText:'Backup reminder'),
@@ -1775,42 +1948,57 @@ class _SettingsTabState extends State<_SettingsTab>{
         ],
         onChanged:(v){if(v!=null){widget.store.setBackupReminderDays(v);if(mounted)setState((){});}},
       ),
+      const SizedBox(height:10),
+      Card(child:ListTile(
+        leading:const Icon(Icons.cloud_done_outlined),
+        title:const Text('Last backup'),
+        subtitle:Text(last==null?'No recorded backup yet':'${_dateText(last)} at ${_timeText(last)}'),
+        trailing:Text(last==null?'—':'Recorded',style:const TextStyle(color:_darkTeal,fontWeight:FontWeight.w800)),
+      )),
       const SizedBox(height:8),
-      ListTile(
-        leading:const Icon(Icons.sync),
-        title:const Text('Device transfer'),
-        subtitle:Text(widget.store.lastSyncAt==null
-          ? 'Create or import an encrypted transfer file.'
-          : 'Last synced ${_dateText(widget.store.lastSyncAt!)} ${_timeText(widget.store.lastSyncAt!)} • ${widget.store.lastSyncDevice??'local device'}'),
+      SizedBox(
+        width:double.infinity,
+        child:FilledButton.icon(
+          onPressed:()async{
+            await BackupService.createSafetyBackup(widget.store,reason:'manual');
+            if(mounted){
+              setState((){});
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Encrypted backup created')));
+            }
+          },
+          icon:const Icon(Icons.backup),
+          label:const Text('Back up now'),
+        ),
       ),
-      FilledButton.tonalIcon(
-        onPressed:()async{
+      const Divider(height:26),
+      ListTile(
+        leading:const Icon(Icons.upload_file),
+        title:const Text('Create transfer file'),
+        subtitle:const Text('Export a passphrase-encrypted file to move your data'),
+        trailing:const Icon(Icons.chevron_right),
+        onTap:()async{
           final passphrase=await _transferPassphrase(confirm:true);
           if(passphrase==null)return;
           final uri=await BackupService.exportPortableDatabase(widget.store,passphrase);
           if(context.mounted&&uri!=null){
             widget.store.setLastSync(DateTime.now(),'Created encrypted transfer file');
             if(mounted)setState((){});
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Encrypted transfer file saved')));
           }
         },
-        icon:const Icon(Icons.upload_file),
-        label:const Text('Create transfer file'),
       ),
-      const SizedBox(height:6),
-      OutlinedButton.icon(onPressed:()=>restore(asSync:true),icon:const Icon(Icons.download),label:const Text('Import transfer file')),
-      const Divider(height:24),
       ListTile(
-        leading:const Icon(Icons.backup),
+        leading:const Icon(Icons.download),
+        title:const Text('Import transfer file'),
+        subtitle:const Text('Import data from another Money Calendar device'),
+        trailing:const Icon(Icons.chevron_right),
+        onTap:()=>restore(asSync:true),
+      ),
+      ListTile(
+        leading:const Icon(Icons.save_alt),
         title:const Text('Export local backup'),
-        subtitle:const Text('Encrypted device backup. Automatic backups keep the latest 2 copies.'),
-        onTap:()async{
-          final uri=await BackupService.exportDatabase(widget.store);
-          if(context.mounted&&uri!=null){
-            if(mounted)setState((){});
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup saved')));
-          }
-        },
+        subtitle:const Text('Save an encrypted device backup somewhere you choose'),
+        trailing:const Icon(Icons.chevron_right),
+        onTap:()async{await BackupService.exportDatabase(widget.store);if(mounted)setState((){});},
       ),
     ]));
   }
@@ -1819,9 +2007,19 @@ class _SettingsTabState extends State<_SettingsTab>{
     await _showSettingsSection('Updates',Column(mainAxisSize:MainAxisSize.min,children:[
       const ListTile(
         leading:Icon(Icons.verified_outlined),
-        title:Text('Money Calendar v0.5.3'),
-        subtitle:Text('Private Android and Windows build.'),
+        title:Text('Money Calendar v0.5.3 review build'),
+        subtitle:Text('Private Android and Windows development build.'),
       ),
+      DropdownButtonFormField<String>(
+        value:widget.store.updateChannel,
+        decoration:const InputDecoration(labelText:'Update channel'),
+        items:const[
+          DropdownMenuItem(value:'stable',child:Text('Stable')),
+          DropdownMenuItem(value:'test',child:Text('Test / review builds')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setUpdateChannel(v);if(mounted)setState((){});}},
+      ),
+      const SizedBox(height:8),
       ListTile(
         leading:const Icon(Icons.travel_explore),
         title:const Text('Check GitHub for a newer version'),
@@ -1849,6 +2047,16 @@ class _SettingsTabState extends State<_SettingsTab>{
 
   Future<void> _showDataHistory() async {
     await _showSettingsSection('Data & history',Column(mainAxisSize:MainAxisSize.min,children:[
+      ListTile(
+        leading:const Icon(Icons.verified_user_outlined),
+        title:const Text('Verify data'),
+        subtitle:const Text('Run SQLite integrity and relationship checks without changing your data'),
+        trailing:const Icon(Icons.chevron_right),
+        onTap:(){
+          final result=widget.store.verifyIntegrity();
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(result=='ok'?'Database check passed':'Database check: ${result}')));
+        },
+      ),
       ListTile(
         leading:const Icon(Icons.table_view_outlined),
         title:const Text('Export CSV report'),
@@ -1894,8 +2102,28 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> _showHelpAbout() async {
-    await _showSettingsSection('Help & about',Column(mainAxisSize:MainAxisSize.min,children:[
+    final health=widget.store.verifyIntegrity();
+    final sizeMb=widget.store.databaseSizeBytes/(1024*1024);
+    await _showSettingsSection('Help, diagnostics & about',Column(mainAxisSize:MainAxisSize.min,children:[
       ListTile(leading:const Icon(Icons.help_outline),title:const Text('Offline help'),onTap:showHelp),
+      ListTile(
+        leading:Icon(health=='ok'?Icons.favorite:Icons.warning_amber_rounded,color:health=='ok'?_darkTeal:_darkCoral),
+        title:const Text('App health'),
+        subtitle:Text(health=='ok'?'Everything looks good':'Database check needs attention: ${health}'),
+        trailing:Text(health=='ok'?'Good':'Check',style:TextStyle(color:health=='ok'?_darkTeal:_darkCoral,fontWeight:FontWeight.w800)),
+      ),
+      ListTile(
+        leading:const Icon(Icons.description_outlined),
+        title:const Text('Export diagnostic report'),
+        subtitle:const Text('Technical information only — no financial values, PINs or encryption keys'),
+        trailing:const Icon(Icons.chevron_right),
+        onTap:()async{await BackupService.exportDiagnosticReport(widget.store);},
+      ),
+      ListTile(
+        leading:const Icon(Icons.storage_outlined),
+        title:const Text('Technical information'),
+        subtitle:Text('Database ${sizeMb.toStringAsFixed(2)} MB • Last startup ${widget.store.lastSuccessfulStartup==null?'unknown':'${_dateText(widget.store.lastSuccessfulStartup!)} ${_timeText(widget.store.lastSuccessfulStartup!)}'}'),
+      ),
       ListTile(leading:const Icon(Icons.folder_outlined),title:const Text('Database location'),subtitle:SelectableText(widget.store.path)),
       const ListTile(
         leading:Icon(Icons.wifi_off),
@@ -1904,7 +2132,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       ),
       const ListTile(
         leading:Icon(Icons.info_outline),
-        title:Text('Money Calendar v0.5.3'),
+        title:Text('Money Calendar v0.5.3 review build'),
         subtitle:Text('Android and Windows • private local-first build'),
       ),
     ]));
@@ -1917,49 +2145,58 @@ class _SettingsTabState extends State<_SettingsTab>{
     final backupDue=reminder>0&&(lastBackup==null||DateTime.now().difference(lastBackup).inDays>=reminder);
     final backupLabel=reminder==0
       ? 'Reminder off'
-      : backupDue
-        ? 'Backup recommended'
-        : lastBackup==null?'No backup recorded':'Last backup ${_dateText(lastBackup)}';
+      : lastBackup==null
+        ? 'No backup recorded'
+        : 'Last backup ${DateTime.now().difference(lastBackup).inDays} days ago • Reminder ${reminder} days';
+    final appearance='${widget.store.themeMode[0].toUpperCase()}${widget.store.themeMode.substring(1)} • Brightness ${widget.store.brightnessLevel} • ${widget.store.textSize} text • ${widget.store.currencySymbol}';
+    final calendar='Daily totals • Low balance ${_money(widget.store.lowBalanceThresholdCents)} • ${_regionLabel(widget.store.region)}';
+    final security='${widget.store.pinEnabled?'PIN on':'PIN off'} • ${widget.store.screenPrivacyEnabled?'Screen privacy':'Screen privacy off'}';
+    final updates='v0.5.3 review build • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
 
     return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,20),children:[
+      Text('Settings',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w900)),
+      const SizedBox(height:4),
+      Text('Manage your app, keep your data safe and make Money Calendar work for you.',style:Theme.of(context).textTheme.bodyMedium?.copyWith(color:Theme.of(context).colorScheme.onSurface.withValues(alpha:0.70))),
+      const SizedBox(height:12),
       Container(
-        padding:const EdgeInsets.all(16),
+        padding:const EdgeInsets.all(14),
         decoration:BoxDecoration(
-          color:_darkSurface,
+          color:Theme.of(context).colorScheme.surface,
           borderRadius:BorderRadius.circular(18),
-          border:Border.all(color:_darkBorder),
+          border:Border.all(color:Theme.of(context).dividerColor),
         ),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Row(children:[
-            Icon(Icons.tune_rounded,color:_brandGold,size:25),
-            SizedBox(width:9),
-            Text('Settings',style:TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.w900)),
+          Row(children:[
+            Container(
+              width:46,height:46,
+              decoration:BoxDecoration(color:Theme.of(context).colorScheme.primary.withValues(alpha:0.12),borderRadius:BorderRadius.circular(14)),
+              child:Icon(Icons.settings_suggest_rounded,color:Theme.of(context).colorScheme.primary),
+            ),
+            const SizedBox(width:10),
+            const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text('Your app is secure and up to date.',style:TextStyle(fontWeight:FontWeight.w800)),
+              Text('Key status at a glance',style:TextStyle(fontSize:11,color:_darkMuted)),
+            ])),
           ]),
-          const SizedBox(height:5),
-          const Text('Open only the area you want to change.',style:TextStyle(color:Colors.white70,fontSize:11.5)),
           const SizedBox(height:12),
           Wrap(spacing:8,runSpacing:8,children:[
-            Chip(avatar:const Icon(Icons.enhanced_encryption_outlined,size:15),label:const Text('Encrypted')),
-            Chip(avatar:Icon(widget.store.pinEnabled?Icons.lock:Icons.lock_open,size:15),label:Text(widget.store.pinEnabled?'PIN on':'PIN off')),
-            Chip(avatar:Icon(backupDue?Icons.warning_amber_rounded:Icons.backup_outlined,size:15),label:Text(backupLabel)),
+            const Chip(avatar:Icon(Icons.lock,size:15),label:Text('Encrypted')),
+            Chip(avatar:Icon(widget.store.pinEnabled?Icons.dialpad:Icons.lock_open,size:15),label:Text(widget.store.pinEnabled?'PIN on':'PIN off')),
+            Chip(avatar:Icon(backupDue?Icons.warning_amber_rounded:Icons.cloud_done_outlined,size:15),label:Text(lastBackup==null?'Backup needed':'Backup ${DateTime.now().difference(lastBackup).inDays}d ago')),
           ]),
         ]),
       ),
       const SizedBox(height:12),
-      _settingsButton(Icons.palette_outlined,'Appearance & display','App design, currency and date format',_showAppearance),
-      _settingsButton(Icons.calendar_month_outlined,'Calendar & planning','Low balance, location and bank holidays',_showCalendarSettings,iconBackground:const Color(0xFFFFF4D8)),
-      _settingsButton(Icons.security_outlined,'Security & privacy',widget.store.pinEnabled?'PIN enabled • encryption • screen privacy':'PIN, biometrics, encryption and screen privacy',_showSecuritySettings,iconBackground:const Color(0xFFE9F5EC)),
+      _settingsButton(Icons.palette_outlined,'Appearance & display',appearance,_showAppearance),
+      _settingsButton(Icons.calendar_month_outlined,'Calendar & planning',calendar,_showCalendarSettings),
+      _settingsButton(Icons.security_outlined,'Security & privacy',security,_showSecuritySettings),
       _settingsButton(
-        Icons.backup_outlined,
-        'Backup & sync',
-        backupLabel,
-        _showBackupSettings,
-        iconBackground:backupDue?const Color(0xFFFFF0C2):_brandPale,
-        trailing:backupDue?const Icon(Icons.warning_amber_rounded,color:Color(0xFF9A6A00)):null,
+        Icons.cloud_upload_outlined,'Backup & sync',backupLabel,_showBackupSettings,
+        trailing:backupDue?const Icon(Icons.warning_amber_rounded,color:_darkCoral):null,
       ),
-      _settingsButton(Icons.system_update_alt,'Updates','Check GitHub and install downloaded updates',_showUpdates),
-      _settingsButton(Icons.folder_copy_outlined,'Data & history','Import, export, history and reset',_showDataHistory,iconBackground:const Color(0xFFF1ECFA)),
-      _settingsButton(Icons.help_outline,'Help & about','Offline help, database location and app information',_showHelpAbout),
+      _settingsButton(Icons.system_update_alt,'Updates',updates,_showUpdates),
+      _settingsButton(Icons.storage_rounded,'Data & history','Import • Export • History • Verify data',_showDataHistory),
+      _settingsButton(Icons.help_outline,'Help, diagnostics & about','Help • App health • Technical info',_showHelpAbout),
     ]);
   }
 }

@@ -358,6 +358,118 @@ List<MoneyEvent> generateEvents({
   return out;
 }
 
+bool activityEventIsPlanned(MoneyEvent event,DateTime asOf) {
+  if(event.kind=='recurring'||event.kind=='debt_repayment')return true;
+  if(event.kind=='one_off')return event.date.isAfter(day(asOf));
+  return false;
+}
+
+List<MoneyEvent> activityEvents({
+  required DateTime start,
+  required DateTime end,
+  required DateTime asOf,
+  required List<BalanceAnchor> anchors,
+  required List<RecurringPayment> recurring,
+  required List<OneOffTransaction> oneOffs,
+  required List<Debt> debts,
+  List<PaymentOccurrence> paymentOccurrences = const [],
+  required Set<DateTime> holidays,
+  bool includePlannedFuture = false,
+}) {
+  final from=day(start);
+  final through=day(end);
+  final cutoff=day(asOf);
+  final out=<MoneyEvent>[];
+
+  for(final anchor in anchors){
+    if(!anchor.date.isBefore(from)&&!anchor.date.isAfter(through)){
+      out.add(MoneyEvent(
+        day(anchor.date),
+        'Balance check',
+        0,
+        'balance_anchor',
+        sourceId:anchor.id,
+        category:'Balance',
+        iconKey:'savings',
+      ));
+    }
+  }
+
+  for(final tx in oneOffs){
+    if(tx.date.isAfter(cutoff))continue;
+    if(!tx.date.isBefore(from)&&!tx.date.isAfter(through)){
+      out.add(MoneyEvent(
+        day(tx.date),
+        tx.name,
+        tx.amountCents,
+        'one_off',
+        sourceId:tx.id,
+        category:tx.category,
+        iconKey:tx.iconKey,
+      ));
+    }
+  }
+
+  for(final occurrence in paymentOccurrences){
+    if(occurrence.date.isAfter(cutoff))continue;
+    if(!occurrence.date.isBefore(from)&&!occurrence.date.isAfter(through)){
+      out.add(MoneyEvent(
+        day(occurrence.date),
+        occurrence.name,
+        occurrence.amountCents,
+        'actual_recurring',
+        sourceId:occurrence.recurringPaymentId,
+        category:occurrence.category,
+        iconKey:occurrence.iconKey,
+      ));
+    }
+  }
+
+  for(final debt in debts){
+    for(final payment in recordedDebtPayments(debt,cutoff)){
+      if(payment.date.isBefore(from)||payment.date.isAfter(through))continue;
+      out.add(MoneyEvent(
+        day(payment.date),
+        debt.name,
+        -payment.amountCents,
+        payment.isExtra?'debt_extra':'debt_recorded',
+        sourceId:debt.id,
+        category:'Debt',
+        iconKey:'debt',
+      ));
+    }
+  }
+
+  if(includePlannedFuture&&through.isAfter(cutoff)){
+    final futureStart=from.isAfter(cutoff)?from:cutoff.add(const Duration(days:1));
+    if(!futureStart.isAfter(through)){
+      out.addAll(generateEvents(
+        recurring:recurring,
+        oneOffs:oneOffs,
+        debts:debts,
+        paymentOccurrences:const[],
+        holidays:holidays,
+        start:futureStart,
+        end:through,
+      ).where((e)=>e.kind=='recurring'||e.kind=='one_off'||e.kind=='debt_repayment'));
+    }
+  }
+
+  out.sort((a,b){
+    final byDate=a.date.compareTo(b.date);
+    return byDate!=0?byDate:a.name.compareTo(b.name);
+  });
+  return out;
+}
+
+int activityRecordedMoneyInCents(List<MoneyEvent> events,DateTime asOf) =>
+    events.where((e)=>e.kind!='balance_anchor'&&!activityEventIsPlanned(e,asOf)&&e.amountCents>0)
+      .fold<int>(0,(sum,e)=>sum+e.amountCents);
+
+int activityRecordedMoneyOutCents(List<MoneyEvent> events,DateTime asOf) =>
+    events.where((e)=>e.kind!='balance_anchor'&&!activityEventIsPlanned(e,asOf)&&e.amountCents<0)
+      .fold<int>(0,(sum,e)=>sum+e.amountCents.abs());
+
 int? balanceAtEndOfDay({
   required DateTime target,
   required List<BalanceAnchor> anchors,

@@ -431,15 +431,61 @@ class LocalDatabase {
     note: r['note'] as String?,
   )).toList();
 
+  List<FinanceAccount> balanceAccounts({bool activeOnly=true}) {
+    final rows=db.select(activeOnly
+      ? 'SELECT * FROM balance_accounts WHERE active=1 ORDER BY account_kind,name'
+      : 'SELECT * FROM balance_accounts ORDER BY active DESC,account_kind,name');
+    return rows.map((r)=>FinanceAccount(
+      id:r['id'] as int,
+      name:r['name'] as String,
+      accountType:r['account_type'] as String,
+      accountKind:(r['account_kind'] as String?)??'cash',
+      linkedDebtId:r['linked_debt_id'] as int?,
+      active:(r['active'] as int)==1,
+    )).toList();
+  }
+
+  int insertBalanceAccount(FinanceAccount account) {
+    db.execute('INSERT INTO balance_accounts(name,account_type,account_kind,linked_debt_id,active) VALUES(?,?,?,?,?)',
+      [account.name,account.accountType,account.accountKind,account.linkedDebtId,account.active?1:0]);
+    final id=db.lastInsertRowId;
+    _audit('insert','balance_account',account.name);
+    return id;
+  }
+
+  void updateBalanceAccount(FinanceAccount account) {
+    if(account.id==null)throw ArgumentError('Account id is required for update');
+    db.execute('UPDATE balance_accounts SET name=?,account_type=?,account_kind=?,linked_debt_id=?,active=? WHERE id=?',
+      [account.name,account.accountType,account.accountKind,account.linkedDebtId,account.active?1:0,account.id]);
+    _audit('update','balance_account',account.name);
+  }
+
+  void archiveBalanceAccount(int id) {
+    db.execute('UPDATE balance_accounts SET active=0,linked_debt_id=NULL WHERE id=?',[id]);
+    _audit('archive','balance_account',id.toString());
+  }
+
   List<BalanceAccountEntry> accountEntriesForDate(DateTime date) => db.select(
     'SELECT * FROM balance_account_entries WHERE anchor_date=? ORDER BY id', [_date(date)]
   ).map((r) => BalanceAccountEntry(
     id: r['id'] as int,
+    accountId: r['account_id'] as int?,
     date: _parseDate(r['anchor_date']),
     accountType: r['account_type'] as String,
     accountName: r['account_name'] as String,
+    accountKind: (r['account_kind'] as String?) ?? 'cash',
     amountCents: r['amount_cents'] as int,
   )).toList();
+
+  int availableCashForDate(DateTime date) => accountEntriesForDate(date)
+      .where((e)=>!e.isLiability)
+      .fold<int>(0,(sum,e)=>sum+e.amountCents);
+
+  int liabilitiesForDate(DateTime date) => accountEntriesForDate(date)
+      .where((e)=>e.isLiability)
+      .fold<int>(0,(sum,e)=>sum+e.amountCents.abs());
+
+  int netPositionForDate(DateTime date) => availableCashForDate(date)-liabilitiesForDate(date);
 
   Set<DateTime> holidays() => db.select('SELECT holiday_date FROM bank_holidays').map((r) => _parseDate(r['holiday_date'])).toSet();
 

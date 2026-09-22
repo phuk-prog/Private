@@ -157,11 +157,22 @@ class LocalDatabase {
         note TEXT
       );
 
+      CREATE TABLE IF NOT EXISTS balance_accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL,
+        account_kind TEXT NOT NULL DEFAULT 'cash',
+        linked_debt_id INTEGER,
+        active INTEGER NOT NULL DEFAULT 1
+      );
+
       CREATE TABLE IF NOT EXISTS balance_account_entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER,
         anchor_date TEXT NOT NULL,
         account_type TEXT NOT NULL,
         account_name TEXT NOT NULL,
+        account_kind TEXT NOT NULL DEFAULT 'cash',
         amount_cents INTEGER NOT NULL
       );
 

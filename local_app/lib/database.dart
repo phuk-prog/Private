@@ -545,6 +545,7 @@ class LocalDatabase {
       db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note) VALUES(?,?,?)',
         [_date(date),availableCash,'Available cash balance']);
       db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
+      db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
       for(final e in entries) {
         db.execute('INSERT INTO balance_account_entries(account_id,anchor_date,account_type,account_name,account_kind,amount_cents) VALUES(?,?,?,?,?,?)',
           [e.accountId,_date(date),e.accountType,e.accountName,e.accountKind,e.amountCents]);

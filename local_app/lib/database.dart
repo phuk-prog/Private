@@ -537,33 +537,75 @@ class LocalDatabase {
     _audit('insert', 'balance_anchor', _date(a.date));
   }
 
-  void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries) {
-    final availableCash=entries.where((e)=>!e.isLiability).fold<int>(0,(sum,e)=>sum+e.amountCents);
+  void _deleteBalanceCheckRows(DateTime date) {
+    db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
+    db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
+    db.execute('DELETE FROM balance_anchors WHERE anchor_date=?',[_date(date)]);
+  }
+
+  void _writeBalanceCheckRows(DateTime date,List<BalanceAccountEntry> entries,{int? legacyTotalCents}) {
+    final availableCash=legacyTotalCents ??
+        entries.where((e)=>!e.isLiability).fold<int>(0,(sum,e)=>sum+e.amountCents);
     final accountMap=<int,FinanceAccount>{
       for(final a in balanceAccounts(activeOnly:false))
         if(a.id!=null)a.id!:a
     };
+    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note) VALUES(?,?,?)',
+      [_date(date),availableCash,'Available cash balance']);
+    db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
+    db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
+    for(final e in entries) {
+      db.execute('INSERT INTO balance_account_entries(account_id,anchor_date,account_type,account_name,account_kind,amount_cents) VALUES(?,?,?,?,?,?)',
+        [e.accountId,_date(date),e.accountType,e.accountName,e.accountKind,e.amountCents]);
+      final account=e.accountId==null?null:accountMap[e.accountId!];
+      if(account?.isLiability==true&&account?.linkedDebtId!=null){
+        db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
+          [account!.linkedDebtId,_date(date),e.amountCents.abs(),'Linked account balance check']);
+      }
+    }
+  }
+
+  void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries) {
     db.execute('BEGIN');
     try {
-      db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note) VALUES(?,?,?)',
-        [_date(date),availableCash,'Available cash balance']);
-      db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
-      db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
-      for(final e in entries) {
-        db.execute('INSERT INTO balance_account_entries(account_id,anchor_date,account_type,account_name,account_kind,amount_cents) VALUES(?,?,?,?,?,?)',
-          [e.accountId,_date(date),e.accountType,e.accountName,e.accountKind,e.amountCents]);
-        final account=e.accountId==null?null:accountMap[e.accountId!];
-        if(account?.isLiability==true&&account?.linkedDebtId!=null){
-          db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
-            [account!.linkedDebtId,_date(date),e.amountCents.abs(),'Linked account balance check']);
-        }
-      }
+      _writeBalanceCheckRows(date,entries);
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
     }
     _audit('insert','balance_check',_date(date));
+  }
+
+  void replaceBalanceCheck(
+    DateTime oldDate,
+    DateTime newDate,
+    List<BalanceAccountEntry> entries, {
+    int? legacyTotalCents,
+  }) {
+    db.execute('BEGIN');
+    try {
+      _deleteBalanceCheckRows(oldDate);
+      if(_date(oldDate)!=_date(newDate))_deleteBalanceCheckRows(newDate);
+      _writeBalanceCheckRows(newDate,entries,legacyTotalCents:legacyTotalCents);
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _audit('update','balance_check','${_date(oldDate)} -> ${_date(newDate)}');
+  }
+
+  void deleteBalanceCheck(DateTime date) {
+    db.execute('BEGIN');
+    try {
+      _deleteBalanceCheckRows(date);
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _audit('delete','balance_check',_date(date));
   }
 
   void addOneOff(OneOffTransaction t) {

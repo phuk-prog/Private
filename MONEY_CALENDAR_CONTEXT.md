@@ -308,3 +308,16 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Removing a saved account archives it for future balance checks while retaining historical account entries.
 - Existing itemised balance history is migrated into persistent accounts. Where historical account rows exist, old anchors are recalculated to available cash only; legacy anchors without itemised account detail are preserved because their composition cannot be inferred safely.
 - Older backups are backfilled into the persistent-account model after restore.
+
+
+### Recommendation 7 — Forecast and Upcoming
+- Forecast is a Calendar sub-view, not an additional bottom-navigation destination.
+- Forecast uses the same recurring, one-off, debt, balance-anchor and working-day rules as the Calendar engine.
+- Supported rolling forecast periods are 1, 3, 6 and 12 months.
+- Forecast shows projected available cash, projected closing balance, expected money in, expected money out, net movement, lowest projected balance and first projected low-balance date.
+- The low-balance threshold comes from Settings and is not duplicated as an editable Forecast control.
+- Forecast includes an offline in-app balance line graph. No external chart/network service is used.
+- Later balance checks are explicit reset markers in both the graph and Upcoming timeline, including when the reconciliation difference is zero.
+- Upcoming lists recurring payments, one-offs, debt payments and balance resets in date order.
+- Tapping an Upcoming source opens the relevant source: one-offs open their editor, recurring items open the matching recurring editor where available, debt items open the matching debt editor, and balance resets open Accounts & Balance on the matching date.
+- Forecast does not include what-if simulation in this batch.

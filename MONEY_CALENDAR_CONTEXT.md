@@ -321,3 +321,17 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Upcoming lists recurring payments, one-offs, debt payments and balance resets in date order.
 - Tapping an Upcoming source opens the relevant source: one-offs open their editor, recurring items open the matching recurring editor where available, debt items open the matching debt editor, and balance resets open Accounts & Balance on the matching date.
 - Forecast does not include what-if simulation in this batch.
+
+
+### Recommendation 8 — Activity and balance-correction history
+- Activity is a third Calendar-area sub-view alongside Calendar and Forecast; the five bottom-navigation destinations remain unchanged.
+- Activity provides a month-by-month chronological timeline for entered/recorded one-offs, preserved recurring occurrences, recorded/extra debt payments, balance corrections, and optional planned future items.
+- Activity supports search plus filters for status (Recorded / Planned / All), category and type (money in, money out, recurring, one-off, debt, balance correction).
+- Monthly Activity totals show recorded money in, recorded money out and net movement. Balance corrections never count as income or spending.
+- Past/current balance corrections are recorded Activity; future-dated balance corrections are classified as planned.
+- Tapping one-offs opens the one-off editor; recurring items open their source rule when it still exists; debt items open their source debt; preserved recurring history remains visible even if its source rule has been deleted.
+- Balance corrections are fully manageable from Activity: users can view stored account figures, edit/replace amounts, change the correction date, replace an existing correction on a target date with confirmation, or delete the correction.
+- Balance-correction replace/move/delete operations are transactional.
+- Deleting or moving a balance correction removes the linked debt balance anchors created specifically by that balance check while retaining saved account definitions and unrelated debt corrections.
+- Saving or deleting a balance correction immediately recalculates later Calendar and Forecast balances from the remaining valid anchor history.
+- Older balance anchors without itemised account rows remain editable as a single Available cash amount rather than inventing an account breakdown.

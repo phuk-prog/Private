@@ -64,24 +64,26 @@ void main() {
     expect(events.map((e)=>e.date.day).toList(),[1,8,15]);
   });
 
-  test('larger debt override shortens later schedule and final payment remains capped', () {
+  test('recorded debt payment reduces outstanding and later payments remain capped', () {
     final debt=Debt(
       name:'Loan',originalBalanceCents:100000,defaultPaymentCents:20000,
       paymentStartDate:DateTime(2026,1,1),
-      repayments:[DebtRepayment(date:DateTime(2026,1,1),amountCents:50000)],
+      repayments:[DebtRepayment(date:DateTime(2026,1,1),amountCents:50000,status:'recorded')],
     );
-    final plan=allDebtPayments(debt);
-    expect(plan.map((p)=>p.amountCents).toList(),[50000,20000,20000,10000]);
+    final projection=projectDebt(debt,DateTime(2026,1,2));
+    expect(projection.outstandingCents,50000);
+    expect(projection.futurePayments.map((p)=>p.amountCents).toList(),[20000,20000,10000]);
   });
 
-  test('smaller debt override extends schedule', () {
+  test('smaller recorded debt payment extends future schedule', () {
     final debt=Debt(
       name:'Loan',originalBalanceCents:100000,defaultPaymentCents:30000,
       paymentStartDate:DateTime(2026,1,1),
-      repayments:[DebtRepayment(date:DateTime(2026,1,1),amountCents:10000)],
+      repayments:[DebtRepayment(date:DateTime(2026,1,1),amountCents:10000,status:'recorded')],
     );
-    final plan=allDebtPayments(debt);
-    expect(plan.map((p)=>p.amountCents).toList(),[10000,30000,30000,30000]);
+    final projection=projectDebt(debt,DateTime(2026,1,2));
+    expect(projection.outstandingCents,90000);
+    expect(projection.futurePayments.map((p)=>p.amountCents).toList(),[30000,30000,30000]);
   });
 
   test('other recurring interval uses user-defined cadence', () {
@@ -143,5 +145,65 @@ void main() {
     );
     expect(dayAdjustmentCents(d),15000);
     expect(balanceAnchorAdjustmentCents(d),-2500);
+  });
+
+  test('missed scheduled debt payment does not reduce outstanding', () {
+    final debt=Debt(
+      name:'Loan',
+      originalBalanceCents:100000,
+      defaultPaymentCents:25000,
+      paymentStartDate:DateTime(2026,1,1),
+    );
+    expect(debtOutstandingAt(debt,DateTime(2026,3,15)),100000);
+    final future=plannedDebtPayments(debt,DateTime(2026,3,15));
+    expect(future.first.date,DateTime(2026,4,1));
+    expect(future.map((p)=>p.amountCents).toList(),[25000,25000,25000,25000]);
+  });
+
+  test('extra recorded debt payment recalculates all later projected payments', () {
+    final debt=Debt(
+      name:'Loan',
+      originalBalanceCents:100000,
+      defaultPaymentCents:30000,
+      paymentStartDate:DateTime(2026,10,1),
+      repayments:[
+        DebtRepayment(date:DateTime(2026,9,20),amountCents:35000,status:'extra'),
+      ],
+    );
+    final projection=projectDebt(debt,DateTime(2026,9,22));
+    expect(projection.outstandingCents,65000);
+    expect(projection.futurePayments.map((p)=>p.amountCents).toList(),[30000,30000,5000]);
+  });
+
+  test('future debt payment change applies from its effective date only', () {
+    final debt=Debt(
+      name:'Loan',
+      originalBalanceCents:100000,
+      defaultPaymentCents:20000,
+      paymentStartDate:DateTime(2026,10,1),
+      paymentChanges:[
+        DebtPaymentChange(effectiveDate:DateTime(2026,11,1),paymentCents:30000),
+      ],
+    );
+    final future=plannedDebtPayments(debt,DateTime(2026,9,22));
+    expect(future.map((p)=>p.amountCents).toList(),[20000,30000,30000,20000]);
+  });
+
+  test('debt balance correction resets outstanding and same-day payments are not double counted', () {
+    final debt=Debt(
+      name:'Card',
+      originalBalanceCents:100000,
+      defaultPaymentCents:10000,
+      paymentStartDate:DateTime(2026,1,1),
+      repayments:[
+        DebtRepayment(date:DateTime(2026,1,15),amountCents:20000,status:'recorded'),
+        DebtRepayment(date:DateTime(2026,2,15),amountCents:10000,status:'recorded'),
+        DebtRepayment(date:DateTime(2026,3,1),amountCents:5000,status:'recorded'),
+      ],
+      balanceAnchors:[
+        DebtBalanceAnchor(date:DateTime(2026,2,15),balanceCents:85000),
+      ],
+    );
+    expect(debtOutstandingAt(debt,DateTime(2026,3,2)),80000);
   });
 }

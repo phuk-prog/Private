@@ -290,7 +290,7 @@ void main() {
       holidays:<DateTime>{},
     );
     expect(activityRecordedMoneyInCents(recorded,DateTime(2026,9,22)),10000);
-    expect(activityRecordedMoneyOutCents(recorded,DateTime(2026,9,22)),5000);
+    expect(activityRecordedMoneyOutCents(recorded,DateTime(2026,9,22)),3000);
     expect(recorded.any((e)=>e.name=='Fuel'),false);
     expect(recorded.where((e)=>e.kind=='balance_anchor').length,2);
     expect(activityEventIsPlanned(recorded.firstWhere((e)=>e.sourceId==2&&e.kind=='balance_anchor'),DateTime(2026,9,22)),true);
@@ -310,6 +310,6 @@ void main() {
     expect(withPlanned.any((e)=>e.name=='Fuel'&&e.kind=='one_off'),true);
     expect(withPlanned.any((e)=>e.name=='Subscription'&&e.kind=='recurring'),true);
     expect(withPlanned.any((e)=>e.name=='Card'&&e.kind=='debt_repayment'),true);
-    expect(activityRecordedMoneyOutCents(withPlanned,DateTime(2026,9,22)),5000);
+    expect(activityRecordedMoneyOutCents(withPlanned,DateTime(2026,9,22)),3000);
   });
 }

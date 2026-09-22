@@ -332,3 +332,36 @@ class MonthProjection {
     required this.days,
   });
 }
+
+
+class ForecastProjection {
+  final DateTime start;
+  final DateTime end;
+  final int? openingBalanceCents;
+  final int? closingBalanceCents;
+  final int? lowestBalanceCents;
+  final DateTime? lowestBalanceDate;
+  final DateTime? firstLowBalanceDate;
+  final int thresholdCents;
+  final int moneyInCents;
+  final int moneyOutCents;
+  final int netMovementCents;
+  final List<DayProjection> days;
+  final List<MoneyEvent> upcoming;
+
+  const ForecastProjection({
+    required this.start,
+    required this.end,
+    required this.openingBalanceCents,
+    required this.closingBalanceCents,
+    required this.lowestBalanceCents,
+    required this.lowestBalanceDate,
+    required this.firstLowBalanceDate,
+    required this.thresholdCents,
+    required this.moneyInCents,
+    required this.moneyOutCents,
+    required this.netMovementCents,
+    required this.days,
+    required this.upcoming,
+  });
+}

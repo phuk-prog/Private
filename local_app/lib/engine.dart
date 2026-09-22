@@ -420,5 +420,14 @@ MonthProjection projectMonth({
   );
 }
 
+int dayAdjustmentCents(DayProjection d) =>
+    d.events.where((e)=>e.kind!='balance_anchor').fold<int>(0,(sum,e)=>sum+e.amountCents);
+
+int? balanceAnchorAdjustmentCents(DayProjection d) {
+  final anchors=d.events.where((e)=>e.kind=='balance_anchor').toList();
+  if(anchors.isEmpty)return null;
+  return anchors.fold<int>(0,(sum,e)=>sum+e.amountCents);
+}
+
 String _key(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 String _keyForAnchor(BalanceAnchor a) => _key(a.date);

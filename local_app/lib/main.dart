@@ -1852,7 +1852,7 @@ class _DebtsTabState extends State<_DebtsTab>{
     if(d.id==null)return;
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:Text('Delete ${d.name}?'),
-      content:const Text('This also deletes its saved payment overrides.'),
+      content:const Text('This also deletes its recorded payments, future payment changes and debt balance corrections.'),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),
         FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Delete'))

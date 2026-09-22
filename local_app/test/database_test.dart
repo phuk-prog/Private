@@ -33,6 +33,39 @@ void main() {
     expect(store.backupReminderDays,0);
   });
 
+  test('appearance and accessibility preferences persist', () {
+    expect(store.themeMode,'dark');
+    expect(store.brightnessLevel,1);
+    expect(store.textSize,'normal');
+    expect(store.layoutDensity,'comfortable');
+    expect(store.accentColor,'teal');
+    expect(store.highContrast,false);
+    expect(store.reduceAnimation,false);
+    expect(store.updateChannel,'stable');
+
+    store.setThemeMode('light');
+    store.setBrightnessLevel(3);
+    store.setTextSize('large');
+    store.setLayoutDensity('compact');
+    store.setAccentColor('blue');
+    store.setHighContrast(true);
+    store.setReduceAnimation(true);
+    store.setUpdateChannel('test');
+
+    expect(store.themeMode,'light');
+    expect(store.brightnessLevel,3);
+    expect(store.textSize,'large');
+    expect(store.layoutDensity,'compact');
+    expect(store.accentColor,'blue');
+    expect(store.highContrast,true);
+    expect(store.reduceAnimation,true);
+    expect(store.updateChannel,'test');
+  });
+
+  test('database integrity check reports ok for a healthy database', () {
+    expect(store.verifyIntegrity(),'ok');
+  });
+
   test('screen privacy defaults on and can be changed', () {
     expect(store.screenPrivacyEnabled,true);
     store.setScreenPrivacyEnabled(false);

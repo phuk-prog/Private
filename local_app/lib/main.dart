@@ -1335,6 +1335,298 @@ class _CalendarTabState extends State<_CalendarTab> {
     );
   }
 
+  List<MoneyEvent> _activityMonthEvents(){
+    final start=DateTime(activityMonth.year,activityMonth.month,1);
+    final end=DateTime(activityMonth.year,activityMonth.month+1,0);
+    return activityEvents(
+      start:start,
+      end:end,
+      asOf:DateTime.now(),
+      anchors:widget.store.anchors(),
+      recurring:widget.store.recurringPayments(),
+      oneOffs:widget.store.oneOffs(),
+      debts:widget.store.debts(),
+      paymentOccurrences:widget.store.paymentOccurrences(),
+      holidays:holidaysForRange(start,end,widget.store.region,widget.store.holidays()),
+      includePlannedFuture:activityStatus!='recorded',
+    );
+  }
+
+  BalanceAnchor? _activityAnchor(MoneyEvent event){
+    for(final anchor in widget.store.anchors()){
+      if(event.sourceId!=null&&anchor.id==event.sourceId)return anchor;
+      if(sameDay(anchor.date,event.date))return anchor;
+    }
+    return null;
+  }
+
+  String _activityStatusText(MoneyEvent event){
+    final planned=activityEventIsPlanned(event,DateTime.now());
+    switch(event.kind){
+      case 'balance_anchor':
+        return planned?'Planned balance correction':'Balance correction';
+      case 'debt_recorded':
+        return 'Recorded debt payment';
+      case 'debt_extra':
+        return 'Recorded extra debt payment';
+      case 'debt_repayment':
+        return 'Planned debt payment';
+      case 'actual_recurring':
+        return 'Preserved recurring occurrence';
+      case 'recurring':
+        return 'Planned recurring • ${event.category}';
+      case 'one_off':
+        return planned?'Planned one-off • ${event.category}':'Entered one-off • ${event.category}';
+      default:
+        return event.category;
+    }
+  }
+
+  bool _activityMatches(MoneyEvent event){
+    final planned=activityEventIsPlanned(event,DateTime.now());
+    if(activityStatus=='recorded'&&planned)return false;
+    if(activityStatus=='planned'&&!planned)return false;
+    if(activityCategory!='All'&&event.category!=activityCategory)return false;
+
+    switch(activityFilter){
+      case 'money_in':
+        if(event.kind=='balance_anchor'||event.amountCents<=0)return false;
+        break;
+      case 'money_out':
+        if(event.kind=='balance_anchor'||event.amountCents>=0)return false;
+        break;
+      case 'recurring':
+        if(event.kind!='recurring'&&event.kind!='actual_recurring')return false;
+        break;
+      case 'one_off':
+        if(event.kind!='one_off')return false;
+        break;
+      case 'debt':
+        if(event.kind!='debt_repayment'&&event.kind!='debt_recorded'&&event.kind!='debt_extra')return false;
+        break;
+      case 'balance':
+        if(event.kind!='balance_anchor')return false;
+        break;
+    }
+
+    final q=activitySearch.trim().toLowerCase();
+    if(q.isEmpty)return true;
+    final hay='${event.name} ${event.category} ${_activityStatusText(event)} ${_dateText(event.date)}'.toLowerCase();
+    return hay.contains(q);
+  }
+
+  Future<void> _openActivitySource(MoneyEvent event) async {
+    if(event.kind=='balance_anchor'){
+      final anchor=_activityAnchor(event);
+      if(anchor!=null)await _showBalanceCorrectionEditor(anchor);
+      return;
+    }
+    if(event.kind=='one_off'){
+      final tx=_oneOffForEvent(event);
+      if(tx!=null)await _showOneOffEditor(initialDate:tx.date,existing:tx);
+      return;
+    }
+    if(event.kind=='debt_repayment'||event.kind=='debt_recorded'||event.kind=='debt_extra'){
+      widget.onDebtRequested(event.sourceId);
+      return;
+    }
+    if(event.kind=='recurring'||event.kind=='actual_recurring'){
+      if(event.sourceId==null){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('The original recurring rule no longer exists; this historical occurrence is preserved.')));
+        return;
+      }
+      widget.onRecurringRequested(event.sourceId);
+    }
+  }
+
+  Future<void> _showBalanceCorrectionEditor(BalanceAnchor anchor) async {
+    final entries=widget.store.accountEntriesForDate(anchor.date);
+    final controllers=<TextEditingController>[
+      for(final entry in entries)
+        TextEditingController(text:(entry.amountCents.abs()/100).toStringAsFixed(2))
+    ];
+    final legacy=entries.isEmpty
+      ?TextEditingController(text:(anchor.totalCents.abs()/100).toStringAsFixed(2))
+      :null;
+    var editDate=anchor.date;
+
+    int? centsFor(int index){
+      final value=double.tryParse(controllers[index].text.trim());
+      if(value==null||value<0)return null;
+      final cents=(value*100).round().abs();
+      return entries[index].isLiability?-cents:cents;
+    }
+
+    int currentCash(){
+      if(entries.isEmpty){
+        final v=double.tryParse(legacy!.text.trim());
+        return v==null?0:(v*100).round();
+      }
+      var total=0;
+      for(var i=0;i<entries.length;i++){
+        final value=centsFor(i);
+        if(value!=null&&!entries[i].isLiability)total+=value;
+      }
+      return total;
+    }
+
+    int currentLiabilities(){
+      var total=0;
+      for(var i=0;i<entries.length;i++){
+        final value=centsFor(i);
+        if(value!=null&&entries[i].isLiability)total+=value.abs();
+      }
+      return total;
+    }
+
+    final result=await showDialog<String>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
+        title:const Text('Balance correction'),
+        content:SizedBox(
+          width:520,
+          child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            OutlinedButton.icon(
+              onPressed:()async{
+                final picked=await showDatePicker(
+                  context:dialogContext,
+                  firstDate:DateTime(2000),
+                  lastDate:DateTime(2100),
+                  initialDate:editDate,
+                );
+                if(picked!=null)setD(()=>editDate=picked);
+              },
+              icon:const Icon(Icons.calendar_today),
+              label:Text(_dateText(editDate)),
+            ),
+            const SizedBox(height:10),
+            if(entries.isEmpty)...[
+              const Text('This older correction has no stored account breakdown.',style:TextStyle(color:_darkMuted,fontSize:11)),
+              const SizedBox(height:8),
+              TextField(
+                controller:legacy,
+                keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),
+                decoration:InputDecoration(labelText:'Available cash $_currencySymbol'),
+                onChanged:(_)=>setD((){}),
+              ),
+            ]else...[
+              for(var i=0;i<entries.length;i++)Padding(
+                padding:const EdgeInsets.only(bottom:9),
+                child:TextField(
+                  controller:controllers[i],
+                  keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),
+                  decoration:InputDecoration(
+                    labelText:entries[i].accountName,
+                    helperText:entries[i].isLiability?'Liability — enter amount owed as a positive number':'Available cash',
+                  ),
+                  onChanged:(_)=>setD((){}),
+                ),
+              ),
+              Container(
+                padding:const EdgeInsets.all(11),
+                decoration:BoxDecoration(color:_darkSurface2,borderRadius:BorderRadius.circular(12),border:Border.all(color:_darkBorder)),
+                child:Column(children:[
+                  Row(children:[const Expanded(child:Text('Available cash')),Text(_money(currentCash()),style:const TextStyle(color:_darkTeal,fontWeight:FontWeight.w900))]),
+                  const SizedBox(height:4),
+                  Row(children:[const Expanded(child:Text('Liabilities')),Text(_money(currentLiabilities()),style:const TextStyle(color:_darkCoral,fontWeight:FontWeight.w900))]),
+                  const Divider(height:14),
+                  Row(children:[const Expanded(child:Text('Net position',style:TextStyle(fontWeight:FontWeight.w800))),_moneyValue(context,currentCash()-currentLiabilities(),positiveGreen:true)]),
+                ]),
+              ),
+            ],
+            const SizedBox(height:10),
+            const Text(
+              'Saving or deleting this correction immediately recalculates every later Calendar and Forecast balance.',
+              style:TextStyle(color:_darkMuted,fontSize:11),
+            ),
+          ])),
+        ),
+        actions:[
+          TextButton(
+            onPressed:()async{
+              final ok=await showDialog<bool>(
+                context:dialogContext,
+                builder:(confirmContext)=>AlertDialog(
+                  title:const Text('Delete balance correction?'),
+                  content:Text('Delete the correction on ${_dateText(anchor.date)}? Later projections will recalculate from the previous valid balance check.'),
+                  actions:[
+                    TextButton(onPressed:()=>Navigator.pop(confirmContext,false),child:const Text('Cancel')),
+                    FilledButton(onPressed:()=>Navigator.pop(confirmContext,true),child:const Text('Delete')),
+                  ],
+                ),
+              );
+              if(ok==true){
+                widget.store.deleteBalanceCheck(anchor.date);
+                if(dialogContext.mounted)Navigator.pop(dialogContext,'deleted');
+              }
+            },
+            child:const Text('Delete'),
+          ),
+          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),
+          FilledButton(
+            onPressed:()async{
+              if(entries.isEmpty){
+                final value=double.tryParse(legacy!.text.trim());
+                if(value==null||value<0)return;
+              }else{
+                for(var i=0;i<entries.length;i++){
+                  if(centsFor(i)==null)return;
+                }
+              }
+
+              if(!sameDay(editDate,anchor.date)&&widget.store.hasAnchorOn(editDate)){
+                final replace=await showDialog<bool>(
+                  context:dialogContext,
+                  builder:(confirmContext)=>AlertDialog(
+                    title:const Text('Replace balance correction?'),
+                    content:Text('A balance correction already exists on ${_dateText(editDate)}. Replace it with this one?'),
+                    actions:[
+                      TextButton(onPressed:()=>Navigator.pop(confirmContext,false),child:const Text('Cancel')),
+                      FilledButton(onPressed:()=>Navigator.pop(confirmContext,true),child:const Text('Replace')),
+                    ],
+                  ),
+                );
+                if(replace!=true)return;
+              }
+
+              final updated=<BalanceAccountEntry>[
+                for(var i=0;i<entries.length;i++)
+                  BalanceAccountEntry(
+                    accountId:entries[i].accountId,
+                    date:editDate,
+                    accountType:entries[i].accountType,
+                    accountName:entries[i].accountName,
+                    accountKind:entries[i].accountKind,
+                    amountCents:centsFor(i)!,
+                  )
+              ];
+              final legacyTotal=entries.isEmpty
+                ?((double.parse(legacy!.text.trim())*100).round())
+                :null;
+              widget.store.replaceBalanceCheck(
+                anchor.date,
+                editDate,
+                updated,
+                legacyTotalCents:legacyTotal,
+              );
+              if(dialogContext.mounted)Navigator.pop(dialogContext,'saved');
+            },
+            child:const Text('Save'),
+          ),
+        ],
+      )),
+    );
+
+    for(final c in controllers)c.dispose();
+    legacy?.dispose();
+    if(result=='saved'||result=='deleted'){
+      widget.onChanged();
+      if(mounted)setState((){});
+      if(!mounted)return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(result=='deleted'?'Balance correction deleted':'Balance correction updated')));
+    }
+  }
+
   Future<void> _showAddMenu(DateTime date) async {
     final action=await showModalBottomSheet<String>(
       context:context,

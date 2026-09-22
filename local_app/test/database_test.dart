@@ -182,4 +182,44 @@ void main() {
     encrypted.close();
     store=await LocalDatabase.openAtPath('${dir.path}${Platform.pathSeparator}test.sqlite');
   });
+
+  test('recurring payment metadata and frozen history persist', () {
+    store.addRecurring(RecurringPayment(
+      name:'Salary',amountCents:250000,direction:'in',category:'Income',iconKey:'salary',
+      frequency:'monthly',dueDay:28,workingDayRule:'previous_working_day',startDate:DateTime(2026,1,1),
+    ));
+    final saved=store.recurringPayments().single;
+    expect(saved.direction,'in');
+    expect(saved.category,'Income');
+    expect(saved.iconKey,'salary');
+
+    final through=DateTime(2026,8,31);
+    store.freezeRecurringHistory(saved,[
+      PaymentOccurrence(
+        recurringPaymentId:saved.id,date:DateTime(2026,8,28),name:'Salary',
+        amountCents:250000,direction:'in',category:'Income',iconKey:'salary',
+      )
+    ],through);
+
+    final frozen=store.recurringPayments().single;
+    expect(frozen.frozenThrough,through);
+    expect(store.paymentOccurrences().single.category,'Income');
+  });
+
+  test('deleting recurring rule preserves frozen historical occurrences', () {
+    store.addRecurring(RecurringPayment(
+      name:'Rent',amountCents:-90000,direction:'out',category:'Housing',iconKey:'home',
+      frequency:'monthly',dueDay:1,startDate:DateTime(2026,1,1),
+    ));
+    final saved=store.recurringPayments().single;
+    store.freezeRecurringHistory(saved,[
+      PaymentOccurrence(
+        recurringPaymentId:saved.id,date:DateTime(2026,8,3),name:'Rent',
+        amountCents:-90000,direction:'out',category:'Housing',iconKey:'home',
+      )
+    ],DateTime(2026,8,31));
+    store.deleteRecurring(saved.id!);
+    expect(store.recurringPayments(),isEmpty);
+    expect(store.paymentOccurrences().single.recurringPaymentId,isNull);
+  });
 }

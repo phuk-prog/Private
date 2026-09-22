@@ -167,7 +167,27 @@ class DebtRepayment {
   final int amountCents;
   final String status;
 
-  const DebtRepayment({this.id, required this.date, required this.amountCents, this.status = 'override'});
+  const DebtRepayment({this.id, required this.date, required this.amountCents, this.status = 'recorded'});
+
+  bool get isExtra => status == 'extra';
+  bool get isRecorded => status == 'recorded' || status == 'extra';
+}
+
+class DebtPaymentChange {
+  final int? id;
+  final DateTime effectiveDate;
+  final int paymentCents;
+
+  const DebtPaymentChange({this.id, required this.effectiveDate, required this.paymentCents});
+}
+
+class DebtBalanceAnchor {
+  final int? id;
+  final DateTime date;
+  final int balanceCents;
+  final String? note;
+
+  const DebtBalanceAnchor({this.id, required this.date, required this.balanceCents, this.note});
 }
 
 class Debt {
@@ -181,6 +201,8 @@ class Debt {
   final String? customUnit;
   final bool active;
   final List<DebtRepayment> repayments;
+  final List<DebtPaymentChange> paymentChanges;
+  final List<DebtBalanceAnchor> balanceAnchors;
 
   const Debt({
     this.id,
@@ -193,6 +215,8 @@ class Debt {
     this.customUnit,
     this.active = true,
     this.repayments = const [],
+    this.paymentChanges = const [],
+    this.balanceAnchors = const [],
   });
 }
 

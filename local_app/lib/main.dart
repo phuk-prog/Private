@@ -761,7 +761,16 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           : !imported
               ? _Welcome(onImport: _importExcel, onStartFresh: () { widget.store.setImportedExcel(); _refresh(); })
               : IndexedStack(index: tab, children: [
-                  _CalendarTab(store: widget.store, projection: projection!, selectedMonth: selectedMonth, onChanged: _refresh, onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); }, onBalanceCheckRequested:_openBalanceCheckFor),
+                  _CalendarTab(
+                    store: widget.store,
+                    projection: projection!,
+                    selectedMonth: selectedMonth,
+                    onChanged: _refresh,
+                    onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); },
+                    onBalanceCheckRequested:_openBalanceCheckFor,
+                    onRecurringRequested:()=>setState(()=>tab=1),
+                    onDebtRequested:()=>setState(()=>tab=3),
+                  ),
                   _RecurringTab(store: widget.store, onChanged: _refresh),
                   _ReconcileTab(key:_balanceKey, store: widget.store, onChanged: _refresh),
                   _DebtsTab(store: widget.store, onChanged: _refresh),
@@ -812,12 +821,25 @@ class _CalendarTab extends StatefulWidget {
   final ValueChanged<DateTime> onMonthChanged;
   final VoidCallback onChanged;
   final ValueChanged<DateTime> onBalanceCheckRequested;
-  const _CalendarTab({required this.store,required this.projection,required this.selectedMonth,required this.onMonthChanged,required this.onChanged,required this.onBalanceCheckRequested});
+  final VoidCallback onRecurringRequested;
+  final VoidCallback onDebtRequested;
+  const _CalendarTab({
+    required this.store,
+    required this.projection,
+    required this.selectedMonth,
+    required this.onMonthChanged,
+    required this.onChanged,
+    required this.onBalanceCheckRequested,
+    required this.onRecurringRequested,
+    required this.onDebtRequested,
+  });
   @override State<_CalendarTab> createState()=>_CalendarTabState();
 }
 
 class _CalendarTabState extends State<_CalendarTab> {
   DateTime? selectedDayDate;
+  bool showingForecast=false;
+  int forecastMonths=1;
 
   DayProjection? _selectedDay(){
     if(selectedDayDate!=null){
@@ -1036,6 +1058,239 @@ class _CalendarTabState extends State<_CalendarTab> {
         if(mounted)setState((){});
       }),
     ));
+  }
+
+  ForecastProjection _forecastProjection(){
+    final start=day(DateTime.now());
+    final end=forecastEndForMonths(start,forecastMonths);
+    return projectForecast(
+      start:start,
+      end:end,
+      thresholdCents:widget.store.lowBalanceThresholdCents,
+      anchors:widget.store.anchors(),
+      recurring:widget.store.recurringPayments(),
+      oneOffs:widget.store.oneOffs(),
+      debts:widget.store.debts(),
+      paymentOccurrences:widget.store.paymentOccurrences(),
+      holidays:holidaysForRange(start,end,widget.store.region,widget.store.holidays()),
+    );
+  }
+
+  Future<void> _openForecastSource(MoneyEvent e) async {
+    if(e.kind=='balance_anchor'){
+      widget.onBalanceCheckRequested(e.date);
+      return;
+    }
+    if(e.kind=='one_off'){
+      final tx=_oneOffForEvent(e);
+      if(tx!=null){
+        await _showOneOffEditor(initialDate:tx.date,existing:tx);
+      }
+      return;
+    }
+    if(e.kind=='debt_repayment'||e.kind=='debt_recorded'||e.kind=='debt_extra'){
+      widget.onDebtRequested();
+      return;
+    }
+    if(e.kind=='recurring'||e.kind=='actual_recurring'){
+      widget.onRecurringRequested();
+      return;
+    }
+  }
+
+  String _forecastRangeLabel(){
+    if(forecastMonths==1)return 'Next month';
+    return 'Next $forecastMonths months';
+  }
+
+  Widget _forecastModeSwitch(){
+    return Padding(
+      padding:const EdgeInsets.fromLTRB(10,10,10,0),
+      child:Container(
+        padding:const EdgeInsets.all(4),
+        decoration:BoxDecoration(
+          color:_darkSurface,
+          borderRadius:BorderRadius.circular(14),
+          border:Border.all(color:_darkBorder),
+        ),
+        child:Row(children:[
+          Expanded(child:showingForecast
+            ?OutlinedButton.icon(
+              onPressed:()=>setState(()=>showingForecast=false),
+              icon:const Icon(Icons.calendar_month_rounded),
+              label:const Text('Calendar'),
+            )
+            :FilledButton.tonalIcon(
+              onPressed:null,
+              icon:const Icon(Icons.calendar_month_rounded),
+              label:const Text('Calendar'),
+            )),
+          const SizedBox(width:6),
+          Expanded(child:showingForecast
+            ?FilledButton.tonalIcon(
+              onPressed:null,
+              icon:const Icon(Icons.show_chart_rounded),
+              label:const Text('Forecast'),
+            )
+            :OutlinedButton.icon(
+              onPressed:()=>setState(()=>showingForecast=true),
+              icon:const Icon(Icons.show_chart_rounded),
+              label:const Text('Forecast'),
+            )),
+        ]),
+      ),
+    );
+  }
+
+  Widget _forecast(BuildContext context){
+    final forecast=_forecastProjection();
+    final upcoming=forecast.upcoming;
+    final visible=upcoming.take(80).toList();
+    final todayBalance=forecast.days.isEmpty?forecast.openingBalanceCents:forecast.days.first.closingBalanceCents;
+    final firstLow=forecast.firstLowBalanceDate;
+    return ListView(
+      padding:const EdgeInsets.fromLTRB(10,10,10,28),
+      children:[
+        Row(children:[
+          Expanded(child:Text(_forecastRangeLabel(),style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900))),
+          Wrap(spacing:5,children:[
+            for(final m in const [1,3,6,12])
+              ChoiceChip(
+                label:Text(m==1?'1M':'${m}M'),
+                selected:forecastMonths==m,
+                onSelected:(_)=>setState(()=>forecastMonths=m),
+              ),
+          ]),
+        ]),
+        const SizedBox(height:10),
+        Card(child:Padding(
+          padding:const EdgeInsets.all(14),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            const Text('Projected available cash',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700)),
+            const SizedBox(height:4),
+            Text(_money(todayBalance),style:const TextStyle(fontSize:28,fontWeight:FontWeight.w900,color:Colors.white)),
+            const SizedBox(height:5),
+            Text(
+              'Projected close ${_dateText(forecast.end)}: ${_money(forecast.closingBalanceCents)}',
+              style:const TextStyle(color:_darkMuted),
+            ),
+          ]),
+        )),
+        const SizedBox(height:8),
+        Wrap(spacing:8,runSpacing:8,children:[
+          _ForecastMetricCard(
+            label:'Money in',
+            value:_money(forecast.moneyInCents),
+            icon:Icons.south_west_rounded,
+            positive:true,
+          ),
+          _ForecastMetricCard(
+            label:'Money out',
+            value:_money(forecast.moneyOutCents),
+            icon:Icons.north_east_rounded,
+            positive:false,
+          ),
+          _ForecastMetricCard(
+            label:'Net movement',
+            value:'${forecast.netMovementCents>=0?'+':''}${_money(forecast.netMovementCents)}',
+            icon:Icons.swap_vert_rounded,
+            positive:forecast.netMovementCents>=0,
+          ),
+          _ForecastMetricCard(
+            label:'Lowest balance',
+            value:_money(forecast.lowestBalanceCents),
+            icon:Icons.south_rounded,
+            positive:forecast.lowestBalanceCents==null||forecast.lowestBalanceCents!>=forecast.thresholdCents,
+            caption:forecast.lowestBalanceDate==null?null:_dateText(forecast.lowestBalanceDate!),
+          ),
+        ]),
+        const SizedBox(height:10),
+        Container(
+          padding:const EdgeInsets.all(13),
+          decoration:BoxDecoration(
+            color:firstLow==null?_darkTeal.withValues(alpha:0.09):_darkCoral.withValues(alpha:0.11),
+            borderRadius:BorderRadius.circular(14),
+            border:Border.all(color:firstLow==null?_darkTeal:_darkCoral),
+          ),
+          child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Icon(firstLow==null?Icons.check_circle_outline:Icons.warning_amber_rounded,color:firstLow==null?_darkTeal:_darkCoral),
+            const SizedBox(width:9),
+            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(
+                firstLow==null?'No projected low-balance date':'Projected low balance',
+                style:const TextStyle(fontWeight:FontWeight.w900),
+              ),
+              const SizedBox(height:2),
+              Text(
+                firstLow==null
+                  ?'Balance stays at or above ${_money(forecast.thresholdCents)} through ${_dateText(forecast.end)}.'
+                  :'First below ${_money(forecast.thresholdCents)}: ${_dateText(firstLow)}.',
+                style:const TextStyle(color:_darkMuted,fontSize:11),
+              ),
+            ])),
+          ]),
+        ),
+        const SizedBox(height:10),
+        Card(child:Padding(
+          padding:const EdgeInsets.fromLTRB(12,14,12,10),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            const Text('Balance forecast',style:TextStyle(fontSize:16,fontWeight:FontWeight.w900)),
+            const SizedBox(height:2),
+            const Text('Balance checks are marked where they reset the projection.',style:TextStyle(color:_darkMuted,fontSize:11)),
+            const SizedBox(height:12),
+            SizedBox(height:220,child:_ForecastBalanceChart(projection:forecast)),
+          ]),
+        )),
+        const SizedBox(height:10),
+        Card(child:Padding(
+          padding:const EdgeInsets.all(12),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Row(children:[
+              const Expanded(child:Text('Upcoming',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900))),
+              Text('${upcoming.length}',style:const TextStyle(color:_darkMuted,fontWeight:FontWeight.w800)),
+            ]),
+            const SizedBox(height:3),
+            const Text('Tap an item to open its source.',style:TextStyle(color:_darkMuted,fontSize:11)),
+            if(visible.isEmpty)
+              const Padding(
+                padding:EdgeInsets.symmetric(vertical:20),
+                child:Center(child:Text('No scheduled movements in this period.',style:TextStyle(color:_darkMuted))),
+              )
+            else
+              for(final e in visible)ListTile(
+                dense:true,
+                contentPadding:EdgeInsets.zero,
+                onTap:()=>_openForecastSource(e),
+                leading:Container(
+                  width:38,height:38,
+                  decoration:BoxDecoration(
+                    color:(e.kind=='balance_anchor'?_darkCyan:(e.amountCents>=0?_darkTeal:_darkCoral)).withValues(alpha:0.12),
+                    borderRadius:BorderRadius.circular(10),
+                  ),
+                  child:Icon(
+                    e.kind=='balance_anchor'?Icons.tune_rounded:_eventIcon(e),
+                    size:20,
+                    color:e.kind=='balance_anchor'?_darkCyan:(e.amountCents>=0?_darkTeal:_darkCoral),
+                  ),
+                ),
+                title:Text(e.name,style:const TextStyle(fontWeight:FontWeight.w800)),
+                subtitle:Text('${_dateText(e.date)} • ${_eventStatus(e)}',style:const TextStyle(color:_darkMuted,fontSize:11)),
+                trailing:e.kind=='balance_anchor'
+                  ?const Text('RESET',style:TextStyle(color:_darkCyan,fontSize:10,fontWeight:FontWeight.w900))
+                  :Text(
+                    '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
+                    style:TextStyle(color:e.amountCents>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w900),
+                  ),
+              ),
+            if(upcoming.length>visible.length)
+              Padding(
+                padding:const EdgeInsets.only(top:8),
+                child:Text('Showing first ${visible.length} of ${upcoming.length} items.',style:const TextStyle(color:_darkMuted,fontSize:11)),
+              ),
+          ]),
+        )),
+      ],
+    );
   }
 
   Future<void> _showAddMenu(DateTime date) async {
@@ -1398,19 +1653,29 @@ class _CalendarTabState extends State<_CalendarTab> {
 
   @override Widget build(BuildContext context){
     final wide=MediaQuery.sizeOf(context).width>=900;
-    if(!wide)return _calendar(context,wide:false);
-    final selected=_selectedDay();
-    return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Expanded(flex:3,child:_calendar(context,wide:true)),
-      SizedBox(
-        width:380,
-        child:Card(
-          margin:const EdgeInsets.fromLTRB(4,10,10,10),
-          child:selected==null
-            ?const Center(child:Text('Select a day'))
-            :SingleChildScrollView(padding:const EdgeInsets.all(12),child:_dayDetails(context,selected)),
+    Widget body;
+    if(showingForecast){
+      body=_forecast(context);
+    }else if(!wide){
+      body=_calendar(context,wide:false);
+    }else{
+      final selected=_selectedDay();
+      body=Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Expanded(flex:3,child:_calendar(context,wide:true)),
+        SizedBox(
+          width:380,
+          child:Card(
+            margin:const EdgeInsets.fromLTRB(4,10,10,10),
+            child:selected==null
+              ?const Center(child:Text('Select a day'))
+              :SingleChildScrollView(padding:const EdgeInsets.all(12),child:_dayDetails(context,selected)),
+          ),
         ),
-      ),
+      ]);
+    }
+    return Column(children:[
+      _forecastModeSwitch(),
+      Expanded(child:body),
     ]);
   }
 }

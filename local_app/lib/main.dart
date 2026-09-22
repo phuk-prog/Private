@@ -659,6 +659,7 @@ class MoneyCalendarHome extends StatefulWidget {
 
 class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   late DateTime selectedMonth;
+  final GlobalKey<_ReconcileTabState> _balanceKey=GlobalKey<_ReconcileTabState>();
   int tab = 0;
   MonthProjection? projection;
   bool busy = false;
@@ -684,6 +685,13 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         paymentOccurrences: widget.store.paymentOccurrences(),
         holidays: holidaysForRange(DateTime(selectedMonth.year,selectedMonth.month,1),DateTime(selectedMonth.year,selectedMonth.month+1,0),widget.store.region,widget.store.holidays()),
       );
+    });
+  }
+
+  void _openBalanceCheckFor(DateTime date){
+    setState(()=>tab=2);
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      _balanceKey.currentState?.beginForDate(date);
     });
   }
 
@@ -753,9 +761,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           : !imported
               ? _Welcome(onImport: _importExcel, onStartFresh: () { widget.store.setImportedExcel(); _refresh(); })
               : IndexedStack(index: tab, children: [
-                  _CalendarTab(store: widget.store, projection: projection!, selectedMonth: selectedMonth, onChanged: _refresh, onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); }),
+                  _CalendarTab(store: widget.store, projection: projection!, selectedMonth: selectedMonth, onChanged: _refresh, onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); }, onBalanceCheckRequested:_openBalanceCheckFor),
                   _RecurringTab(store: widget.store, onChanged: _refresh),
-                  _ReconcileTab(store: widget.store, onChanged: _refresh),
+                  _ReconcileTab(key:_balanceKey, store: widget.store, onChanged: _refresh),
                   _DebtsTab(store: widget.store, onChanged: _refresh),
                   _SettingsTab(store: widget.store, onImport: _importExcel, onChanged: _refresh, onAppSettingsChanged: widget.onAppSettingsChanged),
                 ]),
@@ -803,7 +811,8 @@ class _CalendarTab extends StatefulWidget {
   final DateTime selectedMonth;
   final ValueChanged<DateTime> onMonthChanged;
   final VoidCallback onChanged;
-  const _CalendarTab({required this.store,required this.projection,required this.selectedMonth,required this.onMonthChanged,required this.onChanged});
+  final ValueChanged<DateTime> onBalanceCheckRequested;
+  const _CalendarTab({required this.store,required this.projection,required this.selectedMonth,required this.onMonthChanged,required this.onChanged,required this.onBalanceCheckRequested});
   @override State<_CalendarTab> createState()=>_CalendarTabState();
 }
 
@@ -1101,6 +1110,13 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(width: 150, child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label), Text(value, style: Theme.of(context).textTheme.titleLarge)]))));
 }
 
+const _paymentCategories=['Income','Housing','Utilities','Food','Transport','Insurance','Subscriptions','Savings','Debt','Health','Education','Other'];
+const _paymentIconLabels=<String,String>{
+  'repeat':'General','salary':'Salary / work','home':'Home','electricity':'Electricity','wifi':'Internet / Wi-Fi',
+  'phone':'Phone','car':'Car / transport','groceries':'Groceries','streaming':'Streaming','insurance':'Insurance',
+  'savings':'Savings','health':'Health','education':'Education','subscription':'Subscription','debt':'Debt / credit'
+};
+
 IconData _paymentIcon(String key){
   switch(key){
     case 'salary': return Icons.work_rounded;
@@ -1136,12 +1152,8 @@ class _RecurringTabState extends State<_RecurringTab> {
   int? editingId;
   bool editingActive=true;
   static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom','other':'Other'};
-  static const categories=['Income','Housing','Utilities','Food','Transport','Insurance','Subscriptions','Savings','Debt','Health','Education','Other'];
-  static const icons=<String,String>{
-    'repeat':'General','salary':'Salary / work','home':'Home','electricity':'Electricity','wifi':'Internet / Wi-Fi',
-    'phone':'Phone','car':'Car / transport','groceries':'Groceries','streaming':'Streaming','insurance':'Insurance',
-    'savings':'Savings','health':'Health','education':'Education','subscription':'Subscription','debt':'Debt / credit'
-  };
+  static const categories=_paymentCategories;
+  static const icons=_paymentIconLabels;
 
   @override void dispose(){name.dispose();amount.dispose();customEvery.dispose();search.dispose();super.dispose();}
 
@@ -1354,7 +1366,7 @@ class _RecurringTabState extends State<_RecurringTab> {
 
 class _ReconcileTab extends StatefulWidget {
   final LocalDatabase store; final VoidCallback onChanged;
-  const _ReconcileTab({required this.store, required this.onChanged});
+  const _ReconcileTab({super.key, required this.store, required this.onChanged});
   @override State<_ReconcileTab> createState()=>_ReconcileTabState();
 }
 class _Acct {
@@ -1371,6 +1383,11 @@ class _Acct {
 class _ReconcileTabState extends State<_ReconcileTab>{
   DateTime date=DateTime.now(); final accounts=<_Acct>[];
   int get total=>accounts.fold(0,(sum,a)=>sum+(a.cents??0));
+
+  void beginForDate(DateTime d){
+    accounts.clear();
+    setState(()=>date=day(d));
+  }
 
   Future<void> addAccount() async {
     String type='current';

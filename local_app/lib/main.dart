@@ -1091,7 +1091,7 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 }
 
-class _Metricclass _Metric extends StatelessWidget {
+class _Metric extends StatelessWidget {
   final String label;
   final String value;
   const _Metric(this.label, this.value);

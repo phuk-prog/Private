@@ -857,7 +857,13 @@ class _CalendarTab extends StatefulWidget {
 class _CalendarTabState extends State<_CalendarTab> {
   DateTime? selectedDayDate;
   bool showingForecast=false;
+  bool showingActivity=false;
   int forecastMonths=1;
+  DateTime activityMonth=DateTime(DateTime.now().year,DateTime.now().month,1);
+  String activitySearch='';
+  String activityFilter='all';
+  String activityCategory='All';
+  bool activityIncludePlanned=false;
 
   DayProjection? _selectedDay(){
     if(selectedDayDate!=null){
@@ -1132,28 +1138,40 @@ class _CalendarTabState extends State<_CalendarTab> {
           border:Border.all(color:_darkBorder),
         ),
         child:Row(children:[
-          Expanded(child:showingForecast
-            ?OutlinedButton.icon(
-              onPressed:()=>setState(()=>showingForecast=false),
+          Expanded(child:!showingForecast&&!showingActivity
+            ?FilledButton.tonalIcon(
+              onPressed:()=>setState((){showingForecast=false;showingActivity=false;}),
               icon:const Icon(Icons.calendar_month_rounded),
               label:const Text('Calendar'),
             )
-            :FilledButton.tonalIcon(
-              onPressed:()=>setState(()=>showingForecast=false),
+            :OutlinedButton.icon(
+              onPressed:()=>setState((){showingForecast=false;showingActivity=false;}),
               icon:const Icon(Icons.calendar_month_rounded),
               label:const Text('Calendar'),
             )),
-          const SizedBox(width:6),
+          const SizedBox(width:5),
           Expanded(child:showingForecast
             ?FilledButton.tonalIcon(
-              onPressed:()=>setState(()=>showingForecast=true),
+              onPressed:()=>setState((){showingForecast=true;showingActivity=false;}),
               icon:const Icon(Icons.show_chart_rounded),
               label:const Text('Forecast'),
             )
             :OutlinedButton.icon(
-              onPressed:()=>setState(()=>showingForecast=true),
+              onPressed:()=>setState((){showingForecast=true;showingActivity=false;}),
               icon:const Icon(Icons.show_chart_rounded),
               label:const Text('Forecast'),
+            )),
+          const SizedBox(width:5),
+          Expanded(child:showingActivity
+            ?FilledButton.tonalIcon(
+              onPressed:()=>setState((){showingActivity=true;showingForecast=false;}),
+              icon:const Icon(Icons.history_rounded),
+              label:const Text('Activity'),
+            )
+            :OutlinedButton.icon(
+              onPressed:()=>setState((){showingActivity=true;showingForecast=false;}),
+              icon:const Icon(Icons.history_rounded),
+              label:const Text('Activity'),
             )),
         ]),
       ),
@@ -1678,7 +1696,9 @@ class _CalendarTabState extends State<_CalendarTab> {
   @override Widget build(BuildContext context){
     final wide=MediaQuery.sizeOf(context).width>=900;
     Widget body;
-    if(showingForecast){
+    if(showingActivity){
+      body=_activity(context);
+    }else if(showingForecast){
       body=_forecast(context);
     }else if(!wide){
       body=_calendar(context,wide:false);

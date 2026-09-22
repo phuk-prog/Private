@@ -129,4 +129,19 @@ void main() {
     expect(events.where((x)=>x.kind=='actual_recurring').length,2);
     expect(events.where((x)=>x.kind=='recurring').length,2);
   });
+
+  test('day adjustment excludes balance-check reconciliation', () {
+    final d=DayProjection(
+      date:DateTime(2026,9,18),
+      closingBalanceCents:100000,
+      lowBalance:false,
+      events:[
+        MoneyEvent(DateTime(2026,9,18),'Salary',20000,'recurring',category:'Income',iconKey:'salary'),
+        MoneyEvent(DateTime(2026,9,18),'Bill',-5000,'one_off',sourceId:1,category:'Utilities',iconKey:'electricity'),
+        MoneyEvent(DateTime(2026,9,18),'Balance reconciliation',-2500,'balance_anchor'),
+      ],
+    );
+    expect(dayAdjustmentCents(d),15000);
+    expect(balanceAnchorAdjustmentCents(d),-2500);
+  });
 }

@@ -244,4 +244,72 @@ void main() {
     expect(forecastEndForMonths(DateTime(2026,9,22),3),DateTime(2026,12,21));
     expect(forecastEndForMonths(DateTime(2026,9,22),12),DateTime(2027,9,21));
   });
+
+  test('Activity separates recorded movement from planned future items', () {
+    final debt=Debt(
+      id:7,
+      name:'Card',
+      originalBalanceCents:20000,
+      defaultPaymentCents:4000,
+      paymentStartDate:DateTime(2026,9,28),
+      repayments:[
+        DebtRepayment(date:DateTime(2026,9,15),amountCents:3000,status:'recorded'),
+      ],
+    );
+    final recurring=RecurringPayment(
+      id:3,
+      name:'Subscription',
+      amountCents:-1000,
+      direction:'out',
+      category:'Subscriptions',
+      frequency:'monthly',
+      dueDay:30,
+      startDate:DateTime(2026,9,1),
+    );
+    final anchors=[
+      BalanceAnchor(id:1,date:DateTime(2026,9,1),totalCents:100000),
+      BalanceAnchor(id:2,date:DateTime(2026,9,25),totalCents:95000),
+    ];
+    final oneOffs=[
+      OneOffTransaction(id:1,date:DateTime(2026,9,5),name:'Refund',amountCents:10000,direction:'in',category:'Other'),
+      OneOffTransaction(id:2,date:DateTime(2026,9,27),name:'Fuel',amountCents:-5000,direction:'out',category:'Transport'),
+    ];
+    final occurrences=[
+      PaymentOccurrence(recurringPaymentId:9,date:DateTime(2026,9,10),name:'Rent',amountCents:-2000,direction:'out',category:'Housing'),
+    ];
+
+    final recorded=activityEvents(
+      start:DateTime(2026,9,1),
+      end:DateTime(2026,9,30),
+      asOf:DateTime(2026,9,22),
+      anchors:anchors,
+      recurring:[recurring],
+      oneOffs:oneOffs,
+      debts:[debt],
+      paymentOccurrences:occurrences,
+      holidays:<DateTime>{},
+    );
+    expect(activityRecordedMoneyInCents(recorded,DateTime(2026,9,22)),10000);
+    expect(activityRecordedMoneyOutCents(recorded,DateTime(2026,9,22)),5000);
+    expect(recorded.any((e)=>e.name=='Fuel'),false);
+    expect(recorded.where((e)=>e.kind=='balance_anchor').length,2);
+    expect(activityEventIsPlanned(recorded.firstWhere((e)=>e.sourceId==2&&e.kind=='balance_anchor'),DateTime(2026,9,22)),true);
+
+    final withPlanned=activityEvents(
+      start:DateTime(2026,9,1),
+      end:DateTime(2026,9,30),
+      asOf:DateTime(2026,9,22),
+      anchors:anchors,
+      recurring:[recurring],
+      oneOffs:oneOffs,
+      debts:[debt],
+      paymentOccurrences:occurrences,
+      holidays:<DateTime>{},
+      includePlannedFuture:true,
+    );
+    expect(withPlanned.any((e)=>e.name=='Fuel'&&e.kind=='one_off'),true);
+    expect(withPlanned.any((e)=>e.name=='Subscription'&&e.kind=='recurring'),true);
+    expect(withPlanned.any((e)=>e.name=='Card'&&e.kind=='debt_repayment'),true);
+    expect(activityRecordedMoneyOutCents(withPlanned,DateTime(2026,9,22)),5000);
+  });
 }

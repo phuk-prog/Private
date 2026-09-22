@@ -254,24 +254,123 @@ const _brandBlue=Color(0xFF2F6F8A);
 const _brandPale=Color(0xFFEAF4FB);
 const _brandGold=Color(0xFFF2C94C);
 
+const _darkCanvas=Color(0xFF061827);
+const _darkSurface=Color(0xFF0B2234);
+const _darkSurface2=Color(0xFF102B40);
+const _darkBorder=Color(0xFF21465F);
+const _darkTeal=Color(0xFF20E6A1);
+const _darkCyan=Color(0xFF22CFF3);
+const _darkMuted=Color(0xFFA8BED3);
+const _darkCoral=Color(0xFFFF6B73);
+
 const _layoutSeeds=<Color>[
   _brandBlue,Color(0xFF1E6B52),Color(0xFF5A3E85),
   Color(0xFF8A4E2F),Color(0xFF2F6F8A),Color(0xFF6B5C3B),
   Color(0xFF455A64),Color(0xFF7A3654),Color(0xFF2E5D34),
 ];
 ThemeData _themeForStyle(int style) {
+  if(style==0){
+    const scheme=ColorScheme.dark(
+      primary:_darkTeal,
+      secondary:_darkCyan,
+      surface:_darkSurface,
+      error:_darkCoral,
+      onPrimary:_darkCanvas,
+      onSecondary:_darkCanvas,
+      onSurface:Colors.white,
+      onError:Colors.white,
+    );
+    return ThemeData(
+      colorScheme:scheme,
+      brightness:Brightness.dark,
+      useMaterial3:true,
+      scaffoldBackgroundColor:_darkCanvas,
+      canvasColor:_darkCanvas,
+      dividerColor:_darkBorder,
+      appBarTheme:const AppBarTheme(
+        backgroundColor:_darkCanvas,
+        foregroundColor:Colors.white,
+        elevation:0,
+        scrolledUnderElevation:0,
+        centerTitle:false,
+        titleTextStyle:TextStyle(fontSize:20,fontWeight:FontWeight.w800,color:Colors.white),
+      ),
+      cardTheme:CardThemeData(
+        color:_darkSurface,
+        elevation:0,
+        margin:const EdgeInsets.symmetric(vertical:5),
+        shape:RoundedRectangleBorder(
+          borderRadius:BorderRadius.circular(16),
+          side:const BorderSide(color:_darkBorder),
+        ),
+      ),
+      navigationBarTheme:NavigationBarThemeData(
+        backgroundColor:const Color(0xFF071A2A),
+        indicatorColor:const Color(0xFF0C4D59),
+        iconTheme:WidgetStateProperty.resolveWith((states)=>IconThemeData(
+          color:states.contains(WidgetState.selected)?_darkCyan:_darkMuted,
+        )),
+        labelTextStyle:WidgetStateProperty.resolveWith((states)=>TextStyle(
+          fontSize:11,
+          fontWeight:states.contains(WidgetState.selected)?FontWeight.w800:FontWeight.w600,
+          color:states.contains(WidgetState.selected)?_darkCyan:_darkMuted,
+        )),
+      ),
+      inputDecorationTheme:InputDecorationTheme(
+        filled:true,
+        fillColor:_darkSurface2,
+        labelStyle:const TextStyle(color:_darkMuted),
+        hintStyle:const TextStyle(color:_darkMuted),
+        border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
+        enabledBorder:OutlineInputBorder(
+          borderRadius:BorderRadius.circular(12),
+          borderSide:const BorderSide(color:_darkBorder),
+        ),
+        focusedBorder:OutlineInputBorder(
+          borderRadius:BorderRadius.circular(12),
+          borderSide:const BorderSide(color:_darkCyan,width:1.5),
+        ),
+      ),
+      filledButtonTheme:FilledButtonThemeData(
+        style:FilledButton.styleFrom(
+          backgroundColor:_darkTeal,
+          foregroundColor:_darkCanvas,
+          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+        ),
+      ),
+      outlinedButtonTheme:OutlinedButtonThemeData(
+        style:OutlinedButton.styleFrom(
+          foregroundColor:_darkCyan,
+          side:const BorderSide(color:_darkBorder),
+          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+        ),
+      ),
+      chipTheme:const ChipThemeData(
+        backgroundColor:_darkSurface2,
+        selectedColor:Color(0xFF0C4D59),
+        labelStyle:TextStyle(color:Colors.white),
+        side:BorderSide(color:_darkBorder),
+      ),
+      listTileTheme:const ListTileThemeData(iconColor:_darkCyan,textColor:Colors.white),
+      dialogTheme:DialogThemeData(
+        backgroundColor:_darkSurface,
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),
+      ),
+      snackBarTheme:const SnackBarThemeData(
+        backgroundColor:_darkSurface2,
+        contentTextStyle:TextStyle(color:Colors.white),
+      ),
+    );
+  }
+
   final seed=_layoutSeeds[style.clamp(0,8).toInt()];
-  final scheme=ColorScheme.fromSeed(
-    seedColor:seed,
-    brightness:Brightness.light,
-    surface:Colors.white,
-  );
+  final scheme=ColorScheme.fromSeed(seedColor:seed,brightness:Brightness.light,surface:Colors.white);
   final base=ThemeData(
     colorScheme:scheme,
     useMaterial3:true,
-    scaffoldBackgroundColor:style==0?const Color(0xFFF4F8FC):scheme.surfaceContainerLowest,
+    scaffoldBackgroundColor:scheme.surfaceContainerLowest,
     appBarTheme:AppBarTheme(
-      backgroundColor:style==0?_brandNavy:scheme.primary,
+      backgroundColor:scheme.primary,
       foregroundColor:Colors.white,
       elevation:0,
       centerTitle:false,
@@ -279,17 +378,14 @@ ThemeData _themeForStyle(int style) {
     ),
     cardTheme:CardThemeData(
       color:Colors.white,
-      elevation:style==0?1.5:1,
+      elevation:1,
       shadowColor:Colors.black12,
       margin:const EdgeInsets.symmetric(vertical:5),
-      shape:RoundedRectangleBorder(
-        borderRadius:BorderRadius.circular(style==0?16:12),
-        side:style==0?const BorderSide(color:Color(0xFFD6E7F3)):BorderSide.none,
-      ),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
     ),
     navigationBarTheme:NavigationBarThemeData(
       backgroundColor:Colors.white,
-      indicatorColor:style==0?const Color(0xFFDDEDF8):scheme.secondaryContainer,
+      indicatorColor:scheme.secondaryContainer,
       labelTextStyle:WidgetStateProperty.all(const TextStyle(fontSize:11,fontWeight:FontWeight.w600)),
     ),
     inputDecorationTheme:InputDecorationTheme(
@@ -298,15 +394,11 @@ ThemeData _themeForStyle(int style) {
       border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
       enabledBorder:OutlineInputBorder(
         borderRadius:BorderRadius.circular(12),
-        borderSide:BorderSide(color:style==0?const Color(0xFFB7D1E3):scheme.outlineVariant),
+        borderSide:BorderSide(color:scheme.outlineVariant),
       ),
     ),
     filledButtonTheme:FilledButtonThemeData(
-      style:FilledButton.styleFrom(
-        backgroundColor:style==0?_brandNavy:null,
-        foregroundColor:style==0?Colors.white:null,
-        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
-      ),
+      style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
     ),
   );
   switch(style) {
@@ -323,7 +415,7 @@ ThemeData _themeForStyle(int style) {
 }
 
 
-class _PinGate extends StatefulWidget {
+class _PinGateclass _PinGate extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onAppSettingsChanged;
   final bool initiallyUnlocked;
@@ -594,264 +686,256 @@ class _CalendarTabState extends State<_CalendarTab> {
     return widget.projection.days.isEmpty?null:widget.projection.days.first;
   }
 
+  int? _startingBalance(DayProjection d){
+    final i=widget.projection.days.indexWhere((x)=>sameDay(x.date,d.date));
+    if(i<0)return null;
+    if(i==0)return widget.projection.openingBalanceCents;
+    return widget.projection.days[i-1].closingBalanceCents;
+  }
+
+  IconData _eventIcon(MoneyEvent e){
+    switch(e.kind){
+      case 'balance_anchor': return Icons.tune_rounded;
+      case 'debt_repayment': return Icons.credit_card_rounded;
+      case 'one_off': return Icons.receipt_long_rounded;
+      default: return e.amountCents>=0?Icons.south_west_rounded:Icons.north_east_rounded;
+    }
+  }
+
+  String _eventKind(MoneyEvent e){
+    switch(e.kind){
+      case 'balance_anchor': return 'Balance adjustment';
+      case 'debt_repayment': return 'Debt repayment';
+      case 'one_off': return 'One-off transaction';
+      default: return 'Recurring payment';
+    }
+  }
+
   Widget _dayDetails(BuildContext context,DayProjection d){
-    final now=DateTime.now();
-    return Padding(padding:const EdgeInsets.all(12),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text(_dateText(d.date),style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      const SizedBox(height:8),
-      if(d.events.isEmpty)const Text('No payments'),
-      for(final e in d.events)ListTile(
-        dense:true,contentPadding:EdgeInsets.zero,title:Text(e.name),
-        trailing:Text('${e.amountCents>=0?'+':''}${_money(e.amountCents)}',style:TextStyle(color:e.amountCents>=0?Colors.green:Colors.red))
-      ),
-      const Divider(),
-      ListTile(contentPadding:EdgeInsets.zero,title:const Text('Balance'),trailing:_moneyValue(context,d.closingBalanceCents)),
-    ]));
+    final start=_startingBalance(d);
+    final end=d.closingBalanceCents;
+    final net=start!=null&&end!=null?end-start:null;
+    return Padding(
+      padding:const EdgeInsets.all(4),
+      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(_dateText(d.date),style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900)),
+        const SizedBox(height:12),
+        Container(
+          padding:const EdgeInsets.all(12),
+          decoration:BoxDecoration(color:_darkSurface2,borderRadius:BorderRadius.circular(14),border:Border.all(color:_darkBorder)),
+          child:Row(children:[
+            const Icon(Icons.play_arrow_rounded,color:_darkMuted),
+            const SizedBox(width:8),
+            const Expanded(child:Text('Starting balance',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700))),
+            Text(_money(start),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w900)),
+          ]),
+        ),
+        const SizedBox(height:10),
+        if(d.events.isEmpty)
+          const Padding(
+            padding:EdgeInsets.symmetric(vertical:16),
+            child:Text('No adjustments on this day. The balance carries forward unchanged.',style:TextStyle(color:_darkMuted)),
+          )
+        else ...[
+          const Text('Adjustments',style:TextStyle(fontWeight:FontWeight.w900)),
+          const SizedBox(height:4),
+          for(final e in d.events)
+            ListTile(
+              dense:true,
+              contentPadding:EdgeInsets.zero,
+              leading:Container(
+                width:36,height:36,
+                decoration:BoxDecoration(
+                  color:(e.amountCents>=0?_darkTeal:_darkCoral).withValues(alpha:0.12),
+                  borderRadius:BorderRadius.circular(10),
+                ),
+                child:Icon(_eventIcon(e),size:19,color:e.amountCents>=0?_darkTeal:_darkCoral),
+              ),
+              title:Text(e.name,style:const TextStyle(fontWeight:FontWeight.w700)),
+              subtitle:Text(_eventKind(e),style:const TextStyle(color:_darkMuted,fontSize:11)),
+              trailing:Text(
+                '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
+                style:TextStyle(color:e.amountCents>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w900),
+              ),
+            ),
+        ],
+        const Divider(height:22),
+        Row(children:[
+          const Expanded(child:Text('Net adjustment',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700))),
+          Text(
+            net==null?'—':'${net>=0?'+':''}${_money(net)}',
+            style:TextStyle(color:net==null?Colors.white:(net>=0?_darkTeal:_darkCoral),fontWeight:FontWeight.w900),
+          ),
+        ]),
+        const SizedBox(height:10),
+        Container(
+          padding:const EdgeInsets.all(13),
+          decoration:BoxDecoration(
+            color:d.lowBalance?_darkCoral.withValues(alpha:0.13):_darkTeal.withValues(alpha:0.10),
+            borderRadius:BorderRadius.circular(14),
+            border:Border.all(color:d.lowBalance?_darkCoral:_darkTeal),
+          ),
+          child:Row(children:[
+            const Expanded(child:Text('End-of-day total',style:TextStyle(fontWeight:FontWeight.w900))),
+            Text(_money(end),style:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:d.lowBalance?_darkCoral:_darkTeal)),
+          ]),
+        ),
+      ]),
+    );
   }
 
   Widget _calendar(BuildContext context,{required bool wide}){
     final projection=widget.projection, selectedMonth=widget.selectedMonth;
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
-    final todayDate=DateTime(now.year,now.month,now.day);
     final currentMonth=selectedMonth.year==now.year&&selectedMonth.month==now.month;
 
     return ListView(padding:const EdgeInsets.fromLTRB(10,10,10,18),children:[
       Container(
         padding:const EdgeInsets.all(14),
-        decoration:BoxDecoration(
-          gradient:const LinearGradient(colors:[Color(0xFFFFFCF2),Color(0xFFFFF4D8)],begin:Alignment.topLeft,end:Alignment.bottomRight),
-          borderRadius:BorderRadius.circular(18),
-          border:Border.all(color:const Color(0xFFF2DFC0)),
-          boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:10,offset:Offset(0,4))],
-        ),
+        decoration:BoxDecoration(color:_darkSurface,borderRadius:BorderRadius.circular(18),border:Border.all(color:_darkBorder)),
         child:Row(children:[
           Container(
             width:52,height:52,
             decoration:BoxDecoration(
-              color:_brandNavy,
-              shape:BoxShape.circle,
-              border:Border.all(color:_brandGold,width:1.2),
-              boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:7,offset:Offset(0,3))],
+              gradient:const LinearGradient(colors:[Color(0xFF0D4F61),Color(0xFF0A2E50)]),
+              borderRadius:BorderRadius.circular(15),
+              border:Border.all(color:_darkCyan.withValues(alpha:0.65)),
             ),
-            child:const Icon(Icons.account_balance_wallet_rounded,color:_brandGold,size:27),
+            child:const Icon(Icons.account_balance_wallet_rounded,color:_darkTeal,size:28),
           ),
           const SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('Opening balance',style:TextStyle(color:_brandBlue,fontSize:12,fontWeight:FontWeight.w700)),
+            const Text('Opening balance',style:TextStyle(color:_darkMuted,fontSize:12,fontWeight:FontWeight.w700)),
             Text(
               _money(projection.openingBalanceCents),
               maxLines:1,
               overflow:TextOverflow.ellipsis,
-              style:const TextStyle(color:_brandNavy,fontSize:25,fontWeight:FontWeight.w900,letterSpacing:-0.5),
+              style:const TextStyle(color:Colors.white,fontSize:25,fontWeight:FontWeight.w900,letterSpacing:-0.5),
             ),
             if(projection.openingBalanceCents==null)
-              const Text('No balance entered yet',style:TextStyle(color:Colors.black54,fontSize:10.5)),
+              const Text('No balance entered yet',style:TextStyle(color:_darkMuted,fontSize:10.5)),
           ])),
-          Container(
-            padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),
-            decoration:BoxDecoration(color:Colors.white.withValues(alpha:0.55),borderRadius:BorderRadius.circular(13)),
-            child:Column(mainAxisSize:MainAxisSize.min,children:[
-              const Icon(Icons.spa_outlined,color:Color(0xFFB8861A),size:21),
-              const SizedBox(height:2),
-              Text(
-                'Plan ${_monthName(selectedMonth).split(' ').first}',
-                style:const TextStyle(color:_brandBlue,fontSize:9.5,fontStyle:FontStyle.italic,fontWeight:FontWeight.w600),
+        ]),
+      ),
+      const SizedBox(height:9),
+      Container(
+        padding:const EdgeInsets.symmetric(horizontal:6,vertical:7),
+        decoration:BoxDecoration(color:_darkSurface,borderRadius:BorderRadius.circular(16),border:Border.all(color:_darkBorder)),
+        child:Row(children:[
+          IconButton(
+            onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month-1,1)),
+            icon:const Icon(Icons.chevron_left,color:_darkMuted),
+            tooltip:'Previous month',
+          ),
+          Expanded(child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+            Flexible(child:Text(
+              _monthName(selectedMonth),
+              textAlign:TextAlign.center,
+              style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900,color:Colors.white),
+            )),
+            if(currentMonth)...[
+              const SizedBox(width:7),
+              Container(
+                padding:const EdgeInsets.symmetric(horizontal:7,vertical:3),
+                decoration:BoxDecoration(color:_darkCyan.withValues(alpha:0.14),borderRadius:BorderRadius.circular(20),border:Border.all(color:_darkCyan.withValues(alpha:0.5))),
+                child:const Text('CURRENT',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:_darkCyan)),
               ),
-            ]),
+            ],
+          ])),
+          IconButton(
+            onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month+1,1)),
+            icon:const Icon(Icons.chevron_right,color:_darkMuted),
+            tooltip:'Next month',
           ),
         ]),
       ),
       const SizedBox(height:8),
-      Card(child:Padding(
-        padding:const EdgeInsets.symmetric(horizontal:6,vertical:8),
-        child:Row(children:[
-          IconButton.filledTonal(
-            onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month-1,1)),
-            icon:const Icon(Icons.chevron_left),
-            tooltip:'Previous month',
-          ),
-          Expanded(child:Column(children:[
-            Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-              Flexible(child:Text(_monthName(selectedMonth),textAlign:TextAlign.center,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900,color:_brandNavy))),
-              if(currentMonth)...[
-                const SizedBox(width:7),
-                Container(
-                  padding:const EdgeInsets.symmetric(horizontal:7,vertical:3),
-                  decoration:BoxDecoration(color:_brandGold,borderRadius:BorderRadius.circular(20)),
-                  child:const Text('CURRENT',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:_brandNavy)),
-                ),
-              ],
-            ]),
-            const SizedBox(height:2),
-            TextButton.icon(
-              onPressed:(){final n=DateTime.now();widget.onMonthChanged(DateTime(n.year,n.month,1));},
-              icon:const Icon(Icons.today,size:15),
-              label:const Text('Current month'),
-            ),
-          ])),
-          IconButton.filledTonal(
-            onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month+1,1)),
-            icon:const Icon(Icons.chevron_right),
-            tooltip:'Next month',
-          ),
-        ]),
-      )),
-      Padding(
-        padding:const EdgeInsets.fromLTRB(3,4,3,7),
-        child:Wrap(spacing:8,runSpacing:6,children:[
-          Container(
-            padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),
-            decoration:BoxDecoration(color:const Color(0xFFE8F5EC),borderRadius:BorderRadius.circular(20)),
-            child:const Row(mainAxisSize:MainAxisSize.min,children:[
-              Icon(Icons.check_circle_outline,size:13,color:Color(0xFF2E7D32)),SizedBox(width:4),
-              Text('Actual',style:TextStyle(fontSize:10,fontWeight:FontWeight.w700)),
-            ]),
-          ),
-          Container(
-            padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),
-            decoration:BoxDecoration(color:_brandPale,borderRadius:BorderRadius.circular(20)),
-            child:const Row(mainAxisSize:MainAxisSize.min,children:[
-              Icon(Icons.auto_graph,size:13,color:_brandBlue),SizedBox(width:4),
-              Text('Projected',style:TextStyle(fontSize:10,fontWeight:FontWeight.w700)),
-            ]),
-          ),
-          Container(
-            padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),
-            decoration:BoxDecoration(color:const Color(0xFFFFF3C4),borderRadius:BorderRadius.circular(20)),
-            child:const Row(mainAxisSize:MainAxisSize.min,children:[
-              Icon(Icons.warning_amber_rounded,size:13,color:Color(0xFF9A6A00)),SizedBox(width:4),
-              Text('Low balance',style:TextStyle(fontSize:10,fontWeight:FontWeight.w700)),
-            ]),
-          ),
-        ]),
-      ),
-      ClipRRect(
-        borderRadius:const BorderRadius.vertical(top:Radius.circular(12)),
-        child:Container(color:_brandNavy,child:Row(children:[
-          for(final x in const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
-            Expanded(child:Padding(
-              padding:const EdgeInsets.symmetric(vertical:9),
-              child:Text(x,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w800)),
-            ))
-        ])),
-      ),
+      Row(children:[
+        for(final x in const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+          Expanded(child:Padding(
+            padding:const EdgeInsets.symmetric(vertical:7),
+            child:Text(x,textAlign:TextAlign.center,style:const TextStyle(color:_darkMuted,fontSize:10,fontWeight:FontWeight.w800)),
+          )),
+      ]),
       GridView.builder(
-        shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
+        shrinkWrap:true,
+        physics:const NeverScrollableScrollPhysics(),
         gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount:7,
-          childAspectRatio:wide?0.95:0.48,
-          crossAxisSpacing:2,
-          mainAxisSpacing:2,
+          childAspectRatio:wide?1.15:0.72,
+          crossAxisSpacing:4,
+          mainAxisSpacing:4,
         ),
         itemCount:(firstWeekday-1)+projection.days.length,
         itemBuilder:(context,index){
-          if(index<firstWeekday-1)return Container(color:_brandPale);
+          if(index<firstWeekday-1)return const SizedBox.shrink();
           final d=projection.days[index-(firstWeekday-1)];
           final today=sameDay(d.date,now);
           final selected=selectedDayDate!=null&&sameDay(d.date,selectedDayDate!);
-          final projected=d.date.isAfter(todayDate);
-          final eventLimit=wide?3:2;
+          final low=d.lowBalance;
           return InkWell(
+            borderRadius:BorderRadius.circular(12),
             onTap:(){
               if(wide){setState(()=>selectedDayDate=d.date);return;}
-              showDialog<void>(context:context,builder:(context)=>AlertDialog(
-                title:Text(_dateText(d.date)),content:SingleChildScrollView(child:_dayDetails(context,d)),
-                actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
-              ));
+              showDialog<void>(
+                context:context,
+                builder:(dialogContext)=>AlertDialog(
+                  title:const Text('Day breakdown'),
+                  content:SizedBox(width:430,child:SingleChildScrollView(child:_dayDetails(dialogContext,d))),
+                  actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Close'))],
+                ),
+              );
             },
             child:Container(
-              padding:const EdgeInsets.all(4),
+              padding:const EdgeInsets.all(6),
               decoration:BoxDecoration(
-                color:today?const Color(0xFFFFE7A1):selected?const Color(0xFFE2F0FA):Colors.white,
+                color:low?_darkCoral.withValues(alpha:0.10):selected?_darkCyan.withValues(alpha:0.12):_darkSurface,
+                borderRadius:BorderRadius.circular(12),
                 border:Border.all(
-                  color:d.lowBalance?const Color(0xFFE0A800):selected?_brandBlue:const Color(0xFF9FC2DD),
-                  width:(d.lowBalance||selected)?2:1,
+                  color:today||selected?_darkCyan:(low?_darkCoral:_darkBorder),
+                  width:today||selected?1.8:1,
                 ),
+                boxShadow:(today||selected)?[BoxShadow(color:_darkCyan.withValues(alpha:0.18),blurRadius:7)]:null,
               ),
               child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Row(children:[
-                  Container(
-                    width:today?21:null,height:today?21:null,
-                    alignment:Alignment.center,
-                    decoration:today?const BoxDecoration(color:_brandGold,shape:BoxShape.circle):null,
-                    child:Text('${d.date.day}',style:TextStyle(fontSize:wide?11:9,fontWeight:FontWeight.w900,color:_brandNavy)),
-                  ),
+                  Text('${d.date.day}',style:TextStyle(fontSize:wide?13:11,fontWeight:FontWeight.w900,color:Colors.white)),
                   const Spacer(),
-                  Text(
-                    projected?'PROJ':'ACT',
-                    style:TextStyle(fontSize:wide?6.5:5.5,fontWeight:FontWeight.w800,color:projected?_brandBlue:Colors.green.shade700),
-                  ),
+                  if(low)const Icon(Icons.circle,size:7,color:_darkCoral),
                 ]),
-                const SizedBox(height:2),
-                if(d.events.isEmpty)
-                  const Text('No payments',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:6.5,color:Colors.black45)),
-                for(final e in d.events.take(eventLimit))
-                  Padding(
-                    padding:const EdgeInsets.only(bottom:1),
-                    child:Text(
-                      '${e.name} ${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
-                      maxLines:1,
-                      overflow:TextOverflow.ellipsis,
-                      style:TextStyle(fontSize:wide?9:7,color:e.amountCents>=0?Colors.green.shade700:Colors.red.shade700,fontWeight:FontWeight.w600),
-                    ),
-                  ),
-                if(d.events.length>eventLimit)
-                  Text('+${d.events.length-eventLimit} more',style:const TextStyle(fontSize:6.5,fontWeight:FontWeight.w700,color:_brandBlue)),
                 const Spacer(),
-                Container(
-                  width:double.infinity,
-                  padding:const EdgeInsets.symmetric(horizontal:3,vertical:3),
-                  decoration:BoxDecoration(
-                    color:d.lowBalance?const Color(0xFF665000):_brandNavy,
-                    borderRadius:BorderRadius.circular(4),
-                    border:d.lowBalance?Border.all(color:_brandGold,width:0.8):null,
-                  ),
-                  child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                    Text(
-                      'End balance',
-                      style:TextStyle(fontSize:6.5,color:d.lowBalance?const Color(0xFFFFE28A):Colors.white70,fontWeight:FontWeight.w600),
-                    ),
-                    Text(
-                      _money(d.closingBalanceCents),
-                      maxLines:1,
-                      overflow:TextOverflow.ellipsis,
-                      style:TextStyle(fontSize:wide?10:7.5,fontWeight:FontWeight.w900,color:d.lowBalance?const Color(0xFFFFE28A):Colors.white),
-                    ),
-                  ]),
+                const Text('Total',style:TextStyle(fontSize:7,color:_darkMuted,fontWeight:FontWeight.w700)),
+                Text(
+                  _money(d.closingBalanceCents),
+                  maxLines:1,
+                  overflow:TextOverflow.ellipsis,
+                  style:TextStyle(fontSize:wide?11:8.5,fontWeight:FontWeight.w900,color:low?_darkCoral:_darkTeal),
                 ),
               ]),
             ),
           );
         },
       ),
-      const SizedBox(height:9),
+      const SizedBox(height:10),
       Container(
         padding:const EdgeInsets.all(14),
-        decoration:BoxDecoration(
-          gradient:const LinearGradient(colors:[Color(0xFFEAF4FB),Color(0xFFDCEEFE)],begin:Alignment.topLeft,end:Alignment.bottomRight),
-          borderRadius:BorderRadius.circular(18),
-          border:Border.all(color:const Color(0xFFC9E0F0)),
-          boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:8,offset:Offset(0,3))],
-        ),
+        decoration:BoxDecoration(color:_darkSurface,borderRadius:BorderRadius.circular(18),border:Border.all(color:_darkBorder)),
         child:Row(children:[
           Container(
-            width:48,height:48,
-            decoration:BoxDecoration(color:const Color(0xFFCFE9FF),borderRadius:BorderRadius.circular(14)),
-            child:const Icon(Icons.bar_chart_rounded,color:_brandNavy,size:28),
+            width:46,height:46,
+            decoration:BoxDecoration(color:_darkCyan.withValues(alpha:0.10),borderRadius:BorderRadius.circular(13)),
+            child:const Icon(Icons.stacked_bar_chart_rounded,color:_darkCyan,size:26),
           ),
           const SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('Closing balance',style:TextStyle(fontWeight:FontWeight.w800,color:_brandNavy)),
-            if(projection.closingBalanceCents==null)
-              const Text('No balance entered yet',style:TextStyle(fontSize:10.5,color:Colors.black54))
-            else
-              Text('At ${_dateText(DateTime(selectedMonth.year,selectedMonth.month+1,0))}',style:const TextStyle(fontSize:10.5,color:_brandBlue)),
+            const Text('Closing balance',style:TextStyle(fontWeight:FontWeight.w800,color:Colors.white)),
+            if(projection.closingBalanceCents!=null)
+              Text('At ${_dateText(DateTime(selectedMonth.year,selectedMonth.month+1,0))}',style:const TextStyle(fontSize:10.5,color:_darkMuted)),
           ])),
-          _moneyValue(
-            context,
-            projection.closingBalanceCents,
-            style:Theme.of(context).textTheme.titleLarge?.copyWith(fontSize:23,fontWeight:FontWeight.w900,color:_brandNavy),
+          Text(
+            _money(projection.closingBalanceCents),
+            style:TextStyle(fontSize:22,fontWeight:FontWeight.w900,color:projection.closingBalanceCents!=null&&projection.closingBalanceCents!<projection.thresholdCents?_darkCoral:_darkTeal),
           ),
         ]),
       ),
@@ -864,12 +948,18 @@ class _CalendarTabState extends State<_CalendarTab> {
     final selected=_selectedDay();
     return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Expanded(flex:3,child:_calendar(context,wide:true)),
-      SizedBox(width:340,child:Card(margin:const EdgeInsets.fromLTRB(4,10,10,10),child:selected==null?const Center(child:Text('Select a day')):SingleChildScrollView(child:_dayDetails(context,selected)))),
+      SizedBox(
+        width:360,
+        child:Card(
+          margin:const EdgeInsets.fromLTRB(4,10,10,10),
+          child:selected==null?const Center(child:Text('Select a day')):SingleChildScrollView(padding:const EdgeInsets.all(12),child:_dayDetails(context,selected)),
+        ),
+      ),
     ]);
   }
 }
 
-class _Metric extends StatelessWidget {
+class _Metricclass _Metric extends StatelessWidget {
   final String label;
   final String value;
   const _Metric(this.label, this.value);
@@ -1432,7 +1522,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     await showDialog<void>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Money Calendar help'),
       content:const SingleChildScrollView(child:Text(
-        'Calendar: each day shows its end-of-day balance. A yellow border means the balance is below your chosen threshold.\n\n'
+        'Calendar: every day shows its end-of-day total. A soft coral highlight means the balance is below your chosen threshold. Tap a day to see the adjustments that produced that total.\n\n'
         'Recurring: payments are generated from their schedule and working-day rule. Every 4 weeks means an exact 28-day interval.\n\n'
         'Balance correction: enter the current figures for the account types you choose. Credit-card amounts are treated as money owed. The combined total becomes the balance anchor for that date.\n\n'
         'Debts: the default payment repeats on the selected schedule. Individual payments can be overridden and the final payment is capped at the amount still owed.\n\n'
@@ -1480,14 +1570,14 @@ class _SettingsTabState extends State<_SettingsTab>{
           child:Row(children:[
             Container(
               width:46,height:46,
-              decoration:BoxDecoration(color:iconBackground??_brandPale,borderRadius:BorderRadius.circular(13)),
-              child:Icon(icon,color:_brandNavy,size:25),
+              decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondary.withValues(alpha:0.10),borderRadius:BorderRadius.circular(13),border:Border.all(color:_darkBorder)),
+              child:Icon(icon,color:Theme.of(context).colorScheme.secondary,size:25),
             ),
             const SizedBox(width:12),
             Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text(title,style:const TextStyle(fontSize:15.5,fontWeight:FontWeight.w800,color:_brandNavy)),
+              Text(title,style:TextStyle(fontSize:15.5,fontWeight:FontWeight.w800,color:Theme.of(context).colorScheme.onSurface)),
               const SizedBox(height:2),
-              Text(subtitle,style:const TextStyle(fontSize:11.5,color:Colors.black54)),
+              Text(subtitle,style:TextStyle(fontSize:11.5,color:Theme.of(context).colorScheme.onSurface.withValues(alpha:0.68))),
             ])),
             trailing??const Icon(Icons.chevron_right,color:_brandBlue),
           ]),
@@ -1835,9 +1925,9 @@ class _SettingsTabState extends State<_SettingsTab>{
       Container(
         padding:const EdgeInsets.all(16),
         decoration:BoxDecoration(
-          gradient:const LinearGradient(colors:[_brandNavy,Color(0xFF1E557F)],begin:Alignment.topLeft,end:Alignment.bottomRight),
+          color:_darkSurface,
           borderRadius:BorderRadius.circular(18),
-          boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:10,offset:Offset(0,4))],
+          border:Border.all(color:_darkBorder),
         ),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Row(children:[

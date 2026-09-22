@@ -369,6 +369,7 @@ class LocalDatabase {
       db.execute('DELETE FROM debts');
       db.execute('DELETE FROM payment_occurrences');
       db.execute('DELETE FROM balance_account_entries');
+      db.execute('DELETE FROM balance_accounts');
       db.execute('DELETE FROM balance_anchors');
       db.execute('DELETE FROM one_off_transactions');
       db.execute('DELETE FROM recurring_payments');
@@ -685,6 +686,7 @@ class LocalDatabase {
       db.execute('DELETE FROM debts');
       db.execute('DELETE FROM payment_occurrences');
       db.execute('DELETE FROM balance_account_entries');
+      db.execute('DELETE FROM balance_accounts');
       db.execute('DELETE FROM balance_anchors');
       db.execute('DELETE FROM one_off_transactions');
       db.execute('DELETE FROM recurring_payments');
@@ -696,11 +698,12 @@ class LocalDatabase {
         'payment_occurrences',
         'one_off_transactions',
         'balance_anchors',
-        'balance_account_entries',
         'debts',
         'debt_repayments',
         'debt_payment_changes',
         'debt_balance_anchors',
+        'balance_accounts',
+        'balance_account_entries',
         'bank_holidays',
         'audit_log'
       ]) {

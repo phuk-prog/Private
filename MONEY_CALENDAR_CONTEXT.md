@@ -293,3 +293,18 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Future debt payments remain capped so the final payment cannot exceed the remaining balance.
 - Debt payoff dates are labelled as estimates using principal only and explicitly exclude future interest and fees until an interest model is implemented.
 - Calendar debt rows distinguish planned debt payments from recorded and extra payments.
+
+
+### Recommendation 4 — persistent accounts and cash/liability separation
+- Balance is now structured around persistent saved accounts rather than adding account types again for every balance check.
+- Saved account types are classified as either Available cash or Liability.
+- Available cash includes current accounts, savings, cash and other cash/asset accounts.
+- Liabilities include credit cards, loans and other liability accounts.
+- Users enter liability balances as positive amounts owed; Money Calendar stores/applies the liability sign internally.
+- Each balance check shows Available cash, total Liabilities and Net position separately.
+- Calendar balance anchors use Available cash only. Liabilities do not directly reduce the Calendar opening balance, preventing the same debt from being counted once as a liability and again when repayments leave cash.
+- A liability account can optionally link to one Debt. A linked liability balance check updates that debt's balance anchor, while debt balance corrections update the matching liability entry when a balance check exists on the same date.
+- Deleting a Debt unlinks its saved liability account rather than deleting the account or historical balance entries.
+- Removing a saved account archives it for future balance checks while retaining historical account entries.
+- Existing itemised balance history is migrated into persistent accounts. Where historical account rows exist, old anchors are recalculated to available cash only; legacy anchors without itemised account detail are preserved because their composition cannot be inferred safely.
+- Older backups are backfilled into the persistent-account model after restore.

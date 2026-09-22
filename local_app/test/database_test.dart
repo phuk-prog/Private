@@ -78,7 +78,7 @@ void main() {
       BalanceAccountEntry(date:d,accountType:'current',accountName:'Current account',amountCents:120000),
       BalanceAccountEntry(date:d,accountType:'credit_card',accountName:'Credit card',amountCents:-20000),
     ]);
-    expect(store.anchors().single.totalCents,100000);
+    expect(store.anchors().single.totalCents,120000);
     expect(store.accountEntriesForDate(d).length,2);
     expect(store.hasAnchorOn(d),true);
   });
@@ -261,6 +261,93 @@ void main() {
     store.upsertDebtPaymentChange(id,DateTime(2026,11,1),25000);
     store.upsertDebtBalanceAnchor(id,DateTime(2026,9,21),118000);
     store.deleteDebt(id);
+    expect(store.debts(),isEmpty);
+  });
+
+  test('persistent balance accounts separate cash liabilities and net position', () {
+    final currentId=store.insertBalanceAccount(const FinanceAccount(
+      name:'Current',accountType:'current',accountKind:'cash',
+    ));
+    final cardId=store.insertBalanceAccount(const FinanceAccount(
+      name:'Card',accountType:'credit_card',accountKind:'liability',
+    ));
+    final d=DateTime(2026,9,22);
+    store.saveBalanceCheck(d,[
+      BalanceAccountEntry(accountId:currentId,date:d,accountType:'current',accountName:'Current',accountKind:'cash',amountCents:150000),
+      BalanceAccountEntry(accountId:cardId,date:d,accountType:'credit_card',accountName:'Card',accountKind:'liability',amountCents:-40000),
+    ]);
+
+    expect(store.anchors().single.totalCents,150000);
+    expect(store.availableCashForDate(d),150000);
+    expect(store.liabilitiesForDate(d),40000);
+    expect(store.netPositionForDate(d),110000);
+    expect(store.balanceAccounts().length,2);
+  });
+
+  test('linked liability balance check updates debt without reducing calendar cash twice', () {
+    final debtId=store.insertDebt('Card debt',90000,10000,paymentStartDate:DateTime(2026,10,1));
+    final currentId=store.insertBalanceAccount(const FinanceAccount(
+      name:'Current',accountType:'current',accountKind:'cash',
+    ));
+    final cardId=store.insertBalanceAccount(FinanceAccount(
+      name:'Credit card',accountType:'credit_card',accountKind:'liability',linkedDebtId:debtId,
+    ));
+    final d=DateTime(2026,9,22);
+    store.saveBalanceCheck(d,[
+      BalanceAccountEntry(accountId:currentId,date:d,accountType:'current',accountName:'Current',accountKind:'cash',amountCents:200000),
+      BalanceAccountEntry(accountId:cardId,date:d,accountType:'credit_card',accountName:'Credit card',accountKind:'liability',amountCents:-75000),
+    ]);
+
+    final debt=store.debts().single;
+    expect(debt.balanceAnchors.single.balanceCents,75000);
+    expect(store.anchors().single.totalCents,200000);
+    expect(store.netPositionForDate(d),125000);
+  });
+
+  test('debt balance correction updates linked liability entry but not cash anchor', () {
+    final debtId=store.insertDebt('Loan',120000,10000,paymentStartDate:DateTime(2026,10,1));
+    final cashId=store.insertBalanceAccount(const FinanceAccount(
+      name:'Current',accountType:'current',accountKind:'cash',
+    ));
+    final loanId=store.insertBalanceAccount(FinanceAccount(
+      name:'Loan balance',accountType:'loan',accountKind:'liability',linkedDebtId:debtId,
+    ));
+    final d=DateTime(2026,9,22);
+    store.saveBalanceCheck(d,[
+      BalanceAccountEntry(accountId:cashId,date:d,accountType:'current',accountName:'Current',accountKind:'cash',amountCents:180000),
+      BalanceAccountEntry(accountId:loanId,date:d,accountType:'loan',accountName:'Loan balance',accountKind:'liability',amountCents:-120000),
+    ]);
+    store.upsertDebtBalanceAnchor(debtId,d,100000,note:'Manual current balance');
+
+    expect(store.anchors().single.totalCents,180000);
+    expect(store.liabilitiesForDate(d),100000);
+    expect(store.netPositionForDate(d),80000);
+  });
+
+  test('archiving an account preserves historical balance entries', () {
+    final id=store.insertBalanceAccount(const FinanceAccount(
+      name:'Savings',accountType:'savings',accountKind:'cash',
+    ));
+    final d=DateTime(2026,9,22);
+    store.saveBalanceCheck(d,[
+      BalanceAccountEntry(accountId:id,date:d,accountType:'savings',accountName:'Savings',accountKind:'cash',amountCents:50000),
+    ]);
+    store.archiveBalanceAccount(id);
+
+    expect(store.balanceAccounts(),isEmpty);
+    expect(store.balanceAccounts(activeOnly:false).single.active,false);
+    expect(store.accountEntriesForDate(d).single.amountCents,50000);
+  });
+
+  test('deleting a linked debt keeps account and removes only the link', () {
+    final debtId=store.insertDebt('Card',80000,10000,paymentStartDate:DateTime(2026,10,1));
+    store.insertBalanceAccount(FinanceAccount(
+      name:'Card',accountType:'credit_card',accountKind:'liability',linkedDebtId:debtId,
+    ));
+    store.deleteDebt(debtId);
+
+    final account=store.balanceAccounts().single;
+    expect(account.linkedDebtId,isNull);
     expect(store.debts(),isEmpty);
   });
 }

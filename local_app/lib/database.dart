@@ -94,8 +94,17 @@ class LocalDatabase {
         date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
         region TEXT NOT NULL DEFAULT 'england_wales',
         layout_style INTEGER NOT NULL DEFAULT 0,
+        theme_mode TEXT NOT NULL DEFAULT 'dark',
+        brightness_level INTEGER NOT NULL DEFAULT 1,
+        text_size TEXT NOT NULL DEFAULT 'normal',
+        layout_density TEXT NOT NULL DEFAULT 'comfortable',
+        accent_color TEXT NOT NULL DEFAULT 'teal',
+        high_contrast INTEGER NOT NULL DEFAULT 0,
+        reduce_animation INTEGER NOT NULL DEFAULT 0,
+        update_channel TEXT NOT NULL DEFAULT 'stable',
         backup_reminder_days INTEGER NOT NULL DEFAULT 30,
         last_backup_at TEXT,
+        last_successful_startup TEXT,
         last_sync_at TEXT,
         last_sync_device TEXT
       );
@@ -180,8 +189,17 @@ class LocalDatabase {
     _addColumnIfMissing('settings','date_format',"TEXT NOT NULL DEFAULT 'DD/MM/YYYY'");
     _addColumnIfMissing('settings','region',"TEXT NOT NULL DEFAULT 'england_wales'");
     _addColumnIfMissing('settings','layout_style','INTEGER NOT NULL DEFAULT 0');
+    _addColumnIfMissing('settings','theme_mode',"TEXT NOT NULL DEFAULT 'dark'");
+    _addColumnIfMissing('settings','brightness_level','INTEGER NOT NULL DEFAULT 1');
+    _addColumnIfMissing('settings','text_size',"TEXT NOT NULL DEFAULT 'normal'");
+    _addColumnIfMissing('settings','layout_density',"TEXT NOT NULL DEFAULT 'comfortable'");
+    _addColumnIfMissing('settings','accent_color',"TEXT NOT NULL DEFAULT 'teal'");
+    _addColumnIfMissing('settings','high_contrast','INTEGER NOT NULL DEFAULT 0');
+    _addColumnIfMissing('settings','reduce_animation','INTEGER NOT NULL DEFAULT 0');
+    _addColumnIfMissing('settings','update_channel',"TEXT NOT NULL DEFAULT 'stable'");
     _addColumnIfMissing('settings','backup_reminder_days','INTEGER NOT NULL DEFAULT 30');
     _addColumnIfMissing('settings','last_backup_at','TEXT');
+    _addColumnIfMissing('settings','last_successful_startup','TEXT');
     _addColumnIfMissing('settings','last_sync_at','TEXT');
     _addColumnIfMissing('settings','last_sync_device','TEXT');
     _addColumnIfMissing('recurring_payments','custom_every','INTEGER');
@@ -229,10 +247,42 @@ class LocalDatabase {
   void setRegion(String value) { db.execute('UPDATE settings SET region=? WHERE id=1',[value]); _audit('update','setting','region=$value'); }
   int get layoutStyle => (db.select('SELECT layout_style FROM settings WHERE id=1').first['layout_style'] as int?) ?? 0;
   void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _audit('update','setting','layout_style=$value'); }
+  String get themeMode => (db.select('SELECT theme_mode FROM settings WHERE id=1').first['theme_mode'] as String?) ?? 'dark';
+  void setThemeMode(String value) { db.execute('UPDATE settings SET theme_mode=? WHERE id=1',[value]); _audit('update','setting','theme_mode=$value'); }
+  int get brightnessLevel => ((db.select('SELECT brightness_level FROM settings WHERE id=1').first['brightness_level'] as int?) ?? 1).clamp(1,3).toInt();
+  void setBrightnessLevel(int value) { final v=value.clamp(1,3).toInt(); db.execute('UPDATE settings SET brightness_level=? WHERE id=1',[v]); _audit('update','setting','brightness_level=$v'); }
+  String get textSize => (db.select('SELECT text_size FROM settings WHERE id=1').first['text_size'] as String?) ?? 'normal';
+  void setTextSize(String value) { db.execute('UPDATE settings SET text_size=? WHERE id=1',[value]); _audit('update','setting','text_size=$value'); }
+  String get layoutDensity => (db.select('SELECT layout_density FROM settings WHERE id=1').first['layout_density'] as String?) ?? 'comfortable';
+  void setLayoutDensity(String value) { db.execute('UPDATE settings SET layout_density=? WHERE id=1',[value]); _audit('update','setting','layout_density=$value'); }
+  String get accentColor => (db.select('SELECT accent_color FROM settings WHERE id=1').first['accent_color'] as String?) ?? 'teal';
+  void setAccentColor(String value) { db.execute('UPDATE settings SET accent_color=? WHERE id=1',[value]); _audit('update','setting','accent_color=$value'); }
+  bool get highContrast => ((db.select('SELECT high_contrast FROM settings WHERE id=1').first['high_contrast'] as int?) ?? 0) == 1;
+  void setHighContrast(bool value) { db.execute('UPDATE settings SET high_contrast=? WHERE id=1',[value?1:0]); _audit('update','setting','high_contrast=${value?1:0}'); }
+  bool get reduceAnimation => ((db.select('SELECT reduce_animation FROM settings WHERE id=1').first['reduce_animation'] as int?) ?? 0) == 1;
+  void setReduceAnimation(bool value) { db.execute('UPDATE settings SET reduce_animation=? WHERE id=1',[value?1:0]); _audit('update','setting','reduce_animation=${value?1:0}'); }
+  String get updateChannel => (db.select('SELECT update_channel FROM settings WHERE id=1').first['update_channel'] as String?) ?? 'stable';
+  void setUpdateChannel(String value) { db.execute('UPDATE settings SET update_channel=? WHERE id=1',[value]); _audit('update','setting','update_channel=$value'); }
   int get backupReminderDays => (db.select('SELECT backup_reminder_days FROM settings WHERE id=1').first['backup_reminder_days'] as int?) ?? 30;
   void setBackupReminderDays(int days) { db.execute('UPDATE settings SET backup_reminder_days=? WHERE id=1',[days]); _audit('update','setting','backup_reminder_days=$days'); }
   DateTime? get lastBackupAt { final v=db.select('SELECT last_backup_at FROM settings WHERE id=1').first['last_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   void setLastBackupAt(DateTime value) => db.execute('UPDATE settings SET last_backup_at=? WHERE id=1',[value.toIso8601String()]);
+  DateTime? get lastSuccessfulStartup { final v=db.select('SELECT last_successful_startup FROM settings WHERE id=1').first['last_successful_startup'] as String?; return v==null?null:DateTime.tryParse(v); }
+  void markSuccessfulStartup(DateTime value) => db.execute('UPDATE settings SET last_successful_startup=? WHERE id=1',[value.toIso8601String()]);
+  int get databaseSizeBytes { final file=File(path); return file.existsSync()?file.lengthSync():0; }
+  String verifyIntegrity() {
+    final messages=<String>[];
+    for(final row in db.select('PRAGMA integrity_check')){
+      for(final key in row.keys){messages.add('${row[key]}');}
+    }
+    final foreign=db.select('PRAGMA foreign_key_check');
+    final sqliteOk=messages.length==1&&messages.first.toLowerCase()=='ok';
+    if(sqliteOk&&foreign.isEmpty)return 'ok';
+    final details=<String>[];
+    if(!sqliteOk)details.add('SQLite: ${messages.join('; ')}');
+    if(foreign.isNotEmpty)details.add('Foreign-key issues: ${foreign.length}');
+    return details.join(' • ');
+  }
   DateTime? get lastSyncAt { final v=db.select('SELECT last_sync_at FROM settings WHERE id=1').first['last_sync_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   String? get lastSyncDevice => db.select('SELECT last_sync_device FROM settings WHERE id=1').first['last_sync_device'] as String?;
   void setLastSync(DateTime value,String device){db.execute('UPDATE settings SET last_sync_at=?,last_sync_device=? WHERE id=1',[value.toIso8601String(),device]);_audit('update','sync',device);}
@@ -417,7 +467,8 @@ class LocalDatabase {
 
       final sourceSettings=restoreDb.select('PRAGMA table_info(settings)').map((r)=>r['name'].toString()).toSet();
       final restorable=<String>[
-        'low_balance_threshold_cents','imported_from_excel','currency_symbol','date_format','region','layout_style','backup_reminder_days'
+        'low_balance_threshold_cents','imported_from_excel','currency_symbol','date_format','region','layout_style',
+        'theme_mode','brightness_level','text_size','layout_density','accent_color','high_contrast','reduce_animation','update_channel','backup_reminder_days'
       ].where(sourceSettings.contains).toList();
       if(restorable.isNotEmpty){
         final row=restoreDb.select('SELECT ${restorable.join(',')} FROM settings WHERE id=1');

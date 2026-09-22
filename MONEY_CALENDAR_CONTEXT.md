@@ -236,3 +236,26 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - MaterialApp theme animation is disabled to avoid repeated global theme interpolation/rebuild work.
 - CI is pinned to Flutter 3.47.5 while the layout-change crash path is stabilized and tested.
 - Version/build line: v0.5.3+11.
+
+
+## Approved dark navy / teal reference layout (22 Sep 2026)
+- The approved visual reference for the app is the dark navy / teal layout reviewed in chat on 22 Sep 2026.
+- Use a dark navy background, rounded dark cards, teal/green primary accents, white primary text, muted blue-grey secondary text, green for money in, red/coral for money out, and restrained soft-red/coral warning treatment for low-balance states.
+- Keep the bottom navigation compact with Calendar, Recurring, Balance, Debts and Settings.
+- Recurring Payments must not show an "active items" count.
+- Balance/opening-balance areas should retain the wallet visual language.
+- Settings should remain a simple category-button home screen with separate areas rather than one long expanded settings page.
+- The layout should remain clean, modern and information-dense without decorative elements that do not help the user understand their money.
+
+### Calendar day-total behaviour
+- Every visible calendar day must show that day's end-of-day balance total directly in the day cell.
+- The calendar day total is the resulting balance after all events for that date have been applied.
+- Tapping/opening a calendar day must show how that total was reached, including:
+  - the previous day's closing balance / starting balance for the day;
+  - each recurring payment, one-off transaction, debt repayment or balance-anchor adjustment affecting that date;
+  - each amount as money in or money out;
+  - the net adjustment for the day;
+  - the resulting end-of-day balance shown on the calendar.
+- If a later balance anchor exists on that date, it resets the running balance in accordance with the core financial rules.
+- Days with no financial movement still show their end-of-day balance total.
+- Low-balance styling must not replace or hide the day total.

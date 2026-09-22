@@ -828,6 +828,13 @@ class _CalendarTabState extends State<_CalendarTab> {
     return widget.projection.days.isEmpty?null:widget.projection.days.first;
   }
 
+  DateTime _defaultAddDate(){
+    if(selectedDayDate!=null)return selectedDayDate!;
+    final now=day(DateTime.now());
+    if(now.year==widget.selectedMonth.year&&now.month==widget.selectedMonth.month)return now;
+    return widget.selectedMonth;
+  }
+
   int? _startingBalance(DayProjection d){
     final i=widget.projection.days.indexWhere((x)=>sameDay(x.date,d.date));
     if(i<0)return null;
@@ -835,34 +842,251 @@ class _CalendarTabState extends State<_CalendarTab> {
     return widget.projection.days[i-1].closingBalanceCents;
   }
 
+  BalanceAnchor? _anchorFor(DateTime date){
+    for(final a in widget.store.anchors()){
+      if(sameDay(a.date,date))return a;
+    }
+    return null;
+  }
+
+  OneOffTransaction? _oneOffForEvent(MoneyEvent e){
+    if(e.kind!='one_off'||e.sourceId==null)return null;
+    for(final tx in widget.store.oneOffs()){
+      if(tx.id==e.sourceId)return tx;
+    }
+    return null;
+  }
+
   IconData _eventIcon(MoneyEvent e){
     switch(e.kind){
       case 'balance_anchor': return Icons.tune_rounded;
       case 'debt_repayment': return Icons.credit_card_rounded;
-      case 'one_off': return Icons.receipt_long_rounded;
-      default: return e.amountCents>=0?Icons.south_west_rounded:Icons.north_east_rounded;
+      default: return _paymentIcon(e.iconKey);
     }
   }
 
-  String _eventKind(MoneyEvent e){
+  String _eventStatus(MoneyEvent e){
+    final today=day(DateTime.now());
     switch(e.kind){
-      case 'balance_anchor': return 'Balance adjustment';
-      case 'debt_repayment': return 'Debt repayment';
-      case 'one_off': return 'One-off transaction';
-      case 'actual_recurring': return 'Recorded recurring payment';
-      default: return 'Recurring payment';
+      case 'balance_anchor':
+        return 'Balance check • resets the running balance';
+      case 'debt_repayment':
+        return e.date.isAfter(today)?'Planned debt payment':'Debt payment';
+      case 'one_off':
+        return e.date.isAfter(today)?'Planned one-off • ${e.category}':'Recorded one-off • ${e.category}';
+      case 'actual_recurring':
+        return 'Recorded recurring • ${e.category}';
+      default:
+        return e.date.isAfter(today)?'Planned recurring • ${e.category}':'Scheduled recurring • ${e.category}';
+    }
+  }
+
+  Future<bool> _showOneOffEditor({
+    required DateTime initialDate,
+    String initialDirection='out',
+    OneOffTransaction? existing,
+  }) async {
+    final name=TextEditingController(text:existing?.name??'');
+    final amount=TextEditingController(text:existing==null?'':(existing.amountCents.abs()/100).toStringAsFixed(2));
+    var txDate=existing?.date??initialDate;
+    var direction=existing?.direction??initialDirection;
+    var category=existing?.category??(direction=='in'?'Income':'Other');
+    var iconKey=existing?.iconKey??(direction=='in'?'salary':'repeat');
+
+    final saved=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
+        title:Text(existing==null?'Add one-off transaction':'Edit one-off transaction'),
+        content:SizedBox(
+          width:480,
+          child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+            DropdownButtonFormField<String>(
+              value:direction,
+              decoration:const InputDecoration(labelText:'Direction'),
+              items:const[
+                DropdownMenuItem(value:'in',child:Text('Money in')),
+                DropdownMenuItem(value:'out',child:Text('Money out')),
+              ],
+              onChanged:(v){
+                if(v==null)return;
+                setD((){
+                  direction=v;
+                  if(direction=='in'&&category=='Other'){category='Income';iconKey='salary';}
+                });
+              },
+            ),
+            const SizedBox(height:10),
+            TextField(controller:name,decoration:const InputDecoration(labelText:'Description'),autofocus:existing==null),
+            const SizedBox(height:10),
+            TextField(
+              controller:amount,
+              keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),
+              decoration:InputDecoration(
+                labelText:'Amount $_currencySymbol',
+                helperText:'Enter a positive amount. Money Calendar applies ${direction=='in'?'+':'−'} automatically.',
+              ),
+            ),
+            const SizedBox(height:10),
+            Row(children:[
+              Expanded(child:DropdownButtonFormField<String>(
+                value:category,
+                decoration:const InputDecoration(labelText:'Category'),
+                items:[for(final c in _paymentCategories)DropdownMenuItem(value:c,child:Text(c))],
+                onChanged:(v){if(v!=null)setD(()=>category=v);},
+              )),
+              const SizedBox(width:8),
+              Expanded(child:DropdownButtonFormField<String>(
+                value:iconKey,
+                decoration:const InputDecoration(labelText:'Icon'),
+                items:[
+                  for(final e in _paymentIconLabels.entries)
+                    DropdownMenuItem(value:e.key,child:Row(children:[
+                      Icon(_paymentIcon(e.key),size:18),
+                      const SizedBox(width:8),
+                      Flexible(child:Text(e.value,overflow:TextOverflow.ellipsis)),
+                    ]))
+                ],
+                onChanged:(v){if(v!=null)setD(()=>iconKey=v);},
+              )),
+            ]),
+            const SizedBox(height:10),
+            SizedBox(
+              width:double.infinity,
+              child:OutlinedButton.icon(
+                onPressed:()async{
+                  final x=await showDatePicker(
+                    context:dialogContext,
+                    firstDate:DateTime(2000),
+                    lastDate:DateTime(2100),
+                    initialDate:txDate,
+                  );
+                  if(x!=null)setD(()=>txDate=x);
+                },
+                icon:const Icon(Icons.calendar_today),
+                label:Text(_dateText(txDate)),
+              ),
+            ),
+          ])),
+        ),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+          FilledButton(
+            onPressed:(){
+              final value=double.tryParse(amount.text.trim());
+              if(name.text.trim().isEmpty||value==null||value<=0){
+                ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content:Text('Enter a description and an amount greater than zero.')));
+                return;
+              }
+              final tx=OneOffTransaction(
+                id:existing?.id,
+                date:txDate,
+                name:name.text.trim(),
+                amountCents:signedPaymentAmount((value*100).round(),direction),
+                direction:direction,
+                category:category,
+                iconKey:iconKey,
+              );
+              if(existing==null)widget.store.addOneOff(tx);else widget.store.updateOneOff(tx);
+              Navigator.pop(dialogContext,true);
+            },
+            child:Text(existing==null?'Add':'Save'),
+          ),
+        ],
+      )),
+    );
+    name.dispose();
+    amount.dispose();
+    if(saved==true){
+      selectedDayDate=txDate;
+      widget.onChanged();
+      if(mounted)setState((){});
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _deleteOneOff(OneOffTransaction tx) async {
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:Text('Delete ${tx.name}?'),
+        content:const Text('This removes the one-off transaction from the Calendar calculation.'),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+          FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Delete')),
+        ],
+      ),
+    );
+    if(ok!=true||tx.id==null)return;
+    widget.store.deleteOneOff(tx.id!);
+    widget.onChanged();
+    if(mounted)setState((){});
+    if(!mounted)return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content:const Text('Transaction deleted'),
+      action:SnackBarAction(label:'Undo',onPressed:(){
+        widget.store.addOneOff(OneOffTransaction(
+          date:tx.date,name:tx.name,amountCents:tx.amountCents,direction:tx.direction,category:tx.category,iconKey:tx.iconKey,
+        ));
+        widget.onChanged();
+        if(mounted)setState((){});
+      }),
+    ));
+  }
+
+  Future<void> _showAddMenu(DateTime date) async {
+    final action=await showModalBottomSheet<String>(
+      context:context,
+      showDragHandle:true,
+      builder:(sheetContext)=>SafeArea(child:Padding(
+        padding:const EdgeInsets.fromLTRB(12,0,12,16),
+        child:Column(mainAxisSize:MainAxisSize.min,children:[
+          ListTile(
+            leading:const CircleAvatar(child:Icon(Icons.north_east_rounded)),
+            title:const Text('Money out'),
+            subtitle:Text('One-off expense on ${_dateText(date)}'),
+            onTap:()=>Navigator.pop(sheetContext,'out'),
+          ),
+          ListTile(
+            leading:const CircleAvatar(child:Icon(Icons.south_west_rounded)),
+            title:const Text('Money in'),
+            subtitle:Text('One-off income on ${_dateText(date)}'),
+            onTap:()=>Navigator.pop(sheetContext,'in'),
+          ),
+          ListTile(
+            leading:const CircleAvatar(child:Icon(Icons.account_balance_wallet_rounded)),
+            title:const Text('Balance check'),
+            subtitle:Text('Set the real balance for ${_dateText(date)}'),
+            onTap:()=>Navigator.pop(sheetContext,'balance'),
+          ),
+        ]),
+      )),
+    );
+    if(action=='in'||action=='out'){
+      await _showOneOffEditor(initialDate:date,initialDirection:action!);
+    }else if(action=='balance'){
+      widget.onBalanceCheckRequested(date);
     }
   }
 
   Widget _dayDetails(BuildContext context,DayProjection d){
     final start=_startingBalance(d);
     final end=d.closingBalanceCents;
-    final net=start!=null&&end!=null?end-start:null;
+    final movement=dayAdjustmentCents(d);
+    final anchorAdjustment=balanceAnchorAdjustmentCents(d);
+    final anchor=_anchorFor(d.date);
     return Padding(
       padding:const EdgeInsets.all(4),
       child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Text(_dateText(d.date),style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900)),
-        const SizedBox(height:12),
+        Row(children:[
+          Expanded(child:Text(_dateText(d.date),style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900))),
+          IconButton(
+            tooltip:'Add transaction',
+            onPressed:()=>_showAddMenu(d.date),
+            icon:const Icon(Icons.add_circle_outline),
+          ),
+        ]),
+        const SizedBox(height:8),
         Container(
           padding:const EdgeInsets.all(12),
           decoration:BoxDecoration(color:_darkSurface2,borderRadius:BorderRadius.circular(14),border:Border.all(color:_darkBorder)),
@@ -874,42 +1098,96 @@ class _CalendarTabState extends State<_CalendarTab> {
           ]),
         ),
         const SizedBox(height:10),
-        if(d.events.isEmpty)
+        if(d.events.where((e)=>e.kind!='balance_anchor').isEmpty)
           const Padding(
-            padding:EdgeInsets.symmetric(vertical:16),
-            child:Text('No adjustments on this day. The balance carries forward unchanged.',style:TextStyle(color:_darkMuted)),
+            padding:EdgeInsets.symmetric(vertical:12),
+            child:Text('No payments or one-off adjustments on this day.',style:TextStyle(color:_darkMuted)),
           )
         else ...[
-          const Text('Adjustments',style:TextStyle(fontWeight:FontWeight.w900)),
+          const Text('Payments & adjustments',style:TextStyle(fontWeight:FontWeight.w900)),
           const SizedBox(height:4),
-          for(final e in d.events)
+          for(final e in d.events.where((e)=>e.kind!='balance_anchor'))
             ListTile(
               dense:true,
               contentPadding:EdgeInsets.zero,
               leading:Container(
-                width:36,height:36,
+                width:38,height:38,
                 decoration:BoxDecoration(
                   color:(e.amountCents>=0?_darkTeal:_darkCoral).withValues(alpha:0.12),
                   borderRadius:BorderRadius.circular(10),
                 ),
-                child:Icon(_eventIcon(e),size:19,color:e.amountCents>=0?_darkTeal:_darkCoral),
+                child:Icon(_eventIcon(e),size:20,color:e.amountCents>=0?_darkTeal:_darkCoral),
               ),
               title:Text(e.name,style:const TextStyle(fontWeight:FontWeight.w700)),
-              subtitle:Text(_eventKind(e),style:const TextStyle(color:_darkMuted,fontSize:11)),
-              trailing:Text(
-                '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
-                style:TextStyle(color:e.amountCents>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w900),
-              ),
+              subtitle:Text(_eventStatus(e),style:const TextStyle(color:_darkMuted,fontSize:11)),
+              trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+                Text(
+                  '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
+                  style:TextStyle(color:e.amountCents>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w900),
+                ),
+                if(e.kind=='one_off')...[
+                  const SizedBox(width:2),
+                  PopupMenuButton<String>(
+                    padding:EdgeInsets.zero,
+                    tooltip:'Transaction actions',
+                    onSelected:(v)async{
+                      final tx=_oneOffForEvent(e);
+                      if(tx==null)return;
+                      if(v=='edit')await _showOneOffEditor(initialDate:tx.date,existing:tx);
+                      if(v=='delete')await _deleteOneOff(tx);
+                    },
+                    itemBuilder:(context)=>const[
+                      PopupMenuItem(value:'edit',child:Text('Edit')),
+                      PopupMenuItem(value:'delete',child:Text('Delete')),
+                    ],
+                  ),
+                ],
+              ]),
             ),
         ],
         const Divider(height:22),
         Row(children:[
-          const Expanded(child:Text('Net adjustment',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700))),
+          const Expanded(child:Text('Total adjustment',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700))),
           Text(
-            net==null?'—':'${net>=0?'+':''}${_money(net)}',
-            style:TextStyle(color:net==null?Colors.white:(net>=0?_darkTeal:_darkCoral),fontWeight:FontWeight.w900),
+            '${movement>=0?'+':''}${_money(movement)}',
+            style:TextStyle(color:movement>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w900),
           ),
         ]),
+        if(anchor!=null)...[
+          const SizedBox(height:10),
+          Container(
+            padding:const EdgeInsets.all(12),
+            decoration:BoxDecoration(
+              color:_darkCyan.withValues(alpha:0.09),
+              borderRadius:BorderRadius.circular(14),
+              border:Border.all(color:_darkCyan.withValues(alpha:0.55)),
+            ),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              const Row(children:[
+                Icon(Icons.tune_rounded,color:_darkCyan,size:19),
+                SizedBox(width:7),
+                Text('Balance check resets this day',style:TextStyle(fontWeight:FontWeight.w900)),
+              ]),
+              const SizedBox(height:5),
+              Text(
+                'Payments above are shown for context. The saved balance check is the source of truth for this date, so they are not counted again after the reset.',
+                style:const TextStyle(color:_darkMuted,fontSize:11),
+              ),
+              const SizedBox(height:7),
+              Row(children:[
+                const Expanded(child:Text('Saved balance',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700))),
+                Text(_money(anchor.totalCents),style:const TextStyle(color:_darkCyan,fontWeight:FontWeight.w900)),
+              ]),
+              if(anchorAdjustment!=null)Row(children:[
+                const Expanded(child:Text('Reconciliation difference',style:TextStyle(color:_darkMuted,fontSize:11))),
+                Text(
+                  '${anchorAdjustment>=0?'+':''}${_money(anchorAdjustment)}',
+                  style:TextStyle(color:anchorAdjustment>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w800),
+                ),
+              ]),
+            ]),
+          ),
+        ],
         const SizedBox(height:10),
         Container(
           padding:const EdgeInsets.all(13),
@@ -919,11 +1197,24 @@ class _CalendarTabState extends State<_CalendarTab> {
             border:Border.all(color:d.lowBalance?_darkCoral:_darkTeal),
           ),
           child:Row(children:[
-            const Expanded(child:Text('End-of-day total',style:TextStyle(fontWeight:FontWeight.w900))),
+            const Expanded(child:Text('End-of-day balance',style:TextStyle(fontWeight:FontWeight.w900))),
             Text(_money(end),style:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:d.lowBalance?_darkCoral:_darkTeal)),
           ]),
         ),
       ]),
+    );
+  }
+
+  Future<void> _showDayDialog(DayProjection d) async {
+    await showDialog<void>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Day breakdown'),
+        content:SizedBox(width:480,child:SingleChildScrollView(child:_dayDetails(dialogContext,d))),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Close')),
+        ],
+      ),
     );
   }
 
@@ -932,8 +1223,7 @@ class _CalendarTabState extends State<_CalendarTab> {
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
     final currentMonth=selectedMonth.year==now.year&&selectedMonth.month==now.month;
-
-    return ListView(padding:const EdgeInsets.fromLTRB(10,10,10,18),children:[
+    final content=ListView(padding:const EdgeInsets.fromLTRB(10,10,10,86),children:[
       Container(
         padding:const EdgeInsets.all(14),
         decoration:BoxDecoration(color:_darkSurface,borderRadius:BorderRadius.circular(18),border:Border.all(color:_darkBorder)),
@@ -1006,7 +1296,7 @@ class _CalendarTabState extends State<_CalendarTab> {
         physics:const NeverScrollableScrollPhysics(),
         gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount:7,
-          childAspectRatio:wide?1.15:0.72,
+          childAspectRatio:wide?1.02:0.58,
           crossAxisSpacing:4,
           mainAxisSpacing:4,
         ),
@@ -1017,18 +1307,13 @@ class _CalendarTabState extends State<_CalendarTab> {
           final today=sameDay(d.date,now);
           final selected=selectedDayDate!=null&&sameDay(d.date,selectedDayDate!);
           final low=d.lowBalance;
+          final movement=dayAdjustmentCents(d);
+          final hasAnchor=_anchorFor(d.date)!=null;
           return InkWell(
             borderRadius:BorderRadius.circular(12),
             onTap:(){
-              if(wide){setState(()=>selectedDayDate=d.date);return;}
-              showDialog<void>(
-                context:context,
-                builder:(dialogContext)=>AlertDialog(
-                  title:const Text('Day breakdown'),
-                  content:SizedBox(width:430,child:SingleChildScrollView(child:_dayDetails(dialogContext,d))),
-                  actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Close'))],
-                ),
-              );
+              setState(()=>selectedDayDate=d.date);
+              if(!wide)_showDayDialog(d);
             },
             child:Container(
               padding:const EdgeInsets.all(6),
@@ -1045,15 +1330,24 @@ class _CalendarTabState extends State<_CalendarTab> {
                 Row(children:[
                   Text('${d.date.day}',style:TextStyle(fontSize:wide?13:11,fontWeight:FontWeight.w900,color:Colors.white)),
                   const Spacer(),
-                  if(low)const Icon(Icons.circle,size:7,color:_darkCoral),
+                  if(hasAnchor)const Icon(Icons.tune_rounded,size:10,color:_darkCyan),
+                  if(low)...[const SizedBox(width:3),const Icon(Icons.circle,size:7,color:_darkCoral)],
                 ]),
                 const Spacer(),
-                const Text('Total',style:TextStyle(fontSize:7,color:_darkMuted,fontWeight:FontWeight.w700)),
+                const Text('Change',style:TextStyle(fontSize:7,color:_darkMuted,fontWeight:FontWeight.w700)),
+                Text(
+                  '${movement>=0?'+':''}${_money(movement)}',
+                  maxLines:1,
+                  overflow:TextOverflow.ellipsis,
+                  style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?_darkTeal:_darkCoral),
+                ),
+                const SizedBox(height:3),
+                const Text('Balance',style:TextStyle(fontSize:7,color:_darkMuted,fontWeight:FontWeight.w700)),
                 Text(
                   _money(d.closingBalanceCents),
                   maxLines:1,
                   overflow:TextOverflow.ellipsis,
-                  style:TextStyle(fontSize:wide?11:8.5,fontWeight:FontWeight.w900,color:low?_darkCoral:_darkTeal),
+                  style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:low?_darkCoral:Colors.white),
                 ),
               ]),
             ),
@@ -1083,6 +1377,19 @@ class _CalendarTabState extends State<_CalendarTab> {
         ]),
       ),
     ]);
+
+    return Stack(children:[
+      Positioned.fill(child:content),
+      Positioned(
+        right:18,bottom:18,
+        child:FloatingActionButton(
+          heroTag:wide?'calendar_add_wide':'calendar_add',
+          tooltip:'Add',
+          onPressed:()=>_showAddMenu(_defaultAddDate()),
+          child:const Icon(Icons.add),
+        ),
+      ),
+    ]);
   }
 
   @override Widget build(BuildContext context){
@@ -1092,10 +1399,12 @@ class _CalendarTabState extends State<_CalendarTab> {
     return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Expanded(flex:3,child:_calendar(context,wide:true)),
       SizedBox(
-        width:360,
+        width:380,
         child:Card(
           margin:const EdgeInsets.fromLTRB(4,10,10,10),
-          child:selected==null?const Center(child:Text('Select a day')):SingleChildScrollView(padding:const EdgeInsets.all(12),child:_dayDetails(context,selected)),
+          child:selected==null
+            ?const Center(child:Text('Select a day'))
+            :SingleChildScrollView(padding:const EdgeInsets.all(12),child:_dayDetails(context,selected)),
         ),
       ),
     ]);

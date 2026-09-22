@@ -91,6 +91,35 @@ class BackupService {
     }
   }
 
+  static Future<Uri?> exportDiagnosticReport(LocalDatabase store) async {
+    final now=DateTime.now();
+    final integrity=store.verifyIntegrity();
+    final b=StringBuffer()
+      ..writeln('Money Calendar diagnostic report')
+      ..writeln('Generated: ${now.toIso8601String()}')
+      ..writeln('App: v0.5.3 review build')
+      ..writeln('Platform: ${Platform.operatingSystem}')
+      ..writeln('Database size bytes: ${store.databaseSizeBytes}')
+      ..writeln('Database integrity: $integrity')
+      ..writeln('PIN enabled: ${store.pinEnabled}')
+      ..writeln('Screen privacy: ${store.screenPrivacyEnabled}')
+      ..writeln('Theme mode: ${store.themeMode}')
+      ..writeln('Brightness level: ${store.brightnessLevel}')
+      ..writeln('Text size: ${store.textSize}')
+      ..writeln('Layout density: ${store.layoutDensity}')
+      ..writeln('Accent colour: ${store.accentColor}')
+      ..writeln('High contrast: ${store.highContrast}')
+      ..writeln('Reduce animation: ${store.reduceAnimation}')
+      ..writeln('Update channel: ${store.updateChannel}')
+      ..writeln('Backup reminder days: ${store.backupReminderDays}')
+      ..writeln('Last backup: ${store.lastBackupAt?.toIso8601String() ?? 'never'}')
+      ..writeln('Last successful startup: ${store.lastSuccessfulStartup?.toIso8601String() ?? 'unknown'}')
+      ..writeln()
+      ..writeln('This report deliberately excludes financial amounts, account names, transaction names, PIN data and encryption keys.');
+    final bytes=Uint8List.fromList(utf8.encode(b.toString()));
+    return FilePicker.saveFile(fileName:'money-calendar-diagnostics.txt',bytes:bytes);
+  }
+
   static Future<Uri?> exportCsvReport(LocalDatabase store) async {
     String esc(Object? v) {
       final x=(v??'').toString().replaceAll('"','""');

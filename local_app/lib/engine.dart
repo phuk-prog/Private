@@ -563,12 +563,8 @@ ForecastProjection projectForecast({
     }
     final anchor=anchorMap[_key(date)];
     if(anchor!=null){
-      if(balance!=null){
-        final adjustment=anchor.totalCents-balance;
-        if(adjustment!=0){
-          dayEvents.add(MoneyEvent(date,'Balance reconciliation',adjustment,'balance_anchor'));
-        }
-      }
+      final adjustment=balance==null?0:anchor.totalCents-balance;
+      dayEvents.add(MoneyEvent(date,'Balance check',adjustment,'balance_anchor'));
       balance=anchor.totalCents;
     }
     final low=balance!=null&&balance<thresholdCents;
@@ -585,6 +581,13 @@ ForecastProjection projectForecast({
     ));
   }
 
+  final upcoming=<MoneyEvent>[];
+  for(final d in days)upcoming.addAll(d.events);
+  upcoming.sort((a,b){
+    final byDate=a.date.compareTo(b.date);
+    return byDate!=0?byDate:a.name.compareTo(b.name);
+  });
+
   return ForecastProjection(
     start:from,
     end:through,
@@ -598,7 +601,7 @@ ForecastProjection projectForecast({
     moneyOutCents:moneyOut,
     netMovementCents:moneyIn-moneyOut,
     days:days,
-    upcoming:events,
+    upcoming:upcoming,
   );
 }
 

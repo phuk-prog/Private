@@ -206,4 +206,42 @@ void main() {
     );
     expect(debtOutstandingAt(debt,DateTime(2026,3,2)),80000);
   });
+
+  test('forecast uses later balance checks as resets and reports period totals', () {
+    final forecast=projectForecast(
+      start:DateTime(2026,9,22),
+      end:DateTime(2026,9,25),
+      thresholdCents:87000,
+      anchors:[
+        BalanceAnchor(date:DateTime(2026,9,21),totalCents:100000),
+        BalanceAnchor(date:DateTime(2026,9,24),totalCents:90000),
+      ],
+      recurring:const[],
+      oneOffs:[
+        OneOffTransaction(date:DateTime(2026,9,22),name:'Bill',amountCents:-20000),
+        OneOffTransaction(date:DateTime(2026,9,23),name:'Refund',amountCents:5000),
+        OneOffTransaction(date:DateTime(2026,9,24),name:'Food',amountCents:-10000),
+        OneOffTransaction(date:DateTime(2026,9,25),name:'Fuel',amountCents:-5000),
+      ],
+      debts:const[],
+      holidays:<DateTime>{},
+    );
+
+    expect(forecast.openingBalanceCents,100000);
+    expect(forecast.days.map((d)=>d.closingBalanceCents).toList(),[80000,85000,90000,85000]);
+    expect(forecast.closingBalanceCents,85000);
+    expect(forecast.lowestBalanceCents,80000);
+    expect(forecast.lowestBalanceDate,DateTime(2026,9,22));
+    expect(forecast.firstLowBalanceDate,DateTime(2026,9,22));
+    expect(forecast.moneyInCents,5000);
+    expect(forecast.moneyOutCents,35000);
+    expect(forecast.netMovementCents,-30000);
+    expect(forecast.upcoming.any((e)=>e.kind=='balance_anchor'&&sameDay(e.date,DateTime(2026,9,24))),true);
+  });
+
+  test('forecast month range uses the requested rolling period', () {
+    expect(forecastEndForMonths(DateTime(2026,9,22),1),DateTime(2026,10,21));
+    expect(forecastEndForMonths(DateTime(2026,9,22),3),DateTime(2026,12,21));
+    expect(forecastEndForMonths(DateTime(2026,9,22),12),DateTime(2027,9,21));
+  });
 }

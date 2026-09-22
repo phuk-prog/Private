@@ -1146,13 +1146,13 @@ class _RecurringTabState extends State<_RecurringTab> {
   @override void dispose(){name.dispose();amount.dispose();customEvery.dispose();search.dispose();super.dispose();}
 
   void edit(RecurringPayment r){
-    name.text=r.name; amount.text=(r.amountCents/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
+    name.text=r.name; amount.text=(r.amountCents.abs()/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
     setState((){editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;direction=r.direction;category=r.category;iconKey=r.iconKey;});
   }
 
   void duplicate(RecurringPayment r){
-    name.text='${r.name} copy'; amount.text=(r.amountCents/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=r.direction=='in'?'previous_working_day':'next_working_day';customUnit=r.customUnit??'days';startDate=DateTime.now();endDate=r.endDate;});
+    name.text='${r.name} copy'; amount.text=(r.amountCents.abs()/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
+    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=defaultWorkingDayRuleForDirection(r.direction);customUnit=r.customUnit??'days';startDate=DateTime.now();endDate=r.endDate;});
   }
 
   void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}
@@ -1181,7 +1181,7 @@ class _RecurringTabState extends State<_RecurringTab> {
     if(frequency!='monthly'&&startDate==null) return null;
     if((frequency=='custom'||frequency=='other')&&(ce==null||ce<=0)) return null;
     return RecurringPayment(
-      id:editingId,name:name.text.trim(),amountCents:(direction=='in'?1:-1)*(p.abs()*100).round(),
+      id:editingId,name:name.text.trim(),amountCents:signedPaymentAmount((p.abs()*100).round(),direction),
       direction:direction,category:category,iconKey:iconKey,frequency:frequency,
       dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?(startDate??DateTime.now()):startDate,
       endDate:endDate,workingDayRule:rule,customEvery:(frequency=='custom'||frequency=='other')?ce:null,customUnit:(frequency=='custom'||frequency=='other')?customUnit:null,active:editingActive,
@@ -1275,7 +1275,7 @@ class _RecurringTabState extends State<_RecurringTab> {
           ],
           onChanged:(v)=>setState((){
             direction=v!;
-            rule=direction=='in'?'previous_working_day':'next_working_day';
+            rule=defaultWorkingDayRuleForDirection(direction);
             if(category=='Other'&&direction=='in'){category='Income';iconKey='salary';}
           }),
         ),

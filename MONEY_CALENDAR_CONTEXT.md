@@ -328,6 +328,7 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Activity provides a month-by-month chronological timeline for entered/recorded one-offs, preserved recurring occurrences, recorded/extra debt payments, balance corrections, and optional planned future items.
 - Activity supports search plus filters for status (Recorded / Planned / All), category and type (money in, money out, recurring, one-off, debt, balance correction).
 - Monthly Activity totals show recorded money in, recorded money out and net movement. Balance corrections never count as income or spending.
+- Preserved recurring occurrences remain visible in Activity but are excluded from recorded money-in/out totals because frozen recurring history is a schedule snapshot, not yet a user-confirmed actual transaction.
 - Past/current balance corrections are recorded Activity; future-dated balance corrections are classified as planned.
 - Tapping one-offs opens the one-off editor; recurring items open their source rule when it still exists; debt items open their source debt; preserved recurring history remains visible even if its source rule has been deleted.
 - Balance corrections are fully manageable from Activity: users can view stored account figures, edit/replace amounts, change the correction date, replace an existing correction on a target date with confirmation, or delete the correction.

@@ -280,3 +280,16 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - One-off transactions can be edited or deleted from the opened day.
 - Balance check selected from the Calendar opens the Balance screen with the selected date prefilled.
 - These are review-stage development changes; do not treat them as a release until CI and later review milestones are complete.
+
+
+### Recommendation 3 — debt actuals versus projections
+- Debt balances are reduced only by recorded payments, extra payments, or an explicit debt balance correction. A scheduled payment in the past is not assumed to have happened.
+- Debt repayments are split conceptually into recorded history and future projected payments.
+- Record payment stores an actual repayment on or before today.
+- Extra payment stores an actual overpayment and recalculates all later projected payments automatically.
+- Change future payment creates a future payment-rule change from a selected scheduled payment date onward without rewriting recorded history.
+- Update current balance saves a debt-specific balance correction/anchor. That balance becomes the source of truth for that date and recorded repayments are applied strictly after the correction date.
+- Existing legacy repayment overrides dated in the past are treated as recorded history; future legacy overrides remain one-date future overrides.
+- Future debt payments remain capped so the final payment cannot exceed the remaining balance.
+- Debt payoff dates are labelled as estimates using principal only and explicitly exclude future interest and fees until an interest model is implemented.
+- Calendar debt rows distinguish planned debt payments from recorded and extra payments.

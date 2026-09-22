@@ -650,6 +650,8 @@ class LocalDatabase {
   void upsertDebtBalanceAnchor(int debtId, DateTime date, int balanceCents, {String? note}) {
     db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
       [debtId,_date(date),balanceCents,note]);
+    db.execute("UPDATE balance_account_entries SET amount_cents=? WHERE anchor_date=? AND account_id IN (SELECT id FROM balance_accounts WHERE linked_debt_id=? AND active=1)",
+      [-balanceCents.abs(),_date(date),debtId]);
     _audit('update','debt_balance_anchor',debtId.toString());
   }
 
@@ -659,6 +661,7 @@ class LocalDatabase {
   }
 
   void deleteDebt(int id) {
+    db.execute('UPDATE balance_accounts SET linked_debt_id=NULL WHERE linked_debt_id=?',[id]);
     db.execute('DELETE FROM debt_repayments WHERE debt_id=?',[id]);
     db.execute('DELETE FROM debt_payment_changes WHERE debt_id=?',[id]);
     db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=?',[id]);

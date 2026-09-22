@@ -660,6 +660,8 @@ class MoneyCalendarHome extends StatefulWidget {
 class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   late DateTime selectedMonth;
   final GlobalKey<_ReconcileTabState> _balanceKey=GlobalKey<_ReconcileTabState>();
+  final GlobalKey<_RecurringTabState> _recurringKey=GlobalKey<_RecurringTabState>();
+  final GlobalKey<_DebtsTabState> _debtsKey=GlobalKey<_DebtsTabState>();
   int tab = 0;
   MonthProjection? projection;
   bool busy = false;
@@ -692,6 +694,22 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     setState(()=>tab=2);
     WidgetsBinding.instance.addPostFrameCallback((_){
       _balanceKey.currentState?.beginForDate(date);
+    });
+  }
+
+  void _openRecurringSource(int? id){
+    setState(()=>tab=1);
+    if(id==null)return;
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      _recurringKey.currentState?.beginEditById(id);
+    });
+  }
+
+  void _openDebtSource(int? id){
+    setState(()=>tab=3);
+    if(id==null)return;
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      _debtsKey.currentState?.beginEditById(id);
     });
   }
 
@@ -768,12 +786,12 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                     onChanged: _refresh,
                     onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); },
                     onBalanceCheckRequested:_openBalanceCheckFor,
-                    onRecurringRequested:()=>setState(()=>tab=1),
-                    onDebtRequested:()=>setState(()=>tab=3),
+                    onRecurringRequested:_openRecurringSource,
+                    onDebtRequested:_openDebtSource,
                   ),
-                  _RecurringTab(store: widget.store, onChanged: _refresh),
+                  _RecurringTab(key:_recurringKey, store: widget.store, onChanged: _refresh),
                   _ReconcileTab(key:_balanceKey, store: widget.store, onChanged: _refresh),
-                  _DebtsTab(store: widget.store, onChanged: _refresh),
+                  _DebtsTab(key:_debtsKey, store: widget.store, onChanged: _refresh),
                   _SettingsTab(store: widget.store, onImport: _importExcel, onChanged: _refresh, onAppSettingsChanged: widget.onAppSettingsChanged),
                 ]),
       bottomNavigationBar: imported ? NavigationBar(
@@ -821,8 +839,8 @@ class _CalendarTab extends StatefulWidget {
   final ValueChanged<DateTime> onMonthChanged;
   final VoidCallback onChanged;
   final ValueChanged<DateTime> onBalanceCheckRequested;
-  final VoidCallback onRecurringRequested;
-  final VoidCallback onDebtRequested;
+  final ValueChanged<int?> onRecurringRequested;
+  final ValueChanged<int?> onDebtRequested;
   const _CalendarTab({
     required this.store,
     required this.projection,
@@ -1089,11 +1107,11 @@ class _CalendarTabState extends State<_CalendarTab> {
       return;
     }
     if(e.kind=='debt_repayment'||e.kind=='debt_recorded'||e.kind=='debt_extra'){
-      widget.onDebtRequested();
+      widget.onDebtRequested(e.sourceId);
       return;
     }
     if(e.kind=='recurring'||e.kind=='actual_recurring'){
-      widget.onRecurringRequested();
+      widget.onRecurringRequested(e.sourceId);
       return;
     }
   }
@@ -1870,10 +1888,19 @@ IconData _paymentIcon(String key){
 class _RecurringTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onChanged;
-  const _RecurringTab({required this.store, required this.onChanged});
+  const _RecurringTab({super.key, required this.store, required this.onChanged});
   @override State<_RecurringTab> createState() => _RecurringTabState();
 }
 class _RecurringTabState extends State<_RecurringTab> {
+  void beginEditById(int id){
+    for(final r in widget.store.recurringPayments()){
+      if(r.id==id){
+        edit(r);
+        return;
+      }
+    }
+  }
+
   final name=TextEditingController(), amount=TextEditingController(), customEvery=TextEditingController(text:'1'), search=TextEditingController();
   int dueDay=1;
   String frequency='monthly', rule='next_working_day', customUnit='days', sortBy='next';
@@ -2521,10 +2548,19 @@ class _ReconcileTabState extends State<_ReconcileTab>{
 
 class _DebtsTab extends StatefulWidget{
   final LocalDatabase store; final VoidCallback onChanged;
-  const _DebtsTab({required this.store, required this.onChanged});
+  const _DebtsTab({super.key, required this.store, required this.onChanged});
   @override State<_DebtsTab> createState()=>_DebtsTabState();
 }
 class _DebtsTabState extends State<_DebtsTab>{
+  void beginEditById(int id){
+    for(final d in widget.store.debts()){
+      if(d.id==id){
+        editDebt(d);
+        return;
+      }
+    }
+  }
+
   final name=TextEditingController(), total=TextEditingController(), payment=TextEditingController();
   String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
 

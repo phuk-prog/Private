@@ -462,12 +462,17 @@ List<MoneyEvent> activityEvents({
   return out;
 }
 
+bool activityEventCountsAsRecordedMovement(MoneyEvent event,DateTime asOf) {
+  if(event.kind=='balance_anchor'||event.kind=='actual_recurring')return false;
+  return !activityEventIsPlanned(event,asOf);
+}
+
 int activityRecordedMoneyInCents(List<MoneyEvent> events,DateTime asOf) =>
-    events.where((e)=>e.kind!='balance_anchor'&&!activityEventIsPlanned(e,asOf)&&e.amountCents>0)
+    events.where((e)=>activityEventCountsAsRecordedMovement(e,asOf)&&e.amountCents>0)
       .fold<int>(0,(sum,e)=>sum+e.amountCents);
 
 int activityRecordedMoneyOutCents(List<MoneyEvent> events,DateTime asOf) =>
-    events.where((e)=>e.kind!='balance_anchor'&&!activityEventIsPlanned(e,asOf)&&e.amountCents<0)
+    events.where((e)=>activityEventCountsAsRecordedMovement(e,asOf)&&e.amountCents<0)
       .fold<int>(0,(sum,e)=>sum+e.amountCents.abs());
 
 int? balanceAtEndOfDay({

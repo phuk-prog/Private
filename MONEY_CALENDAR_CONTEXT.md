@@ -259,3 +259,24 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - If a later balance anchor exists on that date, it resets the running balance in accordance with the core financial rules.
 - Days with no financial movement still show their end-of-day balance total.
 - Low-balance styling must not replace or hide the day total.
+
+
+## Approved recommendation batches (22 Sep 2026)
+
+### Recommendation 1 — payment/transaction foundation
+- Recurring payments explicitly store Money in / Money out.
+- Users enter positive amounts; the app applies the sign automatically.
+- Default working-day rule is previous working day for Money in and next working day for Money out; users may override it per payment.
+- Recurring payments store category and user-selectable icon metadata.
+- Past recurring occurrences are frozen before later recurring-rule edits, pause/resume changes or deletion so historical occurrences are not silently rewritten by later schedule changes.
+- Frozen recurring occurrences remain part of Calendar projection even if the live recurring rule is later removed.
+
+### Recommendation 2 — Calendar as the complete day-by-day planning screen
+- Every Calendar day shows both the total payment adjustment for the date and the end-of-day balance.
+- Balance-check reconciliation is shown separately from ordinary payment movement; a balance check remains the source of truth and resets the running balance for that date.
+- Opening a day shows starting balance, payment/adjustment rows, planned/recorded state, category/icon metadata, total adjustment, any balance-check reset information, and ending balance.
+- The Calendar Add action offers Money out, Money in and Balance check.
+- One-off income/expense can be added directly from a Calendar date using positive amount entry with automatic sign, category and icon.
+- One-off transactions can be edited or deleted from the opened day.
+- Balance check selected from the Calendar opens the Balance screen with the selected date prefilled.
+- These are review-stage development changes; do not treat them as a release until CI and later review milestones are complete.

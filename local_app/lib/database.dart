@@ -267,11 +267,7 @@ class LocalDatabase {
     _addColumnIfMissing('debts','custom_every','INTEGER');
     _addColumnIfMissing('debts','custom_unit','TEXT');
 
-    db.execute("INSERT INTO balance_accounts(name,account_type,account_kind,active) SELECT e.account_name,e.account_type,CASE WHEN e.account_type IN ('credit_card','loan','liability','other_liability') THEN 'liability' ELSE 'cash' END,1 FROM balance_account_entries e WHERE NOT EXISTS (SELECT 1 FROM balance_accounts a WHERE a.name=e.account_name AND a.account_type=e.account_type) GROUP BY e.account_name,e.account_type");
-    db.execute("UPDATE balance_account_entries SET account_id=(SELECT a.id FROM balance_accounts a WHERE a.name=balance_account_entries.account_name AND a.account_type=balance_account_entries.account_type ORDER BY a.id LIMIT 1) WHERE account_id IS NULL");
-    db.execute("UPDATE balance_account_entries SET account_kind=CASE WHEN account_type IN ('credit_card','loan','liability','other_liability') THEN 'liability' ELSE 'cash' END");
-    // Calendar anchors now represent available cash when itemised account history exists.
-    db.execute("UPDATE balance_anchors SET total_cents=COALESCE((SELECT SUM(CASE WHEN e.account_kind='cash' THEN e.amount_cents ELSE 0 END) FROM balance_account_entries e WHERE e.anchor_date=balance_anchors.anchor_date),total_cents) WHERE EXISTS (SELECT 1 FROM balance_account_entries e WHERE e.anchor_date=balance_anchors.anchor_date)");
+    _backfillPersistentBalanceAccounts();
 
     // Keep lookups fast as history grows and prevent duplicate debt overrides.
     db.execute('DELETE FROM debt_repayments WHERE id NOT IN (SELECT MAX(id) FROM debt_repayments GROUP BY debt_id,payment_date)');
@@ -291,6 +287,13 @@ class LocalDatabase {
     db.execute('CREATE INDEX IF NOT EXISTS idx_debt_change_date ON debt_payment_changes(effective_date)');
     db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_anchor_unique ON debt_balance_anchors(debt_id,anchor_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_debt_anchor_date ON debt_balance_anchors(anchor_date)');
+  }
+
+  void _backfillPersistentBalanceAccounts() {
+    db.execute("INSERT INTO balance_accounts(name,account_type,account_kind,active) SELECT e.account_name,e.account_type,CASE WHEN e.account_type IN ('credit_card','loan','liability','other_liability') THEN 'liability' ELSE 'cash' END,1 FROM balance_account_entries e WHERE NOT EXISTS (SELECT 1 FROM balance_accounts a WHERE a.name=e.account_name AND a.account_type=e.account_type) GROUP BY e.account_name,e.account_type");
+    db.execute("UPDATE balance_account_entries SET account_id=(SELECT a.id FROM balance_accounts a WHERE a.name=balance_account_entries.account_name AND a.account_type=balance_account_entries.account_type ORDER BY a.id LIMIT 1) WHERE account_id IS NULL");
+    db.execute("UPDATE balance_account_entries SET account_kind=CASE WHEN account_type IN ('credit_card','loan','liability','other_liability') THEN 'liability' ELSE 'cash' END");
+    db.execute("UPDATE balance_anchors SET total_cents=COALESCE((SELECT SUM(CASE WHEN e.account_kind='cash' THEN e.amount_cents ELSE 0 END) FROM balance_account_entries e WHERE e.anchor_date=balance_anchors.anchor_date),total_cents) WHERE EXISTS (SELECT 1 FROM balance_account_entries e WHERE e.anchor_date=balance_anchors.anchor_date)");
   }
 
   void _addColumnIfMissing(String table, String column, String definition) {
@@ -710,6 +713,7 @@ class LocalDatabase {
       ]) {
         _copyCommonColumnsFrom(restoreDb,table);
       }
+      _backfillPersistentBalanceAccounts();
 
       final sourceSettings=restoreDb.select('PRAGMA table_info(settings)').map((r)=>r['name'].toString()).toSet();
       final restorable=<String>[

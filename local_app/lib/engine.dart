@@ -495,6 +495,113 @@ MonthProjection projectMonth({
   );
 }
 
+DateTime forecastEndForMonths(DateTime start,int months) {
+  final firstOfTarget=DateTime(start.year,start.month+months,1);
+  final targetLast=lastDayOfMonth(firstOfTarget.year,firstOfTarget.month);
+  final targetDay=start.day.clamp(1,targetLast.day).toInt();
+  return DateTime(firstOfTarget.year,firstOfTarget.month,targetDay).subtract(const Duration(days:1));
+}
+
+ForecastProjection projectForecast({
+  required DateTime start,
+  required DateTime end,
+  required int thresholdCents,
+  required List<BalanceAnchor> anchors,
+  required List<RecurringPayment> recurring,
+  required List<OneOffTransaction> oneOffs,
+  required List<Debt> debts,
+  List<PaymentOccurrence> paymentOccurrences = const [],
+  required Set<DateTime> holidays,
+}) {
+  final from=day(start);
+  final through=day(end);
+  final opening=balanceAtEndOfDay(
+    target:from.subtract(const Duration(days:1)),
+    anchors:anchors,
+    recurring:recurring,
+    oneOffs:oneOffs,
+    debts:debts,
+    paymentOccurrences:paymentOccurrences,
+    holidays:holidays,
+  );
+  final events=generateEvents(
+    recurring:recurring,
+    oneOffs:oneOffs,
+    debts:debts,
+    paymentOccurrences:paymentOccurrences,
+    holidays:holidays,
+    start:from,
+    end:through,
+  );
+  final byDay=<String,List<MoneyEvent>>{};
+  for(final e in events){
+    byDay.putIfAbsent(_key(e.date),()=>[]).add(e);
+  }
+  final anchorMap=<String,BalanceAnchor>{
+    for(final a in anchors.where((a)=>!a.date.isBefore(from)&&!a.date.isAfter(through)))
+      _keyForAnchor(a):a,
+  };
+
+  int moneyIn=0,moneyOut=0;
+  for(final e in events){
+    if(e.amountCents>=0)moneyIn+=e.amountCents;else moneyOut+=e.amountCents.abs();
+  }
+
+  int? balance=opening;
+  int? lowest;
+  DateTime? lowestDate;
+  DateTime? firstLow;
+  final days=<DayProjection>[];
+  for(var date=from;!date.isAfter(through);date=date.add(const Duration(days:1))){
+    final dayEvents=[...?byDay[_key(date)]];
+    if(balance!=null){
+      var current=balance;
+      for(final event in dayEvents){
+        current=current!+event.amountCents;
+      }
+      balance=current;
+    }
+    final anchor=anchorMap[_key(date)];
+    if(anchor!=null){
+      if(balance!=null){
+        final adjustment=anchor.totalCents-balance;
+        if(adjustment!=0){
+          dayEvents.add(MoneyEvent(date,'Balance reconciliation',adjustment,'balance_anchor'));
+        }
+      }
+      balance=anchor.totalCents;
+    }
+    final low=balance!=null&&balance<thresholdCents;
+    if(low&&firstLow==null)firstLow=date;
+    if(balance!=null&&(lowest==null||balance<lowest)){
+      lowest=balance;
+      lowestDate=date;
+    }
+    days.add(DayProjection(
+      date:date,
+      closingBalanceCents:balance,
+      events:dayEvents,
+      lowBalance:low,
+    ));
+  }
+
+  return ForecastProjection(
+    start:from,
+    end:through,
+    openingBalanceCents:opening,
+    closingBalanceCents:balance,
+    lowestBalanceCents:lowest,
+    lowestBalanceDate:lowestDate,
+    firstLowBalanceDate:firstLow,
+    thresholdCents:thresholdCents,
+    moneyInCents:moneyIn,
+    moneyOutCents:moneyOut,
+    netMovementCents:moneyIn-moneyOut,
+    days:days,
+    upcoming:events,
+  );
+}
+
 int dayAdjustmentCents(DayProjection d) =>
     d.events.where((e)=>e.kind!='balance_anchor').fold<int>(0,(sum,e)=>sum+e.amountCents);
 

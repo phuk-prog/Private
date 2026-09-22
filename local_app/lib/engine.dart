@@ -1,6 +1,12 @@
 import 'models.dart';
 
 DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+String defaultWorkingDayRuleForDirection(String direction) =>
+    direction == 'in' ? 'previous_working_day' : 'next_working_day';
+
+int signedPaymentAmount(int amountCents, String direction) =>
+    direction == 'in' ? amountCents.abs() : -amountCents.abs();
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);
 DateTime addMonths(DateTime d, int months) {
   final first = DateTime(d.year, d.month + months, 1);

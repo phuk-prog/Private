@@ -350,4 +350,39 @@ void main() {
     expect(account.linkedDebtId,isNull);
     expect(store.debts(),isEmpty);
   });
+
+  test('balance correction replace and delete preserve saved accounts', () {
+    final debtId=store.insertDebt('Card debt',90000,10000,paymentStartDate:DateTime(2026,10,1));
+    final cashId=store.insertBalanceAccount(const FinanceAccount(
+      name:'Current',accountType:'current',accountKind:'cash',
+    ));
+    final cardId=store.insertBalanceAccount(FinanceAccount(
+      name:'Card',accountType:'credit_card',accountKind:'liability',linkedDebtId:debtId,
+    ));
+    final oldDate=DateTime(2026,9,20);
+    final newDate=DateTime(2026,9,22);
+    store.saveBalanceCheck(oldDate,[
+      BalanceAccountEntry(accountId:cashId,date:oldDate,accountType:'current',accountName:'Current',accountKind:'cash',amountCents:150000),
+      BalanceAccountEntry(accountId:cardId,date:oldDate,accountType:'credit_card',accountName:'Card',accountKind:'liability',amountCents:-70000),
+    ]);
+
+    store.replaceBalanceCheck(oldDate,newDate,[
+      BalanceAccountEntry(accountId:cashId,date:newDate,accountType:'current',accountName:'Current',accountKind:'cash',amountCents:165000),
+      BalanceAccountEntry(accountId:cardId,date:newDate,accountType:'credit_card',accountName:'Card',accountKind:'liability',amountCents:-65000),
+    ]);
+
+    expect(store.hasAnchorOn(oldDate),false);
+    expect(store.accountEntriesForDate(oldDate),isEmpty);
+    expect(store.hasAnchorOn(newDate),true);
+    expect(store.anchors().single.totalCents,165000);
+    expect(store.liabilitiesForDate(newDate),65000);
+    expect(store.debts().single.balanceAnchors.single.date,newDate);
+    expect(store.debts().single.balanceAnchors.single.balanceCents,65000);
+
+    store.deleteBalanceCheck(newDate);
+    expect(store.anchors(),isEmpty);
+    expect(store.accountEntriesForDate(newDate),isEmpty);
+    expect(store.debts().single.balanceAnchors,isEmpty);
+    expect(store.balanceAccounts().length,2);
+  });
 }

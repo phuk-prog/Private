@@ -260,10 +260,16 @@ class LocalDatabase {
     _addColumnIfMissing('one_off_transactions','category',"TEXT NOT NULL DEFAULT 'Other'");
     _addColumnIfMissing('one_off_transactions','icon_key',"TEXT NOT NULL DEFAULT 'repeat'");
     db.execute("UPDATE one_off_transactions SET direction=CASE WHEN amount_cents>=0 THEN 'in' ELSE 'out' END");
+    _addColumnIfMissing('balance_account_entries','account_id','INTEGER');
+    _addColumnIfMissing('balance_account_entries','account_kind',"TEXT NOT NULL DEFAULT 'cash'");
     _addColumnIfMissing('debts','payment_frequency',"TEXT NOT NULL DEFAULT 'monthly'");
     _addColumnIfMissing('debts','payment_start_date','TEXT');
     _addColumnIfMissing('debts','custom_every','INTEGER');
     _addColumnIfMissing('debts','custom_unit','TEXT');
+
+    db.execute("INSERT INTO balance_accounts(name,account_type,account_kind,active) SELECT e.account_name,e.account_type,CASE WHEN e.account_type IN ('credit_card','loan','liability','other_liability') THEN 'liability' ELSE 'cash' END,1 FROM balance_account_entries e WHERE NOT EXISTS (SELECT 1 FROM balance_accounts a WHERE a.name=e.account_name AND a.account_type=e.account_type) GROUP BY e.account_name,e.account_type");
+    db.execute("UPDATE balance_account_entries SET account_id=(SELECT a.id FROM balance_accounts a WHERE a.name=balance_account_entries.account_name AND a.account_type=balance_account_entries.account_type ORDER BY a.id LIMIT 1) WHERE account_id IS NULL");
+    db.execute("UPDATE balance_account_entries SET account_kind=CASE WHEN account_type IN ('credit_card','loan','liability','other_liability') THEN 'liability' ELSE 'cash' END");
 
     // Keep lookups fast as history grows and prevent duplicate debt overrides.
     db.execute('DELETE FROM debt_repayments WHERE id NOT IN (SELECT MAX(id) FROM debt_repayments GROUP BY debt_id,payment_date)');
@@ -273,6 +279,9 @@ class LocalDatabase {
     db.execute('CREATE INDEX IF NOT EXISTS idx_one_off_date ON one_off_transactions(transaction_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_anchor_date ON balance_anchors(anchor_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_account_anchor_date ON balance_account_entries(anchor_date)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_balance_accounts_active ON balance_accounts(active,name)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_balance_entry_account ON balance_account_entries(account_id,anchor_date)');
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_balance_accounts_linked_debt ON balance_accounts(linked_debt_id) WHERE linked_debt_id IS NOT NULL AND active=1");
     db.execute('CREATE INDEX IF NOT EXISTS idx_debt_active ON debts(active)');
     db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_payment_unique ON debt_repayments(debt_id,payment_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_debt_payment_date ON debt_repayments(payment_date)');

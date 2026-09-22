@@ -128,8 +128,37 @@ class OneOffTransaction {
   final DateTime date;
   final String name;
   final int amountCents;
+  final String direction;
+  final String category;
+  final String iconKey;
 
-  const OneOffTransaction({this.id, required this.date, required this.name, required this.amountCents});
+  const OneOffTransaction({
+    this.id,
+    required this.date,
+    required this.name,
+    required this.amountCents,
+    String? direction,
+    this.category = 'Other',
+    this.iconKey = 'repeat',
+  }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
+
+  OneOffTransaction copyWith({
+    int? id,
+    DateTime? date,
+    String? name,
+    int? amountCents,
+    String? direction,
+    String? category,
+    String? iconKey,
+  }) => OneOffTransaction(
+    id:id ?? this.id,
+    date:date ?? this.date,
+    name:name ?? this.name,
+    amountCents:amountCents ?? this.amountCents,
+    direction:direction ?? this.direction,
+    category:category ?? this.category,
+    iconKey:iconKey ?? this.iconKey,
+  );
 }
 
 class DebtRepayment {
@@ -188,8 +217,19 @@ class MoneyEvent {
   final String name;
   final int amountCents;
   final String kind;
+  final int? sourceId;
+  final String category;
+  final String iconKey;
 
-  const MoneyEvent(this.date, this.name, this.amountCents, this.kind);
+  const MoneyEvent(
+    this.date,
+    this.name,
+    this.amountCents,
+    this.kind, {
+    this.sourceId,
+    this.category = 'Other',
+    this.iconKey = 'repeat',
+  });
 }
 
 class DayProjection {

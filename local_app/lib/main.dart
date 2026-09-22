@@ -863,7 +863,7 @@ class _CalendarTabState extends State<_CalendarTab> {
   String activitySearch='';
   String activityFilter='all';
   String activityCategory='All';
-  bool activityIncludePlanned=false;
+  String activityStatus='recorded';
 
   DayProjection? _selectedDay(){
     if(selectedDayDate!=null){

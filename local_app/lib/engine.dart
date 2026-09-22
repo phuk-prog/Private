@@ -174,7 +174,8 @@ List<MoneyEvent> recurringOccurrences(
       final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
       if (!actual.isBefore(day(start)) && !actual.isAfter(day(end)) &&
           (rule.startDate == null || !actual.isBefore(day(rule.startDate!))) &&
-          (rule.endDate == null || !actual.isAfter(day(rule.endDate!)))) {
+          (rule.endDate == null || !actual.isAfter(day(rule.endDate!))) &&
+          (rule.frozenThrough == null || actual.isAfter(day(rule.frozenThrough!)))) {
         out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring'));
       }
       cursor = DateTime(cursor.year, cursor.month + 1, 1);
@@ -188,7 +189,8 @@ List<MoneyEvent> recurringOccurrences(
   while (!base.isAfter(day(end).add(const Duration(days: 31))) && guard++ < 20000) {
     final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
     if (!actual.isBefore(day(start)) && !actual.isAfter(day(end)) &&
-        (rule.endDate == null || !actual.isAfter(day(rule.endDate!)))) {
+        (rule.endDate == null || !actual.isAfter(day(rule.endDate!))) &&
+        (rule.frozenThrough == null || actual.isAfter(day(rule.frozenThrough!)))) {
       out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring'));
     }
     base = advanceFrequency(base, frequency, customEvery: rule.customEvery, customUnit: rule.customUnit);
@@ -248,6 +250,7 @@ List<MoneyEvent> generateEvents({
   required List<RecurringPayment> recurring,
   required List<OneOffTransaction> oneOffs,
   required List<Debt> debts,
+  List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
   required DateTime start,
   required DateTime end,
@@ -259,6 +262,11 @@ List<MoneyEvent> generateEvents({
   for (final tx in oneOffs) {
     if (!tx.date.isBefore(day(start)) && !tx.date.isAfter(day(end))) {
       out.add(MoneyEvent(day(tx.date), tx.name, tx.amountCents, 'one_off'));
+    }
+  }
+  for (final occurrence in paymentOccurrences) {
+    if (!occurrence.date.isBefore(day(start)) && !occurrence.date.isAfter(day(end))) {
+      out.add(MoneyEvent(day(occurrence.date), occurrence.name, occurrence.amountCents, 'actual_recurring'));
     }
   }
   out.addAll(debtRepaymentEvents(debts, start, end));
@@ -275,6 +283,7 @@ int? balanceAtEndOfDay({
   required List<RecurringPayment> recurring,
   required List<OneOffTransaction> oneOffs,
   required List<Debt> debts,
+  List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
 }) {
   final candidates = anchors.where((a) => !a.date.isAfter(day(target))).toList()
@@ -291,6 +300,7 @@ int? balanceAtEndOfDay({
         recurring: recurring,
         oneOffs: oneOffs,
         debts: debts,
+        paymentOccurrences: paymentOccurrences,
         holidays: holidays,
         start: segmentStart,
         end: anchor.date,
@@ -307,6 +317,7 @@ int? balanceAtEndOfDay({
       recurring: recurring,
       oneOffs: oneOffs,
       debts: debts,
+      paymentOccurrences: paymentOccurrences,
       holidays: holidays,
       start: segmentStart,
       end: day(target),
@@ -325,6 +336,7 @@ MonthProjection projectMonth({
   required List<RecurringPayment> recurring,
   required List<OneOffTransaction> oneOffs,
   required List<Debt> debts,
+  List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
 }) {
   final start = DateTime(year, month, 1);
@@ -335,12 +347,14 @@ MonthProjection projectMonth({
     recurring: recurring,
     oneOffs: oneOffs,
     debts: debts,
+    paymentOccurrences: paymentOccurrences,
     holidays: holidays,
   );
   final events = generateEvents(
     recurring: recurring,
     oneOffs: oneOffs,
     debts: debts,
+    paymentOccurrences: paymentOccurrences,
     holidays: holidays,
     start: start,
     end: end,

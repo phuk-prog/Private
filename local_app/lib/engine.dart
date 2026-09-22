@@ -204,48 +204,122 @@ List<MoneyEvent> recurringOccurrences(
   return out;
 }
 
-List<DebtPaymentProjection> allDebtPayments(Debt debt) {
-  if (!debt.active || debt.defaultPaymentCents <= 0 || debt.originalBalanceCents <= 0) return const [];
-  final overrides = <String, DebtRepayment>{for (final p in debt.repayments) _key(p.date): p};
-  final out = <DebtPaymentProjection>[];
-  var remaining = debt.originalBalanceCents;
-  var date = day(debt.paymentStartDate);
-  var guard = 0;
-  while (remaining > 0 && guard++ < 2000) {
-    final override = overrides[_key(date)];
-    final wanted = override?.amountCents ?? debt.defaultPaymentCents;
-    final amount = wanted.clamp(0, remaining).toInt();
-    out.add(DebtPaymentProjection(date: date, amountCents: amount, overridden: override != null));
-    remaining -= amount;
-    date = advanceFrequency(date, debt.paymentFrequency, customEvery: debt.customEvery, customUnit: debt.customUnit);
+bool _isRecordedDebtPayment(DebtRepayment payment, DateTime asOf) {
+  if(payment.isRecorded)return !payment.date.isAfter(day(asOf));
+  // Legacy "override" rows represented an entered actual amount for a past payment.
+  return payment.status=='override' && !payment.date.isAfter(day(asOf));
+}
+
+List<DebtRepayment> recordedDebtPayments(Debt debt, DateTime asOf) {
+  final items=debt.repayments.where((p)=>_isRecordedDebtPayment(p,asOf)).toList()
+    ..sort((a,b)=>a.date.compareTo(b.date));
+  return items;
+}
+
+DebtBalanceAnchor? latestDebtBalanceAnchor(Debt debt, DateTime asOf) {
+  final anchors=debt.balanceAnchors.where((a)=>!a.date.isAfter(day(asOf))).toList()
+    ..sort((a,b)=>a.date.compareTo(b.date));
+  return anchors.isEmpty?null:anchors.last;
+}
+
+int debtOutstandingAt(Debt debt, DateTime asOf) {
+  final anchor=latestDebtBalanceAnchor(debt,asOf);
+  var outstanding=anchor?.balanceCents ?? debt.originalBalanceCents;
+  final after=anchor?.date;
+  for(final p in recordedDebtPayments(debt,asOf)){
+    if(after!=null&&!p.date.isAfter(day(after)))continue;
+    outstanding=(outstanding-p.amountCents).clamp(0,1<<62).toInt();
+  }
+  return outstanding;
+}
+
+int _scheduledDebtPaymentCents(Debt debt, DateTime date, DateTime asOf) {
+  var amount=debt.defaultPaymentCents;
+  final changes=debt.paymentChanges.where((c)=>!c.effectiveDate.isAfter(day(date))).toList()
+    ..sort((a,b)=>a.effectiveDate.compareTo(b.effectiveDate));
+  if(changes.isNotEmpty)amount=changes.last.paymentCents;
+
+  // Preserve future one-date overrides created by older app versions.
+  for(final p in debt.repayments){
+    if((p.status=='override'||p.status=='planned_override')&&p.date.isAfter(day(asOf))&&sameDay(p.date,date)){
+      amount=p.amountCents;
+    }
+  }
+  return amount;
+}
+
+DateTime _nextDebtScheduleDate(Debt debt, DateTime asOf) {
+  var date=day(debt.paymentStartDate);
+  var guard=0;
+  while(!date.isAfter(day(asOf))&&guard++<20000){
+    date=advanceFrequency(date,debt.paymentFrequency,customEvery:debt.customEvery,customUnit:debt.customUnit);
+  }
+  return date;
+}
+
+List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
+  if(!debt.active)return const [];
+  var remaining=debtOutstandingAt(debt,asOf);
+  if(remaining<=0)return const [];
+  final out=<DebtPaymentProjection>[];
+  var date=_nextDebtScheduleDate(debt,asOf);
+  var guard=0;
+  while(remaining>0&&guard++<2000){
+    final wanted=_scheduledDebtPaymentCents(debt,date,asOf);
+    if(wanted<=0)break;
+    final amount=wanted.clamp(0,remaining).toInt();
+    final changed=debt.paymentChanges.any((c)=>!c.effectiveDate.isAfter(date)) ||
+        debt.repayments.any((p)=>(p.status=='override'||p.status=='planned_override')&&sameDay(p.date,date)&&p.date.isAfter(day(asOf)));
+    out.add(DebtPaymentProjection(date:date,amountCents:amount,overridden:changed));
+    remaining-=amount;
+    date=advanceFrequency(date,debt.paymentFrequency,customEvery:debt.customEvery,customUnit:debt.customUnit);
   }
   return out;
 }
 
+// Compatibility helper: allDebtPayments now means the future plan from the chosen as-of date.
+List<DebtPaymentProjection> allDebtPayments(Debt debt,{DateTime? asOf}) =>
+    plannedDebtPayments(debt,asOf??DateTime.now());
+
 DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
-  final schedule = allDebtPayments(debt);
-  var outstanding = debt.originalBalanceCents;
-  final future = <DebtPaymentProjection>[];
-  for (final p in schedule) {
-    if (!p.date.isAfter(day(asOf))) {
-      outstanding = (outstanding - p.amountCents).clamp(0, debt.originalBalanceCents).toInt();
-    } else {
-      future.add(p);
-    }
-  }
+  final outstanding=debtOutstandingAt(debt,asOf);
+  final future=plannedDebtPayments(debt,asOf);
   return DebtPayoffProjection(
-    outstandingCents: outstanding,
-    futurePayments: future,
-    payoffDate: schedule.isEmpty ? null : schedule.last.date,
+    outstandingCents:outstanding,
+    futurePayments:future,
+    payoffDate:outstanding==0?day(asOf):(future.isEmpty?null:future.last.date),
   );
 }
 
 List<MoneyEvent> debtRepaymentEvents(List<Debt> debts, DateTime start, DateTime end) {
-  final out = <MoneyEvent>[];
-  for (final debt in debts.where((d) => d.active)) {
-    for (final p in allDebtPayments(debt)) {
-      if (!p.date.isBefore(day(start)) && !p.date.isAfter(day(end)) && p.amountCents > 0) {
-        out.add(MoneyEvent(p.date, debt.name, -p.amountCents, 'debt_repayment',category:'Debt',iconKey:'debt'));
+  final out=<MoneyEvent>[];
+  final asOf=day(DateTime.now());
+  for(final debt in debts){
+    for(final p in recordedDebtPayments(debt,asOf)){
+      if(!p.date.isBefore(day(start))&&!p.date.isAfter(day(end))&&p.amountCents>0){
+        out.add(MoneyEvent(
+          p.date,
+          debt.name,
+          -p.amountCents,
+          p.isExtra?'debt_extra':'debt_recorded',
+          sourceId:debt.id,
+          category:'Debt',
+          iconKey:'debt',
+        ));
+      }
+    }
+    if(!debt.active)continue;
+    for(final p in plannedDebtPayments(debt,asOf)){
+      if(!p.date.isBefore(day(start))&&!p.date.isAfter(day(end))&&p.amountCents>0){
+        out.add(MoneyEvent(
+          p.date,
+          debt.name,
+          -p.amountCents,
+          'debt_repayment',
+          sourceId:debt.id,
+          category:'Debt',
+          iconKey:'debt',
+        ));
       }
     }
   }

@@ -681,6 +681,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         recurring: widget.store.recurringPayments(),
         oneOffs: widget.store.oneOffs(),
         debts: widget.store.debts(),
+        paymentOccurrences: widget.store.paymentOccurrences(),
         holidays: holidaysForRange(DateTime(selectedMonth.year,selectedMonth.month,1),DateTime(selectedMonth.year,selectedMonth.month+1,0),widget.store.region,widget.store.holidays()),
       );
     });
@@ -839,6 +840,7 @@ class _CalendarTabState extends State<_CalendarTab> {
       case 'balance_anchor': return 'Balance adjustment';
       case 'debt_repayment': return 'Debt repayment';
       case 'one_off': return 'One-off transaction';
+      case 'actual_recurring': return 'Recorded recurring payment';
       default: return 'Recurring payment';
     }
   }
@@ -1099,6 +1101,26 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(width: 150, child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label), Text(value, style: Theme.of(context).textTheme.titleLarge)]))));
 }
 
+IconData _paymentIcon(String key){
+  switch(key){
+    case 'salary': return Icons.work_rounded;
+    case 'home': return Icons.home_rounded;
+    case 'electricity': return Icons.bolt_rounded;
+    case 'wifi': return Icons.wifi_rounded;
+    case 'phone': return Icons.phone_android_rounded;
+    case 'car': return Icons.directions_car_rounded;
+    case 'groceries': return Icons.shopping_basket_rounded;
+    case 'streaming': return Icons.play_circle_fill_rounded;
+    case 'insurance': return Icons.shield_rounded;
+    case 'savings': return Icons.savings_rounded;
+    case 'health': return Icons.health_and_safety_rounded;
+    case 'education': return Icons.school_rounded;
+    case 'subscription': return Icons.subscriptions_rounded;
+    case 'debt': return Icons.credit_card_rounded;
+    default: return Icons.repeat_rounded;
+  }
+}
+
 class _RecurringTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onChanged;
@@ -1108,25 +1130,32 @@ class _RecurringTab extends StatefulWidget {
 class _RecurringTabState extends State<_RecurringTab> {
   final name=TextEditingController(), amount=TextEditingController(), customEvery=TextEditingController(text:'1'), search=TextEditingController();
   int dueDay=1;
-  String frequency='monthly', rule='exact', customUnit='days', sortBy='next';
+  String frequency='monthly', rule='next_working_day', customUnit='days', sortBy='next';
+  String direction='out', category='Other', iconKey='repeat';
   DateTime? startDate, endDate;
   int? editingId;
   bool editingActive=true;
   static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom','other':'Other'};
+  static const categories=['Income','Housing','Utilities','Food','Transport','Insurance','Subscriptions','Savings','Debt','Health','Education','Other'];
+  static const icons=<String,String>{
+    'repeat':'General','salary':'Salary / work','home':'Home','electricity':'Electricity','wifi':'Internet / Wi-Fi',
+    'phone':'Phone','car':'Car / transport','groceries':'Groceries','streaming':'Streaming','insurance':'Insurance',
+    'savings':'Savings','health':'Health','education':'Education','subscription':'Subscription','debt':'Debt / credit'
+  };
 
   @override void dispose(){name.dispose();amount.dispose();customEvery.dispose();search.dispose();super.dispose();}
 
   void edit(RecurringPayment r){
     name.text=r.name; amount.text=(r.amountCents/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
+    setState((){editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;direction=r.direction;category=r.category;iconKey=r.iconKey;});
   }
 
   void duplicate(RecurringPayment r){
     name.text='${r.name} copy'; amount.text=(r.amountCents/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
+    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=r.direction=='in'?'previous_working_day':'next_working_day';customUnit=r.customUnit??'days';startDate=DateTime.now();endDate=r.endDate;});
   }
 
-  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;dueDay=1;frequency='monthly';rule='exact';customUnit='days';startDate=null;endDate=null;});}
+  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}
   Future<void> cancelEdit() async {
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Discard unsaved changes?'),
@@ -1148,12 +1177,13 @@ class _RecurringTabState extends State<_RecurringTab> {
 
   RecurringPayment? draftRule(){
     final p=double.tryParse(amount.text.trim()), ce=int.tryParse(customEvery.text.trim());
-    if(name.text.trim().isEmpty||p==null) return null;
+    if(name.text.trim().isEmpty||p==null||p<0) return null;
     if(frequency!='monthly'&&startDate==null) return null;
     if((frequency=='custom'||frequency=='other')&&(ce==null||ce<=0)) return null;
     return RecurringPayment(
-      id:editingId,name:name.text.trim(),amountCents:(p*100).round(),frequency:frequency,
-      dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?DateTime.now():startDate,
+      id:editingId,name:name.text.trim(),amountCents:(direction=='in'?1:-1)*(p.abs()*100).round(),
+      direction:direction,category:category,iconKey:iconKey,frequency:frequency,
+      dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?(startDate??DateTime.now()):startDate,
       endDate:endDate,workingDayRule:rule,customEvery:(frequency=='custom'||frequency=='other')?ce:null,customUnit:(frequency=='custom'||frequency=='other')?customUnit:null,active:editingActive,
     );
   }
@@ -1165,19 +1195,43 @@ class _RecurringTabState extends State<_RecurringTab> {
     return events.take(count).map((e)=>e.date).toList();
   }
 
+  DateTime freezeHistory(RecurringPayment r){
+    final through=day(DateTime.now()).subtract(const Duration(days:1));
+    final start=r.frozenThrough?.add(const Duration(days:1)) ?? r.startDate ?? DateTime(2000,1,1);
+    if(start.isAfter(through)){
+      widget.store.freezeRecurringHistory(r,const <PaymentOccurrence>[],through);
+      return through;
+    }
+    final holidays=holidaysForRange(start,through,widget.store.region,widget.store.holidays());
+    final events=recurringOccurrences(r,start,through,holidays);
+    final snapshots=events.map((e)=>PaymentOccurrence(
+      recurringPaymentId:r.id,date:e.date,name:r.name,amountCents:e.amountCents,
+      direction:r.direction,category:r.category,iconKey:r.iconKey,
+    ));
+    widget.store.freezeRecurringHistory(r,snapshots,through);
+    return through;
+  }
+
   void save(){
     final item=draftRule();
     if(item==null){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Check the payment name, amount and schedule.')));
       return;
     }
-    if(editingId==null)widget.store.addRecurring(item);else widget.store.updateRecurring(item);
+    if(editingId==null){
+      widget.store.addRecurring(item);
+    }else{
+      final old=widget.store.recurringPayments().firstWhere((r)=>r.id==editingId);
+      final through=freezeHistory(old);
+      widget.store.updateRecurring(item.copyWith(frozenThrough:through));
+    }
     widget.onChanged(); reset();
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved')));
   }
 
   Future<void> remove(RecurringPayment r) async {
     if(r.id==null)return;
+    freezeHistory(r);
     widget.store.deleteRecurring(r.id!);
     widget.onChanged(); setState((){});
     final messenger=ScaffoldMessenger.of(context);
@@ -1186,7 +1240,8 @@ class _RecurringTabState extends State<_RecurringTab> {
       content:const Text('Recurring payment deleted'),
       action:SnackBarAction(label:'Undo',onPressed:(){
         widget.store.addRecurring(RecurringPayment(
-          name:r.name,amountCents:r.amountCents,frequency:r.frequency,dueDay:r.dueDay,startDate:r.startDate,
+          name:r.name,amountCents:r.amountCents,direction:r.direction,category:r.category,iconKey:r.iconKey,
+          frequency:r.frequency,dueDay:r.dueDay,startDate:DateTime.now(),
           endDate:r.endDate,workingDayRule:r.workingDayRule,customEvery:r.customEvery,customUnit:r.customUnit,active:r.active,
         ));
         widget.onChanged();if(mounted)setState((){});
@@ -1210,15 +1265,46 @@ class _RecurringTabState extends State<_RecurringTab> {
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(editingId==null?'Add recurring payment':'Edit recurring payment',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
         const SizedBox(height:8),TextField(controller:name,decoration:const InputDecoration(labelText:'Payment name'),onChanged:(_)=>setState((){})),
-        const SizedBox(height:8),TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:InputDecoration(labelText:'Amount $_currencySymbol',helperText:'Positive = money in, negative = money out'),onChanged:(_)=>setState((){})),
-        const SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Frequency'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
+        const SizedBox(height:8),
+        DropdownButtonFormField<String>(
+          value:direction,
+          decoration:const InputDecoration(labelText:'Payment direction'),
+          items:const[
+            DropdownMenuItem(value:'in',child:Text('Money in')),
+            DropdownMenuItem(value:'out',child:Text('Money out')),
+          ],
+          onChanged:(v)=>setState((){
+            direction=v!;
+            rule=direction=='in'?'previous_working_day':'next_working_day';
+            if(category=='Other'&&direction=='in'){category='Income';iconKey='salary';}
+          }),
+        ),
+        const SizedBox(height:8),
+        TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),decoration:InputDecoration(labelText:'Amount $_currencySymbol',helperText:'Enter a positive amount. Money Calendar applies ${direction=='in'?'+':'−'} automatically.'),onChanged:(_)=>setState((){})),
+        const SizedBox(height:8),
+        Row(children:[
+          Expanded(child:DropdownButtonFormField<String>(
+            value:category,
+            decoration:const InputDecoration(labelText:'Category'),
+            items:[for(final c in categories)DropdownMenuItem(value:c,child:Text(c))],
+            onChanged:(v)=>setState(()=>category=v!),
+          )),
+          const SizedBox(width:8),
+          Expanded(child:DropdownButtonFormField<String>(
+            value:iconKey,
+            decoration:const InputDecoration(labelText:'Icon'),
+            items:[for(final e in icons.entries)DropdownMenuItem(value:e.key,child:Row(children:[Icon(_paymentIcon(e.key),size:18),const SizedBox(width:8),Flexible(child:Text(e.value,overflow:TextOverflow.ellipsis))]))],
+            onChanged:(v)=>setState(()=>iconKey=v!),
+          )),
+        ]),
+        const SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Repeat'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
         if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:const InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
         if(frequency!='monthly')OutlinedButton.icon(onPressed:pickStart,icon:const Icon(Icons.calendar_today),label:Text(startDate==null?'Choose known / first payment date':'First payment: ${_dateText(startDate!)}')),
         if(frequency=='custom'||frequency=='other')...[
           const SizedBox(height:8),
           Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Every'),onChanged:(_)=>setState((){}))),const SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:const InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])
         ],
-        const SizedBox(height:8),DropdownButtonFormField<String>(value:rule,decoration:const InputDecoration(labelText:'Working-day rule'),items:const[
+        const SizedBox(height:8),DropdownButtonFormField<String>(value:rule,decoration:InputDecoration(labelText:'Working-day rule',helperText:direction=='in'?'Default: previous working day':'Default: next working day'),items:const[
           DropdownMenuItem(value:'exact',child:Text('Exact date')),DropdownMenuItem(value:'next_working_day',child:Text('Next working day')),DropdownMenuItem(value:'previous_working_day',child:Text('Previous working day')),DropdownMenuItem(value:'first_working_day',child:Text('First working day')),DropdownMenuItem(value:'last_working_day',child:Text('Last working day'))
         ],onChanged:(v)=>setState(()=>rule=v!)),
         OutlinedButton.icon(onPressed:pickEnd,icon:const Icon(Icons.event_busy),label:Text(endDate==null?'Optional end date':'Ends: ${_dateText(endDate!)}')),
@@ -1234,15 +1320,33 @@ class _RecurringTabState extends State<_RecurringTab> {
         ],onChanged:(v)=>setState(()=>sortBy=v!))
       ]),
       for(final r in rows)Card(child:ListTile(
-        leading:IconButton(icon:Icon(r.active?Icons.pause_circle_outline:Icons.play_circle_outline),tooltip:r.active?'Pause':'Resume',onPressed:(){
-          widget.store.updateRecurring(r.copyWith(active:!r.active));widget.onChanged();setState((){});
-        }),
+        leading:Container(
+          width:42,height:42,
+          decoration:BoxDecoration(
+            color:(r.direction=='in'?_darkTeal:_darkCoral).withValues(alpha:0.12),
+            borderRadius:BorderRadius.circular(12),
+          ),
+          child:Icon(_paymentIcon(r.iconKey),color:r.direction=='in'?_darkTeal:_darkCoral),
+        ),
         title:Text(r.name,style:TextStyle(decoration:r.active?null:TextDecoration.lineThrough)),
-        subtitle:Text('${_money(r.amountCents)} • ${_frequencyText(r)}\n${nextDate(r)==null?'No future payment':'Next: ${_dateText(nextDate(r)!)}'}',style:TextStyle(color:_moneyColor(r.amountCents,positiveColor:Colors.green.shade700))),
+        subtitle:Text('${r.direction=='in'?'Money in':'Money out'} • ${r.category}\n${_money(r.amountCents)} • ${_frequencyText(r)} • ${nextDate(r)==null?'No future payment':'Next ${_dateText(nextDate(r)!)}'}',style:TextStyle(color:r.active?null:_darkMuted)),
         isThreeLine:true,
-        trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')edit(r);if(v=='duplicate')duplicate(r);if(v=='delete')remove(r);},itemBuilder:(context)=>const[
-          PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'duplicate',child:Text('Duplicate')),PopupMenuItem(value:'delete',child:Text('Delete'))
-        ])
+        trailing:PopupMenuButton<String>(
+          onSelected:(v){
+            if(v=='toggle'){
+              final through=freezeHistory(r);
+              widget.store.updateRecurring(r.copyWith(active:!r.active,frozenThrough:through));
+              widget.onChanged();setState((){});
+            }
+            if(v=='edit')edit(r);if(v=='duplicate')duplicate(r);if(v=='delete')remove(r);
+          },
+          itemBuilder:(context)=>[
+            PopupMenuItem(value:'toggle',child:Text(r.active?'Pause':'Resume')),
+            const PopupMenuItem(value:'edit',child:Text('Edit')),
+            const PopupMenuItem(value:'duplicate',child:Text('Duplicate')),
+            const PopupMenuItem(value:'delete',child:Text('Delete')),
+          ],
+        )
       ))
     ]);
   }

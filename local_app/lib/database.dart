@@ -144,7 +144,10 @@ class LocalDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         transaction_date TEXT NOT NULL,
         name TEXT NOT NULL,
-        amount_cents INTEGER NOT NULL
+        amount_cents INTEGER NOT NULL,
+        direction TEXT NOT NULL DEFAULT 'out',
+        category TEXT NOT NULL DEFAULT 'Other',
+        icon_key TEXT NOT NULL DEFAULT 'repeat'
       );
 
       CREATE TABLE IF NOT EXISTS balance_anchors (
@@ -225,6 +228,10 @@ class LocalDatabase {
     _addColumnIfMissing('recurring_payments','custom_unit','TEXT');
     _addColumnIfMissing('recurring_payments','frozen_through','TEXT');
     db.execute("UPDATE recurring_payments SET direction=CASE WHEN amount_cents>=0 THEN 'in' ELSE 'out' END");
+    _addColumnIfMissing('one_off_transactions','direction',"TEXT NOT NULL DEFAULT 'out'");
+    _addColumnIfMissing('one_off_transactions','category',"TEXT NOT NULL DEFAULT 'Other'");
+    _addColumnIfMissing('one_off_transactions','icon_key',"TEXT NOT NULL DEFAULT 'repeat'");
+    db.execute("UPDATE one_off_transactions SET direction=CASE WHEN amount_cents>=0 THEN 'in' ELSE 'out' END");
     _addColumnIfMissing('debts','payment_frequency',"TEXT NOT NULL DEFAULT 'monthly'");
     _addColumnIfMissing('debts','payment_start_date','TEXT');
     _addColumnIfMissing('debts','custom_every','INTEGER');
@@ -360,11 +367,14 @@ class LocalDatabase {
     iconKey:(r['icon_key'] as String?)??'repeat',
   )).toList();
 
-  List<OneOffTransaction> oneOffs() => db.select('SELECT * FROM one_off_transactions ORDER BY transaction_date').map((r) => OneOffTransaction(
+  List<OneOffTransaction> oneOffs() => db.select('SELECT * FROM one_off_transactions ORDER BY transaction_date,id').map((r) => OneOffTransaction(
     id: r['id'] as int,
     date: _parseDate(r['transaction_date']),
     name: r['name'] as String,
     amountCents: r['amount_cents'] as int,
+    direction: (r['direction'] as String?) ?? ((r['amount_cents'] as int)>=0?'in':'out'),
+    category: (r['category'] as String?) ?? 'Other',
+    iconKey: (r['icon_key'] as String?) ?? 'repeat',
   )).toList();
 
   bool hasAnchorOn(DateTime date) => db.select('SELECT 1 FROM balance_anchors WHERE anchor_date=? LIMIT 1',[_date(date)]).isNotEmpty;
@@ -434,8 +444,21 @@ class LocalDatabase {
   }
 
   void addOneOff(OneOffTransaction t) {
-    db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents) VALUES(?,?,?)', [_date(t.date), t.name, t.amountCents]);
+    db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents,direction,category,icon_key) VALUES(?,?,?,?,?,?)',
+      [_date(t.date), t.name, t.amountCents, t.direction, t.category, t.iconKey]);
     _audit('insert', 'one_off', t.name);
+  }
+
+  void updateOneOff(OneOffTransaction t) {
+    if(t.id==null)throw ArgumentError('One-off transaction id is required for update');
+    db.execute('UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=? WHERE id=?',
+      [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.id]);
+    _audit('update','one_off',t.name);
+  }
+
+  void deleteOneOff(int id) {
+    db.execute('DELETE FROM one_off_transactions WHERE id=?',[id]);
+    _audit('delete','one_off',id.toString());
   }
 
   void addRecurring(RecurringPayment r) {

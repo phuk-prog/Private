@@ -360,7 +360,7 @@ List<MoneyEvent> generateEvents({
 
 bool activityEventIsPlanned(MoneyEvent event,DateTime asOf) {
   if(event.kind=='recurring'||event.kind=='debt_repayment')return true;
-  if(event.kind=='one_off')return event.date.isAfter(day(asOf));
+  if(event.kind=='one_off'||event.kind=='balance_anchor')return event.date.isAfter(day(asOf));
   return false;
 }
 

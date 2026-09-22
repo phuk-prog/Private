@@ -83,7 +83,7 @@ void main() {
     expect(store.hasAnchorOn(d),true);
   });
 
-  test('repayment upsert prevents duplicate date overrides', () {
+  test('recorded repayment upsert prevents duplicate dates', () {
     final id=store.insertDebt('Loan',100000,20000,paymentStartDate:DateTime(2026,10,1));
     store.upsertRepayment(id,DateTime(2026,10,1),15000);
     store.upsertRepayment(id,DateTime(2026,10,1),25000);
@@ -240,5 +240,27 @@ void main() {
 
     store.deleteOneOff(tx.id!);
     expect(store.oneOffs(),isEmpty);
+  });
+
+  test('debt future changes and balance corrections persist', () {
+    final id=store.insertDebt('Card',150000,20000,paymentStartDate:DateTime(2026,10,1));
+    store.upsertRepayment(id,DateTime(2026,9,20),30000,status:'recorded');
+    store.upsertDebtPaymentChange(id,DateTime(2026,11,1),25000);
+    store.upsertDebtBalanceAnchor(id,DateTime(2026,9,21),118000,note:'Statement balance');
+
+    final debt=store.debts().single;
+    expect(debt.repayments.single.status,'recorded');
+    expect(debt.paymentChanges.single.paymentCents,25000);
+    expect(debt.balanceAnchors.single.balanceCents,118000);
+    expect(debt.balanceAnchors.single.note,'Statement balance');
+  });
+
+  test('deleting debt removes recorded payments changes and balance corrections', () {
+    final id=store.insertDebt('Card',150000,20000,paymentStartDate:DateTime(2026,10,1));
+    store.upsertRepayment(id,DateTime(2026,9,20),30000,status:'extra');
+    store.upsertDebtPaymentChange(id,DateTime(2026,11,1),25000);
+    store.upsertDebtBalanceAnchor(id,DateTime(2026,9,21),118000);
+    store.deleteDebt(id);
+    expect(store.debts(),isEmpty);
   });
 }

@@ -182,7 +182,7 @@ List<MoneyEvent> recurringOccurrences(
           (rule.startDate == null || !actual.isBefore(day(rule.startDate!))) &&
           (rule.endDate == null || !actual.isAfter(day(rule.endDate!))) &&
           (rule.frozenThrough == null || actual.isAfter(day(rule.frozenThrough!)))) {
-        out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring'));
+        out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring',sourceId:rule.id,category:rule.category,iconKey:rule.iconKey));
       }
       cursor = DateTime(cursor.year, cursor.month + 1, 1);
     }
@@ -197,7 +197,7 @@ List<MoneyEvent> recurringOccurrences(
     if (!actual.isBefore(day(start)) && !actual.isAfter(day(end)) &&
         (rule.endDate == null || !actual.isAfter(day(rule.endDate!))) &&
         (rule.frozenThrough == null || actual.isAfter(day(rule.frozenThrough!)))) {
-      out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring'));
+      out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring',sourceId:rule.id,category:rule.category,iconKey:rule.iconKey));
     }
     base = advanceFrequency(base, frequency, customEvery: rule.customEvery, customUnit: rule.customUnit);
   }
@@ -245,7 +245,7 @@ List<MoneyEvent> debtRepaymentEvents(List<Debt> debts, DateTime start, DateTime 
   for (final debt in debts.where((d) => d.active)) {
     for (final p in allDebtPayments(debt)) {
       if (!p.date.isBefore(day(start)) && !p.date.isAfter(day(end)) && p.amountCents > 0) {
-        out.add(MoneyEvent(p.date, debt.name, -p.amountCents, 'debt_repayment'));
+        out.add(MoneyEvent(p.date, debt.name, -p.amountCents, 'debt_repayment',category:'Debt',iconKey:'debt'));
       }
     }
   }
@@ -267,12 +267,12 @@ List<MoneyEvent> generateEvents({
   }
   for (final tx in oneOffs) {
     if (!tx.date.isBefore(day(start)) && !tx.date.isAfter(day(end))) {
-      out.add(MoneyEvent(day(tx.date), tx.name, tx.amountCents, 'one_off'));
+      out.add(MoneyEvent(day(tx.date), tx.name, tx.amountCents, 'one_off',sourceId:tx.id,category:tx.category,iconKey:tx.iconKey));
     }
   }
   for (final occurrence in paymentOccurrences) {
     if (!occurrence.date.isBefore(day(start)) && !occurrence.date.isAfter(day(end))) {
-      out.add(MoneyEvent(day(occurrence.date), occurrence.name, occurrence.amountCents, 'actual_recurring'));
+      out.add(MoneyEvent(day(occurrence.date), occurrence.name, occurrence.amountCents, 'actual_recurring',sourceId:occurrence.recurringPaymentId,category:occurrence.category,iconKey:occurrence.iconKey));
     }
   }
   out.addAll(debtRepaymentEvents(debts, start, end));

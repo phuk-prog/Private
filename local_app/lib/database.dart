@@ -114,6 +114,9 @@ class LocalDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         amount_cents INTEGER NOT NULL,
+        direction TEXT NOT NULL DEFAULT 'out',
+        category TEXT NOT NULL DEFAULT 'Other',
+        icon_key TEXT NOT NULL DEFAULT 'repeat',
         frequency TEXT NOT NULL,
         due_day INTEGER,
         start_date TEXT,
@@ -121,7 +124,20 @@ class LocalDatabase {
         working_day_rule TEXT NOT NULL DEFAULT 'exact',
         custom_every INTEGER,
         custom_unit TEXT,
-        active INTEGER NOT NULL DEFAULT 1
+        active INTEGER NOT NULL DEFAULT 1,
+        frozen_through TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS payment_occurrences (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recurring_payment_id INTEGER,
+        occurrence_date TEXT NOT NULL,
+        name TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        direction TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'Other',
+        icon_key TEXT NOT NULL DEFAULT 'repeat',
+        UNIQUE(recurring_payment_id, occurrence_date)
       );
 
       CREATE TABLE IF NOT EXISTS one_off_transactions (
@@ -202,8 +218,13 @@ class LocalDatabase {
     _addColumnIfMissing('settings','last_successful_startup','TEXT');
     _addColumnIfMissing('settings','last_sync_at','TEXT');
     _addColumnIfMissing('settings','last_sync_device','TEXT');
+    _addColumnIfMissing('recurring_payments','direction',"TEXT NOT NULL DEFAULT 'out'");
+    _addColumnIfMissing('recurring_payments','category',"TEXT NOT NULL DEFAULT 'Other'");
+    _addColumnIfMissing('recurring_payments','icon_key',"TEXT NOT NULL DEFAULT 'repeat'");
     _addColumnIfMissing('recurring_payments','custom_every','INTEGER');
     _addColumnIfMissing('recurring_payments','custom_unit','TEXT');
+    _addColumnIfMissing('recurring_payments','frozen_through','TEXT');
+    db.execute("UPDATE recurring_payments SET direction=CASE WHEN amount_cents>=0 THEN 'in' ELSE 'out' END WHERE direction IS NULL OR direction NOT IN ('in','out')");
     _addColumnIfMissing('debts','payment_frequency',"TEXT NOT NULL DEFAULT 'monthly'");
     _addColumnIfMissing('debts','payment_start_date','TEXT');
     _addColumnIfMissing('debts','custom_every','INTEGER');
@@ -212,6 +233,8 @@ class LocalDatabase {
     // Keep lookups fast as history grows and prevent duplicate debt overrides.
     db.execute('DELETE FROM debt_repayments WHERE id NOT IN (SELECT MAX(id) FROM debt_repayments GROUP BY debt_id,payment_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_recurring_active_name ON recurring_payments(active,name)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_payment_occurrence_date ON payment_occurrences(occurrence_date)');
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_occurrence_unique ON payment_occurrences(recurring_payment_id,occurrence_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_one_off_date ON one_off_transactions(transaction_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_anchor_date ON balance_anchors(anchor_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_account_anchor_date ON balance_account_entries(anchor_date)');
@@ -292,6 +315,7 @@ class LocalDatabase {
     try {
       db.execute('DELETE FROM debt_repayments');
       db.execute('DELETE FROM debts');
+      db.execute('DELETE FROM payment_occurrences');
       db.execute('DELETE FROM balance_account_entries');
       db.execute('DELETE FROM balance_anchors');
       db.execute('DELETE FROM one_off_transactions');
@@ -309,6 +333,9 @@ class LocalDatabase {
     id: r['id'] as int,
     name: r['name'] as String,
     amountCents: r['amount_cents'] as int,
+    direction: (r['direction'] as String?) ?? ((r['amount_cents'] as int)>=0?'in':'out'),
+    category: (r['category'] as String?) ?? 'Other',
+    iconKey: (r['icon_key'] as String?) ?? 'repeat',
     frequency: r['frequency'] as String,
     dueDay: r['due_day'] as int?,
     startDate: r['start_date'] == null ? null : _parseDate(r['start_date']),
@@ -317,6 +344,20 @@ class LocalDatabase {
     customEvery: r['custom_every'] as int?,
     customUnit: r['custom_unit'] as String?,
     active: (r['active'] as int) == 1,
+    frozenThrough: r['frozen_through'] == null ? null : _parseDate(r['frozen_through']),
+  )).toList();
+
+  List<PaymentOccurrence> paymentOccurrences() => db.select(
+    'SELECT * FROM payment_occurrences ORDER BY occurrence_date,id'
+  ).map((r)=>PaymentOccurrence(
+    id:r['id'] as int,
+    recurringPaymentId:r['recurring_payment_id'] as int?,
+    date:_parseDate(r['occurrence_date']),
+    name:r['name'] as String,
+    amountCents:r['amount_cents'] as int,
+    direction:r['direction'] as String?,
+    category:(r['category'] as String?)??'Other',
+    iconKey:(r['icon_key'] as String?)??'repeat',
   )).toList();
 
   List<OneOffTransaction> oneOffs() => db.select('SELECT * FROM one_off_transactions ORDER BY transaction_date').map((r) => OneOffTransaction(
@@ -398,17 +439,34 @@ class LocalDatabase {
   }
 
   void addRecurring(RecurringPayment r) {
-    db.execute('''INSERT INTO recurring_payments(name,amount_cents,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active)
-      VALUES(?,?,?,?,?,?,?,?,?,?)''', [r.name, r.amountCents, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0]);
+    db.execute('''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', [r.name, r.amountCents, r.direction, r.category, r.iconKey, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.frozenThrough == null ? null : _date(r.frozenThrough!)]);
     _audit('insert', 'recurring_payment', r.name);
   }
 
   void updateRecurring(RecurringPayment r) {
     if (r.id == null) throw ArgumentError('Recurring payment id is required for update');
     db.execute('''UPDATE recurring_payments
-      SET name=?, amount_cents=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, custom_every=?, custom_unit=?, active=?
-      WHERE id=?''', [r.name, r.amountCents, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.id]);
+      SET name=?, amount_cents=?, direction=?, category=?, icon_key=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, custom_every=?, custom_unit=?, active=?, frozen_through=?
+      WHERE id=?''', [r.name, r.amountCents, r.direction, r.category, r.iconKey, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.frozenThrough == null ? null : _date(r.frozenThrough!), r.id]);
     _audit('update', 'recurring_payment', r.name);
+  }
+
+  void freezeRecurringHistory(RecurringPayment r, Iterable<PaymentOccurrence> occurrences, DateTime through) {
+    if(r.id==null)return;
+    db.execute('BEGIN');
+    try{
+      for(final x in occurrences){
+        db.execute('''INSERT OR IGNORE INTO payment_occurrences(recurring_payment_id,occurrence_date,name,amount_cents,direction,category,icon_key)
+          VALUES(?,?,?,?,?,?,?)''',[r.id,_date(x.date),x.name,x.amountCents,x.direction,x.category,x.iconKey]);
+      }
+      db.execute('UPDATE recurring_payments SET frozen_through=? WHERE id=?',[_date(through),r.id]);
+      db.execute('COMMIT');
+    }catch(_){
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _audit('freeze','recurring_payment',r.id.toString()+' through '+_date(through));
   }
 
   void insertHoliday(DateTime d, String name) => db.execute('INSERT OR REPLACE INTO bank_holidays(holiday_date,name) VALUES(?,?)', [_date(d), name]);
@@ -435,6 +493,7 @@ class LocalDatabase {
   void deleteDebt(int id) { db.execute('DELETE FROM debts WHERE id=?',[id]); _audit('delete','debt','$id'); }
 
   void deleteRecurring(int id) {
+    db.execute('UPDATE payment_occurrences SET recurring_payment_id=NULL WHERE recurring_payment_id=?',[id]);
     db.execute('DELETE FROM recurring_payments WHERE id=?', [id]);
     _audit('delete', 'recurring_payment', '$id');
   }
@@ -454,6 +513,7 @@ class LocalDatabase {
 
       for (final table in [
         'recurring_payments',
+        'payment_occurrences',
         'one_off_transactions',
         'balance_anchors',
         'balance_account_entries',

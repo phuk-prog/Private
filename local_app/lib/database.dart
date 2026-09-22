@@ -182,7 +182,24 @@ class LocalDatabase {
         debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
         payment_date TEXT NOT NULL,
         amount_cents INTEGER NOT NULL,
-        status TEXT NOT NULL DEFAULT 'planned'
+        status TEXT NOT NULL DEFAULT 'recorded'
+      );
+
+      CREATE TABLE IF NOT EXISTS debt_payment_changes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+        effective_date TEXT NOT NULL,
+        payment_cents INTEGER NOT NULL,
+        UNIQUE(debt_id,effective_date)
+      );
+
+      CREATE TABLE IF NOT EXISTS debt_balance_anchors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+        anchor_date TEXT NOT NULL,
+        balance_cents INTEGER NOT NULL,
+        note TEXT,
+        UNIQUE(debt_id,anchor_date)
       );
 
       CREATE TABLE IF NOT EXISTS bank_holidays (
@@ -248,6 +265,10 @@ class LocalDatabase {
     db.execute('CREATE INDEX IF NOT EXISTS idx_debt_active ON debts(active)');
     db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_payment_unique ON debt_repayments(debt_id,payment_date)');
     db.execute('CREATE INDEX IF NOT EXISTS idx_debt_payment_date ON debt_repayments(payment_date)');
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_change_unique ON debt_payment_changes(debt_id,effective_date)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_change_date ON debt_payment_changes(effective_date)');
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_anchor_unique ON debt_balance_anchors(debt_id,anchor_date)');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_anchor_date ON debt_balance_anchors(anchor_date)');
   }
 
   void _addColumnIfMissing(String table, String column, String definition) {
@@ -321,6 +342,8 @@ class LocalDatabase {
     db.execute('BEGIN');
     try {
       db.execute('DELETE FROM debt_repayments');
+      db.execute('DELETE FROM debt_payment_changes');
+      db.execute('DELETE FROM debt_balance_anchors');
       db.execute('DELETE FROM debts');
       db.execute('DELETE FROM payment_occurrences');
       db.execute('DELETE FROM balance_account_entries');
@@ -408,6 +431,17 @@ class LocalDatabase {
         amountCents: p['amount_cents'] as int,
         status: p['status'] as String,
       )).toList();
+      final changes = db.select('SELECT * FROM debt_payment_changes WHERE debt_id=? ORDER BY effective_date,id',[debtId]).map((p)=>DebtPaymentChange(
+        id:p['id'] as int,
+        effectiveDate:_parseDate(p['effective_date']),
+        paymentCents:p['payment_cents'] as int,
+      )).toList();
+      final balanceAnchors = db.select('SELECT * FROM debt_balance_anchors WHERE debt_id=? ORDER BY anchor_date,id',[debtId]).map((p)=>DebtBalanceAnchor(
+        id:p['id'] as int,
+        date:_parseDate(p['anchor_date']),
+        balanceCents:p['balance_cents'] as int,
+        note:p['note'] as String?,
+      )).toList();
       result.add(Debt(
         id: debtId,
         name: r['name'] as String,
@@ -419,6 +453,8 @@ class LocalDatabase {
         customUnit: r['custom_unit'] as String?,
         active: (r['active'] as int) == 1,
         repayments: repayments,
+        paymentChanges: changes,
+        balanceAnchors: balanceAnchors,
       ));
     }
     return result;
@@ -507,13 +543,46 @@ class LocalDatabase {
     _audit('update','debt',d.name);
   }
 
-  void upsertRepayment(int debtId, DateTime date, int amountCents, {String status='override'}) {
+  void upsertRepayment(int debtId, DateTime date, int amountCents, {String status='recorded'}) {
     db.execute('DELETE FROM debt_repayments WHERE debt_id=? AND payment_date=?',[debtId,_date(date)]);
     db.execute('INSERT INTO debt_repayments(debt_id,payment_date,amount_cents,status) VALUES(?,?,?,?)',[debtId,_date(date),amountCents,status]);
+    _audit('update','debt_repayment',debtId.toString());
   }
-  void insertRepayment(int debtId, DateTime date, int amountCents, {String status='override'}) => upsertRepayment(debtId,date,amountCents,status:status);
-  void deleteRepayment(int debtId, DateTime date) => db.execute('DELETE FROM debt_repayments WHERE debt_id=? AND payment_date=?',[debtId,_date(date)]);
-  void deleteDebt(int id) { db.execute('DELETE FROM debts WHERE id=?',[id]); _audit('delete','debt','$id'); }
+  void insertRepayment(int debtId, DateTime date, int amountCents, {String status='recorded'}) => upsertRepayment(debtId,date,amountCents,status:status);
+  void deleteRepayment(int debtId, DateTime date) {
+    db.execute('DELETE FROM debt_repayments WHERE debt_id=? AND payment_date=?',[debtId,_date(date)]);
+    _audit('delete','debt_repayment',debtId.toString());
+  }
+
+  void upsertDebtPaymentChange(int debtId, DateTime effectiveDate, int paymentCents) {
+    db.execute('INSERT OR REPLACE INTO debt_payment_changes(debt_id,effective_date,payment_cents) VALUES(?,?,?)',
+      [debtId,_date(effectiveDate),paymentCents]);
+    _audit('update','debt_payment_change',debtId.toString());
+  }
+
+  void deleteDebtPaymentChange(int debtId, DateTime effectiveDate) {
+    db.execute('DELETE FROM debt_payment_changes WHERE debt_id=? AND effective_date=?',[debtId,_date(effectiveDate)]);
+    _audit('delete','debt_payment_change',debtId.toString());
+  }
+
+  void upsertDebtBalanceAnchor(int debtId, DateTime date, int balanceCents, {String? note}) {
+    db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
+      [debtId,_date(date),balanceCents,note]);
+    _audit('update','debt_balance_anchor',debtId.toString());
+  }
+
+  void deleteDebtBalanceAnchor(int debtId, DateTime date) {
+    db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=? AND anchor_date=?',[debtId,_date(date)]);
+    _audit('delete','debt_balance_anchor',debtId.toString());
+  }
+
+  void deleteDebt(int id) {
+    db.execute('DELETE FROM debt_repayments WHERE debt_id=?',[id]);
+    db.execute('DELETE FROM debt_payment_changes WHERE debt_id=?',[id]);
+    db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=?',[id]);
+    db.execute('DELETE FROM debts WHERE id=?',[id]);
+    _audit('delete','debt',id.toString());
+  }
 
   void deleteRecurring(int id) {
     db.execute('UPDATE payment_occurrences SET recurring_payment_id=NULL WHERE recurring_payment_id=?',[id]);
@@ -526,6 +595,8 @@ class LocalDatabase {
     db.execute('BEGIN');
     try {
       db.execute('DELETE FROM debt_repayments');
+      db.execute('DELETE FROM debt_payment_changes');
+      db.execute('DELETE FROM debt_balance_anchors');
       db.execute('DELETE FROM debts');
       db.execute('DELETE FROM balance_account_entries');
       db.execute('DELETE FROM balance_anchors');
@@ -542,6 +613,8 @@ class LocalDatabase {
         'balance_account_entries',
         'debts',
         'debt_repayments',
+        'debt_payment_changes',
+        'debt_balance_anchors',
         'bank_holidays',
         'audit_log'
       ]) {

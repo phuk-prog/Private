@@ -1681,7 +1681,7 @@ class _CalendarTabState extends State<_CalendarTab> {
           child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             const Text('Recorded movement',style:TextStyle(fontSize:16,fontWeight:FontWeight.w900)),
             const SizedBox(height:2),
-            const Text('Balance corrections are shown in history but are not counted as income or spending.',style:TextStyle(color:_darkMuted,fontSize:11)),
+            const Text('Balance corrections and preserved recurring schedule history are shown below but are not counted as recorded income or spending.',style:TextStyle(color:_darkMuted,fontSize:11)),
             const SizedBox(height:10),
             Wrap(spacing:8,runSpacing:8,children:[
               _ForecastMetricCard(label:'Money in',value:_money(moneyIn),icon:Icons.south_west_rounded,positive:true),

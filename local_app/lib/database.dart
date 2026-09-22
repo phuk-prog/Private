@@ -224,7 +224,7 @@ class LocalDatabase {
     _addColumnIfMissing('recurring_payments','custom_every','INTEGER');
     _addColumnIfMissing('recurring_payments','custom_unit','TEXT');
     _addColumnIfMissing('recurring_payments','frozen_through','TEXT');
-    db.execute("UPDATE recurring_payments SET direction=CASE WHEN amount_cents>=0 THEN 'in' ELSE 'out' END WHERE direction IS NULL OR direction NOT IN ('in','out')");
+    db.execute("UPDATE recurring_payments SET direction=CASE WHEN amount_cents>=0 THEN 'in' ELSE 'out' END");
     _addColumnIfMissing('debts','payment_frequency',"TEXT NOT NULL DEFAULT 'monthly'");
     _addColumnIfMissing('debts','payment_start_date','TEXT');
     _addColumnIfMissing('debts','custom_every','INTEGER');

@@ -204,6 +204,7 @@ List<MoneyEvent> recurringOccurrences(
   return out;
 }
 
+// Past scheduled debt dates never reduce outstanding unless a repayment was recorded.
 bool _isRecordedDebtPayment(DebtRepayment payment, DateTime asOf) {
   if(payment.isRecorded)return !payment.date.isAfter(day(asOf));
   // Legacy "override" rows represented an entered actual amount for a past payment.

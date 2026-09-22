@@ -336,3 +336,11 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Deleting or moving a balance correction removes the linked debt balance anchors created specifically by that balance check while retaining saved account definitions and unrelated debt corrections.
 - Saving or deleting a balance correction immediately recalculates later Calendar and Forecast balances from the remaining valid anchor history.
 - Older balance anchors without itemised account rows remain editable as a single Available cash amount rather than inventing an account breakdown.
+
+
+## v0.5.4 installable review update (22 Sep 2026)
+- Version/build line: v0.5.4+12.
+- This update packages the currently verified development work into a newer installable Android/Windows build without merging the development branch to main.
+- Includes the payment/transaction foundation, complete Calendar day totals and balance resets, debt actual-vs-projected handling, persistent cash/liability accounts, Forecast & Upcoming, and Activity/history with balance-correction edit/move/delete.
+- Budget/Plan Recommendation 9 is not included yet.
+- This remains a development-branch installable update until the user explicitly requests merge/release to main.

@@ -3673,6 +3673,44 @@ class _SettingsTabState extends State<_SettingsTab>{
     );
   }
 
+  Future<void> _chooseAppLayout() async {
+    final current=widget.store.layoutStyle.clamp(0,moneyLayouts.length-1).toInt();
+    final chosen=await showDialog<int>(
+      context:context,
+      builder:(_)=>MoneyLayoutPicker(current:current),
+    );
+    if(chosen==null||chosen==current||!mounted)return;
+
+    final target=moneyLayout(chosen);
+    final save=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:Text('Use ${target.name}?'),
+        content:const Text(
+          'Saving will reload Money Calendar’s interface to apply the new layout. '
+          'Your financial data will not be changed.',
+        ),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+          FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Save & apply')),
+        ],
+      ),
+    );
+    if(save!=true||!mounted)return;
+
+    widget.store.setLayoutStyle(chosen);
+
+    // Close Appearance before rebuilding MaterialApp. Rebuilding while a
+    // selector/dialog route is still active can stall Android layout work.
+    Navigator.of(context).pop();
+    await Future<void>.delayed(const Duration(milliseconds:80));
+    if(!mounted)return;
+    widget.onAppSettingsChanged();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content:Text('${target.name} applied. Your data was not affected.')),
+    );
+  }
+
   Future<void> _showAppearance() async {
     void saved(){
       if(!mounted)return;
@@ -3681,12 +3719,25 @@ class _SettingsTabState extends State<_SettingsTab>{
         const SnackBar(content:Text('Appearance saved. It will be fully applied next time Money Calendar opens.')),
       );
     }
+    final activeLayout=moneyLayout(widget.store.layoutStyle);
     await _showSettingsSection('Appearance & display',Column(mainAxisSize:MainAxisSize.min,children:[
-      const ListTile(
+      ListTile(
         contentPadding:EdgeInsets.zero,
-        leading:Icon(Icons.palette_outlined),
-        title:Text('App design'),
-        subtitle:Text('Approved dark navy / teal Money Calendar layout'),
+        leading:Icon(Icons.palette_outlined,color:Theme.of(context).colorScheme.primary),
+        title:const Text('App layout'),
+        subtitle:Text('${activeLayout.name}\n${activeLayout.description}'),
+        isThreeLine:true,
+        trailing:OutlinedButton(
+          onPressed:_chooseAppLayout,
+          child:const Text('Change'),
+        ),
+      ),
+      const Align(
+        alignment:Alignment.centerLeft,
+        child:Padding(
+          padding:EdgeInsets.only(bottom:10),
+          child:Text('12 layouts • previews use demo data only.',style:TextStyle(fontSize:11)),
+        ),
       ),
       DropdownButtonFormField<String>(
         value:widget.store.themeMode,

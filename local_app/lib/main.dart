@@ -2110,6 +2110,7 @@ class _CalendarTabState extends State<_CalendarTab> {
 
   Widget _calendar(BuildContext context,{required bool wide}){
     final projection=widget.projection, selectedMonth=widget.selectedMonth;
+    final layout=moneyLayout(widget.store.layoutStyle);
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
     final currentMonth=selectedMonth.year==now.year&&selectedMonth.month==now.month;
@@ -2231,13 +2232,41 @@ class _CalendarTabState extends State<_CalendarTab> {
                   overflow:TextOverflow.ellipsis,
                   style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?_darkTeal:_darkCoral),
                 ),
-                const SizedBox(height:3),
-                const Text('Balance',style:TextStyle(fontSize:7,color:_darkMuted,fontWeight:FontWeight.w700)),
-                Text(
-                  _money(d.closingBalanceCents),
-                  maxLines:1,
-                  overflow:TextOverflow.ellipsis,
-                  style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:low?_darkCoral:Colors.white),
+                const SizedBox(height:4),
+                Container(
+                  width:double.infinity,
+                  padding:EdgeInsets.symmetric(horizontal:wide?5:3,vertical:wide?4:3),
+                  decoration:BoxDecoration(
+                    color:low?layout.negative:layout.dayTotal,
+                    borderRadius:BorderRadius.circular(6),
+                  ),
+                  child:Column(
+                    crossAxisAlignment:CrossAxisAlignment.start,
+                    mainAxisSize:MainAxisSize.min,
+                    children:[
+                      Text(
+                        'EOD',
+                        style:TextStyle(
+                          fontSize:wide?7.5:6.5,
+                          height:1,
+                          color:Colors.white.withValues(alpha:0.78),
+                          fontWeight:FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height:2),
+                      Text(
+                        _money(d.closingBalanceCents),
+                        maxLines:1,
+                        overflow:TextOverflow.ellipsis,
+                        style:TextStyle(
+                          fontSize:wide?10.5:8,
+                          height:1,
+                          fontWeight:FontWeight.w900,
+                          color:Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ]),
             ),

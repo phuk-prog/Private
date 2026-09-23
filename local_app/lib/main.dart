@@ -2670,6 +2670,10 @@ class _RecurringTabState extends State<_RecurringTab> {
   }
 
   @override Widget build(BuildContext context){
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+    final itemRadius=layout.id==0?12.0:(layout.buttonRadius*0.72).clamp(2.0,18.0).toDouble();
+
     var rows=widget.store.recurringPayments().where((r)=>r.name.toLowerCase().contains(search.text.trim().toLowerCase())).toList();
     DateTime? nextDate(RecurringPayment r){final p=previewDates(r,count:1);return p.isEmpty?null:p.first;}
     rows.sort((a,b){
@@ -2681,14 +2685,14 @@ class _RecurringTabState extends State<_RecurringTab> {
     });
     final draft=draftRule();
     final preview=draft==null?<DateTime>[]:previewDates(draft);
-    return ListView(padding:const EdgeInsets.all(12),children:[
-      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    return ListView(padding:EdgeInsets.all(12),children:[
+      Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(editingId==null?'Add recurring payment':'Edit recurring payment',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-        const SizedBox(height:8),TextField(controller:name,decoration:const InputDecoration(labelText:'Payment name'),onChanged:(_)=>setState((){})),
-        const SizedBox(height:8),
+        SizedBox(height:8),TextField(controller:name,decoration:InputDecoration(labelText:'Payment name'),onChanged:(_)=>setState((){})),
+        SizedBox(height:8),
         DropdownButtonFormField<String>(
           value:direction,
-          decoration:const InputDecoration(labelText:'Payment direction'),
+          decoration:InputDecoration(labelText:'Payment direction'),
           items:const[
             DropdownMenuItem(value:'in',child:Text('Money in')),
             DropdownMenuItem(value:'out',child:Text('Money out')),
@@ -2699,42 +2703,42 @@ class _RecurringTabState extends State<_RecurringTab> {
             if(category=='Other'&&direction=='in'){category='Income';iconKey='salary';}
           }),
         ),
-        const SizedBox(height:8),
-        TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),decoration:InputDecoration(labelText:'Amount $_currencySymbol',helperText:'Enter a positive amount. Money Calendar applies ${direction=='in'?'+':'−'} automatically.'),onChanged:(_)=>setState((){})),
-        const SizedBox(height:8),
+        SizedBox(height:8),
+        TextField(controller:amount,keyboardType:TextInputType.numberWithOptions(decimal:true,signed:false),decoration:InputDecoration(labelText:'Amount $_currencySymbol',helperText:'Enter a positive amount. Money Calendar applies ${direction=='in'?'+':'−'} automatically.'),onChanged:(_)=>setState((){})),
+        SizedBox(height:8),
         Row(children:[
           Expanded(child:DropdownButtonFormField<String>(
             value:category,
-            decoration:const InputDecoration(labelText:'Category'),
+            decoration:InputDecoration(labelText:'Category'),
             items:[for(final c in categories)DropdownMenuItem(value:c,child:Text(c))],
             onChanged:(v)=>setState(()=>category=v!),
           )),
-          const SizedBox(width:8),
+          SizedBox(width:8),
           Expanded(child:DropdownButtonFormField<String>(
             value:iconKey,
-            decoration:const InputDecoration(labelText:'Icon'),
-            items:[for(final e in icons.entries)DropdownMenuItem(value:e.key,child:Row(children:[Icon(_paymentIcon(e.key),size:18),const SizedBox(width:8),Flexible(child:Text(e.value,overflow:TextOverflow.ellipsis))]))],
+            decoration:InputDecoration(labelText:'Icon'),
+            items:[for(final e in icons.entries)DropdownMenuItem(value:e.key,child:Row(children:[Icon(_paymentIcon(e.key),size:18),SizedBox(width:8),Flexible(child:Text(e.value,overflow:TextOverflow.ellipsis))]))],
             onChanged:(v)=>setState(()=>iconKey=v!),
           )),
         ]),
-        const SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Repeat'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
-        if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:const InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
-        if(frequency!='monthly')OutlinedButton.icon(onPressed:pickStart,icon:const Icon(Icons.calendar_today),label:Text(startDate==null?'Choose known / first payment date':'First payment: ${_dateText(startDate!)}')),
+        SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:InputDecoration(labelText:'Repeat'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
+        if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
+        if(frequency!='monthly')OutlinedButton.icon(onPressed:pickStart,icon:Icon(Icons.calendar_today),label:Text(startDate==null?'Choose known / first payment date':'First payment: ${_dateText(startDate!)}')),
         if(frequency=='custom'||frequency=='other')...[
-          const SizedBox(height:8),
-          Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Every'),onChanged:(_)=>setState((){}))),const SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:const InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])
+          SizedBox(height:8),
+          Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'Every'),onChanged:(_)=>setState((){}))),SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])
         ],
-        const SizedBox(height:8),DropdownButtonFormField<String>(value:rule,decoration:InputDecoration(labelText:'Working-day rule',helperText:direction=='in'?'Default: previous working day':'Default: next working day'),items:const[
+        SizedBox(height:8),DropdownButtonFormField<String>(value:rule,decoration:InputDecoration(labelText:'Working-day rule',helperText:direction=='in'?'Default: previous working day':'Default: next working day'),items:const[
           DropdownMenuItem(value:'exact',child:Text('Exact date')),DropdownMenuItem(value:'next_working_day',child:Text('Next working day')),DropdownMenuItem(value:'previous_working_day',child:Text('Previous working day')),DropdownMenuItem(value:'first_working_day',child:Text('First working day')),DropdownMenuItem(value:'last_working_day',child:Text('Last working day'))
         ],onChanged:(v)=>setState(()=>rule=v!)),
-        OutlinedButton.icon(onPressed:pickEnd,icon:const Icon(Icons.event_busy),label:Text(endDate==null?'Optional end date':'Ends: ${_dateText(endDate!)}')),
-        if(endDate!=null)TextButton(onPressed:()=>setState(()=>endDate=null),child:const Text('Remove end date')),
-        if(preview.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text('Next dates: ${preview.map(_dateText).join(' • ')}')),
-        const SizedBox(height:8),FilledButton(onPressed:save,child:Text(editingId==null?'Add payment':'Save changes')),if(editingId!=null)TextButton(onPressed:cancelEdit,child:const Text('Cancel'))
+        OutlinedButton.icon(onPressed:pickEnd,icon:Icon(Icons.event_busy),label:Text(endDate==null?'Optional end date':'Ends: ${_dateText(endDate!)}')),
+        if(endDate!=null)TextButton(onPressed:()=>setState(()=>endDate=null),child:Text('Remove end date')),
+        if(preview.isNotEmpty)Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Next dates: ${preview.map(_dateText).join(' • ')}')),
+        SizedBox(height:8),FilledButton(onPressed:save,child:Text(editingId==null?'Add payment':'Save changes')),if(editingId!=null)TextButton(onPressed:cancelEdit,child:Text('Cancel'))
       ]))),
       Row(children:[
-        Expanded(child:TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'Search recurring payments'),onChanged:(_)=>setState((){}))),
-        const SizedBox(width:8),
+        Expanded(child:TextField(controller:search,decoration:InputDecoration(prefixIcon:Icon(Icons.search),labelText:'Search recurring payments'),onChanged:(_)=>setState((){}))),
+        SizedBox(width:8),
         DropdownButton<String>(value:sortBy,items:const[
           DropdownMenuItem(value:'next',child:Text('Next date')),DropdownMenuItem(value:'name',child:Text('Name')),DropdownMenuItem(value:'amount',child:Text('Amount'))
         ],onChanged:(v)=>setState(()=>sortBy=v!))
@@ -2743,13 +2747,13 @@ class _RecurringTabState extends State<_RecurringTab> {
         leading:Container(
           width:42,height:42,
           decoration:BoxDecoration(
-            color:(r.direction=='in'?_darkTeal:_darkCoral).withValues(alpha:0.12),
-            borderRadius:BorderRadius.circular(12),
+            color:(r.direction=='in'?colors.positive:colors.negative).withValues(alpha:0.12),
+            borderRadius:BorderRadius.circular(itemRadius),
           ),
-          child:Icon(_paymentIcon(r.iconKey),color:r.direction=='in'?_darkTeal:_darkCoral),
+          child:Icon(_paymentIcon(r.iconKey),color:r.direction=='in'?colors.positive:colors.negative),
         ),
         title:Text(r.name,style:TextStyle(decoration:r.active?null:TextDecoration.lineThrough)),
-        subtitle:Text('${r.direction=='in'?'Money in':'Money out'} • ${r.category}\n${_money(r.amountCents)} • ${_frequencyText(r)} • ${nextDate(r)==null?'No future payment':'Next ${_dateText(nextDate(r)!)}'}',style:TextStyle(color:r.active?null:_darkMuted)),
+        subtitle:Text('${r.direction=='in'?'Money in':'Money out'} • ${r.category}\n${_money(r.amountCents)} • ${_frequencyText(r)} • ${nextDate(r)==null?'No future payment':'Next ${_dateText(nextDate(r)!)}'}',style:TextStyle(color:r.active?null:colors.muted)),
         isThreeLine:true,
         trailing:PopupMenuButton<String>(
           onSelected:(v){
@@ -2762,9 +2766,9 @@ class _RecurringTabState extends State<_RecurringTab> {
           },
           itemBuilder:(context)=>[
             PopupMenuItem(value:'toggle',child:Text(r.active?'Pause':'Resume')),
-            const PopupMenuItem(value:'edit',child:Text('Edit')),
-            const PopupMenuItem(value:'duplicate',child:Text('Duplicate')),
-            const PopupMenuItem(value:'delete',child:Text('Delete')),
+            PopupMenuItem(value:'edit',child:Text('Edit')),
+            PopupMenuItem(value:'duplicate',child:Text('Duplicate')),
+            PopupMenuItem(value:'delete',child:Text('Delete')),
           ],
         )
       ))
@@ -2997,6 +3001,9 @@ class _ReconcileTabState extends State<_ReconcileTab>{
   }
 
   Future<void> showDetails(BalanceAnchor anchor) async {
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+
     final entries=widget.store.accountEntriesForDate(anchor.date);
     final cash=widget.store.availableCashForDate(anchor.date);
     final liabilities=widget.store.liabilitiesForDate(anchor.date);
@@ -3006,7 +3013,7 @@ class _ReconcileTabState extends State<_ReconcileTab>{
       builder:(dialogContext)=>AlertDialog(
         title:Text('Balance check • ${_dateText(anchor.date)}'),
         content:SizedBox(width:480,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-          if(entries.isEmpty)const Text('No individual account details were stored for this older balance.'),
+          if(entries.isEmpty)Text('No individual account details were stored for this older balance.'),
           for(final e in entries)ListTile(
             dense:true,
             leading:Icon(e.isLiability?Icons.remove_circle_outline:Icons.account_balance_wallet_outlined),
@@ -3014,23 +3021,23 @@ class _ReconcileTabState extends State<_ReconcileTab>{
             subtitle:Text(e.isLiability?'Liability • ${_typeLabel(e.accountType)}':'Available cash • ${_typeLabel(e.accountType)}'),
             trailing:Text(
               _money(e.amountCents.abs()),
-              style:TextStyle(fontWeight:FontWeight.w800,color:e.isLiability?_darkCoral:_darkTeal),
+              style:TextStyle(fontWeight:FontWeight.w800,color:e.isLiability?colors.negative:colors.positive),
             ),
           ),
-          const Divider(),
-          ListTile(title:const Text('Available cash'),trailing:_moneyValue(context,cash,positiveGreen:true)),
-          ListTile(title:const Text('Liabilities'),trailing:Text(_money(liabilities),style:const TextStyle(color:_darkCoral,fontWeight:FontWeight.w800))),
-          ListTile(title:const Text('Net position'),trailing:_moneyValue(context,net,positiveGreen:true)),
-          const Padding(
+          Divider(),
+          ListTile(title:Text('Available cash'),trailing:_moneyValue(context,cash,positiveGreen:true)),
+          ListTile(title:Text('Liabilities'),trailing:Text(_money(liabilities),style:TextStyle(color:colors.negative,fontWeight:FontWeight.w800))),
+          ListTile(title:Text('Net position'),trailing:_moneyValue(context,net,positiveGreen:true)),
+          Padding(
             padding:EdgeInsets.only(top:6),
-            child:Text('The Calendar uses Available cash as the balance anchor.',style:TextStyle(fontSize:11,color:_darkMuted)),
+            child:Text('The Calendar uses Available cash as the balance anchor.',style:TextStyle(fontSize:11,color:colors.muted)),
           ),
         ]))),
         actions:[
-          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Close')),
+          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:Text('Close')),
           if(entries.isNotEmpty)FilledButton(
             onPressed:(){Navigator.pop(dialogContext);_loadForDate(anchor.date);},
-            child:const Text('Edit balance check'),
+            child:Text('Edit balance check'),
           ),
         ],
       ),
@@ -3081,34 +3088,39 @@ class _ReconcileTabState extends State<_ReconcileTab>{
   }
 
   @override Widget build(BuildContext context){
-    final accounts=widget.store.balanceAccounts();
-    return ListView(padding:const EdgeInsets.all(12),children:[
-      Text('Accounts & Balance',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w900)),
-      const SizedBox(height:4),
-      const Text('Keep your spendable cash separate from money you owe.',style:TextStyle(color:_darkMuted)),
-      const SizedBox(height:12),
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+    final panelRadius=layout.id==0?14.0:layout.radius.clamp(4.0,28.0).toDouble();
+    final itemRadius=layout.id==0?12.0:(layout.buttonRadius*0.72).clamp(2.0,18.0).toDouble();
 
-      Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    final accounts=widget.store.balanceAccounts();
+    return ListView(padding:EdgeInsets.all(12),children:[
+      Text('Accounts & Balance',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w900)),
+      SizedBox(height:4),
+      Text('Keep your spendable cash separate from money you owe.',style:TextStyle(color:colors.muted)),
+      SizedBox(height:12),
+
+      Card(child:Padding(padding:EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
-          const Expanded(child:Text('Saved accounts',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900))),
-          FilledButton.tonalIcon(onPressed:()=>editAccount(),icon:const Icon(Icons.add),label:const Text('Add account')),
+          Expanded(child:Text('Saved accounts',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900))),
+          FilledButton.tonalIcon(onPressed:()=>editAccount(),icon:Icon(Icons.add),label:Text('Add account')),
         ]),
         if(accounts.isEmpty)
-          const Padding(
+          Padding(
             padding:EdgeInsets.symmetric(vertical:18),
-            child:Text('Add your current account, savings, cash, credit cards or loans once. They will then appear automatically in every balance check.',textAlign:TextAlign.center,style:TextStyle(color:_darkMuted)),
+            child:Text('Add your current account, savings, cash, credit cards or loans once. They will then appear automatically in every balance check.',textAlign:TextAlign.center,style:TextStyle(color:colors.muted)),
           ),
         for(final account in accounts)ListTile(
           contentPadding:EdgeInsets.zero,
           leading:Container(
             width:42,height:42,
             decoration:BoxDecoration(
-              color:(account.isLiability?_darkCoral:_darkTeal).withValues(alpha:0.12),
-              borderRadius:BorderRadius.circular(12),
+              color:(account.isLiability?colors.negative:colors.positive).withValues(alpha:0.12),
+              borderRadius:BorderRadius.circular(itemRadius),
             ),
-            child:Icon(_accountIcon(account),color:account.isLiability?_darkCoral:_darkTeal),
+            child:Icon(_accountIcon(account),color:account.isLiability?colors.negative:colors.positive),
           ),
-          title:Text(account.name,style:const TextStyle(fontWeight:FontWeight.w800)),
+          title:Text(account.name,style:TextStyle(fontWeight:FontWeight.w800)),
           subtitle:Text(
             account.isLiability
               ?'Liability • ${_typeLabel(account.accountType)}${account.linkedDebtId==null?'':' • linked to ${_debtName(account.linkedDebtId)??'debt'}'}'
@@ -3123,38 +3135,38 @@ class _ReconcileTabState extends State<_ReconcileTab>{
           ),
         ),
       ]))),
-      const SizedBox(height:10),
+      SizedBox(height:10),
 
-      Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Text('Balance check',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
-        const SizedBox(height:3),
-        const Text('Update the real amounts. Liabilities are entered as positive amounts owed.',style:TextStyle(color:_darkMuted)),
-        const SizedBox(height:10),
+      Card(child:Padding(padding:EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text('Balance check',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+        SizedBox(height:3),
+        Text('Update the real amounts. Liabilities are entered as positive amounts owed.',style:TextStyle(color:colors.muted)),
+        SizedBox(height:10),
         OutlinedButton.icon(
           onPressed:()async{
             final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:date);
             if(x!=null)_loadForDate(x);
           },
-          icon:const Icon(Icons.calendar_today),
+          icon:Icon(Icons.calendar_today),
           label:Text(_dateText(date)),
         ),
         if(accounts.isEmpty)
-          const Padding(padding:EdgeInsets.all(18),child:Text('Add a saved account above to start a balance check.',textAlign:TextAlign.center))
+          Padding(padding:EdgeInsets.all(18),child:Text('Add a saved account above to start a balance check.',textAlign:TextAlign.center))
         else
           for(final account in accounts)Card(
             child:Padding(
-              padding:const EdgeInsets.all(10),
+              padding:EdgeInsets.all(10),
               child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Row(children:[
-                  Icon(_accountIcon(account),size:19,color:account.isLiability?_darkCoral:_darkTeal),
-                  const SizedBox(width:7),
-                  Expanded(child:Text(account.name,style:const TextStyle(fontWeight:FontWeight.w800))),
-                  Text(account.isLiability?'LIABILITY':'CASH',style:TextStyle(fontSize:9,fontWeight:FontWeight.w900,color:account.isLiability?_darkCoral:_darkTeal)),
+                  Icon(_accountIcon(account),size:19,color:account.isLiability?colors.negative:colors.positive),
+                  SizedBox(width:7),
+                  Expanded(child:Text(account.name,style:TextStyle(fontWeight:FontWeight.w800))),
+                  Text(account.isLiability?'LIABILITY':'CASH',style:TextStyle(fontSize:9,fontWeight:FontWeight.w900,color:account.isLiability?colors.negative:colors.positive)),
                 ]),
-                const SizedBox(height:8),
+                SizedBox(height:8),
                 TextField(
                   controller:_controllerFor(account),
-                  keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),
+                  keyboardType:TextInputType.numberWithOptions(decimal:true,signed:false),
                   decoration:InputDecoration(
                     labelText:account.isLiability?'Amount owed $_currencySymbol':'Current balance $_currencySymbol',
                     helperText:account.isLiability?'Enter the amount owed as a positive number.':null,
@@ -3165,32 +3177,32 @@ class _ReconcileTabState extends State<_ReconcileTab>{
             ),
           ),
         if(accounts.isNotEmpty)...[
-          const SizedBox(height:8),
+          SizedBox(height:8),
           Container(
-            padding:const EdgeInsets.all(12),
-            decoration:BoxDecoration(color:_darkSurface2,borderRadius:BorderRadius.circular(14),border:Border.all(color:_darkBorder)),
+            padding:EdgeInsets.all(12),
+            decoration:BoxDecoration(color:colors.surfaceAlt,borderRadius:BorderRadius.circular(panelRadius),border:Border.all(color:colors.border)),
             child:Column(children:[
-              Row(children:[const Expanded(child:Text('Available cash',style:TextStyle(fontWeight:FontWeight.w800))),Text(_money(_availableCash),style:const TextStyle(color:_darkTeal,fontWeight:FontWeight.w900))]),
-              const SizedBox(height:6),
-              Row(children:[const Expanded(child:Text('Liabilities',style:TextStyle(fontWeight:FontWeight.w800))),Text(_money(_liabilities),style:const TextStyle(color:_darkCoral,fontWeight:FontWeight.w900))]),
-              const Divider(height:18),
-              Row(children:[const Expanded(child:Text('Net position',style:TextStyle(fontWeight:FontWeight.w900))),_moneyValue(context,_netPosition,positiveGreen:true)]),
-              const SizedBox(height:5),
-              const Align(alignment:Alignment.centerLeft,child:Text('Calendar projections start from Available cash, not from Net position.',style:TextStyle(fontSize:10.5,color:_darkMuted))),
+              Row(children:[Expanded(child:Text('Available cash',style:TextStyle(fontWeight:FontWeight.w800))),Text(_money(_availableCash),style:TextStyle(color:colors.positive,fontWeight:FontWeight.w900))]),
+              SizedBox(height:6),
+              Row(children:[Expanded(child:Text('Liabilities',style:TextStyle(fontWeight:FontWeight.w800))),Text(_money(_liabilities),style:TextStyle(color:colors.negative,fontWeight:FontWeight.w900))]),
+              Divider(height:18),
+              Row(children:[Expanded(child:Text('Net position',style:TextStyle(fontWeight:FontWeight.w900))),_moneyValue(context,_netPosition,positiveGreen:true)]),
+              SizedBox(height:5),
+              Align(alignment:Alignment.centerLeft,child:Text('Calendar projections start from Available cash, not from Net position.',style:TextStyle(fontSize:10.5,color:colors.muted))),
             ]),
           ),
-          const SizedBox(height:10),
-          FilledButton.icon(onPressed:save,icon:const Icon(Icons.check),label:const Text('Save balance check')),
+          SizedBox(height:10),
+          FilledButton.icon(onPressed:save,icon:Icon(Icons.check),label:Text('Save balance check')),
         ],
       ]))),
-      const SizedBox(height:12),
+      SizedBox(height:12),
 
       Text('Balance check history',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w900)),
       for(final anchor in widget.store.anchors().reversed)ListTile(
         onTap:()=>showDetails(anchor),
-        leading:const Icon(Icons.history),
+        leading:Icon(Icons.history),
         title:Text(_dateText(anchor.date)),
-        subtitle:const Text('Available cash anchor • tap for account details'),
+        subtitle:Text('Available cash anchor • tap for account details'),
         trailing:_moneyValue(context,anchor.totalCents,positiveGreen:true),
       ),
     ]);
@@ -3505,60 +3517,63 @@ class _DebtsTabState extends State<_DebtsTab>{
   }
 
   Widget debtCard(Debt d){
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+
     final now=DateTime.now();
     final p=projectDebt(d,now);
     final recorded=recordedDebtPayments(d,now).reversed.toList();
     final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
     final repaid=(d.originalBalanceCents-p.outstandingCents).clamp(0,d.originalBalanceCents).toInt();
     final latestAnchor=latestDebtBalanceAnchor(d,now);
-    return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    return Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
         Expanded(child:Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),
-        IconButton(icon:const Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
-        IconButton(icon:const Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
+        IconButton(icon:Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
+        IconButton(icon:Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
       ]),
-      if(p.outstandingCents==0)const Chip(label:Text('Paid off')),
-      Row(children:[const Text('Current amount owed: '),_moneyValue(context,p.outstandingCents)]),
+      if(p.outstandingCents==0)Chip(label:Text('Paid off')),
+      Row(children:[Text('Current amount owed: '),_moneyValue(context,p.outstandingCents)]),
       if(latestAnchor!=null)
-        Text('Balance last corrected ${_dateText(latestAnchor.date)}',style:const TextStyle(fontSize:11,color:_darkMuted)),
+        Text('Balance last corrected ${_dateText(latestAnchor.date)}',style:TextStyle(fontSize:11,color:colors.muted)),
       Padding(
-        padding:const EdgeInsets.symmetric(vertical:6),
+        padding:EdgeInsets.symmetric(vertical:6),
         child:LinearProgressIndicator(
           value:d.originalBalanceCents<=0?0.0:(repaid/d.originalBalanceCents).clamp(0.0,1.0).toDouble(),
         ),
       ),
       Row(children:[_moneyValue(context,repaid),Text(' recorded reduction from ${_money(d.originalBalanceCents)}')]),
-      const SizedBox(height:4),
-      Row(children:[const Text('Base regular payment: '),_moneyValue(context,d.defaultPaymentCents),Text(' • ${_debtFrequencyText(d.paymentFrequency)}')]),
+      SizedBox(height:4),
+      Row(children:[Text('Base regular payment: '),_moneyValue(context,d.defaultPaymentCents),Text(' • ${_debtFrequencyText(d.paymentFrequency)}')]),
       Text('Future planned payments: ${p.futurePayments.length}'),
       Text('Estimated payoff: ${p.payoffDate==null?'—':'${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}'),
-      Row(children:[const Text('Estimated final payment: '),_moneyValue(context,last)]),
-      const SizedBox(height:5),
-      const Text(
+      Row(children:[Text('Estimated final payment: '),_moneyValue(context,last)]),
+      SizedBox(height:5),
+      Text(
         'Estimate uses principal only and excludes future interest and fees.',
-        style:TextStyle(fontSize:11,color:_darkMuted),
+        style:TextStyle(fontSize:11,color:colors.muted),
       ),
-      const SizedBox(height:10),
+      SizedBox(height:10),
       if(p.outstandingCents>0)Wrap(spacing:8,runSpacing:8,children:[
         FilledButton.tonalIcon(
           onPressed:()=>recordDebtPayment(d),
-          icon:const Icon(Icons.check_circle_outline),
-          label:const Text('Record payment'),
+          icon:Icon(Icons.check_circle_outline),
+          label:Text('Record payment'),
         ),
         OutlinedButton.icon(
           onPressed:()=>recordDebtPayment(d,extra:true),
-          icon:const Icon(Icons.add_card),
-          label:const Text('Extra payment'),
+          icon:Icon(Icons.add_card),
+          label:Text('Extra payment'),
         ),
         OutlinedButton.icon(
           onPressed:()=>changeFutureDebtPayment(d),
-          icon:const Icon(Icons.edit_calendar_outlined),
-          label:const Text('Change future payment'),
+          icon:Icon(Icons.edit_calendar_outlined),
+          label:Text('Change future payment'),
         ),
         OutlinedButton.icon(
           onPressed:()=>updateDebtBalance(d),
-          icon:const Icon(Icons.sync_alt),
-          label:const Text('Update current balance'),
+          icon:Icon(Icons.sync_alt),
+          label:Text('Update current balance'),
         ),
       ]),
       if(recorded.isNotEmpty)ExpansionTile(
@@ -3566,7 +3581,7 @@ class _DebtsTabState extends State<_DebtsTab>{
         children:[
           for(final x in recorded)ListTile(
             dense:true,
-            leading:Icon(x.isExtra?Icons.add_circle_outline:Icons.check_circle_outline,size:18,color:_darkTeal),
+            leading:Icon(x.isExtra?Icons.add_circle_outline:Icons.check_circle_outline,size:18,color:colors.positive),
             title:Text(_dateText(x.date)),
             subtitle:Text(x.isExtra?'Extra payment':'Recorded payment'),
             trailing:Row(mainAxisSize:MainAxisSize.min,children:[
@@ -3586,7 +3601,7 @@ class _DebtsTabState extends State<_DebtsTab>{
           dense:true,
           leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
           title:Text(_dateText(x.date)),
-          subtitle:x.overridden?const Text('Future payment rule changed'):const Text('Planned'),
+          subtitle:x.overridden?Text('Future payment rule changed'):Text('Planned'),
           trailing:_moneyValue(context,x.amountCents)
         )
       ])
@@ -3795,23 +3810,28 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Widget _settingsButton(IconData icon,String title,String subtitle,VoidCallback onTap,{Color? iconBackground,Widget? trailing}){
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+    final rowRadius=layout.id==0?16.0:layout.radius.clamp(3.0,28.0).toDouble();
+    final iconRadius=layout.id==0?13.0:(layout.buttonRadius*0.8).clamp(2.0,20.0).toDouble();
+
     return Card(
-      margin:const EdgeInsets.only(bottom:9),
+      margin:EdgeInsets.only(bottom:9),
       child:InkWell(
-        borderRadius:BorderRadius.circular(16),
+        borderRadius:BorderRadius.circular(rowRadius),
         onTap:onTap,
         child:Padding(
-          padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),
+          padding:EdgeInsets.symmetric(horizontal:12,vertical:10),
           child:Row(children:[
             Container(
               width:46,height:46,
-              decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondary.withValues(alpha:0.10),borderRadius:BorderRadius.circular(13),border:Border.all(color:_darkBorder)),
+              decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondary.withValues(alpha:0.10),borderRadius:BorderRadius.circular(iconRadius),border:Border.all(color:colors.border)),
               child:Icon(icon,color:Theme.of(context).colorScheme.secondary,size:25),
             ),
-            const SizedBox(width:12),
+            SizedBox(width:12),
             Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text(title,style:TextStyle(fontSize:15.5,fontWeight:FontWeight.w800,color:Theme.of(context).colorScheme.onSurface)),
-              const SizedBox(height:2),
+              SizedBox(height:2),
               Text(subtitle,style:TextStyle(fontSize:11.5,color:Theme.of(context).colorScheme.onSurface.withValues(alpha:0.68))),
             ])),
             trailing??Icon(Icons.chevron_right,color:Theme.of(context).colorScheme.secondary),
@@ -4081,9 +4101,12 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> _showBackupSettings() async {
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+
     final last=widget.store.lastBackupAt;
     await _showSettingsSection('Backup & sync',Column(mainAxisSize:MainAxisSize.min,children:[
-      const ListTile(
+      ListTile(
         leading:Icon(Icons.wifi_rounded),
         title:Text('Home Wi-Fi sync'),
         subtitle:Text('Planned. Pairing and conflict-safe local Wi-Fi sync will be enabled only when the sync engine is ready.'),
@@ -4091,7 +4114,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       ),
       DropdownButtonFormField<int>(
         value:widget.store.backupReminderDays,
-        decoration:const InputDecoration(labelText:'Backup reminder'),
+        decoration:InputDecoration(labelText:'Backup reminder'),
         items:const[
           DropdownMenuItem(value:7,child:Text('Every 7 days')),
           DropdownMenuItem(value:14,child:Text('Every 14 days')),
@@ -4102,14 +4125,14 @@ class _SettingsTabState extends State<_SettingsTab>{
         ],
         onChanged:(v){if(v!=null){widget.store.setBackupReminderDays(v);if(mounted)setState((){});}},
       ),
-      const SizedBox(height:10),
+      SizedBox(height:10),
       Card(child:ListTile(
-        leading:const Icon(Icons.cloud_done_outlined),
-        title:const Text('Last backup'),
+        leading:Icon(Icons.cloud_done_outlined),
+        title:Text('Last backup'),
         subtitle:Text(last==null?'No recorded backup yet':'${_dateText(last)} at ${_timeText(last)}'),
-        trailing:Text(last==null?'—':'Recorded',style:const TextStyle(color:_darkTeal,fontWeight:FontWeight.w800)),
+        trailing:Text(last==null?'—':'Recorded',style:TextStyle(color:colors.positive,fontWeight:FontWeight.w800)),
       )),
-      const SizedBox(height:8),
+      SizedBox(height:8),
       SizedBox(
         width:double.infinity,
         child:FilledButton.icon(
@@ -4117,19 +4140,19 @@ class _SettingsTabState extends State<_SettingsTab>{
             await BackupService.createSafetyBackup(widget.store,reason:'manual');
             if(mounted){
               setState((){});
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Encrypted backup created')));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Encrypted backup created')));
             }
           },
-          icon:const Icon(Icons.backup),
-          label:const Text('Back up now'),
+          icon:Icon(Icons.backup),
+          label:Text('Back up now'),
         ),
       ),
-      const Divider(height:26),
+      Divider(height:26),
       ListTile(
-        leading:const Icon(Icons.upload_file),
-        title:const Text('Create transfer file'),
-        subtitle:const Text('Export a passphrase-encrypted file to move your data'),
-        trailing:const Icon(Icons.chevron_right),
+        leading:Icon(Icons.upload_file),
+        title:Text('Create transfer file'),
+        subtitle:Text('Export a passphrase-encrypted file to move your data'),
+        trailing:Icon(Icons.chevron_right),
         onTap:()async{
           final passphrase=await _transferPassphrase(confirm:true);
           if(passphrase==null)return;
@@ -4141,17 +4164,17 @@ class _SettingsTabState extends State<_SettingsTab>{
         },
       ),
       ListTile(
-        leading:const Icon(Icons.download),
-        title:const Text('Import transfer file'),
-        subtitle:const Text('Import data from another Money Calendar device'),
-        trailing:const Icon(Icons.chevron_right),
+        leading:Icon(Icons.download),
+        title:Text('Import transfer file'),
+        subtitle:Text('Import data from another Money Calendar device'),
+        trailing:Icon(Icons.chevron_right),
         onTap:()=>restore(asSync:true),
       ),
       ListTile(
-        leading:const Icon(Icons.save_alt),
-        title:const Text('Export local backup'),
-        subtitle:const Text('Save an encrypted device backup somewhere you choose'),
-        trailing:const Icon(Icons.chevron_right),
+        leading:Icon(Icons.save_alt),
+        title:Text('Export local backup'),
+        subtitle:Text('Save an encrypted device backup somewhere you choose'),
+        trailing:Icon(Icons.chevron_right),
         onTap:()async{await BackupService.exportDatabase(widget.store);if(mounted)setState((){});},
       ),
     ]));
@@ -4256,35 +4279,38 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> _showHelpAbout() async {
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+
     final health=widget.store.verifyIntegrity();
     final sizeMb=widget.store.databaseSizeBytes/(1024*1024);
     await _showSettingsSection('Help, diagnostics & about',Column(mainAxisSize:MainAxisSize.min,children:[
-      ListTile(leading:const Icon(Icons.help_outline),title:const Text('Offline help'),onTap:showHelp),
+      ListTile(leading:Icon(Icons.help_outline),title:Text('Offline help'),onTap:showHelp),
       ListTile(
-        leading:Icon(health=='ok'?Icons.favorite:Icons.warning_amber_rounded,color:health=='ok'?_darkTeal:_darkCoral),
-        title:const Text('App health'),
+        leading:Icon(health=='ok'?Icons.favorite:Icons.warning_amber_rounded,color:health=='ok'?colors.positive:colors.negative),
+        title:Text('App health'),
         subtitle:Text(health=='ok'?'Everything looks good':'Database check needs attention: ${health}'),
-        trailing:Text(health=='ok'?'Good':'Check',style:TextStyle(color:health=='ok'?_darkTeal:_darkCoral,fontWeight:FontWeight.w800)),
+        trailing:Text(health=='ok'?'Good':'Check',style:TextStyle(color:health=='ok'?colors.positive:colors.negative,fontWeight:FontWeight.w800)),
       ),
       ListTile(
-        leading:const Icon(Icons.description_outlined),
-        title:const Text('Export diagnostic report'),
-        subtitle:const Text('Technical information only — no financial values, PINs or encryption keys'),
-        trailing:const Icon(Icons.chevron_right),
+        leading:Icon(Icons.description_outlined),
+        title:Text('Export diagnostic report'),
+        subtitle:Text('Technical information only — no financial values, PINs or encryption keys'),
+        trailing:Icon(Icons.chevron_right),
         onTap:()async{await BackupService.exportDiagnosticReport(widget.store);},
       ),
       ListTile(
-        leading:const Icon(Icons.storage_outlined),
-        title:const Text('Technical information'),
+        leading:Icon(Icons.storage_outlined),
+        title:Text('Technical information'),
         subtitle:Text('Database ${sizeMb.toStringAsFixed(2)} MB • Last startup ${widget.store.lastSuccessfulStartup==null?'unknown':'${_dateText(widget.store.lastSuccessfulStartup!)} ${_timeText(widget.store.lastSuccessfulStartup!)}'}'),
       ),
-      ListTile(leading:const Icon(Icons.folder_outlined),title:const Text('Database location'),subtitle:SelectableText(widget.store.path)),
-      const ListTile(
+      ListTile(leading:Icon(Icons.folder_outlined),title:Text('Database location'),subtitle:SelectableText(widget.store.path)),
+      ListTile(
         leading:Icon(Icons.wifi_off),
         title:Text('Offline-first'),
         subtitle:Text('Financial data stays local. No analytics, advertising trackers, telemetry or cloud database.'),
       ),
-      const ListTile(
+      ListTile(
         leading:Icon(Icons.info_outline),
         title:Text('Money Calendar v0.5.3 review build'),
         subtitle:Text('Android and Windows • private local-first build'),
@@ -4294,6 +4320,11 @@ class _SettingsTabState extends State<_SettingsTab>{
 
 
   @override Widget build(BuildContext context){
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+    final statusRadius=layout.id==0?18.0:(layout.radius+2).clamp(4.0,30.0).toDouble();
+    final statusIconRadius=layout.id==0?14.0:(layout.buttonRadius+1).clamp(3.0,24.0).toDouble();
+
     final reminder=widget.store.backupReminderDays;
     final lastBackup=widget.store.lastBackupAt;
     final backupDue=reminder>0&&(lastBackup==null||DateTime.now().difference(lastBackup).inDays>=reminder);
@@ -4307,46 +4338,46 @@ class _SettingsTabState extends State<_SettingsTab>{
     final security='${widget.store.pinEnabled?'PIN on':'PIN off'} • ${widget.store.screenPrivacyEnabled?'Screen privacy':'Screen privacy off'}';
     final updates='v0.5.3 review build • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
 
-    return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,20),children:[
+    return ListView(padding:EdgeInsets.fromLTRB(12,12,12,20),children:[
       Text('Settings',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w900)),
-      const SizedBox(height:4),
+      SizedBox(height:4),
       Text('Manage your app, keep your data safe and make Money Calendar work for you.',style:Theme.of(context).textTheme.bodyMedium?.copyWith(color:Theme.of(context).colorScheme.onSurface.withValues(alpha:0.70))),
-      const SizedBox(height:12),
+      SizedBox(height:12),
       Container(
-        padding:const EdgeInsets.all(14),
+        padding:EdgeInsets.all(14),
         decoration:BoxDecoration(
           color:Theme.of(context).colorScheme.surface,
-          borderRadius:BorderRadius.circular(18),
+          borderRadius:BorderRadius.circular(statusRadius),
           border:Border.all(color:Theme.of(context).dividerColor),
         ),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[
             Container(
               width:46,height:46,
-              decoration:BoxDecoration(color:Theme.of(context).colorScheme.primary.withValues(alpha:0.12),borderRadius:BorderRadius.circular(14)),
+              decoration:BoxDecoration(color:Theme.of(context).colorScheme.primary.withValues(alpha:0.12),borderRadius:BorderRadius.circular(statusIconRadius)),
               child:Icon(Icons.settings_suggest_rounded,color:Theme.of(context).colorScheme.primary),
             ),
-            const SizedBox(width:10),
-            const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            SizedBox(width:10),
+            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text('Your app is secure and up to date.',style:TextStyle(fontWeight:FontWeight.w800)),
-              Text('Key status at a glance',style:TextStyle(fontSize:11,color:_darkMuted)),
+              Text('Key status at a glance',style:TextStyle(fontSize:11,color:colors.muted)),
             ])),
           ]),
-          const SizedBox(height:12),
+          SizedBox(height:12),
           Wrap(spacing:8,runSpacing:8,children:[
-            const Chip(avatar:Icon(Icons.lock,size:15),label:Text('Encrypted')),
+            Chip(avatar:Icon(Icons.lock,size:15),label:Text('Encrypted')),
             Chip(avatar:Icon(widget.store.pinEnabled?Icons.dialpad:Icons.lock_open,size:15),label:Text(widget.store.pinEnabled?'PIN on':'PIN off')),
             Chip(avatar:Icon(backupDue?Icons.warning_amber_rounded:Icons.cloud_done_outlined,size:15),label:Text(lastBackup==null?'Backup needed':'Backup ${DateTime.now().difference(lastBackup).inDays}d ago')),
           ]),
         ]),
       ),
-      const SizedBox(height:12),
+      SizedBox(height:12),
       _settingsButton(Icons.palette_outlined,'Appearance & display',appearance,_showAppearance),
       _settingsButton(Icons.calendar_month_outlined,'Calendar & planning',calendar,_showCalendarSettings),
       _settingsButton(Icons.security_outlined,'Security & privacy',security,_showSecuritySettings),
       _settingsButton(
         Icons.cloud_upload_outlined,'Backup & sync',backupLabel,_showBackupSettings,
-        trailing:backupDue?const Icon(Icons.warning_amber_rounded,color:_darkCoral):null,
+        trailing:backupDue?Icon(Icons.warning_amber_rounded,color:colors.negative):null,
       ),
       _settingsButton(Icons.system_update_alt,'Updates',updates,_showUpdates),
       _settingsButton(Icons.storage_rounded,'Data & history','Import • Export • History • Verify data',_showDataHistory),
@@ -4369,9 +4400,14 @@ String _money(int? cents) {
   return '$sign$_currencySymbol$grouped.${parts[1]}';
 }
 
-Color _moneyColor(int? cents,{Color? zeroColor,Color? positiveColor}) {
+Color _moneyColor(
+  int? cents, {
+  Color? zeroColor,
+  Color? positiveColor,
+  Color? negativeColor,
+}) {
   if(cents==null||cents==0)return zeroColor??Colors.black87;
-  return cents<0?Colors.red:(positiveColor??Colors.green.shade700);
+  return cents<0?(negativeColor??Colors.red):(positiveColor??Colors.green.shade700);
 }
 
 Text _moneyValue(
@@ -4381,10 +4417,16 @@ Text _moneyValue(
   bool positiveGreen=false,
   Color? zeroColor,
 }) {
+  final scheme=Theme.of(context).colorScheme;
   return Text(
     _money(cents),
     style:(style??DefaultTextStyle.of(context).style).copyWith(
-      color:_moneyColor(cents,zeroColor:zeroColor,positiveColor:positiveGreen?Colors.green.shade700:(style?.color??DefaultTextStyle.of(context).style.color)),
+      color:_moneyColor(
+        cents,
+        zeroColor:zeroColor??scheme.onSurface,
+        positiveColor:positiveGreen?scheme.tertiary:(style?.color??DefaultTextStyle.of(context).style.color),
+        negativeColor:scheme.error,
+      ),
     ),
   );
 }

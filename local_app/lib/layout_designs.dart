@@ -247,12 +247,12 @@ ThemeData moneyLayoutTheme({
       : const Color(0xFF071820);
   final scheme = isDark
       ? ColorScheme.dark(
-          primary:primary,secondary:secondary,surface:surface,
+          primary:primary,secondary:secondary,tertiary:layout.positive,surface:surface,
           error:layout.negative,onPrimary:onPrimary,onSecondary:const Color(0xFF071820),
           onSurface:onSurface,onError:Colors.white,
         )
       : ColorScheme.light(
-          primary:primary,secondary:secondary,surface:surface,
+          primary:primary,secondary:secondary,tertiary:layout.positive,surface:surface,
           error:layout.negative,onPrimary:onPrimary,onSecondary:Colors.white,
           onSurface:onSurface,onError:Colors.white,
         );

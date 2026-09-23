@@ -121,11 +121,14 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       allowedExtensions: const ['xlsx'],
     );
     if (file == null) return;
-    if (file.size > 25 * 1024 * 1024) {
+    final fileSize = file.lengthSync() ?? await file.length();
+    if (fileSize == null || fileSize > 25 * 1024 * 1024) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('That workbook is too large to import safely.'),
+            content: Text(
+              'That workbook is too large, or its size could not be verified safely.',
+            ),
           ),
         );
       }

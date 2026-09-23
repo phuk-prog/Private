@@ -1328,10 +1328,10 @@ class _CalendarTabState extends State<_CalendarTab> {
                   overflow:TextOverflow.ellipsis,
                   style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?colors.positive:colors.negative),
                 ),
-                SizedBox(height:4),
+                SizedBox(height:wide?4:2),
                 Container(
                   width:double.infinity,
-                  padding:EdgeInsets.symmetric(horizontal:wide?5:3,vertical:wide?4:3),
+                  padding:EdgeInsets.symmetric(horizontal:wide?5:3,vertical:wide?4:2),
                   decoration:BoxDecoration(
                     color:layout.dayTotal,
                     borderRadius:BorderRadius.circular(totalRadius),

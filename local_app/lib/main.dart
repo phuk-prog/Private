@@ -288,25 +288,6 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
   }
 }
 
-const _brandNavy=Color(0xFF123C63);
-const _brandBlue=Color(0xFF2F6F8A);
-const _brandPale=Color(0xFFEAF4FB);
-const _brandGold=Color(0xFFF2C94C);
-
-const _darkCanvas=Color(0xFF061827);
-const _darkSurface=Color(0xFF0B2234);
-const _darkSurface2=Color(0xFF102B40);
-const _darkBorder=Color(0xFF21465F);
-const _darkTeal=Color(0xFF20E6A1);
-const _darkCyan=Color(0xFF22CFF3);
-const _darkMuted=Color(0xFFA8BED3);
-const _darkCoral=Color(0xFFFF6B73);
-
-const _layoutSeeds=<Color>[
-  _brandBlue,Color(0xFF1E6B52),Color(0xFF5A3E85),
-  Color(0xFF8A4E2F),Color(0xFF2F6F8A),Color(0xFF6B5C3B),
-  Color(0xFF455A64),Color(0xFF7A3654),Color(0xFF2E5D34),
-];
 Color _accentFor(String value){
   switch(value){
     case 'blue': return const Color(0xFF2AA8FF);
@@ -314,258 +295,9 @@ Color _accentFor(String value){
     case 'orange': return const Color(0xFFFFA24A);
     case 'coral': return const Color(0xFFFF6B73);
     case 'pink': return const Color(0xFFF56BC0);
-    default: return _darkTeal;
+    default: return const Color(0xFF20E6A1);
   }
 }
-
-ThemeData _themeForPreferences(LocalDatabase store,Brightness brightness){
-  final accent=_accentFor(store.accentColor);
-  final compact=store.layoutDensity=='compact';
-  final contrast=store.highContrast;
-  if(brightness==Brightness.dark){
-    final level=store.brightnessLevel;
-    final canvas=level==1?_darkCanvas:level==2?const Color(0xFF0A2032):const Color(0xFF102A3D);
-    final surface=level==1?_darkSurface:level==2?const Color(0xFF102B40):const Color(0xFF17364C);
-    final surface2=level==1?_darkSurface2:level==2?const Color(0xFF15354B):const Color(0xFF1D4057);
-    final border=contrast?const Color(0xFF79CBE5):_darkBorder;
-    final scheme=ColorScheme.dark(
-      primary:accent,
-      secondary:_darkCyan,
-      surface:surface,
-      error:_darkCoral,
-      onPrimary:_darkCanvas,
-      onSecondary:_darkCanvas,
-      onSurface:Colors.white,
-      onError:Colors.white,
-    );
-    return ThemeData(
-      colorScheme:scheme,
-      brightness:Brightness.dark,
-      useMaterial3:true,
-      visualDensity:compact?VisualDensity.compact:VisualDensity.comfortable,
-      scaffoldBackgroundColor:canvas,
-      canvasColor:canvas,
-      dividerColor:border,
-      appBarTheme:AppBarTheme(
-        backgroundColor:canvas,
-        foregroundColor:Colors.white,
-        elevation:0,
-        scrolledUnderElevation:0,
-        titleTextStyle:TextStyle(fontSize:20,fontWeight:contrast?FontWeight.w900:FontWeight.w800,color:Colors.white),
-      ),
-      cardTheme:CardThemeData(
-        color:surface,elevation:0,margin:const EdgeInsets.symmetric(vertical:5),
-        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:border,width:contrast?1.5:1)),
-      ),
-      navigationBarTheme:NavigationBarThemeData(
-        backgroundColor:canvas,
-        indicatorColor:surface2,
-        iconTheme:WidgetStateProperty.resolveWith((states)=>IconThemeData(color:states.contains(WidgetState.selected)?accent:_darkMuted)),
-        labelTextStyle:WidgetStateProperty.resolveWith((states)=>TextStyle(
-          fontSize:11,fontWeight:states.contains(WidgetState.selected)?FontWeight.w800:FontWeight.w600,
-          color:states.contains(WidgetState.selected)?accent:_darkMuted,
-        )),
-      ),
-      inputDecorationTheme:InputDecorationTheme(
-        filled:true,fillColor:surface2,labelStyle:const TextStyle(color:_darkMuted),hintStyle:const TextStyle(color:_darkMuted),
-        border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
-        enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:border)),
-        focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:accent,width:1.5)),
-      ),
-      filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(
-        backgroundColor:accent,foregroundColor:_darkCanvas,
-        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
-      )),
-      outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(
-        foregroundColor:accent,side:BorderSide(color:border),
-        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
-      )),
-      listTileTheme:ListTileThemeData(iconColor:accent,textColor:Colors.white),
-      dialogTheme:DialogThemeData(backgroundColor:surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18))),
-      snackBarTheme:SnackBarThemeData(backgroundColor:surface2,contentTextStyle:const TextStyle(color:Colors.white)),
-    );
-  }
-
-  final level=store.brightnessLevel;
-  final canvas=level==1?const Color(0xFFF5F9FC):level==2?const Color(0xFFEEF5F9):const Color(0xFFE7F0F5);
-  final border=contrast?const Color(0xFF315E73):const Color(0xFFC8DCE7);
-  final scheme=ColorScheme.fromSeed(seedColor:accent,brightness:Brightness.light,surface:Colors.white);
-  return ThemeData(
-    colorScheme:scheme,
-    brightness:Brightness.light,
-    useMaterial3:true,
-    visualDensity:compact?VisualDensity.compact:VisualDensity.comfortable,
-    scaffoldBackgroundColor:canvas,
-    cardTheme:CardThemeData(
-      color:Colors.white,elevation:0,margin:const EdgeInsets.symmetric(vertical:5),
-      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:border,width:contrast?1.5:1)),
-    ),
-    appBarTheme:AppBarTheme(backgroundColor:canvas,foregroundColor:const Color(0xFF0A2134),elevation:0,scrolledUnderElevation:0),
-    navigationBarTheme:NavigationBarThemeData(
-      backgroundColor:Colors.white,
-      indicatorColor:accent.withValues(alpha:0.14),
-      iconTheme:WidgetStateProperty.resolveWith((states)=>IconThemeData(color:states.contains(WidgetState.selected)?accent:const Color(0xFF536A7D))),
-    ),
-    inputDecorationTheme:InputDecorationTheme(
-      filled:true,fillColor:Colors.white,
-      border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
-      enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:border)),
-      focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:accent,width:1.5)),
-    ),
-    filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(
-      backgroundColor:accent,foregroundColor:const Color(0xFF071820),
-      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
-    )),
-    listTileTheme:ListTileThemeData(iconColor:accent),
-  );
-}
-
-ThemeData _themeForStyle(int style) {
-  if(style==0){
-    const scheme=ColorScheme.dark(
-      primary:_darkTeal,
-      secondary:_darkCyan,
-      surface:_darkSurface,
-      error:_darkCoral,
-      onPrimary:_darkCanvas,
-      onSecondary:_darkCanvas,
-      onSurface:Colors.white,
-      onError:Colors.white,
-    );
-    return ThemeData(
-      colorScheme:scheme,
-      brightness:Brightness.dark,
-      useMaterial3:true,
-      scaffoldBackgroundColor:_darkCanvas,
-      canvasColor:_darkCanvas,
-      dividerColor:_darkBorder,
-      appBarTheme:const AppBarTheme(
-        backgroundColor:_darkCanvas,
-        foregroundColor:Colors.white,
-        elevation:0,
-        scrolledUnderElevation:0,
-        centerTitle:false,
-        titleTextStyle:TextStyle(fontSize:20,fontWeight:FontWeight.w800,color:Colors.white),
-      ),
-      cardTheme:CardThemeData(
-        color:_darkSurface,
-        elevation:0,
-        margin:const EdgeInsets.symmetric(vertical:5),
-        shape:RoundedRectangleBorder(
-          borderRadius:BorderRadius.circular(16),
-          side:const BorderSide(color:_darkBorder),
-        ),
-      ),
-      navigationBarTheme:NavigationBarThemeData(
-        backgroundColor:const Color(0xFF071A2A),
-        indicatorColor:const Color(0xFF0C4D59),
-        iconTheme:WidgetStateProperty.resolveWith((states)=>IconThemeData(
-          color:states.contains(WidgetState.selected)?_darkCyan:_darkMuted,
-        )),
-        labelTextStyle:WidgetStateProperty.resolveWith((states)=>TextStyle(
-          fontSize:11,
-          fontWeight:states.contains(WidgetState.selected)?FontWeight.w800:FontWeight.w600,
-          color:states.contains(WidgetState.selected)?_darkCyan:_darkMuted,
-        )),
-      ),
-      inputDecorationTheme:InputDecorationTheme(
-        filled:true,
-        fillColor:_darkSurface2,
-        labelStyle:const TextStyle(color:_darkMuted),
-        hintStyle:const TextStyle(color:_darkMuted),
-        border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
-        enabledBorder:OutlineInputBorder(
-          borderRadius:BorderRadius.circular(12),
-          borderSide:const BorderSide(color:_darkBorder),
-        ),
-        focusedBorder:OutlineInputBorder(
-          borderRadius:BorderRadius.circular(12),
-          borderSide:const BorderSide(color:_darkCyan,width:1.5),
-        ),
-      ),
-      filledButtonTheme:FilledButtonThemeData(
-        style:FilledButton.styleFrom(
-          backgroundColor:_darkTeal,
-          foregroundColor:_darkCanvas,
-          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
-        ),
-      ),
-      outlinedButtonTheme:OutlinedButtonThemeData(
-        style:OutlinedButton.styleFrom(
-          foregroundColor:_darkCyan,
-          side:const BorderSide(color:_darkBorder),
-          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
-        ),
-      ),
-      chipTheme:const ChipThemeData(
-        backgroundColor:_darkSurface2,
-        selectedColor:Color(0xFF0C4D59),
-        labelStyle:TextStyle(color:Colors.white),
-        side:BorderSide(color:_darkBorder),
-      ),
-      listTileTheme:const ListTileThemeData(iconColor:_darkCyan,textColor:Colors.white),
-      dialogTheme:DialogThemeData(
-        backgroundColor:_darkSurface,
-        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),
-      ),
-      snackBarTheme:const SnackBarThemeData(
-        backgroundColor:_darkSurface2,
-        contentTextStyle:TextStyle(color:Colors.white),
-      ),
-    );
-  }
-
-  final seed=_layoutSeeds[style.clamp(0,8).toInt()];
-  final scheme=ColorScheme.fromSeed(seedColor:seed,brightness:Brightness.light,surface:Colors.white);
-  final base=ThemeData(
-    colorScheme:scheme,
-    useMaterial3:true,
-    scaffoldBackgroundColor:scheme.surfaceContainerLowest,
-    appBarTheme:AppBarTheme(
-      backgroundColor:scheme.primary,
-      foregroundColor:Colors.white,
-      elevation:0,
-      centerTitle:false,
-      titleTextStyle:const TextStyle(fontSize:20,fontWeight:FontWeight.w800,color:Colors.white),
-    ),
-    cardTheme:CardThemeData(
-      color:Colors.white,
-      elevation:1,
-      shadowColor:Colors.black12,
-      margin:const EdgeInsets.symmetric(vertical:5),
-      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
-    ),
-    navigationBarTheme:NavigationBarThemeData(
-      backgroundColor:Colors.white,
-      indicatorColor:scheme.secondaryContainer,
-      labelTextStyle:WidgetStateProperty.all(const TextStyle(fontSize:11,fontWeight:FontWeight.w600)),
-    ),
-    inputDecorationTheme:InputDecorationTheme(
-      filled:true,
-      fillColor:Colors.white,
-      border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
-      enabledBorder:OutlineInputBorder(
-        borderRadius:BorderRadius.circular(12),
-        borderSide:BorderSide(color:scheme.outlineVariant),
-      ),
-    ),
-    filledButtonTheme:FilledButtonThemeData(
-      style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
-    ),
-  );
-  switch(style) {
-    case 1: return base.copyWith(cardTheme:const CardThemeData(margin:EdgeInsets.symmetric(vertical:5),elevation:1));
-    case 2: return base.copyWith(cardTheme:CardThemeData(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(22))));
-    case 3: return base.copyWith(visualDensity:VisualDensity.compact,cardTheme:CardThemeData(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(6))));
-    case 4: return base.copyWith(cardTheme:const CardThemeData(elevation:0),dividerTheme:const DividerThemeData(space:1));
-    case 5: return base.copyWith(inputDecorationTheme:const InputDecorationTheme(filled:true));
-    case 6: return base.copyWith(visualDensity:VisualDensity.comfortable);
-    case 7: return base.copyWith(cardTheme:CardThemeData(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:base.colorScheme.outlineVariant))));
-    case 8: return base.copyWith(cardTheme:const CardThemeData(elevation:3));
-    default: return base;
-  }
-}
-
 
 class _PinGate extends StatefulWidget {
   final LocalDatabase store;
@@ -2098,9 +1830,9 @@ class _CalendarTabState extends State<_CalendarTab> {
         Container(
           padding:EdgeInsets.all(13),
           decoration:BoxDecoration(
-            color:d.lowBalance?colors.negative.withValues(alpha:0.13):colors.positive.withValues(alpha:0.10),
+            color:d.lowBalance?const Color(0xFFF2C94C).withValues(alpha:0.11):colors.positive.withValues(alpha:0.10),
             borderRadius:BorderRadius.circular(detailRadius),
-            border:Border.all(color:d.lowBalance?colors.negative:colors.positive),
+            border:Border.all(color:d.lowBalance?const Color(0xFFF2C94C):colors.positive),
           ),
           child:Row(children:[
             Expanded(child:Text('End-of-day balance',style:TextStyle(fontWeight:FontWeight.w900))),
@@ -2124,6 +1856,36 @@ class _CalendarTabState extends State<_CalendarTab> {
     );
   }
 
+  Future<void> _editLowBalanceThreshold() async {
+    final controller=TextEditingController(
+      text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2),
+    );
+    final value=await showDialog<double>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Low balance threshold'),
+        content:TextField(
+          controller:controller,
+          autofocus:true,
+          keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),
+          decoration:InputDecoration(labelText:'Amount $_currencySymbol'),
+        ),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,double.tryParse(controller.text.trim())),
+            child:const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if(value==null||!mounted)return;
+    widget.store.setLowBalanceThresholdCents((value*100).round());
+    widget.onChanged();
+    setState((){});
+  }
+
   Widget _calendar(BuildContext context,{required bool wide}){
     final projection=widget.projection, selectedMonth=widget.selectedMonth;
     final layout=moneyLayout(widget.store.layoutStyle);
@@ -2131,6 +1893,7 @@ class _CalendarTabState extends State<_CalendarTab> {
     final panelRadius=layout.id==0?18.0:(layout.radius+2).clamp(4.0,30.0).toDouble();
     final cellRadius=layout.id==0?12.0:(layout.radius*0.72).clamp(2.0,18.0).toDouble();
     final totalRadius=layout.id==0?6.0:(layout.buttonRadius*0.5).clamp(2.0,12.0).toDouble();
+    const lowWarning=Color(0xFFF2C94C);
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
     final currentMonth=selectedMonth.year==now.year&&selectedMonth.month==now.month;
@@ -2232,20 +1995,20 @@ class _CalendarTabState extends State<_CalendarTab> {
             child:Container(
               padding:EdgeInsets.all(6),
               decoration:BoxDecoration(
-                color:low?colors.negative.withValues(alpha:0.10):selected?colors.secondary.withValues(alpha:0.12):colors.surface,
+                color:low?lowWarning.withValues(alpha:0.10):selected?colors.secondary.withValues(alpha:0.12):colors.surface,
                 borderRadius:BorderRadius.circular(cellRadius),
                 border:Border.all(
-                  color:today||selected?colors.secondary:(low?colors.negative:colors.border),
+                  color:today||selected?colors.secondary:(low?lowWarning:colors.border),
                   width:today||selected?1.8:1,
                 ),
                 boxShadow:(today||selected)?[BoxShadow(color:colors.secondary.withValues(alpha:0.18),blurRadius:7)]:null,
               ),
               child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Row(children:[
-                  Text('${d.date.day}',style:TextStyle(fontSize:wide?13:11,fontWeight:FontWeight.w900,color:Colors.white)),
+                  Text('${d.date.day}',style:TextStyle(fontSize:wide?13:11,fontWeight:FontWeight.w900,color:colors.onSurface)),
                   Spacer(),
                   if(hasAnchor)Icon(Icons.tune_rounded,size:10,color:colors.secondary),
-                  if(low)...[SizedBox(width:3),Icon(Icons.circle,size:7,color:colors.negative)],
+                  if(low)...[SizedBox(width:3),Icon(Icons.circle,size:7,color:lowWarning)],
                 ]),
                 Spacer(),
                 Text('Change',style:TextStyle(fontSize:7,color:colors.muted,fontWeight:FontWeight.w700)),
@@ -2260,7 +2023,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                   width:double.infinity,
                   padding:EdgeInsets.symmetric(horizontal:wide?5:3,vertical:wide?4:3),
                   decoration:BoxDecoration(
-                    color:low?layout.negative:layout.dayTotal,
+                    color:layout.dayTotal,
                     borderRadius:BorderRadius.circular(totalRadius),
                   ),
                   child:Column(
@@ -2295,6 +2058,27 @@ class _CalendarTabState extends State<_CalendarTab> {
             ),
           );
         },
+      ),
+      SizedBox(height:10),
+      Container(
+        padding:EdgeInsets.symmetric(horizontal:12,vertical:10),
+        decoration:BoxDecoration(
+          color:lowWarning.withValues(alpha:0.08),
+          borderRadius:BorderRadius.circular(panelRadius),
+          border:Border.all(color:lowWarning.withValues(alpha:0.75)),
+        ),
+        child:Row(children:[
+          Icon(Icons.warning_amber_rounded,color:lowWarning,size:22),
+          SizedBox(width:9),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('Low balance threshold',style:TextStyle(fontWeight:FontWeight.w900,color:colors.onSurface)),
+            Text(
+              'Highlight days below ${_money(widget.store.lowBalanceThresholdCents)}',
+              style:TextStyle(fontSize:10.5,color:colors.muted),
+            ),
+          ])),
+          TextButton(onPressed:_editLowBalanceThreshold,child:Text('Change')),
+        ]),
       ),
       SizedBox(height:10),
       Container(
@@ -4218,7 +4002,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     await _showSettingsSection('Updates',Column(mainAxisSize:MainAxisSize.min,children:[
       const ListTile(
         leading:Icon(Icons.verified_outlined),
-        title:Text('Money Calendar v0.5.3 review build'),
+        title:Text('Money Calendar v0.5.5 layout review build'),
         subtitle:Text('Private Android and Windows development build.'),
       ),
       DropdownButtonFormField<String>(
@@ -4346,7 +4130,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       ),
       ListTile(
         leading:Icon(Icons.info_outline),
-        title:Text('Money Calendar v0.5.3 review build'),
+        title:Text('Money Calendar v0.5.5 layout review build'),
         subtitle:Text('Android and Windows • private local-first build'),
       ),
     ]));
@@ -4370,7 +4154,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     final appearance='${widget.store.themeMode[0].toUpperCase()}${widget.store.themeMode.substring(1)} • Brightness ${widget.store.brightnessLevel} • ${widget.store.textSize} text • ${widget.store.currencySymbol}';
     final calendar='Daily totals • Low balance ${_money(widget.store.lowBalanceThresholdCents)} • ${_regionLabel(widget.store.region)}';
     final security='${widget.store.pinEnabled?'PIN on':'PIN off'} • ${widget.store.screenPrivacyEnabled?'Screen privacy':'Screen privacy off'}';
-    final updates='v0.5.3 review build • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
+    final updates='v0.5.5 layout review build • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
 
     return ListView(padding:EdgeInsets.fromLTRB(12,12,12,20),children:[
       Text('Settings',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w900)),

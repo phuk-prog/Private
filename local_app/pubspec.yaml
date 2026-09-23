@@ -1,8 +1,8 @@
 name: money_calendar
 description: Offline-first personal money calendar. Financial data stays on the user's own devices.
 publish_to: 'none'
-# Installable update candidate: v0.5.4+12
-version: 0.5.4+12
+# Installable update candidate: v0.5.5+13
+version: 0.5.5+13
 
 environment:
   sdk: '>=3.10.0 <4.0.0'

@@ -410,20 +410,87 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
   static const labels=['Calendar','Recurring','Balance','Debts','Settings'];
   static const icons=[Icons.calendar_month,Icons.repeat,Icons.account_balance_wallet,Icons.payments,Icons.settings];
 
+  Widget _topDestination(int i,MoneyLayoutSpec l){
+    final selected=page==i;
+    return InkWell(
+      onTap:()=>setState(()=>page=i),
+      child:Container(
+        alignment:Alignment.center,
+        decoration:BoxDecoration(
+          border:Border(bottom:BorderSide(color:selected?l.primary:Colors.transparent,width:3)),
+        ),
+        child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+          Icon(icons[i],size:18,color:selected?l.primary:l.muted),
+          const SizedBox(height:2),
+          Text(labels[i],style:TextStyle(fontSize:9,fontWeight:selected?FontWeight.w900:FontWeight.w600,color:selected?l.primary:l.muted)),
+        ]),
+      ),
+    );
+  }
+
   @override Widget build(BuildContext context){
     final l=widget.layout;
-    final theme=moneyLayoutTheme(layout:l,brightness:l.dark?Brightness.dark:Brightness.light,accent:l.primary,compact:false,highContrast:false,brightnessLevel:1);
+    final theme=moneyLayoutTheme(
+      layout:l,
+      brightness:l.dark?Brightness.dark:Brightness.light,
+      accent:l.primary,
+      compact:false,
+      highContrast:false,
+      brightnessLevel:1,
+    );
+    final topNav=l.navigation==MoneyLayoutNav.top
+      ?PreferredSize(
+          preferredSize:const Size.fromHeight(48),
+          child:Row(children:[
+            for(var i=0;i<labels.length;i)Expanded(child:_topDestination(i,l)),
+          ]),
+        )
+      :null;
+
+    Widget? bottomNav;
+    if(l.navigation==MoneyLayoutNav.bottom){
+      bottomNav=NavigationBar(
+        selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),
+        destinations:[for(var i=0;i<labels.length;i)NavigationDestination(icon:Icon(icons[i]),label:labels[i])],
+      );
+    }else if(l.navigation==MoneyLayoutNav.floating){
+      bottomNav=SafeArea(
+        minimum:const EdgeInsets.fromLTRB(14,0,14,10),
+        child:ClipRRect(
+          borderRadius:BorderRadius.circular(l.radius+8),
+          child:NavigationBar(
+            selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),
+            destinations:[for(var i=0;i<labels.length;i)NavigationDestination(icon:Icon(icons[i]),label:labels[i])],
+          ),
+        ),
+      );
+    }
+
     return Theme(
       data:theme,
       child:Scaffold(
-        appBar:AppBar(title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(l.name),Text('Demo preview • no real financial data',style:TextStyle(fontSize:10,color:l.muted)),
-        ])),
-        body:SafeArea(child:_previewBody(l)),
-        bottomNavigationBar:l.navigation==MoneyLayoutNav.rail?null:NavigationBar(
-          selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),
-          destinations:[for(var i=0;i<labels.length;i)NavigationDestination(icon:Icon(icons[i]),label:labels[i])],
+        appBar:AppBar(
+          title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(l.name),
+            Text('Demo preview • no real financial data',style:TextStyle(fontSize:10,color:l.muted)),
+          ]),
+          bottom:topNav,
         ),
+        drawer:l.navigation==MoneyLayoutNav.drawer
+          ?NavigationDrawer(
+              selectedIndex:page,
+              onDestinationSelected:(i){Navigator.of(context).pop();setState(()=>page=i);},
+              children:[
+                const Padding(
+                  padding:EdgeInsets.fromLTRB(28,20,16,10),
+                  child:Text('Money Calendar',style:TextStyle(fontWeight:FontWeight.w900)),
+                ),
+                for(var i=0;i<labels.length;i)NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(labels[i])),
+              ],
+            )
+          :null,
+        body:SafeArea(child:_previewBody(l)),
+        bottomNavigationBar:bottomNav,
       ),
     );
   }
@@ -448,7 +515,36 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
 class _MiniCalendar extends StatelessWidget {
   final MoneyLayoutSpec layout;
   const _MiniCalendar({required this.layout});
+
+  Widget _tinyNav(){
+    return Row(children:[
+      for(var i=0;i<5;i)Expanded(child:Container(
+        margin:const EdgeInsets.symmetric(horizontal:1),
+        height:i==0?5:3,
+        decoration:BoxDecoration(
+          color:i==0?layout.primary:layout.muted.withValues(alpha:0.45),
+          borderRadius:BorderRadius.circular(3),
+        ),
+      )),
+    ]);
+  }
+
   @override Widget build(BuildContext context){
+    final sideNav=layout.navigation==MoneyLayoutNav.rail||layout.navigation==MoneyLayoutNav.drawer;
+    final topNav=layout.navigation==MoneyLayoutNav.top;
+    final bottomNav=layout.navigation==MoneyLayoutNav.bottom||layout.navigation==MoneyLayoutNav.floating;
+    final grid=GridView.count(
+      physics:const NeverScrollableScrollPhysics(),
+      crossAxisCount:7,crossAxisSpacing:2,mainAxisSpacing:2,
+      children:[for(var i=0;i<28;i)Container(
+        decoration:BoxDecoration(
+          color:layout.surfaceAlt,
+          borderRadius:BorderRadius.circular(layout.calendarStructure==MoneyCalendarStructure.ledger?1:3),
+          border:Border.all(color:layout.border,width:.5),
+        ),
+        child:Align(alignment:Alignment.bottomCenter,child:Container(height:4,color:i%8==0?layout.negative:layout.dayTotal)),
+      )],
+    );
     return Container(
       decoration:BoxDecoration(color:layout.surface,borderRadius:BorderRadius.circular(layout.radius.clamp(6,18).toDouble())),
       padding:const EdgeInsets.all(6),
@@ -458,14 +554,28 @@ class _MiniCalendar extends StatelessWidget {
           const Spacer(),
           Container(width:18,height:7,decoration:BoxDecoration(color:layout.secondary,borderRadius:BorderRadius.circular(4))),
         ]),
+        if(topNav)...[const SizedBox(height:4),_tinyNav()],
         const SizedBox(height:5),
-        Expanded(child:GridView.count(
-          physics:const NeverScrollableScrollPhysics(),crossAxisCount:7,crossAxisSpacing:2,mainAxisSpacing:2,
-          children:[for(var i=0;i<28;i)Container(
-            decoration:BoxDecoration(color:layout.surfaceAlt,borderRadius:BorderRadius.circular(3),border:Border.all(color:layout.border,width:.5)),
-            child:Align(alignment:Alignment.bottomCenter,child:Container(height:4,color:i%8==0?layout.negative:layout.dayTotal)),
-          )],
-        )),
+        Expanded(child:Row(children:[
+          if(sideNav)...[
+            Container(width:7,decoration:BoxDecoration(color:layout.primary.withValues(alpha:0.22),borderRadius:BorderRadius.circular(4))),
+            const SizedBox(width:4),
+          ],
+          Expanded(child:grid),
+        ])),
+        if(bottomNav)...[
+          const SizedBox(height:4),
+          if(layout.navigation==MoneyLayoutNav.floating)
+            Padding(
+              padding:const EdgeInsets.symmetric(horizontal:12),
+              child:Container(
+                padding:const EdgeInsets.all(3),
+                decoration:BoxDecoration(color:layout.surfaceAlt,borderRadius:BorderRadius.circular(10)),
+                child:_tinyNav(),
+              ),
+            )
+          else _tinyNav(),
+        ],
       ]),
     );
   }
@@ -496,7 +606,7 @@ class _DemoCalendar extends StatelessWidget {
               Container(
                 width:double.infinity,padding:const EdgeInsets.symmetric(vertical:3),
                 color:i==17?layout.negative:layout.dayTotal,
-                child:Text(balances[i%balances.length],textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:7,fontWeight:FontWeight.w900)),
+                child:Text('EOD ${balances[i%balances.length]}',textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:6.2,fontWeight:FontWeight.w900)),
               ),
             ]),
           )],

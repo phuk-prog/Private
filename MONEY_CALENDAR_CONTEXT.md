@@ -344,3 +344,15 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Includes the payment/transaction foundation, complete Calendar day totals and balance resets, debt actual-vs-projected handling, persistent cash/liability accounts, Forecast & Upcoming, and Activity/history with balance-correction edit/move/delete.
 - Budget/Plan Recommendation 9 is not included yet.
 - This remains a development-branch installable update until the user explicitly requests merge/release to main.
+
+
+## v0.5.5 complete layout system (23 Sep 2026)
+- Twelve selectable app layouts are available, with Money Calendar Classic remaining layout 0 and the default visual reference.
+- Ten layouts are portrait/general-purpose and two are wide-focused for Windows, tablets and landscape.
+- Layout choice controls app palette, shape language and navigation shell across Calendar, Forecast, Activity, Recurring, Balance, Debts and Settings.
+- Layout previews use demo data only and accurately demonstrate bottom, floating, top, drawer and rail navigation.
+- Every Calendar day retains a clearly visible EOD balance strip. Low-balance warning styling uses gold and never replaces or hides the EOD total.
+- The low-balance threshold is directly visible and editable below the calendar grid. Closing balance remains the final Calendar summary at the bottom.
+- Obsolete pre-layout theme code was removed so the current layout system is the visual source of truth.
+- Layout catalogue tests verify stable IDs, the default Classic layout, the two wide layouts and safe stored-index clamping.
+- Version/build line: v0.5.5+13.

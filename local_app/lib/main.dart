@@ -764,67 +764,173 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   @override
   Widget build(BuildContext context) {
     final imported = widget.store.hasImportedExcel || widget.store.recurringPayments().isNotEmpty || widget.store.anchors().isNotEmpty;
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final wide=MediaQuery.sizeOf(context).width>=760;
+    final useRail=imported&&layout.navigation==MoneyLayoutNav.rail&&wide;
+
+    const navLabels=['Calendar','Recurring','Balance','Debts','Settings'];
+    const navIcons=[Icons.calendar_month,Icons.repeat,Icons.account_balance_wallet,Icons.payments,Icons.settings];
+
+    Widget mainPages=IndexedStack(index:tab,children:[
+      _CalendarTab(
+        store:widget.store,
+        projection:projection!,
+        selectedMonth:selectedMonth,
+        onChanged:_refresh,
+        onMonthChanged:(m){setState(()=>selectedMonth=m);_refresh();},
+        onBalanceCheckRequested:_openBalanceCheckFor,
+        onRecurringRequested:_openRecurringSource,
+        onDebtRequested:_openDebtSource,
+      ),
+      _RecurringTab(key:_recurringKey,store:widget.store,onChanged:_refresh),
+      _ReconcileTab(key:_balanceKey,store:widget.store,onChanged:_refresh),
+      _DebtsTab(key:_debtsKey,store:widget.store,onChanged:_refresh),
+      _SettingsTab(store:widget.store,onImport:_importExcel,onChanged:_refresh,onAppSettingsChanged:widget.onAppSettingsChanged),
+    ]);
+
+    Widget body;
+    if(busy){
+      body=const Center(child:CircularProgressIndicator());
+    }else if(!imported){
+      body=_Welcome(onImport:_importExcel,onStartFresh:(){widget.store.setImportedExcel();_refresh();});
+    }else if(useRail){
+      body=Row(children:[
+        NavigationRail(
+          selectedIndex:tab,
+          onDestinationSelected:(i)=>setState(()=>tab=i),
+          labelType:NavigationRailLabelType.all,
+          destinations:[
+            for(var i=0;i<navLabels.length;i)
+              NavigationRailDestination(icon:Icon(navIcons[i]),label:Text(navLabels[i])),
+          ],
+        ),
+        const VerticalDivider(width:1),
+        Expanded(child:mainPages),
+      ]);
+    }else{
+      body=mainPages;
+    }
+
+    PreferredSizeWidget? topNavigation;
+    if(imported&&layout.navigation==MoneyLayoutNav.top){
+      topNavigation=PreferredSize(
+        preferredSize:const Size.fromHeight(54),
+        child:Material(
+          color:Theme.of(context).colorScheme.surface,
+          child:Row(children:[
+            for(var i=0;i<navLabels.length;i)
+              Expanded(child:InkWell(
+                onTap:()=>setState(()=>tab=i),
+                child:Container(
+                  height:54,
+                  alignment:Alignment.center,
+                  decoration:BoxDecoration(
+                    border:Border(bottom:BorderSide(
+                      color:tab==i?Theme.of(context).colorScheme.primary:Colors.transparent,
+                      width:3,
+                    )),
+                  ),
+                  child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+                    Icon(navIcons[i],size:19,color:tab==i?Theme.of(context).colorScheme.primary:layout.muted),
+                    const SizedBox(height:2),
+                    Text(navLabels[i],style:TextStyle(
+                      fontSize:10,
+                      fontWeight:tab==i?FontWeight.w900:FontWeight.w600,
+                      color:tab==i?Theme.of(context).colorScheme.primary:layout.muted,
+                    )),
+                  ]),
+                ),
+              )),
+          ]),
+        ),
+      );
+    }
+
+    Widget? bottomNavigation;
+    if(imported&&!useRail&&layout.navigation!=MoneyLayoutNav.top&&layout.navigation!=MoneyLayoutNav.drawer){
+      final bar=NavigationBar(
+        selectedIndex:tab,
+        onDestinationSelected:(i)=>setState(()=>tab=i),
+        destinations:[
+          for(var i=0;i<navLabels.length;i)
+            NavigationDestination(icon:Icon(navIcons[i]),label:navLabels[i]),
+        ],
+      );
+      bottomNavigation=layout.navigation==MoneyLayoutNav.floating
+        ? SafeArea(
+            minimum:const EdgeInsets.fromLTRB(12,0,12,8),
+            child:ClipRRect(
+              borderRadius:BorderRadius.circular(layout.radius+8),
+              child:bar,
+            ),
+          )
+        : bar;
+    }
+    // Wide-first layouts fall back to familiar bottom navigation in portrait.
+    if(imported&&layout.navigation==MoneyLayoutNav.rail&&!wide){
+      bottomNavigation=NavigationBar(
+        selectedIndex:tab,
+        onDestinationSelected:(i)=>setState(()=>tab=i),
+        destinations:[
+          for(var i=0;i<navLabels.length;i)
+            NavigationDestination(icon:Icon(navIcons[i]),label:navLabels[i]),
+        ],
+      );
+    }
+
     return Scaffold(
-      appBar: AppBar(
+      appBar:AppBar(
         toolbarHeight:82,
         titleSpacing:16,
-        title:const Column(
+        title:Column(
           crossAxisAlignment:CrossAxisAlignment.start,
           mainAxisSize:MainAxisSize.min,
           children:[
-            Text('Money Calendar',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900,letterSpacing:-0.5)),
-            SizedBox(height:1),
-            Text('Plan today. A calmer tomorrow.',style:TextStyle(fontSize:11.5,fontWeight:FontWeight.w500,color:Colors.white70)),
+            const Text('Money Calendar',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900,letterSpacing:-0.5)),
+            const SizedBox(height:1),
+            Text(
+              'Plan today. A calmer tomorrow.',
+              style:TextStyle(fontSize:11.5,fontWeight:FontWeight.w500,color:Theme.of(context).colorScheme.onSurface.withValues(alpha:0.68)),
+            ),
           ],
         ),
-        actions: [
+        bottom:topNavigation,
+        actions:[
           Container(
             margin:const EdgeInsets.fromLTRB(4,15,10,15),
             padding:const EdgeInsets.symmetric(horizontal:10),
             decoration:BoxDecoration(
-              color:const Color(0xFF17324D),
-              borderRadius:BorderRadius.circular(22),
-              border:Border.all(color:_brandGold,width:1.2),
+              color:Theme.of(context).colorScheme.surface,
+              borderRadius:BorderRadius.circular(layout.buttonRadius+8),
+              border:Border.all(color:layout.secondary,width:1.2),
             ),
-            child:const Row(children:[
-              Icon(Icons.bolt_rounded,size:15,color:_brandGold),
-              SizedBox(width:4),
-              Text('OFFLINE',style:TextStyle(fontSize:10.5,fontWeight:FontWeight.w900,color:_brandGold)),
+            child:Row(children:[
+              Icon(Icons.bolt_rounded,size:15,color:layout.secondary),
+              const SizedBox(width:4),
+              Text('OFFLINE',style:TextStyle(fontSize:10.5,fontWeight:FontWeight.w900,color:layout.secondary)),
             ]),
           ),
         ],
       ),
-      body: busy
-          ? const Center(child: CircularProgressIndicator())
-          : !imported
-              ? _Welcome(onImport: _importExcel, onStartFresh: () { widget.store.setImportedExcel(); _refresh(); })
-              : IndexedStack(index: tab, children: [
-                  _CalendarTab(
-                    store: widget.store,
-                    projection: projection!,
-                    selectedMonth: selectedMonth,
-                    onChanged: _refresh,
-                    onMonthChanged: (m) { setState(() => selectedMonth = m); _refresh(); },
-                    onBalanceCheckRequested:_openBalanceCheckFor,
-                    onRecurringRequested:_openRecurringSource,
-                    onDebtRequested:_openDebtSource,
-                  ),
-                  _RecurringTab(key:_recurringKey, store: widget.store, onChanged: _refresh),
-                  _ReconcileTab(key:_balanceKey, store: widget.store, onChanged: _refresh),
-                  _DebtsTab(key:_debtsKey, store: widget.store, onChanged: _refresh),
-                  _SettingsTab(store: widget.store, onImport: _importExcel, onChanged: _refresh, onAppSettingsChanged: widget.onAppSettingsChanged),
-                ]),
-      bottomNavigationBar: imported ? NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.calendar_month), label: 'Calendar'),
-          NavigationDestination(icon: Icon(Icons.repeat), label: 'Recurring'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet), label: 'Balance'),
-          NavigationDestination(icon: Icon(Icons.payments), label: 'Debts'),
-          NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
-        ],
-      ) : null,
+      drawer:imported&&layout.navigation==MoneyLayoutNav.drawer
+        ?NavigationDrawer(
+            selectedIndex:tab,
+            onDestinationSelected:(i){
+              Navigator.of(context).pop();
+              setState(()=>tab=i);
+            },
+            children:[
+              const Padding(
+                padding:EdgeInsets.fromLTRB(28,20,16,10),
+                child:Text('Money Calendar',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+              ),
+              for(var i=0;i<navLabels.length;i)
+                NavigationDrawerDestination(icon:Icon(navIcons[i]),label:Text(navLabels[i])),
+            ],
+          )
+        :null,
+      body:body,
+      bottomNavigationBar:bottomNavigation,
     );
   }
 }

@@ -24,13 +24,22 @@ void main() {
     expect(store.region,'england_wales');
     expect(store.layoutStyle,0);
     expect(store.backupReminderDays,30);
+    expect(store.automaticBackupDays,0);
+    expect(store.onboardingComplete,false);
+    expect(store.schemaVersion,1);
   });
 
-  test('backup reminder interval can be changed or disabled', () {
+  test('backup reminder and automatic safety backup are independent', () {
     store.setBackupReminderDays(60);
     expect(store.backupReminderDays,60);
     store.setBackupReminderDays(0);
     expect(store.backupReminderDays,0);
+
+    expect(store.automaticBackupDays,0);
+    store.setAutomaticBackupDays(14);
+    expect(store.automaticBackupDays,14);
+    store.setAutomaticBackupDays(0);
+    expect(store.automaticBackupDays,0);
   });
 
   test('appearance and accessibility preferences persist', () {
@@ -165,22 +174,105 @@ void main() {
     expect(counts['recurring'],0);
   });
 
-  test('plaintext database is migrated in-place to encryption without losing data', () async {
+  test('0.01 never silently rekeys an existing plaintext database', () async {
     store.close();
-    final path='${dir.path}${Platform.pathSeparator}migrate.sqlite';
-    var plain=await LocalDatabase.openAtPath(path);
+    final path='${dir.path}${Platform.pathSeparator}legacy-plaintext.sqlite';
+    final plain=await LocalDatabase.openAtPath(path);
     plain.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:77700));
     plain.close();
 
     final key=List.filled(64,'2').join();
-    var encrypted=await LocalDatabase.openAtPath(path,encryptionHexKey:key);
-    expect(encrypted.anchors().single.totalCents,77700);
-    encrypted.close();
+    await expectLater(
+      LocalDatabase.openAtPath(path,encryptionHexKey:key),
+      throwsA(isA<StateError>()),
+    );
 
-    encrypted=await LocalDatabase.openAtPath(path,encryptionHexKey:key);
-    expect(encrypted.anchors().single.totalCents,77700);
-    encrypted.close();
-    store=await LocalDatabase.openAtPath('${dir.path}${Platform.pathSeparator}test.sqlite');
+    final reopened=await LocalDatabase.openAtPath(path);
+    expect(reopened.anchors().single.totalCents,77700);
+    reopened.close();
+    store=await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}test.sqlite',
+    );
+  });
+
+
+
+  test('normal startup does not create a pre-migration database copy', () async {
+    final path=store.path;
+    final rollback=File(
+      '${File(path).parent.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite',
+    );
+    expect(rollback.existsSync(),false);
+
+    store.close();
+    store=await LocalDatabase.openAtPath(path);
+    expect(rollback.existsSync(),false);
+  });
+
+  test('financial snapshot is refreshed after audited writes', () {
+    final before=store.financialSnapshot;
+    expect(before.anchors,isEmpty);
+
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,23),totalCents:123400),
+    );
+
+    final after=store.financialSnapshot;
+    expect(identical(before,after),false);
+    expect(after.anchors.single.totalCents,123400);
+  });
+
+  test('sync metadata keeps a stable uid and advances revision', () {
+    store.addRecurring(
+      RecurringPayment(
+        name:'Salary',
+        amountCents:250000,
+        frequency:'monthly',
+        dueDay:28,
+      ),
+    );
+    final recurring=store.recurringPayments().single;
+    final first=store.db.select(
+      "SELECT uid,revision,deleted FROM sync_metadata "
+      "WHERE entity_type='recurring_payment' AND local_key=?",
+      ['${recurring.id}'],
+    ).single;
+
+    store.updateRecurring(
+      recurring.copyWith(name:'Salary updated'),
+    );
+    final updated=store.db.select(
+      "SELECT uid,revision,deleted FROM sync_metadata "
+      "WHERE entity_type='recurring_payment' AND local_key=?",
+      ['${recurring.id}'],
+    ).single;
+
+    expect(updated['uid'],first['uid']);
+    expect(updated['revision'] as int,greaterThan(first['revision'] as int));
+    expect(updated['deleted'],0);
+
+    store.deleteRecurring(recurring.id!);
+    final deleted=store.db.select(
+      "SELECT uid,revision,deleted FROM sync_metadata "
+      "WHERE entity_type='recurring_payment' AND local_key=?",
+      ['${recurring.id}'],
+    ).single;
+    expect(deleted['uid'],first['uid']);
+    expect(deleted['deleted'],1);
+  });
+
+  test('audit history does not retain financial names', () {
+    store.addRecurring(
+      RecurringPayment(
+        name:'Private salary description',
+        amountCents:150000,
+        frequency:'monthly',
+        dueDay:1,
+      ),
+    );
+    final audit=store.recentAudit().first;
+    expect(audit['entity_type'],'recurring_payment');
+    expect(audit['details'],'');
   });
 
   test('recurring payment metadata and frozen history persist', () {

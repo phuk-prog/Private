@@ -1,8 +1,7 @@
 name: money_calendar
 description: Offline-first personal money calendar. Financial data stays on the user's own devices.
 publish_to: 'none'
-# Android startup stability correction: v0.5.6+14
-version: 0.5.6+14
+version: 0.01+1
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
@@ -10,21 +9,21 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  sqlite3: ^3.6.0
-  path_provider: ^2.1.6
-  file_picker: ^13.1.0
-  excel_plus: ^2.22.0
-  crypto: ^3.0.6
-  cryptography: ^2.9.0
-  open_filex: ^4.7.0
-  flutter_secure_storage: ^11.2.0
-  local_auth: ^3.0.2
-  url_launcher: ^6.3.2
+  sqlite3: 3.6.0
+  path_provider: 2.1.6
+  file_picker: 13.1.0
+  excel_plus: 2.22.0
+  crypto: 3.0.6
+  cryptography: 2.9.0
+  open_filex: 4.7.0
+  flutter_secure_storage: 11.2.0
+  local_auth: 3.0.2
+  url_launcher: 6.3.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
+  flutter_lints: 6.0.0
 
 hooks:
   user_defines:

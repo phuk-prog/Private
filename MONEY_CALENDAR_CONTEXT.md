@@ -6,9 +6,10 @@ This file is the handoff document for continuing development of the exact Money 
 - Private GitHub repo: `phuk-prog/Private`
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
-- Current app line: v0.5.x
-- Android and Windows builds are produced by:
+- Current rebuild line: 0.01 (Android versionCode 1)
+- Android-only CI/builds are produced by:
   `.github/workflows/local-only-build.yml`
+- Windows work is intentionally paused for the 0.01 rebuild.
 
 ## Product goal
 Replace the user's existing Excel money calendar with a clearer, safer, offline-first app for phone and desktop while preserving the workbook as a fallback.
@@ -23,7 +24,7 @@ These are non-negotiable:
 - Future encrypted Google Drive/online sync and future read-only Open Banking connectivity may be added only as explicit opt-in modules; neither may become required for normal app use.
 - Never collect or store a user's bank password/PIN. Regulated bank connectivity must use the bank/provider authorization flow.
 - Network permissions and runtime network calls are allowed only for an approved, user-visible sync/bank/update feature and must remain absent from unrelated features.
-- Manual import/export/backups remain available as fallbacks. Automatic and safety database backups must not silently create plaintext financial databases.
+- Manual import/export/backups remain available as fallbacks. Automatic Safety Backup is off by default and user-configurable when enabled. Safety Backups remain encrypted with the installation key; Recovery Backups are passphrase-encrypted and intended to survive reinstall/another device.
 - Do not commit any workbook data or personal financial records to GitHub.
 
 ## Core finance-engine semantics
@@ -122,7 +123,7 @@ Before handing over an Android APK:
 - Excel import should happen locally on-device.
 - Do not upload the user's workbook to cloud build systems.
 - UK bank holidays should be available locally for recurrence calculations.
-- Keep database schema backward-compatible where possible so app updates preserve user data.
+- The 0.01 rebuild is a fresh-install line. Within the 0.01+ line, use explicit numbered schema migrations and preserve data across normal app updates.
 
 ## How to continue in a new ChatGPT chat
 Tell ChatGPT:
@@ -357,6 +358,25 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Layout catalogue tests verify stable IDs, the default Classic layout, the two wide layouts and safe stored-index clamping.
 - Version/build line: v0.5.5+13.
 
+
+## 0.01 Android rebuild (23 Sep 2026)
+- Visible version resets to **0.01** with Android build/versionCode **1**.
+- Package id remains `uk.local.moneycalendar.money_calendar`; the old development app should be uninstalled before installing the fresh 0.01 line.
+- Android is the only active platform for this rebuild. Windows CI is paused.
+- The Android project is committed and reviewed in `local_app/android/`; CI no longer runs `flutter create` or rewrites Android files on every build.
+- Financial rules remain governed by `engine.dart` and the existing regression tests. UI/architecture work must not change anchor-date, 28-day, working-day or capped-debt-payment semantics.
+- A single immutable in-memory financial snapshot is loaded from SQLite and reused by feature UI, with refresh after writes. Debt projection is calculated once per debt per refresh.
+- The database uses explicit schema versioning. Normal startup does not copy the entire database; a rollback copy is reserved for an actual migration.
+- Future local-Wi-Fi sync has data-model metadata only (stable UID, timestamps/revision and tombstone state). **0.01 requests no INTERNET/local-network permission and performs no sync networking.**
+- Automatic Safety Backup is **off by default**. When enabled in Settings, the user can choose presets or a custom day interval and the due check runs only after the main UI is usable.
+- Safety Backup is installation-local/device-key encrypted. Recovery Backup is passphrase-encrypted for reinstall/another device. Restore is previewed before replacing current data.
+- Excel workbook decoding/preparation uses the package's async decoder before any database write; oversized imports are rejected and import remains local-only.
+- First-run onboarding explains privacy/security, optional PIN+biometrics with PIN fallback, screen privacy, region/currency and optional opening balance. It ends with an interactive demo tutorial using fake data only; the tutorial can be replayed from Settings.
+- App-lock lifecycle handling covers inactive/paused/hidden/detached states and defaults to immediate lock when PIN protection is configured.
+- Local diagnostics deliberately exclude financial values/names/PINs/keys and keep a bounded local-only error history. A safe UI recovery action returns to the Calendar shell.
+- Update installation is Android-only and verifies package identity, signer and a newer build code before opening a selected APK.
+- Third-party direct dependency versions are pinned for the build. Dependabot opens controlled update PRs; CI records the resolved dependency graph/build information with the APK.
+- Release signing key material and passwords must not be committed. CI supports protected signing secrets; when those secrets are absent it produces a clearly identified development/debug APK rather than inventing a permanent signing identity.
 
 ## v0.5.6 Android main-shell stability correction (23 Sep 2026)
 - Clean-install testing showed the welcome screen could open, but entering the main app shell could terminate Android.

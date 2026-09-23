@@ -1,0 +1,443 @@
+part of '../../main.dart';
+
+class _DebtsTab extends StatefulWidget{
+  final LocalDatabase store; final VoidCallback onChanged;
+  const _DebtsTab({super.key, required this.store, required this.onChanged});
+  @override State<_DebtsTab> createState()=>_DebtsTabState();
+}
+class _DebtsTabState extends State<_DebtsTab>{
+  void beginEditById(int id){
+    for(final d in widget.store.debts()){
+      if(d.id==id){
+        editDebt(d);
+        return;
+      }
+    }
+  }
+
+  final name=TextEditingController(), total=TextEditingController(), payment=TextEditingController();
+  String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
+
+  void reset(){
+    name.clear(); total.clear(); payment.clear();
+    setState((){frequency='monthly';first=DateTime.now();editingId=null;});
+  }
+  Future<void> cancelDebtEdit() async {
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Discard unsaved changes?'),content:const Text('Changes made to this debt have not been saved.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Keep editing')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Discard'))],
+    ));
+    if(ok==true)reset();
+  }
+
+  void editDebt(Debt d){
+    name.text=d.name;
+    total.text=(d.originalBalanceCents/100).toStringAsFixed(2);
+    payment.text=(d.defaultPaymentCents/100).toStringAsFixed(2);
+    setState((){frequency=d.paymentFrequency;first=d.paymentStartDate;editingId=d.id;});
+  }
+
+  void saveDebt(){
+    final t=double.tryParse(total.text),p=double.tryParse(payment.text);
+    if(name.text.trim().isEmpty||t==null||p==null||t<=0||p<=0){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter a debt name, total owed and a default payment greater than zero.')));
+      return;
+    }
+    if(editingId==null){
+      widget.store.insertDebt(name.text.trim(),(t*100).round(),(p*100).round(),paymentFrequency:frequency,paymentStartDate:first);
+    } else {
+      final old=widget.store.debts().firstWhere((d)=>d.id==editingId);
+      widget.store.updateDebt(Debt(
+        id:old.id,
+        name:name.text.trim(),
+        originalBalanceCents:(t*100).round(),
+        defaultPaymentCents:(p*100).round(),
+        paymentFrequency:frequency,
+        paymentStartDate:first,
+        customEvery:old.customEvery,
+        customUnit:old.customUnit,
+        active:old.active,
+        repayments:old.repayments,
+        paymentChanges:old.paymentChanges,
+        balanceAnchors:old.balanceAnchors,
+      ));
+    }
+    widget.onChanged(); reset();
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved')));
+  }
+
+  Future<void> deleteDebt(Debt d) async {
+    if(d.id==null)return;
+    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:Text('Delete ${d.name}?'),
+      content:const Text('This also deletes its recorded payments, future payment changes and debt balance corrections.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Delete'))
+      ]
+    ));
+    if(ok==true){
+      widget.store.deleteDebt(d.id!);widget.onChanged();if(editingId==d.id)reset();setState((){});
+      final messenger=ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(content:const Text('Debt deleted'),action:SnackBarAction(label:'Undo',onPressed:(){
+        final newId=widget.store.insertDebt(d.name,d.originalBalanceCents,d.defaultPaymentCents,paymentFrequency:d.paymentFrequency,paymentStartDate:d.paymentStartDate,customEvery:d.customEvery,customUnit:d.customUnit);
+        for(final p in d.repayments)widget.store.insertRepayment(newId,p.date,p.amountCents,status:p.status);
+        for(final c in d.paymentChanges)widget.store.upsertDebtPaymentChange(newId,c.effectiveDate,c.paymentCents);
+        for(final a in d.balanceAnchors)widget.store.upsertDebtBalanceAnchor(newId,a.date,a.balanceCents,note:a.note);
+        widget.onChanged();if(mounted)setState((){});
+      })));
+    }
+  }
+
+  Future<void> recordDebtPayment(Debt d,{bool extra=false}) async {
+    if(d.id==null)return;
+    var paymentDate=day(DateTime.now());
+    final amount=TextEditingController(
+      text:extra?'':(d.defaultPaymentCents/100).toStringAsFixed(2),
+    );
+    final saved=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
+        title:Text(extra?'Record extra payment • ${d.name}':'Record payment • ${d.name}'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextField(
+            controller:amount,
+            keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),
+            decoration:InputDecoration(
+              labelText:'Amount $_currencySymbol',
+              helperText:extra
+                ?'This is an actual extra payment and will reduce all later projections.'
+                :'Only recorded payments reduce the current debt balance.',
+            ),
+          ),
+          const SizedBox(height:10),
+          SizedBox(
+            width:double.infinity,
+            child:OutlinedButton.icon(
+              onPressed:()async{
+                final x=await showDatePicker(
+                  context:dialogContext,
+                  firstDate:DateTime(2000),
+                  lastDate:day(DateTime.now()),
+                  initialDate:paymentDate,
+                );
+                if(x!=null)setD(()=>paymentDate=x);
+              },
+              icon:const Icon(Icons.calendar_today),
+              label:Text(_dateText(paymentDate)),
+            ),
+          ),
+        ]),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+          FilledButton(
+            onPressed:(){
+              final value=double.tryParse(amount.text.trim());
+              if(value==null||value<=0)return;
+              widget.store.upsertRepayment(
+                d.id!,
+                paymentDate,
+                (value*100).round(),
+                status:extra?'extra':'recorded',
+              );
+              Navigator.pop(dialogContext,true);
+            },
+            child:const Text('Record'),
+          ),
+        ],
+      )),
+    );
+    amount.dispose();
+    if(saved==true){
+      widget.onChanged();
+      if(mounted)setState((){});
+    }
+  }
+
+  Future<void> changeFutureDebtPayment(Debt d) async {
+    if(d.id==null)return;
+    final plan=plannedDebtPayments(d,DateTime.now());
+    if(plan.isEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('There are no future payments to change.')));
+      return;
+    }
+    final choices=plan.take(24).toList();
+    var effectiveDate=choices.first.date;
+    final amount=TextEditingController(text:(choices.first.amountCents/100).toStringAsFixed(2));
+    final saved=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
+        title:Text('Change future payment • ${d.name}'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          DropdownButtonFormField<DateTime>(
+            value:effectiveDate,
+            decoration:const InputDecoration(labelText:'Apply from payment date'),
+            items:[
+              for(final p in choices)
+                DropdownMenuItem(value:p.date,child:Text('${_dateText(p.date)} • ${_money(p.amountCents)}'))
+            ],
+            onChanged:(v){
+              if(v==null)return;
+              setD((){
+                effectiveDate=v;
+                final selected=choices.firstWhere((x)=>sameDay(x.date,v));
+                amount.text=(selected.amountCents/100).toStringAsFixed(2);
+              });
+            },
+          ),
+          const SizedBox(height:10),
+          TextField(
+            controller:amount,
+            keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),
+            decoration:InputDecoration(
+              labelText:'New regular payment $_currencySymbol',
+              helperText:'This amount applies from the selected date onward. Recorded earlier payments are unchanged.',
+            ),
+          ),
+        ]),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+          if(d.paymentChanges.any((c)=>sameDay(c.effectiveDate,effectiveDate)))
+            TextButton(
+              onPressed:(){
+                widget.store.deleteDebtPaymentChange(d.id!,effectiveDate);
+                Navigator.pop(dialogContext,true);
+              },
+              child:const Text('Remove change'),
+            ),
+          FilledButton(
+            onPressed:(){
+              final value=double.tryParse(amount.text.trim());
+              if(value==null||value<=0)return;
+              widget.store.upsertDebtPaymentChange(d.id!,effectiveDate,(value*100).round());
+              Navigator.pop(dialogContext,true);
+            },
+            child:const Text('Apply'),
+          ),
+        ],
+      )),
+    );
+    amount.dispose();
+    if(saved==true){
+      widget.onChanged();
+      if(mounted)setState((){});
+    }
+  }
+
+  Future<void> updateDebtBalance(Debt d) async {
+    if(d.id==null)return;
+    var balanceDate=day(DateTime.now());
+    final current=debtOutstandingAt(d,balanceDate);
+    final amount=TextEditingController(text:(current/100).toStringAsFixed(2));
+    final saved=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
+        title:Text('Update current balance • ${d.name}'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextField(
+            controller:amount,
+            keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),
+            decoration:InputDecoration(
+              labelText:'Amount currently owed $_currencySymbol',
+              helperText:'Use the lender’s real balance. This resets the debt calculation from this date.',
+            ),
+          ),
+          const SizedBox(height:10),
+          SizedBox(
+            width:double.infinity,
+            child:OutlinedButton.icon(
+              onPressed:()async{
+                final x=await showDatePicker(
+                  context:dialogContext,
+                  firstDate:DateTime(2000),
+                  lastDate:day(DateTime.now()),
+                  initialDate:balanceDate,
+                );
+                if(x!=null)setD(()=>balanceDate=x);
+              },
+              icon:const Icon(Icons.calendar_today),
+              label:Text(_dateText(balanceDate)),
+            ),
+          ),
+        ]),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+          FilledButton(
+            onPressed:(){
+              final value=double.tryParse(amount.text.trim());
+              if(value==null||value<0)return;
+              widget.store.upsertDebtBalanceAnchor(
+                d.id!,
+                balanceDate,
+                (value*100).round(),
+                note:'Manual current balance',
+              );
+              Navigator.pop(dialogContext,true);
+            },
+            child:const Text('Update balance'),
+          ),
+        ],
+      )),
+    );
+    amount.dispose();
+    if(saved==true){
+      widget.onChanged();
+      if(mounted)setState((){});
+    }
+  }
+
+  Future<void> deleteRecordedDebtPayment(Debt d,DebtRepayment p) async {
+    if(d.id==null)return;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Delete recorded payment?'),
+        content:Text('${_dateText(p.date)} • ${_money(p.amountCents)}'),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
+          FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Delete')),
+        ],
+      ),
+    );
+    if(ok==true){
+      widget.store.deleteRepayment(d.id!,p.date);
+      widget.onChanged();
+      if(mounted)setState((){});
+    }
+  }
+
+  Widget debtCard(Debt d,{DebtPayoffProjection? projection}){
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+
+    final now=DateTime.now();
+    final p=projection??projectDebt(d,now);
+    final recorded=recordedDebtPayments(d,now).reversed.toList();
+    final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
+    final repaid=(d.originalBalanceCents-p.outstandingCents).clamp(0,d.originalBalanceCents).toInt();
+    final latestAnchor=latestDebtBalanceAnchor(d,now);
+    return Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        Expanded(child:Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),
+        IconButton(icon:Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
+        IconButton(icon:Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
+      ]),
+      if(p.outstandingCents==0)Chip(label:Text('Paid off')),
+      Row(children:[Text('Current amount owed: '),_moneyValue(context,p.outstandingCents)]),
+      if(latestAnchor!=null)
+        Text('Balance last corrected ${_dateText(latestAnchor.date)}',style:TextStyle(fontSize:11,color:colors.muted)),
+      Padding(
+        padding:EdgeInsets.symmetric(vertical:6),
+        child:LinearProgressIndicator(
+          value:d.originalBalanceCents<=0?0.0:(repaid/d.originalBalanceCents).clamp(0.0,1.0).toDouble(),
+        ),
+      ),
+      Row(children:[_moneyValue(context,repaid),Text(' recorded reduction from ${_money(d.originalBalanceCents)}')]),
+      SizedBox(height:4),
+      Row(children:[Text('Base regular payment: '),_moneyValue(context,d.defaultPaymentCents),Text(' • ${_debtFrequencyText(d.paymentFrequency)}')]),
+      Text('Future planned payments: ${p.futurePayments.length}'),
+      Text('Estimated payoff: ${p.payoffDate==null?'—':'${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}'),
+      Row(children:[Text('Estimated final payment: '),_moneyValue(context,last)]),
+      SizedBox(height:5),
+      Text(
+        'Estimate uses principal only and excludes future interest and fees.',
+        style:TextStyle(fontSize:11,color:colors.muted),
+      ),
+      SizedBox(height:10),
+      if(p.outstandingCents>0)Wrap(spacing:8,runSpacing:8,children:[
+        FilledButton.tonalIcon(
+          onPressed:()=>recordDebtPayment(d),
+          icon:Icon(Icons.check_circle_outline),
+          label:Text('Record payment'),
+        ),
+        OutlinedButton.icon(
+          onPressed:()=>recordDebtPayment(d,extra:true),
+          icon:Icon(Icons.add_card),
+          label:Text('Extra payment'),
+        ),
+        OutlinedButton.icon(
+          onPressed:()=>changeFutureDebtPayment(d),
+          icon:Icon(Icons.edit_calendar_outlined),
+          label:Text('Change future payment'),
+        ),
+        OutlinedButton.icon(
+          onPressed:()=>updateDebtBalance(d),
+          icon:Icon(Icons.sync_alt),
+          label:Text('Update current balance'),
+        ),
+      ]),
+      if(recorded.isNotEmpty)ExpansionTile(
+        title:Text('Recorded payments (${recorded.length})'),
+        children:[
+          for(final x in recorded)ListTile(
+            dense:true,
+            leading:Icon(x.isExtra?Icons.add_circle_outline:Icons.check_circle_outline,size:18,color:colors.positive),
+            title:Text(_dateText(x.date)),
+            subtitle:Text(x.isExtra?'Extra payment':'Recorded payment'),
+            trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+              _moneyValue(context,x.amountCents),
+              PopupMenuButton<String>(
+                onSelected:(v){if(v=='delete')deleteRecordedDebtPayment(d,x);},
+                itemBuilder:(context)=>const[
+                  PopupMenuItem(value:'delete',child:Text('Delete recorded payment')),
+                ],
+              ),
+            ]),
+          )
+        ],
+      ),
+      ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
+        for(final x in p.futurePayments)ListTile(
+          dense:true,
+          leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
+          title:Text(_dateText(x.date)),
+          subtitle:x.overridden?Text('Future payment rule changed'):Text('Planned'),
+          trailing:_moneyValue(context,x.amountCents)
+        )
+      ])
+    ])));
+  }
+
+  @override Widget build(BuildContext context){
+    final ds=widget.store.debts();
+    final now=DateTime.now();
+    final projections=<Debt,DebtPayoffProjection>{
+      for(final debt in ds) debt:projectDebt(debt,now),
+    };
+    final active=ds.where((d)=>projections[d]!.outstandingCents>0).toList();
+    final paid=ds.where((d)=>projections[d]!.outstandingCents==0).toList();
+    return ListView(padding:const EdgeInsets.all(12),children:[
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(editingId==null?'Add a debt':'Edit debt',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        TextField(controller:name,decoration:const InputDecoration(labelText:'Debt name')),
+        const SizedBox(height:8),
+        TextField(controller:total,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:'Total amount owed $_currencySymbol')),
+        const SizedBox(height:8),
+        TextField(controller:payment,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:'Default payment $_currencySymbol')),
+        const SizedBox(height:8),
+        DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Default payment frequency'),items:const[
+          DropdownMenuItem(value:'weekly',child:Text('Weekly')),
+          DropdownMenuItem(value:'every_2_weeks',child:Text('Every 2 weeks')),
+          DropdownMenuItem(value:'monthly',child:Text('Monthly')),
+          DropdownMenuItem(value:'every_4_weeks',child:Text('Every 4 weeks')),
+          DropdownMenuItem(value:'quarterly',child:Text('Quarterly')),
+          DropdownMenuItem(value:'yearly',child:Text('Yearly'))
+        ],onChanged:(v)=>setState(()=>frequency=v!)),
+        OutlinedButton.icon(onPressed:()async{
+          final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:first);
+          if(x!=null)setState(()=>first=x);
+        },icon:const Icon(Icons.calendar_today),label:Text('First payment: ${_dateText(first)}')),
+        FilledButton(onPressed:saveDebt,child:Text(editingId==null?'Add debt':'Save debt')),
+        if(editingId!=null)TextButton(onPressed:cancelDebtEdit,child:const Text('Cancel editing'))
+      ]))),
+      for(final d in active)debtCard(d,projection:projections[d]),
+      if(paid.isNotEmpty)ExpansionTile(
+        initiallyExpanded:false,
+        title:Text('Paid off debts (${paid.length})',style:const TextStyle(fontWeight:FontWeight.bold)),
+        children:[for(final d in paid)debtCard(d,projection:projections[d])]
+      )
+    ]);
+  }
+}

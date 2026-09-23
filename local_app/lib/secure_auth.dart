@@ -13,6 +13,7 @@ class SecureAuth {
   static const _databaseKey='money_calendar_database_hex_key';
   static const _failedAttemptsKey='money_calendar_pin_failed_attempts';
   static const _retryAfterKey='money_calendar_pin_retry_after';
+  static const _biometricEnabledKey='money_calendar_biometric_enabled';
 
   static Future<void> saveVerifier(String hash,String salt,String algorithm) async {
     await _storage.write(key:_hashKey,value:hash);
@@ -32,6 +33,7 @@ class SecureAuth {
     await _storage.delete(key:_hashKey);
     await _storage.delete(key:_saltKey);
     await _storage.delete(key:_algorithmKey);
+    await _storage.delete(key:_biometricEnabledKey);
     await clearPinFailures();
   }
 
@@ -74,6 +76,22 @@ class SecureAuth {
     final key=bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
     await _storage.write(key:_databaseKey,value:key);
     return key;
+  }
+
+  static Future<bool> biometricEnabled() async {
+    try {
+      return (await _storage.read(key:_biometricEnabledKey)) == '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> setBiometricEnabled(bool enabled) async {
+    if(enabled){
+      await _storage.write(key:_biometricEnabledKey,value:'1');
+    }else{
+      await _storage.delete(key:_biometricEnabledKey);
+    }
   }
 
   static Future<bool> biometricAvailable() async {

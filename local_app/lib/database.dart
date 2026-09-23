@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'app/app_metadata.dart';
+import 'data/financial_snapshot.dart';
 import 'models.dart';
 
 String _date(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -12,6 +14,7 @@ class LocalDatabase {
   final Database db;
   final String path;
   final String? encryptionHexKey;
+  FinancialSnapshot? _financialSnapshot;
 
   LocalDatabase._(this.db, this.path, this.encryptionHexKey);
 
@@ -22,283 +25,533 @@ class LocalDatabase {
     return openAtPath(path,encryptionHexKey:encryptionHexKey);
   }
 
-  static Future<LocalDatabase> openAtPath(String path,{String? encryptionHexKey}) async {
-    final source=File(path);
-    await source.parent.create(recursive:true);
-    final rollback=File('${source.parent.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite');
-    if(await source.exists()){
-      try{
-        if(await rollback.exists())await rollback.delete();
-        await source.copy(rollback.path);
-      }catch(_){}
-    }
+
+  static Future<LocalDatabase> openAtPath(
+    String path, {
+    String? encryptionHexKey,
+  }) async {
+    final source = File(path);
+    await source.parent.create(recursive: true);
+    final hadDatabase = await source.exists() && await source.length() > 0;
+    final rollback = File(
+      '${source.parent.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite',
+    );
 
     Database? opened;
-    try{
-      opened=sqlite3.open(path);
-      if(encryptionHexKey!=null){
-        final existed=await source.exists() && await source.length()>0;
-        if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(encryptionHexKey)){
+    var migrationBackupCreated = false;
+    try {
+      opened = sqlite3.open(path);
+      if (encryptionHexKey != null) {
+        if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(encryptionHexKey)) {
           throw const FormatException('Invalid database encryption key.');
         }
-
         opened.execute("PRAGMA hexkey='$encryptionHexKey'");
-        if(existed){
-          try{
+        if (hadDatabase) {
+          try {
             opened.select('SELECT count(*) AS n FROM sqlite_master');
-          }catch(_){
-            opened.close();
-            opened=sqlite3.open(path);
-            try{
-              opened.select('SELECT count(*) AS n FROM sqlite_master');
-            }catch(_){
-              throw StateError('The local database is encrypted but its device key is unavailable.');
-            }
-
-            opened.execute('PRAGMA journal_mode=DELETE');
-            opened.execute("PRAGMA hexrekey='$encryptionHexKey'");
-            opened.close();
-
-            opened=sqlite3.open(path);
-            opened.execute("PRAGMA hexkey='$encryptionHexKey'");
-            opened.select('SELECT count(*) AS n FROM sqlite_master');
+          } catch (_) {
+            throw StateError(
+              'The secure local database could not be unlocked with this installation key.',
+            );
           }
         }
       }
 
       opened.execute('PRAGMA foreign_keys = ON');
-      final store=LocalDatabase._(opened,path,encryptionHexKey);
-      store._migrate();
+      final store = LocalDatabase._(opened, path, encryptionHexKey);
+      final version = store.schemaVersion;
+
+      if (!hadDatabase) {
+        store._createSchemaV1();
+      } else if (version == 0) {
+        throw StateError(
+          'This database belongs to an older Money Calendar line. '
+          'Version 0.01 starts with a clean database.',
+        );
+      } else if (version > currentDatabaseSchemaVersion) {
+        throw StateError(
+          'This database was created by a newer Money Calendar version.',
+        );
+      } else if (version < currentDatabaseSchemaVersion) {
+        if (await rollback.exists()) await rollback.delete();
+        await source.copy(rollback.path);
+        migrationBackupCreated = true;
+        store._migrateFrom(version);
+      }
+
+      store.refreshFinancialSnapshot();
       return store;
-    }catch(_){
-      try{opened?.close();}catch(_){}
-      if(await rollback.exists()){
-        try{await rollback.copy(path);}catch(_){}
+    } catch (_) {
+      try {
+        opened?.close();
+      } catch (_) {}
+      if (migrationBackupCreated && await rollback.exists()) {
+        try {
+          await rollback.copy(path);
+        } catch (_) {}
       }
       rethrow;
     }
   }
 
-  void _migrate() {
+  int get schemaVersion =>
+      (db.select('PRAGMA user_version').first['user_version'] as int?) ?? 0;
+
+  void _createSchemaV1() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('''
+        CREATE TABLE settings (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          low_balance_threshold_cents INTEGER NOT NULL DEFAULT 10000,
+          imported_from_excel INTEGER NOT NULL DEFAULT 0,
+          pin_hash TEXT,
+          pin_salt TEXT,
+          pin_enabled INTEGER NOT NULL DEFAULT 0,
+          lock_timeout_seconds INTEGER NOT NULL DEFAULT 0,
+          screen_privacy_enabled INTEGER NOT NULL DEFAULT 1,
+          currency_symbol TEXT NOT NULL DEFAULT '£',
+          date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
+          region TEXT NOT NULL DEFAULT 'england_wales',
+          layout_style INTEGER NOT NULL DEFAULT 0,
+          theme_mode TEXT NOT NULL DEFAULT 'dark',
+          brightness_level INTEGER NOT NULL DEFAULT 1,
+          text_size TEXT NOT NULL DEFAULT 'normal',
+          layout_density TEXT NOT NULL DEFAULT 'comfortable',
+          accent_color TEXT NOT NULL DEFAULT 'teal',
+          high_contrast INTEGER NOT NULL DEFAULT 0,
+          reduce_animation INTEGER NOT NULL DEFAULT 0,
+          update_channel TEXT NOT NULL DEFAULT 'stable',
+          backup_reminder_days INTEGER NOT NULL DEFAULT 30,
+          automatic_backup_days INTEGER NOT NULL DEFAULT 0,
+          last_backup_at TEXT,
+          last_automatic_backup_at TEXT,
+          last_successful_startup TEXT,
+          last_sync_at TEXT,
+          last_sync_device TEXT,
+          onboarding_complete INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO settings(id) VALUES(1);
+
+        CREATE TABLE recurring_payments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          amount_cents INTEGER NOT NULL,
+          direction TEXT NOT NULL DEFAULT 'out',
+          category TEXT NOT NULL DEFAULT 'Other',
+          icon_key TEXT NOT NULL DEFAULT 'repeat',
+          frequency TEXT NOT NULL,
+          due_day INTEGER,
+          start_date TEXT,
+          end_date TEXT,
+          working_day_rule TEXT NOT NULL DEFAULT 'exact',
+          custom_every INTEGER,
+          custom_unit TEXT,
+          active INTEGER NOT NULL DEFAULT 1,
+          frozen_through TEXT
+        );
+
+        CREATE TABLE payment_occurrences (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          recurring_payment_id INTEGER,
+          occurrence_date TEXT NOT NULL,
+          name TEXT NOT NULL,
+          amount_cents INTEGER NOT NULL,
+          direction TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'Other',
+          icon_key TEXT NOT NULL DEFAULT 'repeat',
+          UNIQUE(recurring_payment_id, occurrence_date)
+        );
+
+        CREATE TABLE one_off_transactions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          transaction_date TEXT NOT NULL,
+          name TEXT NOT NULL,
+          amount_cents INTEGER NOT NULL,
+          direction TEXT NOT NULL DEFAULT 'out',
+          category TEXT NOT NULL DEFAULT 'Other',
+          icon_key TEXT NOT NULL DEFAULT 'repeat'
+        );
+
+        CREATE TABLE balance_anchors (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          anchor_date TEXT NOT NULL UNIQUE,
+          total_cents INTEGER NOT NULL,
+          note TEXT
+        );
+
+        CREATE TABLE balance_accounts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          account_type TEXT NOT NULL,
+          account_kind TEXT NOT NULL DEFAULT 'cash',
+          linked_debt_id INTEGER,
+          active INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE balance_account_entries (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          account_id INTEGER,
+          anchor_date TEXT NOT NULL,
+          account_type TEXT NOT NULL,
+          account_name TEXT NOT NULL,
+          account_kind TEXT NOT NULL DEFAULT 'cash',
+          amount_cents INTEGER NOT NULL
+        );
+
+        CREATE TABLE debts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          original_balance_cents INTEGER NOT NULL,
+          default_payment_cents INTEGER NOT NULL DEFAULT 0,
+          payment_frequency TEXT NOT NULL DEFAULT 'monthly',
+          payment_start_date TEXT NOT NULL,
+          custom_every INTEGER,
+          custom_unit TEXT,
+          active INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE debt_repayments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+          payment_date TEXT NOT NULL,
+          amount_cents INTEGER NOT NULL,
+          status TEXT NOT NULL DEFAULT 'recorded',
+          UNIQUE(debt_id,payment_date)
+        );
+
+        CREATE TABLE debt_payment_changes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+          effective_date TEXT NOT NULL,
+          payment_cents INTEGER NOT NULL,
+          UNIQUE(debt_id,effective_date)
+        );
+
+        CREATE TABLE debt_balance_anchors (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+          anchor_date TEXT NOT NULL,
+          balance_cents INTEGER NOT NULL,
+          note TEXT,
+          UNIQUE(debt_id,anchor_date)
+        );
+
+        CREATE TABLE bank_holidays (
+          holiday_date TEXT PRIMARY KEY,
+          name TEXT NOT NULL
+        );
+
+        CREATE TABLE sync_metadata (
+          entity_type TEXT NOT NULL,
+          local_key TEXT NOT NULL,
+          uid TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          revision INTEGER NOT NULL DEFAULT 1,
+          deleted INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(entity_type,local_key)
+        );
+
+        CREATE TABLE audit_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          action TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          details TEXT
+        );
+
+        CREATE INDEX idx_recurring_active_name
+          ON recurring_payments(active,name);
+        CREATE INDEX idx_payment_occurrence_date
+          ON payment_occurrences(occurrence_date);
+        CREATE INDEX idx_one_off_date
+          ON one_off_transactions(transaction_date);
+        CREATE INDEX idx_anchor_date
+          ON balance_anchors(anchor_date);
+        CREATE INDEX idx_account_anchor_date
+          ON balance_account_entries(anchor_date);
+        CREATE INDEX idx_balance_accounts_active
+          ON balance_accounts(active,name);
+        CREATE INDEX idx_balance_entry_account
+          ON balance_account_entries(account_id,anchor_date);
+        CREATE UNIQUE INDEX idx_balance_accounts_linked_debt
+          ON balance_accounts(linked_debt_id)
+          WHERE linked_debt_id IS NOT NULL AND active=1;
+        CREATE INDEX idx_debt_active ON debts(active);
+        CREATE INDEX idx_debt_payment_date ON debt_repayments(payment_date);
+        CREATE INDEX idx_debt_change_date ON debt_payment_changes(effective_date);
+        CREATE INDEX idx_debt_anchor_date ON debt_balance_anchors(anchor_date);
+      ''');
+
+      for (final spec in const <(String, String, String)>[
+        ('recurring_payments','recurring_payment','id'),
+        ('payment_occurrences','payment_occurrence','id'),
+        ('one_off_transactions','one_off','id'),
+        ('balance_anchors','balance_anchor','id'),
+        ('balance_accounts','balance_account','id'),
+        ('balance_account_entries','balance_entry','id'),
+        ('debts','debt','id'),
+        ('debt_repayments','debt_repayment','id'),
+        ('debt_payment_changes','debt_payment_change','id'),
+        ('debt_balance_anchors','debt_balance_anchor','id'),
+        ('bank_holidays','bank_holiday','holiday_date'),
+      ]) {
+        _createSyncTriggers(spec.$1, spec.$2, spec.$3);
+      }
+
+      db.execute('PRAGMA user_version = 1');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  void _createSyncTriggers(
+    String table,
+    String entityType,
+    String keyColumn,
+  ) {
+    final keyNew = 'CAST(NEW.$keyColumn AS TEXT)';
+    final keyOld = 'CAST(OLD.$keyColumn AS TEXT)';
     db.execute('''
-      CREATE TABLE IF NOT EXISTS settings (
-        id INTEGER PRIMARY KEY CHECK(id=1),
-        low_balance_threshold_cents INTEGER NOT NULL DEFAULT 10000,
-        imported_from_excel INTEGER NOT NULL DEFAULT 0,
-        pin_hash TEXT,
-        pin_salt TEXT,
-        pin_enabled INTEGER NOT NULL DEFAULT 0,
-        lock_timeout_seconds INTEGER NOT NULL DEFAULT 0,
-        screen_privacy_enabled INTEGER NOT NULL DEFAULT 1,
-        currency_symbol TEXT NOT NULL DEFAULT '£',
-        date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
-        region TEXT NOT NULL DEFAULT 'england_wales',
-        layout_style INTEGER NOT NULL DEFAULT 0,
-        theme_mode TEXT NOT NULL DEFAULT 'dark',
-        brightness_level INTEGER NOT NULL DEFAULT 1,
-        text_size TEXT NOT NULL DEFAULT 'normal',
-        layout_density TEXT NOT NULL DEFAULT 'comfortable',
-        accent_color TEXT NOT NULL DEFAULT 'teal',
-        high_contrast INTEGER NOT NULL DEFAULT 0,
-        reduce_animation INTEGER NOT NULL DEFAULT 0,
-        update_channel TEXT NOT NULL DEFAULT 'stable',
-        backup_reminder_days INTEGER NOT NULL DEFAULT 30,
-        last_backup_at TEXT,
-        last_successful_startup TEXT,
-        last_sync_at TEXT,
-        last_sync_device TEXT
-      );
-      INSERT OR IGNORE INTO settings(id) VALUES(1);
-
-      CREATE TABLE IF NOT EXISTS recurring_payments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        amount_cents INTEGER NOT NULL,
-        direction TEXT NOT NULL DEFAULT 'out',
-        category TEXT NOT NULL DEFAULT 'Other',
-        icon_key TEXT NOT NULL DEFAULT 'repeat',
-        frequency TEXT NOT NULL,
-        due_day INTEGER,
-        start_date TEXT,
-        end_date TEXT,
-        working_day_rule TEXT NOT NULL DEFAULT 'exact',
-        custom_every INTEGER,
-        custom_unit TEXT,
-        active INTEGER NOT NULL DEFAULT 1,
-        frozen_through TEXT
-      );
-
-      CREATE TABLE IF NOT EXISTS payment_occurrences (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        recurring_payment_id INTEGER,
-        occurrence_date TEXT NOT NULL,
-        name TEXT NOT NULL,
-        amount_cents INTEGER NOT NULL,
-        direction TEXT NOT NULL,
-        category TEXT NOT NULL DEFAULT 'Other',
-        icon_key TEXT NOT NULL DEFAULT 'repeat',
-        UNIQUE(recurring_payment_id, occurrence_date)
-      );
-
-      CREATE TABLE IF NOT EXISTS one_off_transactions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        transaction_date TEXT NOT NULL,
-        name TEXT NOT NULL,
-        amount_cents INTEGER NOT NULL,
-        direction TEXT NOT NULL DEFAULT 'out',
-        category TEXT NOT NULL DEFAULT 'Other',
-        icon_key TEXT NOT NULL DEFAULT 'repeat'
-      );
-
-      CREATE TABLE IF NOT EXISTS balance_anchors (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        anchor_date TEXT NOT NULL UNIQUE,
-        total_cents INTEGER NOT NULL,
-        note TEXT
-      );
-
-      CREATE TABLE IF NOT EXISTS balance_accounts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        account_type TEXT NOT NULL,
-        account_kind TEXT NOT NULL DEFAULT 'cash',
-        linked_debt_id INTEGER,
-        active INTEGER NOT NULL DEFAULT 1
-      );
-
-      CREATE TABLE IF NOT EXISTS balance_account_entries (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        account_id INTEGER,
-        anchor_date TEXT NOT NULL,
-        account_type TEXT NOT NULL,
-        account_name TEXT NOT NULL,
-        account_kind TEXT NOT NULL DEFAULT 'cash',
-        amount_cents INTEGER NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS debts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        original_balance_cents INTEGER NOT NULL,
-        default_payment_cents INTEGER NOT NULL DEFAULT 0,
-        payment_frequency TEXT NOT NULL DEFAULT 'monthly',
-        payment_start_date TEXT,
-        custom_every INTEGER,
-        custom_unit TEXT,
-        active INTEGER NOT NULL DEFAULT 1
-      );
-
-      CREATE TABLE IF NOT EXISTS debt_repayments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
-        payment_date TEXT NOT NULL,
-        amount_cents INTEGER NOT NULL,
-        status TEXT NOT NULL DEFAULT 'recorded'
-      );
-
-      CREATE TABLE IF NOT EXISTS debt_payment_changes (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
-        effective_date TEXT NOT NULL,
-        payment_cents INTEGER NOT NULL,
-        UNIQUE(debt_id,effective_date)
-      );
-
-      CREATE TABLE IF NOT EXISTS debt_balance_anchors (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
-        anchor_date TEXT NOT NULL,
-        balance_cents INTEGER NOT NULL,
-        note TEXT,
-        UNIQUE(debt_id,anchor_date)
-      );
-
-      CREATE TABLE IF NOT EXISTS bank_holidays (
-        holiday_date TEXT PRIMARY KEY,
-        name TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS audit_log (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        action TEXT NOT NULL,
-        entity_type TEXT NOT NULL,
-        details TEXT
-      );
+      CREATE TRIGGER sync_${table}_insert AFTER INSERT ON $table
+      BEGIN
+        INSERT OR IGNORE INTO sync_metadata(
+          entity_type,local_key,uid,created_at,updated_at,revision,deleted
+        ) VALUES(
+          '$entityType',$keyNew,lower(hex(randomblob(16))),
+          strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+          strftime('%Y-%m-%dT%H:%M:%fZ','now'),1,0
+        );
+      END;
     ''');
-    _addColumnIfMissing('settings','pin_hash','TEXT');
-    _addColumnIfMissing('settings','pin_salt','TEXT');
-    _addColumnIfMissing('settings','pin_enabled','INTEGER NOT NULL DEFAULT 0');
-    db.execute("UPDATE settings SET pin_enabled=1 WHERE id=1 AND pin_hash IS NOT NULL AND pin_hash<>''");
-    _addColumnIfMissing('settings','lock_timeout_seconds','INTEGER NOT NULL DEFAULT 0');
-    _addColumnIfMissing('settings','screen_privacy_enabled','INTEGER NOT NULL DEFAULT 1');
-    _addColumnIfMissing('settings','currency_symbol',"TEXT NOT NULL DEFAULT '£'");
-    _addColumnIfMissing('settings','date_format',"TEXT NOT NULL DEFAULT 'DD/MM/YYYY'");
-    _addColumnIfMissing('settings','region',"TEXT NOT NULL DEFAULT 'england_wales'");
-    _addColumnIfMissing('settings','layout_style','INTEGER NOT NULL DEFAULT 0');
-    _addColumnIfMissing('settings','theme_mode',"TEXT NOT NULL DEFAULT 'dark'");
-    _addColumnIfMissing('settings','brightness_level','INTEGER NOT NULL DEFAULT 1');
-    _addColumnIfMissing('settings','text_size',"TEXT NOT NULL DEFAULT 'normal'");
-    _addColumnIfMissing('settings','layout_density',"TEXT NOT NULL DEFAULT 'comfortable'");
-    _addColumnIfMissing('settings','accent_color',"TEXT NOT NULL DEFAULT 'teal'");
-    _addColumnIfMissing('settings','high_contrast','INTEGER NOT NULL DEFAULT 0');
-    _addColumnIfMissing('settings','reduce_animation','INTEGER NOT NULL DEFAULT 0');
-    _addColumnIfMissing('settings','update_channel',"TEXT NOT NULL DEFAULT 'stable'");
-    _addColumnIfMissing('settings','backup_reminder_days','INTEGER NOT NULL DEFAULT 30');
-    _addColumnIfMissing('settings','last_backup_at','TEXT');
-    _addColumnIfMissing('settings','last_successful_startup','TEXT');
-    _addColumnIfMissing('settings','last_sync_at','TEXT');
-    _addColumnIfMissing('settings','last_sync_device','TEXT');
-    _addColumnIfMissing('recurring_payments','direction',"TEXT NOT NULL DEFAULT 'out'");
-    _addColumnIfMissing('recurring_payments','category',"TEXT NOT NULL DEFAULT 'Other'");
-    _addColumnIfMissing('recurring_payments','icon_key',"TEXT NOT NULL DEFAULT 'repeat'");
-    _addColumnIfMissing('recurring_payments','custom_every','INTEGER');
-    _addColumnIfMissing('recurring_payments','custom_unit','TEXT');
-    _addColumnIfMissing('recurring_payments','frozen_through','TEXT');
-    db.execute("UPDATE recurring_payments SET direction=CASE WHEN amount_cents>=0 THEN 'in' ELSE 'out' END");
-    _addColumnIfMissing('one_off_transactions','direction',"TEXT NOT NULL DEFAULT 'out'");
-    _addColumnIfMissing('one_off_transactions','category',"TEXT NOT NULL DEFAULT 'Other'");
-    _addColumnIfMissing('one_off_transactions','icon_key',"TEXT NOT NULL DEFAULT 'repeat'");
-    db.execute("UPDATE one_off_transactions SET direction=CASE WHEN amount_cents>=0 THEN 'in' ELSE 'out' END");
-    _addColumnIfMissing('balance_account_entries','account_id','INTEGER');
-    _addColumnIfMissing('balance_account_entries','account_kind',"TEXT NOT NULL DEFAULT 'cash'");
-    _addColumnIfMissing('debts','payment_frequency',"TEXT NOT NULL DEFAULT 'monthly'");
-    _addColumnIfMissing('debts','payment_start_date','TEXT');
-    _addColumnIfMissing('debts','custom_every','INTEGER');
-    _addColumnIfMissing('debts','custom_unit','TEXT');
-
-    _backfillPersistentBalanceAccounts();
-
-    // Keep lookups fast as history grows and prevent duplicate debt overrides.
-    db.execute('DELETE FROM debt_repayments WHERE id NOT IN (SELECT MAX(id) FROM debt_repayments GROUP BY debt_id,payment_date)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_recurring_active_name ON recurring_payments(active,name)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_payment_occurrence_date ON payment_occurrences(occurrence_date)');
-    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_occurrence_unique ON payment_occurrences(recurring_payment_id,occurrence_date)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_one_off_date ON one_off_transactions(transaction_date)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_anchor_date ON balance_anchors(anchor_date)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_account_anchor_date ON balance_account_entries(anchor_date)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_balance_accounts_active ON balance_accounts(active,name)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_balance_entry_account ON balance_account_entries(account_id,anchor_date)');
-    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_balance_accounts_linked_debt ON balance_accounts(linked_debt_id) WHERE linked_debt_id IS NOT NULL AND active=1");
-    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_active ON debts(active)');
-    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_payment_unique ON debt_repayments(debt_id,payment_date)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_payment_date ON debt_repayments(payment_date)');
-    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_change_unique ON debt_payment_changes(debt_id,effective_date)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_change_date ON debt_payment_changes(effective_date)');
-    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_anchor_unique ON debt_balance_anchors(debt_id,anchor_date)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_anchor_date ON debt_balance_anchors(anchor_date)');
+    db.execute('''
+      CREATE TRIGGER sync_${table}_update AFTER UPDATE ON $table
+      BEGIN
+        UPDATE sync_metadata
+        SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+            revision=revision+1,
+            deleted=0
+        WHERE entity_type='$entityType' AND local_key=$keyNew;
+      END;
+    ''');
+    db.execute('''
+      CREATE TRIGGER sync_${table}_delete AFTER DELETE ON $table
+      BEGIN
+        UPDATE sync_metadata
+        SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+            revision=revision+1,
+            deleted=1
+        WHERE entity_type='$entityType' AND local_key=$keyOld;
+      END;
+    ''');
   }
 
-  void _backfillPersistentBalanceAccounts() {
-    db.execute("INSERT INTO balance_accounts(name,account_type,account_kind,active) SELECT e.account_name,e.account_type,CASE WHEN e.account_type IN ('credit_card','loan','liability','other_liability') THEN 'liability' ELSE 'cash' END,1 FROM balance_account_entries e WHERE NOT EXISTS (SELECT 1 FROM balance_accounts a WHERE a.name=e.account_name AND a.account_type=e.account_type) GROUP BY e.account_name,e.account_type");
-    db.execute("UPDATE balance_account_entries SET account_id=(SELECT a.id FROM balance_accounts a WHERE a.name=balance_account_entries.account_name AND a.account_type=balance_account_entries.account_type ORDER BY a.id LIMIT 1) WHERE account_id IS NULL");
-    db.execute("UPDATE balance_account_entries SET account_kind=CASE WHEN account_type IN ('credit_card','loan','liability','other_liability') THEN 'liability' ELSE 'cash' END");
-    db.execute("UPDATE balance_anchors SET total_cents=COALESCE((SELECT SUM(CASE WHEN e.account_kind='cash' THEN e.amount_cents ELSE 0 END) FROM balance_account_entries e WHERE e.anchor_date=balance_anchors.anchor_date),total_cents) WHERE EXISTS (SELECT 1 FROM balance_account_entries e WHERE e.anchor_date=balance_anchors.anchor_date)");
+  void _migrateFrom(int fromVersion) {
+    var version = fromVersion;
+    while (version < currentDatabaseSchemaVersion) {
+      switch (version) {
+        default:
+          throw StateError(
+            'No database migration is registered from schema version $version.',
+          );
+      }
+    }
   }
 
-  void _addColumnIfMissing(String table, String column, String definition) {
-    final names = db.select('PRAGMA table_info($table)').map((r)=>r['name'].toString()).toSet();
-    if (!names.contains(column)) db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+  void _invalidateFinancialSnapshot() {
+    _financialSnapshot = null;
+  }
+
+  FinancialSnapshot get financialSnapshot =>
+      _financialSnapshot ??= _loadFinancialSnapshot();
+
+  FinancialSnapshot refreshFinancialSnapshot() {
+    _financialSnapshot = _loadFinancialSnapshot();
+    return _financialSnapshot!;
+  }
+
+  FinancialSnapshot _loadFinancialSnapshot() {
+    final recurring = db
+        .select('SELECT * FROM recurring_payments ORDER BY name')
+        .map(
+          (r) => RecurringPayment(
+            id: r['id'] as int,
+            name: r['name'] as String,
+            amountCents: r['amount_cents'] as int,
+            direction: r['direction'] as String?,
+            category: (r['category'] as String?) ?? 'Other',
+            iconKey: (r['icon_key'] as String?) ?? 'repeat',
+            frequency: r['frequency'] as String,
+            dueDay: r['due_day'] as int?,
+            startDate:
+                r['start_date'] == null ? null : _parseDate(r['start_date']),
+            endDate: r['end_date'] == null ? null : _parseDate(r['end_date']),
+            workingDayRule: r['working_day_rule'] as String,
+            customEvery: r['custom_every'] as int?,
+            customUnit: r['custom_unit'] as String?,
+            active: (r['active'] as int) == 1,
+            frozenThrough: r['frozen_through'] == null
+                ? null
+                : _parseDate(r['frozen_through']),
+          ),
+        )
+        .toList(growable: false);
+
+    final occurrences = db
+        .select('SELECT * FROM payment_occurrences ORDER BY occurrence_date,id')
+        .map(
+          (r) => PaymentOccurrence(
+            id: r['id'] as int,
+            recurringPaymentId: r['recurring_payment_id'] as int?,
+            date: _parseDate(r['occurrence_date']),
+            name: r['name'] as String,
+            amountCents: r['amount_cents'] as int,
+            direction: r['direction'] as String?,
+            category: (r['category'] as String?) ?? 'Other',
+            iconKey: (r['icon_key'] as String?) ?? 'repeat',
+          ),
+        )
+        .toList(growable: false);
+
+    final oneOffs = db
+        .select('SELECT * FROM one_off_transactions ORDER BY transaction_date,id')
+        .map(
+          (r) => OneOffTransaction(
+            id: r['id'] as int,
+            date: _parseDate(r['transaction_date']),
+            name: r['name'] as String,
+            amountCents: r['amount_cents'] as int,
+            direction: r['direction'] as String?,
+            category: (r['category'] as String?) ?? 'Other',
+            iconKey: (r['icon_key'] as String?) ?? 'repeat',
+          ),
+        )
+        .toList(growable: false);
+
+    final anchors = db
+        .select('SELECT * FROM balance_anchors ORDER BY anchor_date')
+        .map(
+          (r) => BalanceAnchor(
+            id: r['id'] as int,
+            date: _parseDate(r['anchor_date']),
+            totalCents: r['total_cents'] as int,
+            note: r['note'] as String?,
+          ),
+        )
+        .toList(growable: false);
+
+    final accounts = db
+        .select('SELECT * FROM balance_accounts ORDER BY active DESC,account_kind,name')
+        .map(
+          (r) => FinanceAccount(
+            id: r['id'] as int,
+            name: r['name'] as String,
+            accountType: r['account_type'] as String,
+            accountKind: (r['account_kind'] as String?) ?? 'cash',
+            linkedDebtId: r['linked_debt_id'] as int?,
+            active: (r['active'] as int) == 1,
+          ),
+        )
+        .toList(growable: false);
+
+    final balanceEntries = db
+        .select('SELECT * FROM balance_account_entries ORDER BY anchor_date,id')
+        .map(
+          (r) => BalanceAccountEntry(
+            id: r['id'] as int,
+            accountId: r['account_id'] as int?,
+            date: _parseDate(r['anchor_date']),
+            accountType: r['account_type'] as String,
+            accountName: r['account_name'] as String,
+            accountKind: (r['account_kind'] as String?) ?? 'cash',
+            amountCents: r['amount_cents'] as int,
+          ),
+        )
+        .toList(growable: false);
+
+    final holidays = db
+        .select('SELECT holiday_date FROM bank_holidays')
+        .map((r) => _parseDate(r['holiday_date']))
+        .toSet();
+
+    final repaymentsByDebt = <int, List<DebtRepayment>>{};
+    for (final row
+        in db.select('SELECT * FROM debt_repayments ORDER BY debt_id,payment_date,id')) {
+      final id = row['debt_id'] as int;
+      repaymentsByDebt.putIfAbsent(id, () => <DebtRepayment>[]).add(
+            DebtRepayment(
+              id: row['id'] as int,
+              date: _parseDate(row['payment_date']),
+              amountCents: row['amount_cents'] as int,
+              status: row['status'] as String,
+            ),
+          );
+    }
+
+    final changesByDebt = <int, List<DebtPaymentChange>>{};
+    for (final row
+        in db.select('SELECT * FROM debt_payment_changes ORDER BY debt_id,effective_date,id')) {
+      final id = row['debt_id'] as int;
+      changesByDebt.putIfAbsent(id, () => <DebtPaymentChange>[]).add(
+            DebtPaymentChange(
+              id: row['id'] as int,
+              effectiveDate: _parseDate(row['effective_date']),
+              paymentCents: row['payment_cents'] as int,
+            ),
+          );
+    }
+
+    final anchorsByDebt = <int, List<DebtBalanceAnchor>>{};
+    for (final row
+        in db.select('SELECT * FROM debt_balance_anchors ORDER BY debt_id,anchor_date,id')) {
+      final id = row['debt_id'] as int;
+      anchorsByDebt.putIfAbsent(id, () => <DebtBalanceAnchor>[]).add(
+            DebtBalanceAnchor(
+              id: row['id'] as int,
+              date: _parseDate(row['anchor_date']),
+              balanceCents: row['balance_cents'] as int,
+              note: row['note'] as String?,
+            ),
+          );
+    }
+
+    final debts = db.select('SELECT * FROM debts ORDER BY id').map((r) {
+      final debtId = r['id'] as int;
+      return Debt(
+        id: debtId,
+        name: r['name'] as String,
+        originalBalanceCents: r['original_balance_cents'] as int,
+        defaultPaymentCents: r['default_payment_cents'] as int,
+        paymentFrequency: r['payment_frequency'] as String,
+        paymentStartDate: _parseDate(r['payment_start_date']),
+        customEvery: r['custom_every'] as int?,
+        customUnit: r['custom_unit'] as String?,
+        active: (r['active'] as int) == 1,
+        repayments: List<DebtRepayment>.unmodifiable(
+          repaymentsByDebt[debtId] ?? const <DebtRepayment>[],
+        ),
+        paymentChanges: List<DebtPaymentChange>.unmodifiable(
+          changesByDebt[debtId] ?? const <DebtPaymentChange>[],
+        ),
+        balanceAnchors: List<DebtBalanceAnchor>.unmodifiable(
+          anchorsByDebt[debtId] ?? const <DebtBalanceAnchor>[],
+        ),
+      );
+    }).toList(growable: false);
+
+    return FinancialSnapshot(
+      recurring: List<RecurringPayment>.unmodifiable(recurring),
+      paymentOccurrences: List<PaymentOccurrence>.unmodifiable(occurrences),
+      oneOffs: List<OneOffTransaction>.unmodifiable(oneOffs),
+      anchors: List<BalanceAnchor>.unmodifiable(anchors),
+      accounts: List<FinanceAccount>.unmodifiable(accounts),
+      balanceEntries: List<BalanceAccountEntry>.unmodifiable(balanceEntries),
+      holidays: Set<DateTime>.unmodifiable(holidays),
+      debts: List<Debt>.unmodifiable(debts),
+    );
   }
 
   bool get hasImportedExcel => (db.select('SELECT imported_from_excel FROM settings WHERE id=1').first['imported_from_excel'] as int) == 1;
@@ -341,8 +594,14 @@ class LocalDatabase {
   void setUpdateChannel(String value) { db.execute('UPDATE settings SET update_channel=? WHERE id=1',[value]); _audit('update','setting','update_channel=$value'); }
   int get backupReminderDays => (db.select('SELECT backup_reminder_days FROM settings WHERE id=1').first['backup_reminder_days'] as int?) ?? 30;
   void setBackupReminderDays(int days) { db.execute('UPDATE settings SET backup_reminder_days=? WHERE id=1',[days]); _audit('update','setting','backup_reminder_days=$days'); }
+  int get automaticBackupDays => (db.select('SELECT automatic_backup_days FROM settings WHERE id=1').first['automatic_backup_days'] as int?) ?? 0;
+  void setAutomaticBackupDays(int days) { final value=days.clamp(0,3650).toInt(); db.execute('UPDATE settings SET automatic_backup_days=? WHERE id=1',[value]); _audit('update','setting','automatic_backup_days=$value'); }
   DateTime? get lastBackupAt { final v=db.select('SELECT last_backup_at FROM settings WHERE id=1').first['last_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   void setLastBackupAt(DateTime value) => db.execute('UPDATE settings SET last_backup_at=? WHERE id=1',[value.toIso8601String()]);
+  DateTime? get lastAutomaticBackupAt { final v=db.select('SELECT last_automatic_backup_at FROM settings WHERE id=1').first['last_automatic_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
+  void setLastAutomaticBackupAt(DateTime value) => db.execute('UPDATE settings SET last_automatic_backup_at=? WHERE id=1',[value.toIso8601String()]);
+  bool get onboardingComplete => ((db.select('SELECT onboarding_complete FROM settings WHERE id=1').first['onboarding_complete'] as int?) ?? 0) == 1;
+  void setOnboardingComplete(bool value) { db.execute('UPDATE settings SET onboarding_complete=? WHERE id=1',[value?1:0]); _audit('update','setting','onboarding_complete=${value?1:0}'); }
   DateTime? get lastSuccessfulStartup { final v=db.select('SELECT last_successful_startup FROM settings WHERE id=1').first['last_successful_startup'] as String?; return v==null?null:DateTime.tryParse(v); }
   void markSuccessfulStartup(DateTime value) => db.execute('UPDATE settings SET last_successful_startup=? WHERE id=1',[value.toIso8601String()]);
   int get databaseSizeBytes { final file=File(path); return file.existsSync()?file.lengthSync():0; }
@@ -379,75 +638,29 @@ class LocalDatabase {
       db.execute('DELETE FROM bank_holidays');
       db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
       db.execute('COMMIT');
+      _invalidateFinancialSnapshot();
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
     }
   }
 
-  List<RecurringPayment> recurringPayments() => db.select('SELECT * FROM recurring_payments ORDER BY name').map((r) => RecurringPayment(
-    id: r['id'] as int,
-    name: r['name'] as String,
-    amountCents: r['amount_cents'] as int,
-    direction: (r['direction'] as String?) ?? ((r['amount_cents'] as int)>=0?'in':'out'),
-    category: (r['category'] as String?) ?? 'Other',
-    iconKey: (r['icon_key'] as String?) ?? 'repeat',
-    frequency: r['frequency'] as String,
-    dueDay: r['due_day'] as int?,
-    startDate: r['start_date'] == null ? null : _parseDate(r['start_date']),
-    endDate: r['end_date'] == null ? null : _parseDate(r['end_date']),
-    workingDayRule: r['working_day_rule'] as String,
-    customEvery: r['custom_every'] as int?,
-    customUnit: r['custom_unit'] as String?,
-    active: (r['active'] as int) == 1,
-    frozenThrough: r['frozen_through'] == null ? null : _parseDate(r['frozen_through']),
-  )).toList();
+  List<RecurringPayment> recurringPayments() => financialSnapshot.recurring;
 
-  List<PaymentOccurrence> paymentOccurrences() => db.select(
-    'SELECT * FROM payment_occurrences ORDER BY occurrence_date,id'
-  ).map((r)=>PaymentOccurrence(
-    id:r['id'] as int,
-    recurringPaymentId:r['recurring_payment_id'] as int?,
-    date:_parseDate(r['occurrence_date']),
-    name:r['name'] as String,
-    amountCents:r['amount_cents'] as int,
-    direction:r['direction'] as String?,
-    category:(r['category'] as String?)??'Other',
-    iconKey:(r['icon_key'] as String?)??'repeat',
-  )).toList();
+  List<PaymentOccurrence> paymentOccurrences() => financialSnapshot.paymentOccurrences;
 
-  List<OneOffTransaction> oneOffs() => db.select('SELECT * FROM one_off_transactions ORDER BY transaction_date,id').map((r) => OneOffTransaction(
-    id: r['id'] as int,
-    date: _parseDate(r['transaction_date']),
-    name: r['name'] as String,
-    amountCents: r['amount_cents'] as int,
-    direction: (r['direction'] as String?) ?? ((r['amount_cents'] as int)>=0?'in':'out'),
-    category: (r['category'] as String?) ?? 'Other',
-    iconKey: (r['icon_key'] as String?) ?? 'repeat',
-  )).toList();
+  List<OneOffTransaction> oneOffs() => financialSnapshot.oneOffs;
 
-  bool hasAnchorOn(DateTime date) => db.select('SELECT 1 FROM balance_anchors WHERE anchor_date=? LIMIT 1',[_date(date)]).isNotEmpty;
+  bool hasAnchorOn(DateTime date) =>
+      financialSnapshot.anchors.any((anchor) =>
+          anchor.date.year==date.year &&
+          anchor.date.month==date.month &&
+          anchor.date.day==date.day);
 
-  List<BalanceAnchor> anchors() => db.select('SELECT * FROM balance_anchors ORDER BY anchor_date').map((r) => BalanceAnchor(
-    id: r['id'] as int,
-    date: _parseDate(r['anchor_date']),
-    totalCents: r['total_cents'] as int,
-    note: r['note'] as String?,
-  )).toList();
+  List<BalanceAnchor> anchors() => financialSnapshot.anchors;
 
-  List<FinanceAccount> balanceAccounts({bool activeOnly=true}) {
-    final rows=db.select(activeOnly
-      ? 'SELECT * FROM balance_accounts WHERE active=1 ORDER BY account_kind,name'
-      : 'SELECT * FROM balance_accounts ORDER BY active DESC,account_kind,name');
-    return rows.map((r)=>FinanceAccount(
-      id:r['id'] as int,
-      name:r['name'] as String,
-      accountType:r['account_type'] as String,
-      accountKind:(r['account_kind'] as String?)??'cash',
-      linkedDebtId:r['linked_debt_id'] as int?,
-      active:(r['active'] as int)==1,
-    )).toList();
-  }
+  List<FinanceAccount> balanceAccounts({bool activeOnly=true}) =>
+      activeOnly ? financialSnapshot.activeAccounts : financialSnapshot.accounts;
 
   int insertBalanceAccount(FinanceAccount account) {
     db.execute('INSERT INTO balance_accounts(name,account_type,account_kind,linked_debt_id,active) VALUES(?,?,?,?,?)',
@@ -469,17 +682,8 @@ class LocalDatabase {
     _audit('archive','balance_account',id.toString());
   }
 
-  List<BalanceAccountEntry> accountEntriesForDate(DateTime date) => db.select(
-    'SELECT * FROM balance_account_entries WHERE anchor_date=? ORDER BY id', [_date(date)]
-  ).map((r) => BalanceAccountEntry(
-    id: r['id'] as int,
-    accountId: r['account_id'] as int?,
-    date: _parseDate(r['anchor_date']),
-    accountType: r['account_type'] as String,
-    accountName: r['account_name'] as String,
-    accountKind: (r['account_kind'] as String?) ?? 'cash',
-    amountCents: r['amount_cents'] as int,
-  )).toList();
+  List<BalanceAccountEntry> accountEntriesForDate(DateTime date) =>
+      financialSnapshot.entriesFor(date);
 
   int availableCashForDate(DateTime date) => accountEntriesForDate(date)
       .where((e)=>!e.isLiability)
@@ -491,46 +695,9 @@ class LocalDatabase {
 
   int netPositionForDate(DateTime date) => availableCashForDate(date)-liabilitiesForDate(date);
 
-  Set<DateTime> holidays() => db.select('SELECT holiday_date FROM bank_holidays').map((r) => _parseDate(r['holiday_date'])).toSet();
+  Set<DateTime> holidays() => financialSnapshot.holidays;
 
-  List<Debt> debts() {
-    final result = <Debt>[];
-    for (final r in db.select('SELECT * FROM debts ORDER BY id')) {
-      final debtId = r['id'] as int;
-      final repayments = db.select('SELECT * FROM debt_repayments WHERE debt_id=? ORDER BY payment_date,id', [debtId]).map((p) => DebtRepayment(
-        id: p['id'] as int,
-        date: _parseDate(p['payment_date']),
-        amountCents: p['amount_cents'] as int,
-        status: p['status'] as String,
-      )).toList();
-      final changes = db.select('SELECT * FROM debt_payment_changes WHERE debt_id=? ORDER BY effective_date,id',[debtId]).map((p)=>DebtPaymentChange(
-        id:p['id'] as int,
-        effectiveDate:_parseDate(p['effective_date']),
-        paymentCents:p['payment_cents'] as int,
-      )).toList();
-      final balanceAnchors = db.select('SELECT * FROM debt_balance_anchors WHERE debt_id=? ORDER BY anchor_date,id',[debtId]).map((p)=>DebtBalanceAnchor(
-        id:p['id'] as int,
-        date:_parseDate(p['anchor_date']),
-        balanceCents:p['balance_cents'] as int,
-        note:p['note'] as String?,
-      )).toList();
-      result.add(Debt(
-        id: debtId,
-        name: r['name'] as String,
-        originalBalanceCents: r['original_balance_cents'] as int,
-        defaultPaymentCents: r['default_payment_cents'] as int,
-        paymentFrequency: (r['payment_frequency'] as String?) ?? 'monthly',
-        paymentStartDate: r['payment_start_date'] == null ? (repayments.isNotEmpty ? repayments.first.date : DateTime.now()) : _parseDate(r['payment_start_date']),
-        customEvery: r['custom_every'] as int?,
-        customUnit: r['custom_unit'] as String?,
-        active: (r['active'] as int) == 1,
-        repayments: repayments,
-        paymentChanges: changes,
-        balanceAnchors: balanceAnchors,
-      ));
-    }
-    return result;
-  }
+  List<Debt> debts() => financialSnapshot.debts;
 
   void addAnchor(BalanceAnchor a) {
     db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note) VALUES(?,?,?)', [_date(a.date), a.totalCents, a.note]);
@@ -657,7 +824,7 @@ class LocalDatabase {
     _audit('freeze','recurring_payment',r.id.toString()+' through '+_date(through));
   }
 
-  void insertHoliday(DateTime d, String name) => db.execute('INSERT OR REPLACE INTO bank_holidays(holiday_date,name) VALUES(?,?)', [_date(d), name]);
+  void insertHoliday(DateTime d, String name) { db.execute('INSERT OR REPLACE INTO bank_holidays(holiday_date,name) VALUES(?,?)', [_date(d), name]); _invalidateFinancialSnapshot(); }
 
   int insertDebt(String name, int originalBalanceCents, int defaultPaymentCents, {String paymentFrequency='monthly', required DateTime paymentStartDate, int? customEvery, String? customUnit}) {
     db.execute('INSERT INTO debts(name,original_balance_cents,default_payment_cents,payment_frequency,payment_start_date,custom_every,custom_unit,active) VALUES(?,?,?,?,?,?,?,1)',
@@ -722,108 +889,153 @@ class LocalDatabase {
     _audit('delete', 'recurring_payment', '$id');
   }
 
+
   void restoreFromBackup(String backupPath,{String? passphrase}) {
     final restoreDb=_openBackupDatabase(backupPath,passphrase:passphrase);
-    db.execute('BEGIN');
     try {
-      db.execute('DELETE FROM debt_repayments');
-      db.execute('DELETE FROM debt_payment_changes');
-      db.execute('DELETE FROM debt_balance_anchors');
-      db.execute('DELETE FROM debts');
-      db.execute('DELETE FROM payment_occurrences');
-      db.execute('DELETE FROM balance_account_entries');
-      db.execute('DELETE FROM balance_accounts');
-      db.execute('DELETE FROM balance_anchors');
-      db.execute('DELETE FROM one_off_transactions');
-      db.execute('DELETE FROM recurring_payments');
-      db.execute('DELETE FROM bank_holidays');
-      db.execute('DELETE FROM audit_log');
-
-      for (final table in [
-        'recurring_payments',
-        'payment_occurrences',
-        'one_off_transactions',
-        'balance_anchors',
-        'debts',
-        'debt_repayments',
-        'debt_payment_changes',
-        'debt_balance_anchors',
-        'balance_accounts',
-        'balance_account_entries',
-        'bank_holidays',
-        'audit_log'
-      ]) {
-        _copyCommonColumnsFrom(restoreDb,table);
+      final version=(restoreDb.select('PRAGMA user_version').first['user_version'] as int?)??0;
+      if(version!=currentDatabaseSchemaVersion){
+        throw const FormatException(
+          'This backup is not from the Money Calendar 0.01 database format.',
+        );
       }
-      _backfillPersistentBalanceAccounts();
 
-      final sourceSettings=restoreDb.select('PRAGMA table_info(settings)').map((r)=>r['name'].toString()).toSet();
-      final restorable=<String>[
-        'low_balance_threshold_cents','imported_from_excel','currency_symbol','date_format','region','layout_style',
-        'theme_mode','brightness_level','text_size','layout_density','accent_color','high_contrast','reduce_animation','update_channel','backup_reminder_days'
-      ].where(sourceSettings.contains).toList();
-      if(restorable.isNotEmpty){
-        final row=restoreDb.select('SELECT ${restorable.join(',')} FROM settings WHERE id=1');
-        if(row.isNotEmpty){
-          for(final column in restorable){
-            db.execute('UPDATE settings SET $column=? WHERE id=1',[row.first[column]]);
+      db.execute('BEGIN');
+      try {
+        db.execute('DELETE FROM debt_repayments');
+        db.execute('DELETE FROM debt_payment_changes');
+        db.execute('DELETE FROM debt_balance_anchors');
+        db.execute('DELETE FROM debts');
+        db.execute('DELETE FROM payment_occurrences');
+        db.execute('DELETE FROM balance_account_entries');
+        db.execute('DELETE FROM balance_accounts');
+        db.execute('DELETE FROM balance_anchors');
+        db.execute('DELETE FROM one_off_transactions');
+        db.execute('DELETE FROM recurring_payments');
+        db.execute('DELETE FROM bank_holidays');
+        db.execute('DELETE FROM sync_metadata');
+        db.execute('DELETE FROM audit_log');
+
+        _copyCommonColumnsFrom(restoreDb,'sync_metadata');
+        for (final table in const [
+          'recurring_payments',
+          'payment_occurrences',
+          'one_off_transactions',
+          'balance_anchors',
+          'debts',
+          'debt_repayments',
+          'debt_payment_changes',
+          'debt_balance_anchors',
+          'balance_accounts',
+          'balance_account_entries',
+          'bank_holidays',
+        ]) {
+          _copyCommonColumnsFrom(restoreDb,table);
+        }
+
+        const restorable=<String>[
+          'low_balance_threshold_cents',
+          'imported_from_excel',
+          'currency_symbol',
+          'date_format',
+          'region',
+          'layout_style',
+          'theme_mode',
+          'brightness_level',
+          'text_size',
+          'layout_density',
+          'accent_color',
+          'high_contrast',
+          'reduce_animation',
+          'update_channel',
+          'backup_reminder_days',
+          'automatic_backup_days',
+          'onboarding_complete',
+        ];
+        final sourceColumns=restoreDb
+            .select('PRAGMA table_info(settings)')
+            .map((r)=>r['name'].toString())
+            .toSet();
+        final columns=restorable.where(sourceColumns.contains).toList();
+        if(columns.isNotEmpty){
+          final rows=restoreDb.select(
+            'SELECT ${columns.join(',')} FROM settings WHERE id=1',
+          );
+          if(rows.isNotEmpty){
+            for(final column in columns){
+              db.execute(
+                'UPDATE settings SET $column=? WHERE id=1',
+                [rows.first[column]],
+              );
+            }
           }
         }
+        db.execute('COMMIT');
+      } catch (_) {
+        db.execute('ROLLBACK');
+        rethrow;
       }
-      db.execute('COMMIT');
-    } catch (_) {
-      db.execute('ROLLBACK');
-      rethrow;
     } finally {
       restoreDb.close();
     }
-    _audit('restore', 'database', backupPath);
+    _audit('restore','database','current-schema recovery');
+    refreshFinancialSnapshot();
   }
+
 
   Database _openBackupDatabase(String backupPath,{String? passphrase}) {
     final file=File(backupPath);
     if(!file.existsSync())throw const FormatException('Backup file does not exist.');
 
     Database? source;
-    try {
-      source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
-      source.select('SELECT count(*) AS n FROM sqlite_master');
-      return source;
-    } catch (_) {
-      try{source?.close();}catch(_){}
-      final key=encryptionHexKey;
-      if(key!=null){
-        try {
-          source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
-          source.execute("PRAGMA hexkey='$key'");
-          source.select('SELECT count(*) AS n FROM sqlite_master');
-          return source;
-        } catch (_) {
-          try{source?.close();}catch(_){}
-          source=null;
-        }
+    final key=encryptionHexKey;
+    if(key!=null){
+      try{
+        source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+        source.execute("PRAGMA hexkey='$key'");
+        source.select('SELECT count(*) AS n FROM sqlite_master');
+        return source;
+      }catch(_){
+        try{source?.close();}catch(_){}
+        source=null;
       }
-      if(passphrase!=null&&passphrase.isNotEmpty){
-        try{
-          source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
-          final escaped=passphrase.replaceAll("'","''");
-          source.execute("PRAGMA key='$escaped'");
-          source.select('SELECT count(*) AS n FROM sqlite_master');
-          return source;
-        }catch(_){
-          try{source?.close();}catch(_){}
-        }
-      }
-      throw const FormatException('Backup is encrypted with another key or is not a readable Money Calendar database.');
     }
+
+    if(passphrase!=null&&passphrase.isNotEmpty){
+      try{
+        source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+        final escaped=passphrase.replaceAll("'","''");
+        source.execute("PRAGMA key='$escaped'");
+        source.select('SELECT count(*) AS n FROM sqlite_master');
+        return source;
+      }catch(_){
+        try{source?.close();}catch(_){}
+        source=null;
+      }
+    }
+
+    if(key==null&&passphrase==null){
+      try{
+        source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+        source.select('SELECT count(*) AS n FROM sqlite_master');
+        return source;
+      }catch(_){
+        try{source?.close();}catch(_){}
+      }
+    }
+
+    throw const FormatException(
+      'Backup is encrypted with another key or is not a readable Money Calendar backup.',
+    );
   }
 
   Map<String,int> inspectBackupCounts(String backupPath,{String? passphrase}) {
     final source=_openBackupDatabase(backupPath,passphrase:passphrase);
     try{
       final tables=source.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'].toString()).toSet();
-      const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments'};
-      if(!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar backup.');
+      const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments','sync_metadata'};
+      final version=(source.select('PRAGMA user_version').first['user_version'] as int?)??0;
+      if(version!=currentDatabaseSchemaVersion||!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar 0.01 backup.');
       int count(String table)=>(source.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
       return {
         'recurring':count('recurring_payments'),
@@ -857,11 +1069,25 @@ class LocalDatabase {
   }
 
   void _audit(String action, String entity, String details) {
-    db.execute('INSERT INTO audit_log(action,entity_type,details) VALUES(?,?,?)', [action, entity, details]);
+    _invalidateFinancialSnapshot();
+    final dateOnly = RegExp(r'^\d{4}-\d{2}-\d{2}(?: -> \d{4}-\d{2}-\d{2})?$');
+    final safeDetails=entity=='setting'
+        ? details
+        : dateOnly.hasMatch(details)
+            ? details
+            : '';
+    db.execute(
+      'INSERT INTO audit_log(action,entity_type,details) VALUES(?,?,?)',
+      [action,entity,safeDetails],
+    );
+    db.execute(
+      'DELETE FROM audit_log WHERE id NOT IN '
+      '(SELECT id FROM audit_log ORDER BY id DESC LIMIT 500)',
+    );
   }
 
   Future<void> exportPortableCopy(String targetPath,String passphrase) async {
-    if(passphrase.length<8)throw const FormatException('Transfer passphrase must be at least 8 characters.');
+    if(passphrase.length<8)throw const FormatException('Recovery Backup passphrase must be at least 8 characters.');
     final target=File(targetPath);
     if(await target.exists())await target.delete();
     final out=sqlite3.open(targetPath);

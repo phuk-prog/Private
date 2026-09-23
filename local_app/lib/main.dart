@@ -1254,50 +1254,53 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 
   Widget _forecastModeSwitch(){
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+    final switchRadius=layout.id==0?14.0:layout.buttonRadius.clamp(2.0,24.0).toDouble();
     return Padding(
-      padding:const EdgeInsets.fromLTRB(10,10,10,0),
+      padding:EdgeInsets.fromLTRB(10,10,10,0),
       child:Container(
-        padding:const EdgeInsets.all(4),
+        padding:EdgeInsets.all(4),
         decoration:BoxDecoration(
-          color:_darkSurface,
-          borderRadius:BorderRadius.circular(14),
-          border:Border.all(color:_darkBorder),
+          color:colors.surface,
+          borderRadius:BorderRadius.circular(switchRadius),
+          border:Border.all(color:colors.border),
         ),
         child:Row(children:[
           Expanded(child:!showingForecast&&!showingActivity
             ?FilledButton.tonalIcon(
               onPressed:()=>setState((){showingForecast=false;showingActivity=false;}),
-              icon:const Icon(Icons.calendar_month_rounded),
-              label:const Text('Calendar'),
+              icon:Icon(Icons.calendar_month_rounded),
+              label:Text('Calendar'),
             )
             :OutlinedButton.icon(
               onPressed:()=>setState((){showingForecast=false;showingActivity=false;}),
-              icon:const Icon(Icons.calendar_month_rounded),
-              label:const Text('Calendar'),
+              icon:Icon(Icons.calendar_month_rounded),
+              label:Text('Calendar'),
             )),
-          const SizedBox(width:5),
+          SizedBox(width:5),
           Expanded(child:showingForecast
             ?FilledButton.tonalIcon(
               onPressed:()=>setState((){showingForecast=true;showingActivity=false;}),
-              icon:const Icon(Icons.show_chart_rounded),
-              label:const Text('Forecast'),
+              icon:Icon(Icons.show_chart_rounded),
+              label:Text('Forecast'),
             )
             :OutlinedButton.icon(
               onPressed:()=>setState((){showingForecast=true;showingActivity=false;}),
-              icon:const Icon(Icons.show_chart_rounded),
-              label:const Text('Forecast'),
+              icon:Icon(Icons.show_chart_rounded),
+              label:Text('Forecast'),
             )),
-          const SizedBox(width:5),
+          SizedBox(width:5),
           Expanded(child:showingActivity
             ?FilledButton.tonalIcon(
               onPressed:()=>setState((){showingActivity=true;showingForecast=false;}),
-              icon:const Icon(Icons.history_rounded),
-              label:const Text('Activity'),
+              icon:Icon(Icons.history_rounded),
+              label:Text('Activity'),
             )
             :OutlinedButton.icon(
               onPressed:()=>setState((){showingActivity=true;showingForecast=false;}),
-              icon:const Icon(Icons.history_rounded),
-              label:const Text('Activity'),
+              icon:Icon(Icons.history_rounded),
+              label:Text('Activity'),
             )),
         ]),
       ),
@@ -1960,42 +1963,45 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 
   Widget _dayDetails(BuildContext context,DayProjection d){
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+    final detailRadius=layout.id==0?14.0:layout.radius.clamp(4.0,28.0).toDouble();
     final start=_startingBalance(d);
     final end=d.closingBalanceCents;
     final movement=dayAdjustmentCents(d);
     final anchorAdjustment=balanceAnchorAdjustmentCents(d);
     final anchor=_anchorFor(d.date);
     return Padding(
-      padding:const EdgeInsets.all(4),
+      padding:EdgeInsets.all(4),
       child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
           Expanded(child:Text(_dateText(d.date),style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900))),
           IconButton(
             tooltip:'Add transaction',
             onPressed:()=>_showAddMenu(d.date),
-            icon:const Icon(Icons.add_circle_outline),
+            icon:Icon(Icons.add_circle_outline),
           ),
         ]),
-        const SizedBox(height:8),
+        SizedBox(height:8),
         Container(
-          padding:const EdgeInsets.all(12),
-          decoration:BoxDecoration(color:_darkSurface2,borderRadius:BorderRadius.circular(14),border:Border.all(color:_darkBorder)),
+          padding:EdgeInsets.all(12),
+          decoration:BoxDecoration(color:colors.surfaceAlt,borderRadius:BorderRadius.circular(detailRadius),border:Border.all(color:colors.border)),
           child:Row(children:[
-            const Icon(Icons.play_arrow_rounded,color:_darkMuted),
-            const SizedBox(width:8),
-            const Expanded(child:Text('Starting balance',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700))),
-            Text(_money(start),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w900)),
+            Icon(Icons.play_arrow_rounded,color:colors.muted),
+            SizedBox(width:8),
+            Expanded(child:Text('Starting balance',style:TextStyle(color:colors.muted,fontWeight:FontWeight.w700))),
+            Text(_money(start),style:TextStyle(color:colors.onSurface,fontWeight:FontWeight.w900)),
           ]),
         ),
-        const SizedBox(height:10),
+        SizedBox(height:10),
         if(d.events.where((e)=>e.kind!='balance_anchor').isEmpty)
-          const Padding(
+          Padding(
             padding:EdgeInsets.symmetric(vertical:12),
-            child:Text('No payments or one-off adjustments on this day.',style:TextStyle(color:_darkMuted)),
+            child:Text('No payments or one-off adjustments on this day.',style:TextStyle(color:colors.muted)),
           )
         else ...[
-          const Text('Payments & adjustments',style:TextStyle(fontWeight:FontWeight.w900)),
-          const SizedBox(height:4),
+          Text('Payments & adjustments',style:TextStyle(fontWeight:FontWeight.w900)),
+          SizedBox(height:4),
           for(final e in d.events.where((e)=>e.kind!='balance_anchor'))
             ListTile(
               dense:true,
@@ -2003,20 +2009,20 @@ class _CalendarTabState extends State<_CalendarTab> {
               leading:Container(
                 width:38,height:38,
                 decoration:BoxDecoration(
-                  color:(e.amountCents>=0?_darkTeal:_darkCoral).withValues(alpha:0.12),
+                  color:(e.amountCents>=0?colors.positive:colors.negative).withValues(alpha:0.12),
                   borderRadius:BorderRadius.circular(10),
                 ),
-                child:Icon(_eventIcon(e),size:20,color:e.amountCents>=0?_darkTeal:_darkCoral),
+                child:Icon(_eventIcon(e),size:20,color:e.amountCents>=0?colors.positive:colors.negative),
               ),
-              title:Text(e.name,style:const TextStyle(fontWeight:FontWeight.w700)),
-              subtitle:Text(_eventStatus(e),style:const TextStyle(color:_darkMuted,fontSize:11)),
+              title:Text(e.name,style:TextStyle(fontWeight:FontWeight.w700)),
+              subtitle:Text(_eventStatus(e),style:TextStyle(color:colors.muted,fontSize:11)),
               trailing:Row(mainAxisSize:MainAxisSize.min,children:[
                 Text(
                   '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
-                  style:TextStyle(color:e.amountCents>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w900),
+                  style:TextStyle(color:e.amountCents>=0?colors.positive:colors.negative,fontWeight:FontWeight.w900),
                 ),
                 if(e.kind=='one_off')...[
-                  const SizedBox(width:2),
+                  SizedBox(width:2),
                   PopupMenuButton<String>(
                     padding:EdgeInsets.zero,
                     tooltip:'Transaction actions',
@@ -2035,60 +2041,60 @@ class _CalendarTabState extends State<_CalendarTab> {
               ]),
             ),
         ],
-        const Divider(height:22),
+        Divider(height:22),
         Row(children:[
-          const Expanded(child:Text('Total adjustment',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700))),
+          Expanded(child:Text('Total adjustment',style:TextStyle(color:colors.muted,fontWeight:FontWeight.w700))),
           Text(
             '${movement>=0?'+':''}${_money(movement)}',
-            style:TextStyle(color:movement>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w900),
+            style:TextStyle(color:movement>=0?colors.positive:colors.negative,fontWeight:FontWeight.w900),
           ),
         ]),
         if(anchor!=null)...[
-          const SizedBox(height:10),
+          SizedBox(height:10),
           Container(
-            padding:const EdgeInsets.all(12),
+            padding:EdgeInsets.all(12),
             decoration:BoxDecoration(
-              color:_darkCyan.withValues(alpha:0.09),
-              borderRadius:BorderRadius.circular(14),
-              border:Border.all(color:_darkCyan.withValues(alpha:0.55)),
+              color:colors.secondary.withValues(alpha:0.09),
+              borderRadius:BorderRadius.circular(detailRadius),
+              border:Border.all(color:colors.secondary.withValues(alpha:0.55)),
             ),
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              const Row(children:[
-                Icon(Icons.tune_rounded,color:_darkCyan,size:19),
+              Row(children:[
+                Icon(Icons.tune_rounded,color:colors.secondary,size:19),
                 SizedBox(width:7),
                 Text('Balance check resets this day',style:TextStyle(fontWeight:FontWeight.w900)),
               ]),
-              const SizedBox(height:5),
+              SizedBox(height:5),
               Text(
                 'Payments above are shown for context. The saved balance check is the source of truth for this date, so they are not counted again after the reset.',
-                style:const TextStyle(color:_darkMuted,fontSize:11),
+                style:TextStyle(color:colors.muted,fontSize:11),
               ),
-              const SizedBox(height:7),
+              SizedBox(height:7),
               Row(children:[
-                const Expanded(child:Text('Saved balance',style:TextStyle(color:_darkMuted,fontWeight:FontWeight.w700))),
-                Text(_money(anchor.totalCents),style:const TextStyle(color:_darkCyan,fontWeight:FontWeight.w900)),
+                Expanded(child:Text('Saved balance',style:TextStyle(color:colors.muted,fontWeight:FontWeight.w700))),
+                Text(_money(anchor.totalCents),style:TextStyle(color:colors.secondary,fontWeight:FontWeight.w900)),
               ]),
               if(anchorAdjustment!=null)Row(children:[
-                const Expanded(child:Text('Reconciliation difference',style:TextStyle(color:_darkMuted,fontSize:11))),
+                Expanded(child:Text('Reconciliation difference',style:TextStyle(color:colors.muted,fontSize:11))),
                 Text(
                   '${anchorAdjustment>=0?'+':''}${_money(anchorAdjustment)}',
-                  style:TextStyle(color:anchorAdjustment>=0?_darkTeal:_darkCoral,fontWeight:FontWeight.w800),
+                  style:TextStyle(color:anchorAdjustment>=0?colors.positive:colors.negative,fontWeight:FontWeight.w800),
                 ),
               ]),
             ]),
           ),
         ],
-        const SizedBox(height:10),
+        SizedBox(height:10),
         Container(
-          padding:const EdgeInsets.all(13),
+          padding:EdgeInsets.all(13),
           decoration:BoxDecoration(
-            color:d.lowBalance?_darkCoral.withValues(alpha:0.13):_darkTeal.withValues(alpha:0.10),
-            borderRadius:BorderRadius.circular(14),
-            border:Border.all(color:d.lowBalance?_darkCoral:_darkTeal),
+            color:d.lowBalance?colors.negative.withValues(alpha:0.13):colors.positive.withValues(alpha:0.10),
+            borderRadius:BorderRadius.circular(detailRadius),
+            border:Border.all(color:d.lowBalance?colors.negative:colors.positive),
           ),
           child:Row(children:[
-            const Expanded(child:Text('End-of-day balance',style:TextStyle(fontWeight:FontWeight.w900))),
-            Text(_money(end),style:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:d.lowBalance?_darkCoral:_darkTeal)),
+            Expanded(child:Text('End-of-day balance',style:TextStyle(fontWeight:FontWeight.w900))),
+            Text(_money(end),style:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:d.lowBalance?colors.negative:colors.positive)),
           ]),
         ),
       ]),
@@ -2111,80 +2117,87 @@ class _CalendarTabState extends State<_CalendarTab> {
   Widget _calendar(BuildContext context,{required bool wide}){
     final projection=widget.projection, selectedMonth=widget.selectedMonth;
     final layout=moneyLayout(widget.store.layoutStyle);
+    final colors=moneyLayoutColors(context,layout);
+    final panelRadius=layout.id==0?18.0:(layout.radius+2).clamp(4.0,30.0).toDouble();
+    final cellRadius=layout.id==0?12.0:(layout.radius*0.72).clamp(2.0,18.0).toDouble();
+    final totalRadius=layout.id==0?6.0:(layout.buttonRadius*0.5).clamp(2.0,12.0).toDouble();
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
     final currentMonth=selectedMonth.year==now.year&&selectedMonth.month==now.month;
-    final content=ListView(padding:const EdgeInsets.fromLTRB(10,10,10,86),children:[
+    final content=ListView(padding:EdgeInsets.fromLTRB(10,10,10,86),children:[
       Container(
-        padding:const EdgeInsets.all(14),
-        decoration:BoxDecoration(color:_darkSurface,borderRadius:BorderRadius.circular(18),border:Border.all(color:_darkBorder)),
+        padding:EdgeInsets.all(14),
+        decoration:BoxDecoration(color:colors.surface,borderRadius:BorderRadius.circular(panelRadius),border:Border.all(color:colors.border)),
         child:Row(children:[
           Container(
             width:52,height:52,
             decoration:BoxDecoration(
-              gradient:const LinearGradient(colors:[Color(0xFF0D4F61),Color(0xFF0A2E50)]),
-              borderRadius:BorderRadius.circular(15),
-              border:Border.all(color:_darkCyan.withValues(alpha:0.65)),
+              gradient:LinearGradient(colors:[
+                layout.id==0?Color(0xFF0D4F61):Color.lerp(colors.surface,colors.secondary,0.28)!,
+                layout.id==0?Color(0xFF0A2E50):Color.lerp(colors.canvas,colors.primary,0.18)!,
+              ]),
+              borderRadius:BorderRadius.circular(layout.id==0?15.0:(layout.buttonRadius+1).clamp(3.0,25.0).toDouble()),
+              border:Border.all(color:colors.secondary.withValues(alpha:0.65)),
             ),
-            child:const Icon(Icons.account_balance_wallet_rounded,color:_darkTeal,size:28),
+            child:Icon(Icons.account_balance_wallet_rounded,color:colors.positive,size:28),
           ),
-          const SizedBox(width:12),
+          SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('Opening balance',style:TextStyle(color:_darkMuted,fontSize:12,fontWeight:FontWeight.w700)),
+            Text('Opening balance',style:TextStyle(color:colors.muted,fontSize:12,fontWeight:FontWeight.w700)),
             Text(
               _money(projection.openingBalanceCents),
               maxLines:1,
               overflow:TextOverflow.ellipsis,
-              style:const TextStyle(color:Colors.white,fontSize:25,fontWeight:FontWeight.w900,letterSpacing:-0.5),
+              style:TextStyle(color:colors.onSurface,fontSize:25,fontWeight:FontWeight.w900,letterSpacing:-0.5),
             ),
             if(projection.openingBalanceCents==null)
-              const Text('No balance entered yet',style:TextStyle(color:_darkMuted,fontSize:10.5)),
+              Text('No balance entered yet',style:TextStyle(color:colors.muted,fontSize:10.5)),
           ])),
         ]),
       ),
-      const SizedBox(height:9),
+      SizedBox(height:9),
       Container(
-        padding:const EdgeInsets.symmetric(horizontal:6,vertical:7),
-        decoration:BoxDecoration(color:_darkSurface,borderRadius:BorderRadius.circular(16),border:Border.all(color:_darkBorder)),
+        padding:EdgeInsets.symmetric(horizontal:6,vertical:7),
+        decoration:BoxDecoration(color:colors.surface,borderRadius:BorderRadius.circular(layout.id==0?16.0:layout.radius.clamp(3.0,28.0).toDouble()),border:Border.all(color:colors.border)),
         child:Row(children:[
           IconButton(
             onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month-1,1)),
-            icon:const Icon(Icons.chevron_left,color:_darkMuted),
+            icon:Icon(Icons.chevron_left,color:colors.muted),
             tooltip:'Previous month',
           ),
           Expanded(child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
             Flexible(child:Text(
               _monthName(selectedMonth),
               textAlign:TextAlign.center,
-              style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900,color:Colors.white),
+              style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900,color:colors.onSurface),
             )),
             if(currentMonth)...[
-              const SizedBox(width:7),
+              SizedBox(width:7),
               Container(
-                padding:const EdgeInsets.symmetric(horizontal:7,vertical:3),
-                decoration:BoxDecoration(color:_darkCyan.withValues(alpha:0.14),borderRadius:BorderRadius.circular(20),border:Border.all(color:_darkCyan.withValues(alpha:0.5))),
-                child:const Text('CURRENT',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:_darkCyan)),
+                padding:EdgeInsets.symmetric(horizontal:7,vertical:3),
+                decoration:BoxDecoration(color:colors.secondary.withValues(alpha:0.14),borderRadius:BorderRadius.circular(20),border:Border.all(color:colors.secondary.withValues(alpha:0.5))),
+                child:Text('CURRENT',style:TextStyle(fontSize:8,fontWeight:FontWeight.w900,color:colors.secondary)),
               ),
             ],
           ])),
           IconButton(
             onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month+1,1)),
-            icon:const Icon(Icons.chevron_right,color:_darkMuted),
+            icon:Icon(Icons.chevron_right,color:colors.muted),
             tooltip:'Next month',
           ),
         ]),
       ),
-      const SizedBox(height:8),
+      SizedBox(height:8),
       Row(children:[
-        for(final x in const ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+        for(final x in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
           Expanded(child:Padding(
-            padding:const EdgeInsets.symmetric(vertical:7),
-            child:Text(x,textAlign:TextAlign.center,style:const TextStyle(color:_darkMuted,fontSize:10,fontWeight:FontWeight.w800)),
+            padding:EdgeInsets.symmetric(vertical:7),
+            child:Text(x,textAlign:TextAlign.center,style:TextStyle(color:colors.muted,fontSize:10,fontWeight:FontWeight.w800)),
           )),
       ]),
       GridView.builder(
         shrinkWrap:true,
-        physics:const NeverScrollableScrollPhysics(),
+        physics:NeverScrollableScrollPhysics(),
         gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount:7,
           childAspectRatio:wide?1.02:0.58,
@@ -2193,7 +2206,7 @@ class _CalendarTabState extends State<_CalendarTab> {
         ),
         itemCount:(firstWeekday-1)+projection.days.length,
         itemBuilder:(context,index){
-          if(index<firstWeekday-1)return const SizedBox.shrink();
+          if(index<firstWeekday-1)return SizedBox.shrink();
           final d=projection.days[index-(firstWeekday-1)];
           final today=sameDay(d.date,now);
           final selected=selectedDayDate!=null&&sameDay(d.date,selectedDayDate!);
@@ -2201,44 +2214,44 @@ class _CalendarTabState extends State<_CalendarTab> {
           final movement=dayAdjustmentCents(d);
           final hasAnchor=_anchorFor(d.date)!=null;
           return InkWell(
-            borderRadius:BorderRadius.circular(12),
+            borderRadius:BorderRadius.circular(cellRadius),
             onTap:(){
               setState(()=>selectedDayDate=d.date);
               if(!wide)_showDayDialog(d);
             },
             child:Container(
-              padding:const EdgeInsets.all(6),
+              padding:EdgeInsets.all(6),
               decoration:BoxDecoration(
-                color:low?_darkCoral.withValues(alpha:0.10):selected?_darkCyan.withValues(alpha:0.12):_darkSurface,
-                borderRadius:BorderRadius.circular(12),
+                color:low?colors.negative.withValues(alpha:0.10):selected?colors.secondary.withValues(alpha:0.12):colors.surface,
+                borderRadius:BorderRadius.circular(cellRadius),
                 border:Border.all(
-                  color:today||selected?_darkCyan:(low?_darkCoral:_darkBorder),
+                  color:today||selected?colors.secondary:(low?colors.negative:colors.border),
                   width:today||selected?1.8:1,
                 ),
-                boxShadow:(today||selected)?[BoxShadow(color:_darkCyan.withValues(alpha:0.18),blurRadius:7)]:null,
+                boxShadow:(today||selected)?[BoxShadow(color:colors.secondary.withValues(alpha:0.18),blurRadius:7)]:null,
               ),
               child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Row(children:[
                   Text('${d.date.day}',style:TextStyle(fontSize:wide?13:11,fontWeight:FontWeight.w900,color:Colors.white)),
-                  const Spacer(),
-                  if(hasAnchor)const Icon(Icons.tune_rounded,size:10,color:_darkCyan),
-                  if(low)...[const SizedBox(width:3),const Icon(Icons.circle,size:7,color:_darkCoral)],
+                  Spacer(),
+                  if(hasAnchor)Icon(Icons.tune_rounded,size:10,color:colors.secondary),
+                  if(low)...[SizedBox(width:3),Icon(Icons.circle,size:7,color:colors.negative)],
                 ]),
-                const Spacer(),
-                const Text('Change',style:TextStyle(fontSize:7,color:_darkMuted,fontWeight:FontWeight.w700)),
+                Spacer(),
+                Text('Change',style:TextStyle(fontSize:7,color:colors.muted,fontWeight:FontWeight.w700)),
                 Text(
                   '${movement>=0?'+':''}${_money(movement)}',
                   maxLines:1,
                   overflow:TextOverflow.ellipsis,
-                  style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?_darkTeal:_darkCoral),
+                  style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?colors.positive:colors.negative),
                 ),
-                const SizedBox(height:4),
+                SizedBox(height:4),
                 Container(
                   width:double.infinity,
                   padding:EdgeInsets.symmetric(horizontal:wide?5:3,vertical:wide?4:3),
                   decoration:BoxDecoration(
                     color:low?layout.negative:layout.dayTotal,
-                    borderRadius:BorderRadius.circular(6),
+                    borderRadius:BorderRadius.circular(totalRadius),
                   ),
                   child:Column(
                     crossAxisAlignment:CrossAxisAlignment.start,
@@ -2253,7 +2266,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                           fontWeight:FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height:2),
+                      SizedBox(height:2),
                       Text(
                         _money(d.closingBalanceCents),
                         maxLines:1,
@@ -2273,25 +2286,25 @@ class _CalendarTabState extends State<_CalendarTab> {
           );
         },
       ),
-      const SizedBox(height:10),
+      SizedBox(height:10),
       Container(
-        padding:const EdgeInsets.all(14),
-        decoration:BoxDecoration(color:_darkSurface,borderRadius:BorderRadius.circular(18),border:Border.all(color:_darkBorder)),
+        padding:EdgeInsets.all(14),
+        decoration:BoxDecoration(color:colors.surface,borderRadius:BorderRadius.circular(panelRadius),border:Border.all(color:colors.border)),
         child:Row(children:[
           Container(
             width:46,height:46,
-            decoration:BoxDecoration(color:_darkCyan.withValues(alpha:0.10),borderRadius:BorderRadius.circular(13)),
-            child:const Icon(Icons.stacked_bar_chart_rounded,color:_darkCyan,size:26),
+            decoration:BoxDecoration(color:colors.secondary.withValues(alpha:0.10),borderRadius:BorderRadius.circular(13)),
+            child:Icon(Icons.stacked_bar_chart_rounded,color:colors.secondary,size:26),
           ),
-          const SizedBox(width:12),
+          SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('Closing balance',style:TextStyle(fontWeight:FontWeight.w800,color:Colors.white)),
+            Text('Closing balance',style:TextStyle(fontWeight:FontWeight.w800,color:colors.onSurface)),
             if(projection.closingBalanceCents!=null)
-              Text('At ${_dateText(DateTime(selectedMonth.year,selectedMonth.month+1,0))}',style:const TextStyle(fontSize:10.5,color:_darkMuted)),
+              Text('At ${_dateText(DateTime(selectedMonth.year,selectedMonth.month+1,0))}',style:TextStyle(fontSize:10.5,color:colors.muted)),
           ])),
           Text(
             _money(projection.closingBalanceCents),
-            style:TextStyle(fontSize:22,fontWeight:FontWeight.w900,color:projection.closingBalanceCents!=null&&projection.closingBalanceCents!<projection.thresholdCents?_darkCoral:_darkTeal),
+            style:TextStyle(fontSize:22,fontWeight:FontWeight.w900,color:projection.closingBalanceCents!=null&&projection.closingBalanceCents!<projection.thresholdCents?colors.negative:colors.positive),
           ),
         ]),
       ),
@@ -2305,7 +2318,7 @@ class _CalendarTabState extends State<_CalendarTab> {
           heroTag:wide?'calendar_add_wide':'calendar_add',
           tooltip:'Add',
           onPressed:()=>_showAddMenu(_defaultAddDate()),
-          child:const Icon(Icons.add),
+          child:Icon(Icons.add),
         ),
       ),
     ]);

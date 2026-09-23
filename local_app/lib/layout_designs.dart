@@ -163,6 +163,56 @@ const moneyLayouts = <MoneyLayoutSpec>[
 MoneyLayoutSpec moneyLayout(int index) =>
     moneyLayouts[index.clamp(0,moneyLayouts.length-1).toInt()];
 
+class MoneyLayoutColors {
+  final Color canvas;
+  final Color surface;
+  final Color surfaceAlt;
+  final Color primary;
+  final Color secondary;
+  final Color border;
+  final Color positive;
+  final Color negative;
+  final Color muted;
+  final Color dayTotal;
+  final Color onSurface;
+
+  const MoneyLayoutColors({
+    required this.canvas,
+    required this.surface,
+    required this.surfaceAlt,
+    required this.primary,
+    required this.secondary,
+    required this.border,
+    required this.positive,
+    required this.negative,
+    required this.muted,
+    required this.dayTotal,
+    required this.onSurface,
+  });
+}
+
+/// Resolves a layout palette against the user's current light/dark preference.
+/// Native layout colors are preserved when possible; opposite-brightness modes
+/// use Material surface/text colors while retaining the layout's identity.
+MoneyLayoutColors moneyLayoutColors(BuildContext context,MoneyLayoutSpec layout){
+  final theme=Theme.of(context);
+  final scheme=theme.colorScheme;
+  final nativeBrightness=layout.dark==(theme.brightness==Brightness.dark);
+  return MoneyLayoutColors(
+    canvas:nativeBrightness?layout.canvas:theme.scaffoldBackgroundColor,
+    surface:nativeBrightness?layout.surface:scheme.surface,
+    surfaceAlt:nativeBrightness?layout.surfaceAlt:scheme.surfaceContainerHigh,
+    primary:scheme.primary,
+    secondary:nativeBrightness?layout.secondary:scheme.secondary,
+    border:nativeBrightness?layout.border:scheme.outlineVariant,
+    positive:layout.positive,
+    negative:scheme.error,
+    muted:nativeBrightness?layout.muted:scheme.onSurfaceVariant,
+    dayTotal:nativeBrightness?layout.dayTotal:scheme.primary,
+    onSurface:scheme.onSurface,
+  );
+}
+
 ThemeData moneyLayoutTheme({
   required MoneyLayoutSpec layout,
   required Brightness brightness,

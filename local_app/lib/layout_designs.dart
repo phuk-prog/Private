@@ -395,7 +395,7 @@ class _MiniCalendar extends StatelessWidget {
   const _MiniCalendar({required this.layout});
   @override Widget build(BuildContext context){
     return Container(
-      decoration:BoxDecoration(color:layout.surface,borderRadius:BorderRadius.circular(layout.radius.clamp(6,18))),
+      decoration:BoxDecoration(color:layout.surface,borderRadius:BorderRadius.circular(layout.radius.clamp(6,18).toDouble())),
       padding:const EdgeInsets.all(6),
       child:Column(children:[
         Row(children:[
@@ -434,7 +434,7 @@ class _DemoCalendar extends StatelessWidget {
           shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:7,crossAxisSpacing:4,mainAxisSpacing:4,
           children:[for(var i=0;i<28;i)Container(
             padding:const EdgeInsets.fromLTRB(5,5,5,0),
-            decoration:BoxDecoration(color:layout.surfaceAlt,borderRadius:BorderRadius.circular(layout.radius.clamp(4,12)),border:Border.all(color:i==17?layout.negative:layout.border)),
+            decoration:BoxDecoration(color:layout.surfaceAlt,borderRadius:BorderRadius.circular(layout.radius.clamp(4,12).toDouble()),border:Border.all(color:i==17?layout.negative:layout.border)),
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text('${i+1}',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w800)),
               const Spacer(),

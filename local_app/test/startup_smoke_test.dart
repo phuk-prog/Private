@@ -10,15 +10,17 @@ void main() {
     'empty calendar opens the main Calendar shell',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
-      final dir=await Directory.systemTemp.createTemp('money_calendar_empty_shell_');
-      final db=await LocalDatabase.openAtPath(
-        '${dir.path}${Platform.pathSeparator}money_calendar.sqlite',
-      );
+      final dir=Directory.systemTemp.createTempSync('money_calendar_empty_shell_');
+      final db=(await tester.runAsync<LocalDatabase>(
+        ()=>LocalDatabase.openAtPath(
+          '${dir.path}${Platform.pathSeparator}money_calendar.sqlite',
+        ),
+      ))!;
 
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         db.close();
-        if(await dir.exists())await dir.delete(recursive:true);
+        if(dir.existsSync())dir.deleteSync(recursive:true);
         await tester.binding.setSurfaceSize(null);
       });
 

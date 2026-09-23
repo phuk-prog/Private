@@ -1303,7 +1303,7 @@ class _CalendarTabState extends State<_CalendarTab> {
               if(!wide)_showDayDialog(d);
             },
             child:Container(
-              padding:EdgeInsets.all(6),
+              padding:EdgeInsets.symmetric(horizontal:6,vertical:wide?6:5),
               decoration:BoxDecoration(
                 color:low?lowWarning.withValues(alpha:0.10):selected?colors.secondary.withValues(alpha:0.12):colors.surface,
                 borderRadius:BorderRadius.circular(cellRadius),

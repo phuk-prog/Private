@@ -243,7 +243,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     motifIcon:Icons.business_center_rounded,backdropStart:Color(0xFF0C1116),backdropEnd:Color(0xFF202B34),backdropOpacity:0.10,
     buttonHeight:40,navExtent:66,addPlacement:MoneyAddPlacement.closingCard,
   ),
-]
+];
 
 MoneyLayoutSpec moneyLayout(int index) =>
     moneyLayouts[index.clamp(0,moneyLayouts.length-1).toInt()];

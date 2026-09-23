@@ -417,6 +417,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   int tab = 0;
   MonthProjection? projection;
   bool busy = false;
+  final Set<int> _loadedTabs={0};
 
   @override
   void initState() {
@@ -442,15 +443,20 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     });
   }
 
+  void _selectTab(int index){
+    if(index<0||index>4)return;
+    setState((){tab=index;_loadedTabs.add(index);});
+  }
+
   void _openBalanceCheckFor(DateTime date){
-    setState(()=>tab=2);
+    setState((){tab=2;_loadedTabs.add(2);});
     WidgetsBinding.instance.addPostFrameCallback((_){
       _balanceKey.currentState?.beginForDate(date);
     });
   }
 
   void _openRecurringSource(int? id){
-    setState(()=>tab=1);
+    setState((){tab=1;_loadedTabs.add(1);});
     if(id==null)return;
     WidgetsBinding.instance.addPostFrameCallback((_){
       _recurringKey.currentState?.beginEditById(id);
@@ -458,7 +464,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   }
 
   void _openDebtSource(int? id){
-    setState(()=>tab=3);
+    setState((){tab=3;_loadedTabs.add(3);});
     if(id==null)return;
     WidgetsBinding.instance.addPostFrameCallback((_){
       _debtsKey.currentState?.beginEditById(id);
@@ -514,10 +520,18 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         onRecurringRequested:_openRecurringSource,
         onDebtRequested:_openDebtSource,
       ),
-      _RecurringTab(key:_recurringKey,store:widget.store,onChanged:_refresh),
-      _ReconcileTab(key:_balanceKey,store:widget.store,onChanged:_refresh),
-      _DebtsTab(key:_debtsKey,store:widget.store,onChanged:_refresh),
-      _SettingsTab(store:widget.store,onImport:_importExcel,onChanged:_refresh,onAppSettingsChanged:widget.onAppSettingsChanged),
+      _loadedTabs.contains(1)
+        ?_RecurringTab(key:_recurringKey,store:widget.store,onChanged:_refresh)
+        :const SizedBox.shrink(),
+      _loadedTabs.contains(2)
+        ?_ReconcileTab(key:_balanceKey,store:widget.store,onChanged:_refresh)
+        :const SizedBox.shrink(),
+      _loadedTabs.contains(3)
+        ?_DebtsTab(key:_debtsKey,store:widget.store,onChanged:_refresh)
+        :const SizedBox.shrink(),
+      _loadedTabs.contains(4)
+        ?_SettingsTab(store:widget.store,onImport:_importExcel,onChanged:_refresh,onAppSettingsChanged:widget.onAppSettingsChanged)
+        :const SizedBox.shrink(),
     ]);
 
     Widget body;
@@ -529,7 +543,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       body=Row(children:[
         NavigationRail(
           selectedIndex:tab,
-          onDestinationSelected:(i)=>setState(()=>tab=i),
+          onDestinationSelected:_selectTab,
           labelType:NavigationRailLabelType.all,
           destinations:[
             for(var i=0;i<navLabels.length;i)
@@ -552,7 +566,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           child:Row(children:[
             for(var i=0;i<navLabels.length;i)
               Expanded(child:InkWell(
-                onTap:()=>setState(()=>tab=i),
+                onTap:()=>_selectTab(i),
                 child:Container(
                   height:54,
                   alignment:Alignment.center,
@@ -582,7 +596,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if(imported&&!useRail&&layout.navigation!=MoneyLayoutNav.top&&layout.navigation!=MoneyLayoutNav.drawer){
       final bar=NavigationBar(
         selectedIndex:tab,
-        onDestinationSelected:(i)=>setState(()=>tab=i),
+        onDestinationSelected:_selectTab,
         destinations:[
           for(var i=0;i<navLabels.length;i)
             NavigationDestination(icon:Icon(navIcons[i]),label:navLabels[i]),
@@ -602,7 +616,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if(imported&&layout.navigation==MoneyLayoutNav.rail&&!wide){
       bottomNavigation=NavigationBar(
         selectedIndex:tab,
-        onDestinationSelected:(i)=>setState(()=>tab=i),
+        onDestinationSelected:_selectTab,
         destinations:[
           for(var i=0;i<navLabels.length;i)
             NavigationDestination(icon:Icon(navIcons[i]),label:navLabels[i]),
@@ -649,7 +663,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
             selectedIndex:tab,
             onDestinationSelected:(i){
               Navigator.of(context).pop();
-              setState(()=>tab=i);
+              _selectTab(i);
             },
             children:[
               const Padding(
@@ -4002,7 +4016,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     await _showSettingsSection('Updates',Column(mainAxisSize:MainAxisSize.min,children:[
       const ListTile(
         leading:Icon(Icons.verified_outlined),
-        title:Text('Money Calendar v0.5.5 layout review build'),
+        title:Text('Money Calendar v0.5.6 Android stability build'),
         subtitle:Text('Private Android and Windows development build.'),
       ),
       DropdownButtonFormField<String>(
@@ -4130,7 +4144,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       ),
       ListTile(
         leading:Icon(Icons.info_outline),
-        title:Text('Money Calendar v0.5.5 layout review build'),
+        title:Text('Money Calendar v0.5.6 Android stability build'),
         subtitle:Text('Android and Windows • private local-first build'),
       ),
     ]));
@@ -4154,7 +4168,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     final appearance='${widget.store.themeMode[0].toUpperCase()}${widget.store.themeMode.substring(1)} • Brightness ${widget.store.brightnessLevel} • ${widget.store.textSize} text • ${widget.store.currencySymbol}';
     final calendar='Daily totals • Low balance ${_money(widget.store.lowBalanceThresholdCents)} • ${_regionLabel(widget.store.region)}';
     final security='${widget.store.pinEnabled?'PIN on':'PIN off'} • ${widget.store.screenPrivacyEnabled?'Screen privacy':'Screen privacy off'}';
-    final updates='v0.5.5 layout review build • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
+    final updates='v0.5.6 Android stability build • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
 
     return ListView(padding:EdgeInsets.fromLTRB(12,12,12,20),children:[
       Text('Settings',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w900)),

@@ -356,3 +356,12 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Obsolete pre-layout theme code was removed so the current layout system is the visual source of truth.
 - Layout catalogue tests verify stable IDs, the default Classic layout, the two wide layouts and safe stored-index clamping.
 - Version/build line: v0.5.5+13.
+
+
+## v0.5.6 Android main-shell stability correction (23 Sep 2026)
+- Clean-install testing showed the welcome screen could open, but entering the main app shell could terminate Android.
+- The main shell now instantiates Calendar first and lazily creates Recurring, Balance, Debts and Settings only when each tab is first opened; visited tabs remain mounted in the IndexedStack afterward.
+- Programmatic navigation to Recurring, Balance or Debts marks the destination as loaded before using its GlobalKey.
+- Added an empty-install widget smoke test that starts with an empty calendar and opens every primary tab without framework exceptions.
+- Financial calculations, database schema and stored financial data semantics are unchanged.
+- Version/build line: v0.5.6+14.

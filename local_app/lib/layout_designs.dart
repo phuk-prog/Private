@@ -451,7 +451,7 @@ class _DemoCalendar extends StatelessWidget {
             ]),
           )],
         ),
-      ])),
+      ]))),
     ]);
   }
 

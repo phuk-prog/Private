@@ -20,14 +20,21 @@ void main() {
       await tester.binding.setSurfaceSize(null);
     });
 
+    Future<void> pumpUi() async {
+      // Avoid pumpAndSettle: Material widgets can keep scheduling benign frames
+      // after the screen is already interactive.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds:250));
+    }
+
     await tester.pumpWidget(MoneyCalendarApp(store:db));
-    await tester.pumpAndSettle();
+    await pumpUi();
 
     expect(find.text('Start with an empty calendar'),findsOneWidget);
     expect(tester.takeException(),isNull);
 
     await tester.tap(find.text('Start with an empty calendar'));
-    await tester.pumpAndSettle();
+    await pumpUi();
 
     expect(find.text('Opening balance'),findsOneWidget);
     expect(tester.takeException(),isNull);
@@ -35,7 +42,8 @@ void main() {
     for(var index=1;index<5;index++){
       final bar=tester.widget<NavigationBar>(find.byType(NavigationBar));
       bar.onDestinationSelected?.call(index);
-      await tester.pumpAndSettle();
+      await pumpUi();
+      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,index);
       expect(tester.takeException(),isNull);
     }
   });

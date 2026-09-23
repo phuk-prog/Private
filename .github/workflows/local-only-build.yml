@@ -37,11 +37,17 @@ jobs:
           flutter-version: '3.47.5'
           cache: true
 
-      - name: Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
-        with:
-          gradle-version: '9.3.1'
-          cache-provider: basic
+      - name: Install pinned Gradle 9.3.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            --output /tmp/gradle-9.3.1-bin.zip \
+            https://services.gradle.org/distributions/gradle-9.3.1-bin.zip
+          echo "b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06  /tmp/gradle-9.3.1-bin.zip" \
+            | sha256sum --check -
+          unzip -q /tmp/gradle-9.3.1-bin.zip -d /tmp
+          echo "/tmp/gradle-9.3.1/bin" >> "$GITHUB_PATH"
 
       - name: Validate offline Android project
         shell: bash

@@ -169,18 +169,23 @@ ThemeData moneyLayoutTheme({
   required Color accent,
   required bool compact,
   required bool highContrast,
+  required int brightnessLevel,
 }) {
   final isDark = brightness==Brightness.dark;
   final nativeBrightness = layout.dark==isDark;
   final seeded=ColorScheme.fromSeed(seedColor:accent,brightness:brightness);
   final primary = accent;
-  final canvas = nativeBrightness
+  Color tone(Color value){
+    final amount=(brightnessLevel.clamp(1,3)-1)*0.045;
+    return Color.lerp(value,Colors.white,amount)!;
+  }
+  final canvas = tone(nativeBrightness
       ? layout.canvas
-      : (isDark ? const Color(0xFF0B1520) : seeded.surfaceContainerLowest);
-  final surface = nativeBrightness ? layout.surface : seeded.surface;
-  final surfaceAlt = nativeBrightness
+      : (isDark ? const Color(0xFF0B1520) : seeded.surfaceContainerLowest));
+  final surface = tone(nativeBrightness ? layout.surface : seeded.surface);
+  final surfaceAlt = tone(nativeBrightness
       ? layout.surfaceAlt
-      : (isDark ? seeded.surfaceContainerHigh : seeded.surfaceContainerLow);
+      : (isDark ? seeded.surfaceContainerHigh : seeded.surfaceContainerLow));
   final secondary = nativeBrightness ? layout.secondary : seeded.secondary;
   final baseBorder = nativeBrightness ? layout.border : seeded.outlineVariant;
   final border = highContrast
@@ -210,12 +215,12 @@ ThemeData moneyLayoutTheme({
     canvasColor:canvas,
     dividerColor:border,
     appBarTheme:AppBarTheme(
-      backgroundColor:layout.navigation==MoneyLayoutNav.top ? layout.surface : layout.canvas,
+      backgroundColor:layout.navigation==MoneyLayoutNav.top ? surface : canvas,
       foregroundColor:onSurface,elevation:layout.cardElevation,scrolledUnderElevation:0,
       titleTextStyle:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:onSurface),
     ),
     cardTheme:CardThemeData(
-      color:layout.surface,elevation:layout.cardElevation,margin:const EdgeInsets.symmetric(vertical:5),
+      color:surface,elevation:layout.cardElevation,margin:const EdgeInsets.symmetric(vertical:5),
       shape:RoundedRectangleBorder(
         borderRadius:BorderRadius.circular(layout.radius),
         side:BorderSide(color:border,width:highContrast?1.5:1),
@@ -240,7 +245,7 @@ ThemeData moneyLayoutTheme({
       selectedLabelTextStyle:TextStyle(color:primary,fontWeight:FontWeight.w900),
       unselectedLabelTextStyle:TextStyle(color:layout.muted),
     ),
-    drawerTheme:DrawerThemeData(backgroundColor:layout.surface),
+    drawerTheme:DrawerThemeData(backgroundColor:surface),
     inputDecorationTheme:InputDecorationTheme(
       filled:true,fillColor:surfaceAlt,labelStyle:TextStyle(color:layout.muted),hintStyle:TextStyle(color:layout.muted),
       border:OutlineInputBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
@@ -357,7 +362,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
 
   @override Widget build(BuildContext context){
     final l=widget.layout;
-    final theme=moneyLayoutTheme(layout:l,brightness:l.dark?Brightness.dark:Brightness.light,accent:l.primary,compact:false,highContrast:false);
+    final theme=moneyLayoutTheme(layout:l,brightness:l.dark?Brightness.dark:Brightness.light,accent:l.primary,compact:false,highContrast:false,brightnessLevel:1);
     return Theme(
       data:theme,
       child:Scaffold(

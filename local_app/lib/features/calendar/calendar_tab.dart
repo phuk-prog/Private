@@ -1200,9 +1200,15 @@ class _CalendarTabState extends State<_CalendarTab> {
     final projection=widget.projection, selectedMonth=widget.selectedMonth;
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
-    final panelRadius=layout.id==0?18.0:(layout.radius+2).clamp(4.0,30.0).toDouble();
-    final cellRadius=layout.id==0?12.0:(layout.radius*0.72).clamp(2.0,18.0).toDouble();
-    final totalRadius=layout.id==0?6.0:(layout.buttonRadius*0.5).clamp(2.0,12.0).toDouble();
+    final panelRadius=(layout.radius+2).clamp(3.0,32.0).toDouble();
+    var cellRadius=(layout.radius*0.72).clamp(1.0,20.0).toDouble();
+    if(layout.calendarStructure==MoneyCalendarStructure.ledger)cellRadius=1;
+    if(layout.calendarStructure==MoneyCalendarStructure.planner)cellRadius=5;
+    if(layout.calendarStructure==MoneyCalendarStructure.minimal)cellRadius=7;
+    final totalRadius=(layout.buttonRadius*0.5).clamp(1.0,15.0).toDouble();
+    final panelColor=layout.glassSurface
+        ?colors.surface.withValues(alpha:0.86)
+        :colors.surface;
     const lowWarning=Color(0xFFF2C94C);
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
@@ -1210,16 +1216,16 @@ class _CalendarTabState extends State<_CalendarTab> {
     final content=ListView(padding:EdgeInsets.fromLTRB(10,10,10,86),children:[
       Container(
         padding:EdgeInsets.all(14),
-        decoration:BoxDecoration(color:colors.surface,borderRadius:BorderRadius.circular(panelRadius),border:Border.all(color:colors.border)),
+        decoration:BoxDecoration(color:panelColor,borderRadius:BorderRadius.circular(panelRadius),border:Border.all(color:colors.border)),
         child:Row(children:[
           Container(
             width:52,height:52,
             decoration:BoxDecoration(
               gradient:LinearGradient(colors:[
-                layout.id==0?Color(0xFF0D4F61):Color.lerp(colors.surface,colors.secondary,0.28)!,
-                layout.id==0?Color(0xFF0A2E50):Color.lerp(colors.canvas,colors.primary,0.18)!,
+                Color.lerp(colors.surface,colors.secondary,0.28)!,
+                Color.lerp(colors.canvas,colors.primary,0.18)!,
               ]),
-              borderRadius:BorderRadius.circular(layout.id==0?15.0:(layout.buttonRadius+1).clamp(3.0,25.0).toDouble()),
+              borderRadius:BorderRadius.circular((layout.buttonRadius+1).clamp(2.0,31.0).toDouble()),
               border:Border.all(color:colors.secondary.withValues(alpha:0.65)),
             ),
             child:Icon(Icons.account_balance_wallet_rounded,color:colors.positive,size:28),
@@ -1236,12 +1242,22 @@ class _CalendarTabState extends State<_CalendarTab> {
             if(projection.openingBalanceCents==null)
               Text('No balance entered yet',style:TextStyle(color:colors.muted,fontSize:10.5)),
           ])),
+          if(layout.addPlacement==MoneyAddPlacement.openingCard)...[
+            SizedBox(width:8),
+            Tooltip(
+              message:'Add',
+              child:IconButton.filled(
+                onPressed:()=>_showAddMenu(_defaultAddDate()),
+                icon:Icon(Icons.add_rounded),
+              ),
+            ),
+          ],
         ]),
       ),
       SizedBox(height:9),
       Container(
         padding:EdgeInsets.symmetric(horizontal:6,vertical:7),
-        decoration:BoxDecoration(color:colors.surface,borderRadius:BorderRadius.circular(layout.id==0?16.0:layout.radius.clamp(3.0,28.0).toDouble()),border:Border.all(color:colors.border)),
+        decoration:BoxDecoration(color:panelColor,borderRadius:BorderRadius.circular(layout.radius.clamp(3.0,30.0).toDouble()),border:Border.all(color:colors.border)),
         child:Row(children:[
           IconButton(
             onPressed:()=>widget.onMonthChanged(DateTime(selectedMonth.year,selectedMonth.month-1,1)),
@@ -1268,6 +1284,12 @@ class _CalendarTabState extends State<_CalendarTab> {
             icon:Icon(Icons.chevron_right,color:colors.muted),
             tooltip:'Next month',
           ),
+          if(layout.addPlacement==MoneyAddPlacement.monthBar)
+            IconButton.filledTonal(
+              onPressed:()=>_showAddMenu(_defaultAddDate()),
+              icon:Icon(Icons.add_rounded),
+              tooltip:'Add',
+            ),
         ]),
       ),
       SizedBox(height:8),
@@ -1283,7 +1305,13 @@ class _CalendarTabState extends State<_CalendarTab> {
         physics:NeverScrollableScrollPhysics(),
         gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount:7,
-          childAspectRatio:wide?1.02:0.58,
+          childAspectRatio:wide
+              ?1.02
+              :(layout.calendarStructure==MoneyCalendarStructure.bento
+                  ?0.52
+                  :layout.calendarStructure==MoneyCalendarStructure.planner
+                      ?0.55
+                      :0.58),
           crossAxisSpacing:4,
           mainAxisSpacing:4,
         ),
@@ -1305,7 +1333,11 @@ class _CalendarTabState extends State<_CalendarTab> {
             child:Container(
               padding:EdgeInsets.symmetric(horizontal:6,vertical:wide?6:5),
               decoration:BoxDecoration(
-                color:low?lowWarning.withValues(alpha:0.10):selected?colors.secondary.withValues(alpha:0.12):colors.surface,
+                color:low
+                    ?lowWarning.withValues(alpha:0.10)
+                    :selected
+                        ?colors.secondary.withValues(alpha:0.12)
+                        :panelColor,
                 borderRadius:BorderRadius.circular(cellRadius),
                 border:Border.all(
                   color:today||selected?colors.secondary:(low?lowWarning:colors.border),
@@ -1410,21 +1442,43 @@ class _CalendarTabState extends State<_CalendarTab> {
             _money(projection.closingBalanceCents),
             style:TextStyle(fontSize:22,fontWeight:FontWeight.w900,color:projection.closingBalanceCents!=null&&projection.closingBalanceCents!<projection.thresholdCents?colors.negative:colors.positive),
           ),
+          if(layout.addPlacement==MoneyAddPlacement.closingCard)...[
+            SizedBox(width:8),
+            Tooltip(
+              message:'Add',
+              child:IconButton.filled(
+                onPressed:()=>_showAddMenu(_defaultAddDate()),
+                icon:Icon(Icons.add_rounded),
+              ),
+            ),
+          ],
         ]),
       ),
     ]);
 
+    final floating=layout.addPlacement==MoneyAddPlacement.floatingRight||
+        layout.addPlacement==MoneyAddPlacement.floatingCenter;
     return Stack(children:[
       Positioned.fill(child:content),
-      Positioned(
-        right:18,bottom:18,
-        child:FloatingActionButton(
-          heroTag:wide?'calendar_add_wide':'calendar_add',
-          tooltip:'Add',
-          onPressed:()=>_showAddMenu(_defaultAddDate()),
-          child:Icon(Icons.add),
+      if(floating)
+        Positioned(
+          left:layout.addPlacement==MoneyAddPlacement.floatingCenter?0:null,
+          right:layout.addPlacement==MoneyAddPlacement.floatingCenter?0:18,
+          bottom:18,
+          child:layout.addPlacement==MoneyAddPlacement.floatingCenter
+              ?Center(child:FloatingActionButton(
+                  heroTag:wide?'calendar_add_wide':'calendar_add',
+                  tooltip:'Add',
+                  onPressed:()=>_showAddMenu(_defaultAddDate()),
+                  child:Icon(Icons.add_rounded),
+                ))
+              :FloatingActionButton(
+                  heroTag:wide?'calendar_add_wide':'calendar_add',
+                  tooltip:'Add',
+                  onPressed:()=>_showAddMenu(_defaultAddDate()),
+                  child:Icon(Icons.add_rounded),
+                ),
         ),
-      ),
     ]);
   }
 

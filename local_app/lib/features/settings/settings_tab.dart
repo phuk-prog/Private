@@ -220,6 +220,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(save!=true||!mounted)return;
 
     widget.store.setLayoutStyle(chosen);
+    widget.store.setThemeMode(target.dark?'dark':'light');
 
     // Close Appearance before rebuilding MaterialApp. Rebuilding while a
     // selector/dialog route is still active can stall Android layout work.
@@ -257,7 +258,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         alignment:Alignment.centerLeft,
         child:Padding(
           padding:EdgeInsets.only(bottom:10),
-          child:Text('12 layouts • previews use demo data only.',style:TextStyle(fontSize:11)),
+          child:Text('16 themed layouts • miniature previews use demo data only.',style:TextStyle(fontSize:11)),
         ),
       ),
       DropdownButtonFormField<String>(

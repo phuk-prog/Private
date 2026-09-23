@@ -385,3 +385,15 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Added an empty-install widget smoke test that starts with an empty calendar and opens every primary tab without framework exceptions.
 - Financial calculations, database schema and stored financial data semantics are unchanged.
 - Version/build line: v0.5.6+14.
+
+
+## Approved 16-theme redesign (24 Sep 2026)
+- Replace the old selectable layout catalogue with 16 fully themed designs: Ocean Tide, Sun Glow, Forest Cabin, Desert Ledger, Sakura Pastel, Tropical Bento, Aurora Glass, Mountain Scenic, Midnight Neon, Coastal Breeze, Sunset Copper, Garden Mint, Arctic Blue, Vintage Ledger, Lavender Mist and Slate Executive.
+- Fourteen themes are phone-first and two are wide/landscape-focused.
+- Themes may substantially change navigation placement, button size/shape, card geometry, calendar styling and action placement while preserving every existing feature and action.
+- Each theme includes an offline code-rendered scenic/motif background so the visual identity is part of the interface rather than only a colour swap.
+- Settings > Appearance shows miniature demo-data previews. Selecting a theme and choosing Save & apply refreshes the interface immediately without modifying financial data.
+- A theme may be intentionally light or dark; applying it selects its intended brightness while the existing appearance controls remain available.
+- The Calendar keeps opening balance above the calendar, closing balance below it, and an end-of-day balance inside every visible day cell.
+- The old Actual / Projected calendar indicator is not part of the redesigned Calendar.
+- All finance-engine rules and calculations remain unchanged by the theme system.

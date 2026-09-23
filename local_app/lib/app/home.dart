@@ -215,7 +215,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   Widget build(BuildContext context) {
     final layout = moneyLayout(widget.store.layoutStyle);
     final wide = MediaQuery.sizeOf(context).width >= 760;
-    final useRail = layout.navigation == MoneyLayoutNav.rail && wide;
+    final useRail =
+        (layout.navigation == MoneyLayoutNav.rail && wide) ||
+        layout.navigation == MoneyLayoutNav.side;
 
     const navLabels = ['Calendar', 'Recurring', 'Balance', 'Debts', 'Settings'];
     const navIcons = [
@@ -290,6 +292,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       body = Row(
         children: [
           NavigationRail(
+            minWidth: layout.navExtent.clamp(64.0, 92.0).toDouble(),
             selectedIndex: tab,
             onDestinationSelected: _selectTab,
             labelType: NavigationRailLabelType.all,
@@ -312,7 +315,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     PreferredSizeWidget? topNavigation;
     if (layout.navigation == MoneyLayoutNav.top) {
       topNavigation = PreferredSize(
-        preferredSize: const Size.fromHeight(54),
+        preferredSize: Size.fromHeight(
+          layout.navExtent.clamp(48.0, 82.0).toDouble(),
+        ),
         child: Material(
           color: Theme.of(context).colorScheme.surface,
           child: Row(
@@ -322,7 +327,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                   child: InkWell(
                     onTap: () => _selectTab(i),
                     child: Container(
-                      height: 54,
+                      height: layout.navExtent.clamp(48.0, 82.0).toDouble(),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         border: Border(
@@ -373,6 +378,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         layout.navigation != MoneyLayoutNav.top &&
         layout.navigation != MoneyLayoutNav.drawer) {
       final bar = NavigationBar(
+        height: layout.navExtent.clamp(58.0, 88.0).toDouble(),
         selectedIndex: tab,
         onDestinationSelected: _selectTab,
         destinations: [
@@ -395,6 +401,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     }
     if (layout.navigation == MoneyLayoutNav.rail && !wide) {
       bottomNavigation = NavigationBar(
+        height: layout.navExtent.clamp(58.0, 88.0).toDouble(),
         selectedIndex: tab,
         onDestinationSelected: _selectTab,
         destinations: [
@@ -404,9 +411,15 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       );
     }
 
+    body = MoneyThemeBackdrop(layout: layout, child: body);
+
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 82,
+        toolbarHeight: layout.calendarStructure == MoneyCalendarStructure.minimal
+            ? 68
+            : layout.calendarStructure == MoneyCalendarStructure.planner
+                ? 90
+                : 82,
         titleSpacing: 16,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,7 +454,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(layout.buttonRadius + 8),
+              borderRadius: BorderRadius.circular(
+                (layout.buttonRadius + 8).clamp(4.0, 34.0).toDouble(),
+              ),
               border: Border.all(color: layout.secondary, width: 1.2),
             ),
             child: Row(

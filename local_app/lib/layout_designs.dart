@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-enum MoneyLayoutNav { bottom, top, drawer, floating, rail }
-enum MoneyCalendarStructure { classic, summaryFirst, calendarFirst, ledger, dashboard, wide }
+enum MoneyLayoutNav { bottom, top, drawer, floating, rail, side }
+enum MoneyCalendarStructure { classic, summaryFirst, calendarFirst, ledger, dashboard, wide, bento, planner, glass, minimal, insights }
+enum MoneyAddPlacement { floatingRight, floatingCenter, openingCard, monthBar, closingCard }
 
 class MoneyLayoutSpec {
   final int id;
@@ -24,6 +25,14 @@ class MoneyLayoutSpec {
   final double radius;
   final double buttonRadius;
   final double cardElevation;
+  final IconData motifIcon;
+  final Color backdropStart;
+  final Color backdropEnd;
+  final double backdropOpacity;
+  final double buttonHeight;
+  final double navExtent;
+  final MoneyAddPlacement addPlacement;
+  final bool glassSurface;
 
   const MoneyLayoutSpec({
     required this.id,
@@ -46,122 +55,240 @@ class MoneyLayoutSpec {
     required this.radius,
     required this.buttonRadius,
     required this.cardElevation,
+    this.motifIcon=Icons.auto_awesome_rounded,
+    this.backdropStart=Colors.transparent,
+    this.backdropEnd=Colors.transparent,
+    this.backdropOpacity=0.08,
+    this.buttonHeight=42,
+    this.navExtent=64,
+    this.addPlacement=MoneyAddPlacement.floatingRight,
+    this.glassSurface=false,
   });
 }
 
 const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
-    id:0,name:'Money Calendar Classic',
-    description:'The approved navy and teal Money Calendar design.',
-    dark:true,wideFocused:false,navigation:MoneyLayoutNav.bottom,calendarStructure:MoneyCalendarStructure.classic,
-    canvas:Color(0xFF061827),surface:Color(0xFF0B2234),surfaceAlt:Color(0xFF102B40),
-    primary:Color(0xFF20E6A1),secondary:Color(0xFF22CFF3),border:Color(0xFF21465F),
-    positive:Color(0xFF20E6A1),negative:Color(0xFFFF6B73),muted:Color(0xFFA8BED3),dayTotal:Color(0xFF123C63),
-    radius:16,buttonRadius:14,cardElevation:0,
+    id:0,name:'Ocean Tide',
+    description:'Airy coastal glass with a permanent side rail and wave-inspired surfaces.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.glass,
+    canvas:Color(0xFFEAF7FC),surface:Color(0xFFF7FCFF),surfaceAlt:Color(0xFFDDF3FA),
+    primary:Color(0xFF087CB8),secondary:Color(0xFF19A9C5),border:Color(0xFF9DD6E5),
+    positive:Color(0xFF16845A),negative:Color(0xFFC54848),muted:Color(0xFF4D7282),dayTotal:Color(0xFF0A6E9B),
+    radius:22,buttonRadius:18,cardElevation:1,
+    motifIcon:Icons.water_rounded,backdropStart:Color(0xFFCDEFFC),backdropEnd:Color(0xFFF4FBFE),backdropOpacity:0.12,
+    buttonHeight:44,navExtent:72,addPlacement:MoneyAddPlacement.monthBar,glassSurface:true,
   ),
   MoneyLayoutSpec(
-    id:1,name:'Ocean Flow',
-    description:'Deep ocean layers, turquoise controls and a floating navigation dock.',
-    dark:true,wideFocused:false,navigation:MoneyLayoutNav.floating,calendarStructure:MoneyCalendarStructure.summaryFirst,
-    canvas:Color(0xFF031B2B),surface:Color(0xFF082C3D),surfaceAlt:Color(0xFF0A3A4C),
-    primary:Color(0xFF35E0C1),secondary:Color(0xFF55C7F3),border:Color(0xFF17627A),
-    positive:Color(0xFF39E6A7),negative:Color(0xFFFF7C75),muted:Color(0xFF9EC7D3),dayTotal:Color(0xFF0B5770),
-    radius:24,buttonRadius:24,cardElevation:1,
+    id:1,name:'Sun Glow',
+    description:'Warm sunrise dashboard with generous cards and a large centre add action.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.bottom,calendarStructure:MoneyCalendarStructure.dashboard,
+    canvas:Color(0xFFFFF3DA),surface:Color(0xFFFFFBF1),surfaceAlt:Color(0xFFFFE8B9),
+    primary:Color(0xFFF28B22),secondary:Color(0xFFE0A42D),border:Color(0xFFE9BF78),
+    positive:Color(0xFF37834C),negative:Color(0xFFC34E42),muted:Color(0xFF775D3E),dayTotal:Color(0xFFD66E18),
+    radius:20,buttonRadius:22,cardElevation:2,
+    motifIcon:Icons.wb_sunny_rounded,backdropStart:Color(0xFFFFD980),backdropEnd:Color(0xFFFFF8E8),backdropOpacity:0.14,
+    buttonHeight:48,navExtent:72,addPlacement:MoneyAddPlacement.floatingCenter,
   ),
   MoneyLayoutSpec(
-    id:2,name:'Sunrise',
-    description:'Bright, warm and optimistic with compact rounded controls.',
-    dark:false,wideFocused:false,navigation:MoneyLayoutNav.bottom,calendarStructure:MoneyCalendarStructure.summaryFirst,
-    canvas:Color(0xFFFFF8EA),surface:Color(0xFFFFFFFF),surfaceAlt:Color(0xFFFFEEC9),
-    primary:Color(0xFFF2A93B),secondary:Color(0xFF3E88C7),border:Color(0xFFE7C98B),
-    positive:Color(0xFF258A54),negative:Color(0xFFC94B45),muted:Color(0xFF746853),dayTotal:Color(0xFFE49A28),
-    radius:20,buttonRadius:22,cardElevation:1,
+    id:2,name:'Forest Cabin',
+    description:'Deep woodland planner with sturdy side controls and natural card textures.',
+    dark:true,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.planner,
+    canvas:Color(0xFF102419),surface:Color(0xFF183524),surfaceAlt:Color(0xFF244A33),
+    primary:Color(0xFF62C77B),secondary:Color(0xFFC69B4A),border:Color(0xFF3E6548),
+    positive:Color(0xFF6ED58C),negative:Color(0xFFFF8177),muted:Color(0xFFB4C7B4),dayTotal:Color(0xFF245F39),
+    radius:14,buttonRadius:12,cardElevation:1,
+    motifIcon:Icons.forest_rounded,backdropStart:Color(0xFF0A1D12),backdropEnd:Color(0xFF25472D),backdropOpacity:0.13,
+    buttonHeight:42,navExtent:78,addPlacement:MoneyAddPlacement.openingCard,
   ),
   MoneyLayoutSpec(
-    id:3,name:'Ledger',
-    description:'A modern workbook layout with strong lines and finance-first hierarchy.',
+    id:3,name:'Desert Ledger',
+    description:'Structured finance-book layout with square controls and desert warmth.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.ledger,
-    canvas:Color(0xFFF3F7FA),surface:Color(0xFFFFFFFF),surfaceAlt:Color(0xFFEAF2F7),
-    primary:Color(0xFF174D73),secondary:Color(0xFF2A728B),border:Color(0xFF9DB8C8),
-    positive:Color(0xFF247A49),negative:Color(0xFFB63C3C),muted:Color(0xFF526B79),dayTotal:Color(0xFF174D73),
-    radius:6,buttonRadius:6,cardElevation:0,
+    canvas:Color(0xFFF6E5C7),surface:Color(0xFFFFF5E3),surfaceAlt:Color(0xFFF2D5A7),
+    primary:Color(0xFF9A4C1E),secondary:Color(0xFFC7802D),border:Color(0xFFCB9E68),
+    positive:Color(0xFF4F7E45),negative:Color(0xFFB54438),muted:Color(0xFF765D47),dayTotal:Color(0xFF8B451F),
+    radius:3,buttonRadius:3,cardElevation:0,
+    motifIcon:Icons.landscape_rounded,backdropStart:Color(0xFFE7B66F),backdropEnd:Color(0xFFFFF1D8),backdropOpacity:0.11,
+    buttonHeight:38,navExtent:54,addPlacement:MoneyAddPlacement.closingCard,
   ),
   MoneyLayoutSpec(
-    id:4,name:'Metro',
-    description:'Flat, efficient blocks with direct top-level controls.',
-    dark:true,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.calendarFirst,
-    canvas:Color(0xFF171A1E),surface:Color(0xFF22262B),surfaceAlt:Color(0xFF2B3036),
-    primary:Color(0xFF52B6FF),secondary:Color(0xFFF6C85F),border:Color(0xFF454C54),
-    positive:Color(0xFF5DDA8C),negative:Color(0xFFFF6B67),muted:Color(0xFFAEB6BE),dayTotal:Color(0xFF245F89),
-    radius:2,buttonRadius:2,cardElevation:0,
+    id:4,name:'Sakura Pastel',
+    description:'Notebook-like cherry blossom theme with soft side navigation and rounded controls.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.planner,
+    canvas:Color(0xFFFFF2F7),surface:Color(0xFFFFFBFD),surfaceAlt:Color(0xFFFFE2EE),
+    primary:Color(0xFFD85B96),secondary:Color(0xFFAE78D3),border:Color(0xFFE8B8CD),
+    positive:Color(0xFF43805A),negative:Color(0xFFC84E67),muted:Color(0xFF806778),dayTotal:Color(0xFFB4497C),
+    radius:18,buttonRadius:18,cardElevation:1,
+    motifIcon:Icons.local_florist_rounded,backdropStart:Color(0xFFFFDDEB),backdropEnd:Color(0xFFF5E8FF),backdropOpacity:0.12,
+    buttonHeight:44,navExtent:70,addPlacement:MoneyAddPlacement.monthBar,
   ),
   MoneyLayoutSpec(
-    id:5,name:'Forest',
-    description:'Soft organic cards in forest, sage and cream.',
-    dark:false,wideFocused:false,navigation:MoneyLayoutNav.floating,calendarStructure:MoneyCalendarStructure.dashboard,
-    canvas:Color(0xFFF1F5EC),surface:Color(0xFFFCFFF8),surfaceAlt:Color(0xFFE2ECD9),
-    primary:Color(0xFF356B45),secondary:Color(0xFF9A7A36),border:Color(0xFFB8C8AD),
-    positive:Color(0xFF2B7A45),negative:Color(0xFFB34B43),muted:Color(0xFF667360),dayTotal:Color(0xFF315F3E),
-    radius:26,buttonRadius:18,cardElevation:1,
+    id:5,name:'Tropical Bento',
+    description:'Bright modular finance tiles, strong colour blocks and large top-level actions.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.bento,
+    canvas:Color(0xFFEAF9EF),surface:Color(0xFFFBFFFC),surfaceAlt:Color(0xFFDDF5E4),
+    primary:Color(0xFF159447),secondary:Color(0xFF19A6C7),border:Color(0xFFA9D7B4),
+    positive:Color(0xFF17864A),negative:Color(0xFFD05044),muted:Color(0xFF4F755F),dayTotal:Color(0xFF137B57),
+    radius:24,buttonRadius:14,cardElevation:2,
+    motifIcon:Icons.eco_rounded,backdropStart:Color(0xFFCFF3D5),backdropEnd:Color(0xFFFFF4C7),backdropOpacity:0.13,
+    buttonHeight:50,navExtent:76,addPlacement:MoneyAddPlacement.openingCard,
   ),
   MoneyLayoutSpec(
-    id:6,name:'Aurora',
-    description:'Layered midnight panels with cyan, violet and green highlights.',
+    id:6,name:'Aurora Glass',
+    description:'Translucent violet-blue panels over an aurora-inspired midnight background.',
+    dark:true,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.glass,
+    canvas:Color(0xFF10152E),surface:Color(0xFF1C2444),surfaceAlt:Color(0xFF28345F),
+    primary:Color(0xFF8D72FF),secondary:Color(0xFF3DD9E8),border:Color(0xFF48547A),
+    positive:Color(0xFF56D9A0),negative:Color(0xFFFF7F92),muted:Color(0xFFB6BEDA),dayTotal:Color(0xFF4B46A5),
+    radius:24,buttonRadius:20,cardElevation:2,
+    motifIcon:Icons.auto_awesome_rounded,backdropStart:Color(0xFF24105C),backdropEnd:Color(0xFF063A55),backdropOpacity:0.16,
+    buttonHeight:46,navExtent:74,addPlacement:MoneyAddPlacement.floatingRight,glassSurface:true,
+  ),
+  MoneyLayoutSpec(
+    id:7,name:'Mountain Scenic',
+    description:'Quiet alpine layout with restrained monochrome controls and scenic breathing room.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.minimal,
+    canvas:Color(0xFFF2F6F8),surface:Color(0xFFFFFFFF),surfaceAlt:Color(0xFFE8EFF3),
+    primary:Color(0xFF315C73),secondary:Color(0xFF6D8796),border:Color(0xFFC6D4DC),
+    positive:Color(0xFF387654),negative:Color(0xFFB84C4C),muted:Color(0xFF60727D),dayTotal:Color(0xFF315C73),
+    radius:8,buttonRadius:8,cardElevation:0,
+    motifIcon:Icons.terrain_rounded,backdropStart:Color(0xFFDDEAF0),backdropEnd:Color(0xFFF9FBFC),backdropOpacity:0.10,
+    buttonHeight:38,navExtent:48,addPlacement:MoneyAddPlacement.monthBar,
+  ),
+  MoneyLayoutSpec(
+    id:8,name:'Midnight Neon',
+    description:'High-energy city-night dashboard with glowing dock controls and a centre action.',
     dark:true,wideFocused:false,navigation:MoneyLayoutNav.floating,calendarStructure:MoneyCalendarStructure.dashboard,
-    canvas:Color(0xFF101126),surface:Color(0xFF1A1B38),surfaceAlt:Color(0xFF24264A),
-    primary:Color(0xFF8B7CFF),secondary:Color(0xFF49D8FF),border:Color(0xFF3C3E69),
-    positive:Color(0xFF52E0A2),negative:Color(0xFFFF748D),muted:Color(0xFFB0B2D1),dayTotal:Color(0xFF4F46A7),
-    radius:22,buttonRadius:18,cardElevation:2,
+    canvas:Color(0xFF070817),surface:Color(0xFF11142B),surfaceAlt:Color(0xFF1B2042),
+    primary:Color(0xFF8C3DFF),secondary:Color(0xFF00D8FF),border:Color(0xFF343A67),
+    positive:Color(0xFF24E6A3),negative:Color(0xFFFF567C),muted:Color(0xFFA7AFD0),dayTotal:Color(0xFF31228C),
+    radius:18,buttonRadius:28,cardElevation:3,
+    motifIcon:Icons.location_city_rounded,backdropStart:Color(0xFF13003E),backdropEnd:Color(0xFF00283E),backdropOpacity:0.16,
+    buttonHeight:50,navExtent:78,addPlacement:MoneyAddPlacement.floatingCenter,glassSurface:true,
   ),
   MoneyLayoutSpec(
-    id:7,name:'Minimal',
-    description:'Light, quiet and spacious with the fewest visual distractions.',
-    dark:false,wideFocused:false,navigation:MoneyLayoutNav.bottom,calendarStructure:MoneyCalendarStructure.calendarFirst,
-    canvas:Color(0xFFF7F8FA),surface:Color(0xFFFFFFFF),surfaceAlt:Color(0xFFF0F2F4),
-    primary:Color(0xFF315D7A),secondary:Color(0xFF6A7D89),border:Color(0xFFD8DEE3),
-    positive:Color(0xFF287A4B),negative:Color(0xFFB94747),muted:Color(0xFF697782),dayTotal:Color(0xFF315D7A),
-    radius:12,buttonRadius:10,cardElevation:0,
-  ),
-  MoneyLayoutSpec(
-    id:8,name:'Control Centre',
-    description:'Dense dashboard controls for fast access to balances, actions and planning.',
-    dark:true,wideFocused:false,navigation:MoneyLayoutNav.drawer,calendarStructure:MoneyCalendarStructure.dashboard,
-    canvas:Color(0xFF111820),surface:Color(0xFF19242E),surfaceAlt:Color(0xFF22313D),
-    primary:Color(0xFF42C7D9),secondary:Color(0xFFFFC857),border:Color(0xFF36505E),
-    positive:Color(0xFF55D68A),negative:Color(0xFFFF6C6C),muted:Color(0xFFA6B6C1),dayTotal:Color(0xFF22596B),
-    radius:10,buttonRadius:8,cardElevation:0,
-  ),
-  MoneyLayoutSpec(
-    id:9,name:'Cards',
-    description:'Friendly modular cards with strong separation between tasks.',
-    dark:false,wideFocused:false,navigation:MoneyLayoutNav.bottom,calendarStructure:MoneyCalendarStructure.summaryFirst,
-    canvas:Color(0xFFF0F4FA),surface:Color(0xFFFFFFFF),surfaceAlt:Color(0xFFE7EEF8),
-    primary:Color(0xFF5968C5),secondary:Color(0xFF2E91A3),border:Color(0xFFC9D3E3),
-    positive:Color(0xFF2D8A58),negative:Color(0xFFC44F59),muted:Color(0xFF69748B),dayTotal:Color(0xFF4E5DAE),
-    radius:28,buttonRadius:20,cardElevation:2,
-  ),
-  MoneyLayoutSpec(
-    id:10,name:'Horizon Wide',
-    description:'A landscape-first workspace with permanent navigation and contextual details.',
-    dark:true,wideFocused:true,navigation:MoneyLayoutNav.rail,calendarStructure:MoneyCalendarStructure.wide,
-    canvas:Color(0xFF071724),surface:Color(0xFF0D2638),surfaceAlt:Color(0xFF12354B),
-    primary:Color(0xFF39D4C6),secondary:Color(0xFF5DBAF4),border:Color(0xFF234A62),
-    positive:Color(0xFF47D890),negative:Color(0xFFFF7373),muted:Color(0xFFA1B9C8),dayTotal:Color(0xFF164E6B),
-    radius:14,buttonRadius:12,cardElevation:0,
-  ),
-  MoneyLayoutSpec(
-    id:11,name:'Command Wide',
-    description:'A Windows and tablet command workspace with a stronger navigation rail.',
+    id:9,name:'Coastal Breeze',
+    description:'Landscape-first coastal workspace with permanent navigation and day details.',
     dark:false,wideFocused:true,navigation:MoneyLayoutNav.rail,calendarStructure:MoneyCalendarStructure.wide,
-    canvas:Color(0xFFEFF3F6),surface:Color(0xFFFFFFFF),surfaceAlt:Color(0xFFE4EBF0),
-    primary:Color(0xFF2D5D7B),secondary:Color(0xFF557A91),border:Color(0xFFBCCBD4),
-    positive:Color(0xFF27754B),negative:Color(0xFFB74646),muted:Color(0xFF5F717D),dayTotal:Color(0xFF2D5D7B),
-    radius:8,buttonRadius:6,cardElevation:0,
+    canvas:Color(0xFFEAF5FA),surface:Color(0xFFFAFDFF),surfaceAlt:Color(0xFFDCEEF6),
+    primary:Color(0xFF2C83B8),secondary:Color(0xFF40A8C4),border:Color(0xFFABD0DF),
+    positive:Color(0xFF2D8058),negative:Color(0xFFC24A45),muted:Color(0xFF567486),dayTotal:Color(0xFF216B92),
+    radius:16,buttonRadius:12,cardElevation:1,
+    motifIcon:Icons.sailing_rounded,backdropStart:Color(0xFFCFEAF6),backdropEnd:Color(0xFFF7FCFF),backdropOpacity:0.10,
+    buttonHeight:42,navExtent:68,addPlacement:MoneyAddPlacement.openingCard,
   ),
-];
+  MoneyLayoutSpec(
+    id:10,name:'Sunset Copper',
+    description:'Copper sunset finance dashboard with a strong side menu and insight-heavy cards.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.drawer,calendarStructure:MoneyCalendarStructure.insights,
+    canvas:Color(0xFFF8E1C5),surface:Color(0xFFFFF3E4),surfaceAlt:Color(0xFFF1C89E),
+    primary:Color(0xFFB85A24),secondary:Color(0xFF8C5A32),border:Color(0xFFD09E70),
+    positive:Color(0xFF4F7D47),negative:Color(0xFFB5443C),muted:Color(0xFF785B43),dayTotal:Color(0xFF9A4B24),
+    radius:12,buttonRadius:10,cardElevation:1,
+    motifIcon:Icons.wb_twilight_rounded,backdropStart:Color(0xFFECA85B),backdropEnd:Color(0xFFFFE8C7),backdropOpacity:0.13,
+    buttonHeight:44,navExtent:66,addPlacement:MoneyAddPlacement.closingCard,
+  ),
+  MoneyLayoutSpec(
+    id:11,name:'Garden Mint',
+    description:'Fresh botanical layout with oversized round controls and soft mint cards.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.floating,calendarStructure:MoneyCalendarStructure.bento,
+    canvas:Color(0xFFEEF8EC),surface:Color(0xFFFCFFFA),surfaceAlt:Color(0xFFDFF1DC),
+    primary:Color(0xFF3C9561),secondary:Color(0xFF63A5B5),border:Color(0xFFB8D7B7),
+    positive:Color(0xFF328457),negative:Color(0xFFC4524C),muted:Color(0xFF5D7660),dayTotal:Color(0xFF347A54),
+    radius:30,buttonRadius:30,cardElevation:2,
+    motifIcon:Icons.yard_rounded,backdropStart:Color(0xFFD8F0D4),backdropEnd:Color(0xFFF7F2D3),backdropOpacity:0.13,
+    buttonHeight:52,navExtent:82,addPlacement:MoneyAddPlacement.floatingCenter,
+  ),
+  MoneyLayoutSpec(
+    id:12,name:'Arctic Blue',
+    description:'Icy sidebar card stack with crisp blue totals and compact planning controls.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.calendarFirst,
+    canvas:Color(0xFFEAF4FB),surface:Color(0xFFF9FCFF),surfaceAlt:Color(0xFFDDEBF7),
+    primary:Color(0xFF2777B8),secondary:Color(0xFF5CA8D3),border:Color(0xFFAAC9E0),
+    positive:Color(0xFF307D58),negative:Color(0xFFC24C4C),muted:Color(0xFF557086),dayTotal:Color(0xFF245F9A),
+    radius:14,buttonRadius:12,cardElevation:1,
+    motifIcon:Icons.ac_unit_rounded,backdropStart:Color(0xFFD7ECFA),backdropEnd:Color(0xFFF8FCFF),backdropOpacity:0.12,
+    buttonHeight:42,navExtent:74,addPlacement:MoneyAddPlacement.openingCard,
+  ),
+  MoneyLayoutSpec(
+    id:13,name:'Vintage Ledger',
+    description:'Retro finance-book styling with compact rectangular controls and paper warmth.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.drawer,calendarStructure:MoneyCalendarStructure.ledger,
+    canvas:Color(0xFFF0DFC1),surface:Color(0xFFFFF3D7),surfaceAlt:Color(0xFFE8D0A8),
+    primary:Color(0xFF7B4C25),secondary:Color(0xFF9A6B39),border:Color(0xFFB79367),
+    positive:Color(0xFF557444),negative:Color(0xFFA84A3D),muted:Color(0xFF6F5A45),dayTotal:Color(0xFF70431F),
+    radius:4,buttonRadius:4,cardElevation:0,
+    motifIcon:Icons.menu_book_rounded,backdropStart:Color(0xFFE2C28F),backdropEnd:Color(0xFFFFEED0),backdropOpacity:0.11,
+    buttonHeight:38,navExtent:60,addPlacement:MoneyAddPlacement.openingCard,
+  ),
+  MoneyLayoutSpec(
+    id:14,name:'Lavender Mist',
+    description:'Soft lavender interface with pill controls, airy spacing and calm rounded panels.',
+    dark:false,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.summaryFirst,
+    canvas:Color(0xFFF6F0FC),surface:Color(0xFFFFFBFF),surfaceAlt:Color(0xFFEDE0F7),
+    primary:Color(0xFF8B63C7),secondary:Color(0xFFD175B0),border:Color(0xFFD5C1E5),
+    positive:Color(0xFF4A815F),negative:Color(0xFFC35368),muted:Color(0xFF74667E),dayTotal:Color(0xFF7655AE),
+    radius:26,buttonRadius:28,cardElevation:1,
+    motifIcon:Icons.spa_rounded,backdropStart:Color(0xFFE8D8F6),backdropEnd:Color(0xFFFFEFF7),backdropOpacity:0.12,
+    buttonHeight:46,navExtent:62,addPlacement:MoneyAddPlacement.monthBar,
+  ),
+  MoneyLayoutSpec(
+    id:15,name:'Slate Executive',
+    description:'Dark landscape executive workspace with restrained gold accents and strong panels.',
+    dark:true,wideFocused:true,navigation:MoneyLayoutNav.rail,calendarStructure:MoneyCalendarStructure.wide,
+    canvas:Color(0xFF11171D),surface:Color(0xFF1A222A),surfaceAlt:Color(0xFF242E38),
+    primary:Color(0xFFD3AA52),secondary:Color(0xFF7CA6BF),border:Color(0xFF3C4B57),
+    positive:Color(0xFF63C990),negative:Color(0xFFFF7470),muted:Color(0xFFAAB5BE),dayTotal:Color(0xFF2B4658),
+    radius:8,buttonRadius:6,cardElevation:1,
+    motifIcon:Icons.business_center_rounded,backdropStart:Color(0xFF0C1116),backdropEnd:Color(0xFF202B34),backdropOpacity:0.10,
+    buttonHeight:40,navExtent:66,addPlacement:MoneyAddPlacement.closingCard,
+  ),
+]
 
 MoneyLayoutSpec moneyLayout(int index) =>
     moneyLayouts[index.clamp(0,moneyLayouts.length-1).toInt()];
+
+class MoneyThemeBackdrop extends StatelessWidget {
+  final MoneyLayoutSpec layout;
+  final Widget child;
+  const MoneyThemeBackdrop({super.key,required this.layout,required this.child});
+
+  @override Widget build(BuildContext context){
+    return LayoutBuilder(builder:(context,constraints){
+      final motifSize=(constraints.maxWidth*0.70).clamp(120.0,420.0).toDouble();
+      return DecoratedBox(
+        decoration:BoxDecoration(
+          gradient:LinearGradient(
+            begin:Alignment.topLeft,
+            end:Alignment.bottomRight,
+            colors:[layout.backdropStart,layout.canvas,layout.backdropEnd],
+          ),
+        ),
+        child:Stack(fit:StackFit.expand,children:[
+          Positioned(
+            right:-motifSize*0.18,
+            top:-motifSize*0.16,
+            child:IgnorePointer(child:Icon(
+              layout.motifIcon,
+              size:motifSize,
+              color:layout.primary.withValues(alpha:layout.backdropOpacity),
+            )),
+          ),
+          Positioned(
+            left:-motifSize*0.28,
+            bottom:-motifSize*0.34,
+            child:IgnorePointer(child:Icon(
+              layout.motifIcon,
+              size:motifSize*0.72,
+              color:layout.secondary.withValues(alpha:layout.backdropOpacity*0.72),
+            )),
+          ),
+          child,
+        ]),
+      );
+    });
+  }
+}
 
 class MoneyLayoutColors {
   final Color canvas;
@@ -304,10 +431,14 @@ ThemeData moneyLayoutTheme({
     ),
     filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(
       backgroundColor:primary,foregroundColor:onPrimary,
+      minimumSize:Size(0,layout.buttonHeight),
+      padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     )),
     outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(
       foregroundColor:primary,side:BorderSide(color:border),
+      minimumSize:Size(0,layout.buttonHeight),
+      padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     )),
     floatingActionButtonTheme:FloatingActionButtonThemeData(
@@ -440,7 +571,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
     );
     final topNav=l.navigation==MoneyLayoutNav.top
       ?PreferredSize(
-          preferredSize:const Size.fromHeight(48),
+          preferredSize:Size.fromHeight(l.navExtent.clamp(48.0,82.0).toDouble()),
           child:Row(children:[
             for(var i=0;i<labels.length;i)Expanded(child:_topDestination(i,l)),
           ]),
@@ -450,6 +581,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
     Widget? bottomNav;
     if(l.navigation==MoneyLayoutNav.bottom){
       bottomNav=NavigationBar(
+        height:l.navExtent.clamp(58.0,86.0).toDouble(),
         selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),
         destinations:[for(var i=0;i<labels.length;i)NavigationDestination(icon:Icon(icons[i]),label:labels[i])],
       );
@@ -459,6 +591,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
         child:ClipRRect(
           borderRadius:BorderRadius.circular(l.radius+8),
           child:NavigationBar(
+            height:l.navExtent.clamp(58.0,88.0).toDouble(),
             selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),
             destinations:[for(var i=0;i<labels.length;i)NavigationDestination(icon:Icon(icons[i]),label:labels[i])],
           ),
@@ -489,7 +622,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
               ],
             )
           :null,
-        body:SafeArea(child:_previewBody(l)),
+        body:MoneyThemeBackdrop(layout:l,child:SafeArea(child:_previewBody(l))),
         bottomNavigationBar:bottomNav,
       ),
     );
@@ -501,9 +634,10 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
       :page==2?_DemoList(layout:l,title:'Balance',rows:const ['Current account  £1,482.20','Savings  £2,100.00','Available cash  £3,582.20'])
       :page==3?_DemoList(layout:l,title:'Debts',rows:const ['Credit card  £760.00','Loan  £4,250.00','Next payment  £180.00'])
       :_DemoList(layout:l,title:'Settings',rows:const ['Appearance & display','Calendar & planning','Security & privacy','Backup & sync']);
-    if(l.navigation!=MoneyLayoutNav.rail)return content;
+    if(l.navigation!=MoneyLayoutNav.rail&&l.navigation!=MoneyLayoutNav.side)return content;
     return Row(children:[
       NavigationRail(
+        minWidth:l.navExtent.clamp(64.0,92.0).toDouble(),
         selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),labelType:NavigationRailLabelType.all,
         destinations:[for(var i=0;i<labels.length;i)NavigationRailDestination(icon:Icon(icons[i]),label:Text(labels[i]))],
       ),
@@ -530,7 +664,7 @@ class _MiniCalendar extends StatelessWidget {
   }
 
   @override Widget build(BuildContext context){
-    final sideNav=layout.navigation==MoneyLayoutNav.rail||layout.navigation==MoneyLayoutNav.drawer;
+    final sideNav=layout.navigation==MoneyLayoutNav.rail||layout.navigation==MoneyLayoutNav.drawer||layout.navigation==MoneyLayoutNav.side;
     final topNav=layout.navigation==MoneyLayoutNav.top;
     final bottomNav=layout.navigation==MoneyLayoutNav.bottom||layout.navigation==MoneyLayoutNav.floating;
     final grid=GridView.count(
@@ -545,8 +679,12 @@ class _MiniCalendar extends StatelessWidget {
         child:Align(alignment:Alignment.bottomCenter,child:Container(height:4,color:i%8==0?layout.negative:layout.dayTotal)),
       )],
     );
-    return Container(
-      decoration:BoxDecoration(color:layout.surface,borderRadius:BorderRadius.circular(layout.radius.clamp(6,18).toDouble())),
+    return ClipRRect(
+      borderRadius:BorderRadius.circular(layout.radius.clamp(6,18).toDouble()),
+      child:MoneyThemeBackdrop(
+        layout:layout,
+        child:Container(
+      color:layout.surface.withValues(alpha:layout.glassSurface?0.82:0.96),
       padding:const EdgeInsets.all(6),
       child:Column(children:[
         Row(children:[
@@ -577,6 +715,8 @@ class _MiniCalendar extends StatelessWidget {
           else _tinyNav(),
         ],
       ]),
+        ),
+      ),
     );
   }
 }

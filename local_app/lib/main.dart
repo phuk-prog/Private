@@ -8,6 +8,7 @@ import 'backup_service.dart';
 import 'database.dart';
 import 'engine.dart';
 import 'excel_importer.dart';
+import 'layout_designs.dart';
 import 'models.dart';
 import 'security.dart';
 import 'secure_auth.dart';
@@ -245,12 +246,31 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
       : widget.store.themeMode=='system'
         ? ThemeMode.system
         : ThemeMode.dark;
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final accent=widget.store.accentColor=='teal'
+      ? layout.primary
+      : _accentFor(widget.store.accentColor);
+    final compact=widget.store.layoutDensity=='compact';
     final scale=widget.store.textSize=='large'?1.14:widget.store.textSize=='small'?0.92:1.0;
     return MaterialApp(
       debugShowCheckedModeBanner:false,
       title:'Money Calendar',
-      theme:_themeForPreferences(widget.store,Brightness.light),
-      darkTheme:_themeForPreferences(widget.store,Brightness.dark),
+      theme:moneyLayoutTheme(
+        layout:layout,
+        brightness:Brightness.light,
+        accent:accent,
+        compact:compact,
+        highContrast:widget.store.highContrast,
+        brightnessLevel:widget.store.brightnessLevel,
+      ),
+      darkTheme:moneyLayoutTheme(
+        layout:layout,
+        brightness:Brightness.dark,
+        accent:accent,
+        compact:compact,
+        highContrast:widget.store.highContrast,
+        brightnessLevel:widget.store.brightnessLevel,
+      ),
       themeMode:mode,
       themeAnimationDuration:Duration.zero,
       builder:(context,child){

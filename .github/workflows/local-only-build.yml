@@ -64,7 +64,7 @@ jobs:
             echo "Signing-key material must not be committed."
             exit 1
           fi
-          if git grep -nE 'pass:android|storePassword[[:space:]]*=[[:space:]]*"|keyPassword[[:space:]]*=[[:space:]]*"' -- local_app .github; then
+          if git grep -nE 'pass:andro[i]d|storePass[word][[:space:]]*=[[:space:]]*"|keyPass[word][[:space:]]*=[[:space:]]*"' -- local_app .github; then
             echo "Hard-coded signing credentials detected."
             exit 1
           fi

@@ -165,37 +165,49 @@ MoneyLayoutSpec moneyLayout(int index) =>
 
 ThemeData moneyLayoutTheme({
   required MoneyLayoutSpec layout,
+  required Brightness brightness,
   required Color accent,
   required bool compact,
   required bool highContrast,
 }) {
-  final isDark = layout.dark;
+  final isDark = brightness==Brightness.dark;
+  final nativeBrightness = layout.dark==isDark;
+  final seeded=ColorScheme.fromSeed(seedColor:accent,brightness:brightness);
   final primary = accent;
+  final canvas = nativeBrightness
+      ? layout.canvas
+      : (isDark ? const Color(0xFF0B1520) : seeded.surfaceContainerLowest);
+  final surface = nativeBrightness ? layout.surface : seeded.surface;
+  final surfaceAlt = nativeBrightness
+      ? layout.surfaceAlt
+      : (isDark ? seeded.surfaceContainerHigh : seeded.surfaceContainerLow);
+  final secondary = nativeBrightness ? layout.secondary : seeded.secondary;
+  final baseBorder = nativeBrightness ? layout.border : seeded.outlineVariant;
   final border = highContrast
       ? (isDark ? Colors.white70 : const Color(0xFF40515B))
-      : layout.border;
+      : baseBorder;
   final onSurface = isDark ? Colors.white : const Color(0xFF14222B);
   final onPrimary = ThemeData.estimateBrightnessForColor(primary)==Brightness.dark
       ? Colors.white
       : const Color(0xFF071820);
   final scheme = isDark
       ? ColorScheme.dark(
-          primary:primary,secondary:layout.secondary,surface:layout.surface,
+          primary:primary,secondary:secondary,surface:surface,
           error:layout.negative,onPrimary:onPrimary,onSecondary:const Color(0xFF071820),
           onSurface:onSurface,onError:Colors.white,
         )
       : ColorScheme.light(
-          primary:primary,secondary:layout.secondary,surface:layout.surface,
+          primary:primary,secondary:secondary,surface:surface,
           error:layout.negative,onPrimary:onPrimary,onSecondary:Colors.white,
           onSurface:onSurface,onError:Colors.white,
         );
   return ThemeData(
     colorScheme:scheme,
-    brightness:isDark?Brightness.dark:Brightness.light,
+    brightness:brightness,
     useMaterial3:true,
     visualDensity:compact?VisualDensity.compact:VisualDensity.comfortable,
-    scaffoldBackgroundColor:layout.canvas,
-    canvasColor:layout.canvas,
+    scaffoldBackgroundColor:canvas,
+    canvasColor:canvas,
     dividerColor:border,
     appBarTheme:AppBarTheme(
       backgroundColor:layout.navigation==MoneyLayoutNav.top ? layout.surface : layout.canvas,
@@ -210,7 +222,7 @@ ThemeData moneyLayoutTheme({
       ),
     ),
     navigationBarTheme:NavigationBarThemeData(
-      backgroundColor:layout.surface,
+      backgroundColor:surface,
       indicatorColor:primary.withValues(alpha:isDark?0.18:0.13),
       iconTheme:WidgetStateProperty.resolveWith((states)=>IconThemeData(
         color:states.contains(WidgetState.selected)?primary:layout.muted,
@@ -221,7 +233,7 @@ ThemeData moneyLayoutTheme({
       )),
     ),
     navigationRailTheme:NavigationRailThemeData(
-      backgroundColor:layout.surface,
+      backgroundColor:surface,
       indicatorColor:primary.withValues(alpha:isDark?0.18:0.13),
       selectedIconTheme:IconThemeData(color:primary),
       unselectedIconTheme:IconThemeData(color:layout.muted),
@@ -230,7 +242,7 @@ ThemeData moneyLayoutTheme({
     ),
     drawerTheme:DrawerThemeData(backgroundColor:layout.surface),
     inputDecorationTheme:InputDecorationTheme(
-      filled:true,fillColor:layout.surfaceAlt,labelStyle:TextStyle(color:layout.muted),hintStyle:TextStyle(color:layout.muted),
+      filled:true,fillColor:surfaceAlt,labelStyle:TextStyle(color:layout.muted),hintStyle:TextStyle(color:layout.muted),
       border:OutlineInputBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
       enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(layout.buttonRadius),borderSide:BorderSide(color:border)),
       focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(layout.buttonRadius),borderSide:BorderSide(color:primary,width:1.5)),
@@ -248,17 +260,17 @@ ThemeData moneyLayoutTheme({
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius+4)),
     ),
     chipTheme:ChipThemeData(
-      backgroundColor:layout.surfaceAlt,selectedColor:primary.withValues(alpha:isDark?0.22:0.16),
+      backgroundColor:surfaceAlt,selectedColor:primary.withValues(alpha:isDark?0.22:0.16),
       labelStyle:TextStyle(color:onSurface),side:BorderSide(color:border),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     ),
     listTileTheme:ListTileThemeData(iconColor:primary,textColor:onSurface),
     dialogTheme:DialogThemeData(
-      backgroundColor:layout.surface,
+      backgroundColor:surface,
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.radius+2)),
     ),
     snackBarTheme:SnackBarThemeData(
-      backgroundColor:layout.surfaceAlt,
+      backgroundColor:surfaceAlt,
       contentTextStyle:TextStyle(color:onSurface),
     ),
   );
@@ -345,7 +357,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
 
   @override Widget build(BuildContext context){
     final l=widget.layout;
-    final theme=moneyLayoutTheme(layout:l,accent:l.primary,compact:false,highContrast:false);
+    final theme=moneyLayoutTheme(layout:l,brightness:l.dark?Brightness.dark:Brightness.light,accent:l.primary,compact:false,highContrast:false);
     return Theme(
       data:theme,
       child:Scaffold(

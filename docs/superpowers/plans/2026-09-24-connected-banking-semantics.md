@@ -1506,7 +1506,7 @@ Any Critical/Important finding gets:
 - [ ] **Step 11: Final review-fix commit only if needed**
 
 \`\`\`bash
-git add <reviewed-fix-files>
+git add -p
 git commit -m "Fix connected banking review findings"
 \`\`\`
 

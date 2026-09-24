@@ -1127,6 +1127,21 @@ class LocalDatabase {
     );
   }
 
+  int deleteStaleBankPendingTransactions(DateTime observedBefore) {
+    final cutoff=_timestamp(observedBefore)!;
+    final count=(db.select(
+      'SELECT COUNT(*) AS n FROM bank_pending_transactions WHERE observed_at<?',
+      [cutoff],
+    ).first['n'] as int?)??0;
+    if(count>0){
+      db.execute(
+        'DELETE FROM bank_pending_transactions WHERE observed_at<?',
+        [cutoff],
+      );
+    }
+    return count;
+  }
+
   List<BankConnectionState> bankConnectionStates() {
     return db.select('SELECT * FROM bank_connection_states ORDER BY provider_key,connection_ref')
       .map((row)=>BankConnectionState(

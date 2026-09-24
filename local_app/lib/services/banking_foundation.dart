@@ -11,6 +11,11 @@ class BankTransactionInput {
   final String direction;
   final String? category;
   final String? iconKey;
+  final String providerStatus;
+  final DateTime? observedAt;
+  final DateTime? providerUpdatedAt;
+  final DateTime? providerBookedAt;
+  final int? syncBatchId;
 
   const BankTransactionInput({
     required this.accountId,
@@ -21,6 +26,11 @@ class BankTransactionInput {
     required this.direction,
     this.category,
     this.iconKey,
+    this.providerStatus='booked',
+    this.observedAt,
+    this.providerUpdatedAt,
+    this.providerBookedAt,
+    this.syncBatchId,
   });
 }
 
@@ -47,6 +57,20 @@ class BankTransactionImportResult {
     required this.transactionId,
     required this.duplicate,
     required this.match,
+  });
+}
+
+class BankTransactionIngestResult {
+  final String status;
+  final int? transactionId;
+  final bool duplicate;
+  final BankMatchDecision match;
+
+  const BankTransactionIngestResult({
+    required this.status,
+    this.transactionId,
+    this.duplicate=false,
+    this.match=BankMatchDecision.unmatched,
   });
 }
 
@@ -123,8 +147,12 @@ class BankTransactionMatcher {
           amountDistance:amountDelta,
           nameRelated:_namesRelated(transaction.name,rule.name),
         );
-        if(amountDelta==0&&dateDistance<=1){
+        if(amountDelta==0&&dateDistance<=1&&candidate.nameRelated){
           high.add(candidate);
+          continue;
+        }
+        if(amountDelta==0&&dateDistance<=1){
+          review.add(candidate);
           continue;
         }
         final percentTolerance=(rule.amountCents.abs()*5/100).round();
@@ -187,17 +215,49 @@ class BankingFoundationService {
     throw ArgumentError('Unknown account id: '+accountId.toString());
   }
 
-  BankTransactionImportResult importPostedTransaction(BankTransactionInput input){
+  BankTransactionIngestResult ingestTransaction(BankTransactionInput input){
     final account=_connectedAccount(input.accountId);
-    if(input.externalReference.trim().isEmpty){
+    final reference=input.externalReference.trim();
+    if(reference.isEmpty){
       throw const FormatException('Bank transaction reference is required.');
     }
-    final existing=store.bankTransactionByExternalReference(
-      account.id!,
-      input.externalReference,
-    );
+
+    final status=input.providerStatus.trim().toLowerCase();
+    final direction=input.direction=='in'?'in':'out';
+    final observedAt=(input.observedAt??DateTime.now()).toUtc();
+
+    if(status=='pending'){
+      store.upsertBankPendingTransaction(BankPendingTransaction(
+        accountId:account.id!,
+        externalReference:reference,
+        date:day(input.date),
+        name:input.name.trim().isEmpty?'Pending bank transaction':input.name.trim(),
+        amountCents:signedPaymentAmount(input.amountCents.abs(),direction),
+        direction:direction,
+        category:input.category??(direction=='in'?'Income':'Other'),
+        iconKey:input.iconKey??(direction=='in'?'salary':'repeat'),
+        observedAt:observedAt,
+        providerUpdatedAt:input.providerUpdatedAt,
+        syncBatchId:input.syncBatchId,
+        providerStatus:'pending',
+      ));
+      return const BankTransactionIngestResult(status:'pending');
+    }
+
+    if(status=='rejected'||status=='removed'){
+      store.deleteBankPendingTransaction(account.id!,reference);
+      return BankTransactionIngestResult(status:status);
+    }
+
+    if(status!='booked'){
+      throw FormatException('Unsupported bank transaction status: $status');
+    }
+
+    store.deleteBankPendingTransaction(account.id!,reference);
+    final existing=store.bankTransactionByExternalReference(account.id!,reference);
     if(existing!=null){
-      return BankTransactionImportResult(
+      return BankTransactionIngestResult(
+        status:'booked',
         transactionId:existing.id!,
         duplicate:true,
         match:BankMatchDecision(
@@ -216,7 +276,6 @@ class BankingFoundationService {
       recurring:store.recurringPayments(),
       holidays:holidays,
     );
-    final direction=input.direction=='in'?'in':'out';
     final transaction=OneOffTransaction(
       date:day(input.date),
       name:input.name.trim().isEmpty?'Bank transaction':input.name.trim(),
@@ -226,16 +285,33 @@ class BankingFoundationService {
       iconKey:input.iconKey??(direction=='in'?'salary':'repeat'),
       sourceType:'bank',
       accountId:account.id,
-      externalReference:input.externalReference,
+      externalReference:reference,
       matchState:match.state,
       matchedRecurringPaymentId:match.recurringPaymentId,
       matchedScheduledDate:match.scheduledDate,
+      providerStatus:'booked',
+      observedAt:observedAt,
+      providerBookedAt:input.providerBookedAt,
+      syncBatchId:input.syncBatchId,
     );
     final id=store.addOneOff(transaction);
-    return BankTransactionImportResult(
+    return BankTransactionIngestResult(
+      status:'booked',
       transactionId:id,
       duplicate:false,
       match:match,
+    );
+  }
+
+  BankTransactionImportResult importPostedTransaction(BankTransactionInput input){
+    final result=ingestTransaction(input);
+    if(result.status!='booked'||result.transactionId==null){
+      throw StateError('Posted transaction import requires booked bank data.');
+    }
+    return BankTransactionImportResult(
+      transactionId:result.transactionId!,
+      duplicate:result.duplicate,
+      match:result.match,
     );
   }
 

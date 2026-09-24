@@ -97,6 +97,175 @@ void main(){
     expect(store.oneOffs().single.matchState,'review');
   });
 
+
+  test('pending transaction stays temporary and never suppresses recurring', (){
+    final accountId=addConnectedCash();
+    store.addRecurring(RecurringPayment(
+      name:'Netflix',
+      amountCents:-1299,
+      direction:'out',
+      frequency:'monthly',
+      dueDay:24,
+      startDate:DateTime(2026,1,1),
+    ));
+
+    final result=banking.ingestTransaction(BankTransactionInput(
+      accountId:accountId,
+      externalReference:'pending-1',
+      date:DateTime(2026,9,24),
+      name:'NETFLIX.COM',
+      amountCents:1299,
+      direction:'out',
+      providerStatus:'pending',
+      observedAt:DateTime.utc(2026,9,24,10),
+      syncBatchId:1,
+    ));
+
+    expect(result.status,'pending');
+    expect(result.transactionId,isNull);
+    expect(store.oneOffs(),isEmpty);
+    expect(store.bankPendingTransactions().single.externalReference,'pending-1');
+
+    final events=generateEvents(
+      recurring:store.recurringPayments(),
+      oneOffs:store.oneOffs(),
+      debts:const[],
+      holidays:const{},
+      start:DateTime(2026,9,24),
+      end:DateTime(2026,9,24),
+    );
+    expect(events.single.kind,'recurring');
+  });
+
+  test('pending becoming booked creates one actual and clears pending state', (){
+    final accountId=addConnectedCash();
+
+    banking.ingestTransaction(BankTransactionInput(
+      accountId:accountId,
+      externalReference:'transition-1',
+      date:DateTime(2026,9,24),
+      name:'Coffee pending',
+      amountCents:450,
+      direction:'out',
+      providerStatus:'pending',
+      observedAt:DateTime.utc(2026,9,24,10),
+      syncBatchId:1,
+    ));
+
+    final booked=banking.ingestTransaction(BankTransactionInput(
+      accountId:accountId,
+      externalReference:'transition-1',
+      date:DateTime(2026,9,24),
+      name:'COFFEE SHOP',
+      amountCents:450,
+      direction:'out',
+      providerStatus:'booked',
+      observedAt:DateTime.utc(2026,9,24,12),
+      providerBookedAt:DateTime.utc(2026,9,24,11,55),
+      syncBatchId:2,
+    ));
+
+    expect(booked.status,'booked');
+    expect(booked.transactionId,isNotNull);
+    expect(store.bankPendingTransactions(),isEmpty);
+    expect(store.oneOffs(),hasLength(1));
+    expect(store.oneOffs().single.externalReference,'transition-1');
+    expect(store.oneOffs().single.syncBatchId,2);
+
+    final duplicate=banking.ingestTransaction(BankTransactionInput(
+      accountId:accountId,
+      externalReference:'transition-1',
+      date:DateTime(2026,9,24),
+      name:'COFFEE SHOP',
+      amountCents:450,
+      direction:'out',
+      providerStatus:'booked',
+      observedAt:DateTime.utc(2026,9,24,12,5),
+      syncBatchId:2,
+    ));
+    expect(duplicate.duplicate,true);
+    expect(store.oneOffs(),hasLength(1));
+  });
+
+  test('rejected pending transaction disappears without becoming actual', (){
+    final accountId=addConnectedCash();
+
+    banking.ingestTransaction(BankTransactionInput(
+      accountId:accountId,
+      externalReference:'rejected-1',
+      date:DateTime(2026,9,24),
+      name:'Card authorisation',
+      amountCents:2000,
+      direction:'out',
+      providerStatus:'pending',
+    ));
+    expect(store.bankPendingTransactions(),hasLength(1));
+
+    final rejected=banking.ingestTransaction(BankTransactionInput(
+      accountId:accountId,
+      externalReference:'rejected-1',
+      date:DateTime(2026,9,24),
+      name:'Card authorisation',
+      amountCents:2000,
+      direction:'out',
+      providerStatus:'rejected',
+    ));
+
+    expect(rejected.status,'rejected');
+    expect(store.bankPendingTransactions(),isEmpty);
+    expect(store.oneOffs(),isEmpty);
+  });
+
+  test('exact amount and date with unrelated name requires review', (){
+    final accountId=addConnectedCash();
+    store.addRecurring(RecurringPayment(
+      name:'Netflix',
+      amountCents:-1299,
+      direction:'out',
+      frequency:'monthly',
+      dueDay:24,
+      startDate:DateTime(2026,1,1),
+    ));
+
+    final result=banking.importPostedTransaction(BankTransactionInput(
+      accountId:accountId,
+      externalReference:'unrelated-1',
+      date:DateTime(2026,9,24),
+      name:'RANDOM MERCHANT',
+      amountCents:1299,
+      direction:'out',
+    ));
+
+    expect(result.match.state,'review');
+  });
+
+  test('stale pending cleanup never removes booked history', (){
+    final accountId=addConnectedCash();
+    store.upsertBankPendingTransaction(BankPendingTransaction(
+      accountId:accountId,
+      externalReference:'old-pending',
+      date:DateTime(2026,9,1),
+      name:'Old pending',
+      amountCents:-1000,
+      direction:'out',
+      observedAt:DateTime.utc(2026,9,1),
+    ));
+    store.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,1),
+      name:'Booked',
+      amountCents:-2000,
+      sourceType:'bank',
+      accountId:accountId,
+      externalReference:'booked-stays',
+    ));
+
+    final removed=store.deleteStaleBankPendingTransactions(DateTime.utc(2026,9,8));
+
+    expect(removed,1);
+    expect(store.bankPendingTransactions(),isEmpty);
+    expect(store.oneOffs().single.externalReference,'booked-stays');
+  });
+
   test('provider transaction reference prevents duplicate import', (){
     final accountId=addConnectedCash();
     final input=BankTransactionInput(

@@ -1094,9 +1094,57 @@ test('default disconnect preserves history and converts only selected account', 
 });
 
 test('destructive disconnect deletes only selected connection bank history', () {
-  // create conn-a and conn-b bank accounts, one bank transaction each
-  // call lifecycle.disconnect('conn-a', deleteImportedHistory: true)
-  // assert only conn-b transaction remains
+  final accountA = store.insertBalanceAccount(const FinanceAccount(
+    name: 'A',
+    accountType: 'current',
+    accountKind: 'cash',
+    sourceType: 'connected',
+    providerKey: 'moneyhub',
+    providerAccountRef: 'acct-a',
+    connectionRef: 'conn-a',
+  ));
+  final accountB = store.insertBalanceAccount(const FinanceAccount(
+    name: 'B',
+    accountType: 'current',
+    accountKind: 'cash',
+    sourceType: 'connected',
+    providerKey: 'moneyhub',
+    providerAccountRef: 'acct-b',
+    connectionRef: 'conn-b',
+  ));
+
+  store.upsertBankConnectionState(const BankConnectionState(
+    connectionRef: 'conn-a',
+    providerKey: 'moneyhub',
+  ));
+  store.upsertBankConnectionState(const BankConnectionState(
+    connectionRef: 'conn-b',
+    providerKey: 'moneyhub',
+  ));
+
+  store.addOneOff(OneOffTransaction(
+    date: DateTime(2026, 9, 1),
+    name: 'A item',
+    amountCents: -100,
+    sourceType: 'bank',
+    accountId: accountA,
+    externalReference: 'a-1',
+  ));
+  store.addOneOff(OneOffTransaction(
+    date: DateTime(2026, 9, 1),
+    name: 'B item',
+    amountCents: -200,
+    sourceType: 'bank',
+    accountId: accountB,
+    externalReference: 'b-1',
+  ));
+
+  lifecycle.disconnect('conn-a', deleteImportedHistory: true);
+
+  expect(store.oneOffs(), hasLength(1));
+  expect(store.oneOffs().single.externalReference, 'b-1');
+  expect(store.bankConnectionState('conn-a')!.status, 'disconnected');
+  expect(store.bankConnectionState('conn-b')!.status, 'active');
 });
 \`\`\`
 

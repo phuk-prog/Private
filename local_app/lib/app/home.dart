@@ -215,9 +215,12 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   Widget build(BuildContext context) {
     final layout = moneyLayout(widget.store.layoutStyle);
     final wide = MediaQuery.sizeOf(context).width >= 760;
+    // Side-rail themes keep their distinctive rail on wider displays, but
+    // fall back to bottom navigation on phones so the seven-column calendar
+    // retains enough width for readable day and EOD balance cells.
     final useRail =
         (layout.navigation == MoneyLayoutNav.rail && wide) ||
-        layout.navigation == MoneyLayoutNav.side;
+        (layout.navigation == MoneyLayoutNav.side && wide);
 
     const navLabels = ['Calendar', 'Recurring', 'Balance', 'Debts', 'Settings'];
     const navIcons = [

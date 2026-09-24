@@ -548,12 +548,39 @@ void main() {
   });
 
 
-  test('schema 1 database migrates to schema 2 without losing finance data', () async {
+  test('schema 1 database migrates to current schema without losing finance data', () async {
     final path=store.path;
     store.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:123400));
     store.close();
 
     final raw=sqlite3.open(path);
+    void dropColumnIfExists(String table,String column){
+      final columns=raw.select('PRAGMA table_info($table)')
+          .map((r)=>r['name'].toString())
+          .toSet();
+      if(columns.contains(column)){
+        raw.execute('ALTER TABLE $table DROP COLUMN $column');
+      }
+    }
+
+    raw.execute('DROP INDEX IF EXISTS idx_bank_pending_account');
+    raw.execute('DROP INDEX IF EXISTS idx_bank_sync_connection');
+    raw.execute('DROP TABLE IF EXISTS bank_pending_transactions');
+    raw.execute('DROP TABLE IF EXISTS bank_connection_states');
+    raw.execute('DROP TABLE IF EXISTS bank_sync_batches');
+    for(final item in const <(String,String)>[
+      ('one_off_transactions','provider_status'),
+      ('one_off_transactions','observed_at'),
+      ('one_off_transactions','provider_booked_at'),
+      ('one_off_transactions','sync_batch_id'),
+      ('balance_anchors','effective_at'),
+      ('balance_anchors','source_sync_batch_id'),
+      ('balance_account_entries','source_type'),
+      ('balance_account_entries','source_sync_batch_id'),
+    ]){
+      dropColumnIfExists(item.$1,item.$2);
+    }
+
     raw.execute('DROP INDEX IF EXISTS idx_bank_transaction_external');
     raw.execute('DROP INDEX IF EXISTS idx_balance_reconciliation_date');
     raw.execute('DROP TABLE IF EXISTS balance_reconciliations');
@@ -575,7 +602,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,2);
+    expect(store.schemaVersion,3);
     expect(store.anchors().single.totalCents,123400);
     expect(store.anchors().single.sourceType,'manual');
     expect(store.bankBalanceCorrectionThresholdCents,1);

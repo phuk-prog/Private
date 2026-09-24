@@ -9,6 +9,9 @@ import 'models.dart';
 
 String _date(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 DateTime _parseDate(Object? v) => DateTime.parse(v.toString());
+DateTime? _parseTimestamp(Object? v) =>
+    v == null ? null : DateTime.tryParse(v.toString());
+String? _timestamp(DateTime? value) => value?.toUtc().toIso8601String();
 
 class LocalDatabase {
   final Database db;
@@ -638,6 +641,10 @@ class LocalDatabase {
             matchState: (r['match_state'] as String?) ?? 'not_applicable',
             matchedRecurringPaymentId: r['matched_recurring_payment_id'] as int?,
             matchedScheduledDate: r['matched_scheduled_date'] == null ? null : _parseDate(r['matched_scheduled_date']),
+            providerStatus: (r['provider_status'] as String?) ?? 'booked',
+            observedAt: _parseTimestamp(r['observed_at']),
+            providerBookedAt: _parseTimestamp(r['provider_booked_at']),
+            syncBatchId: r['sync_batch_id'] as int?,
           ),
         )
         .toList(growable: false);
@@ -653,6 +660,8 @@ class LocalDatabase {
             sourceType: (r['source_type'] as String?) ?? 'manual',
             correctionCents: r['correction_cents'] as int?,
             sourceAccountId: r['source_account_id'] as int?,
+            effectiveAt: _parseTimestamp(r['effective_at']),
+            sourceSyncBatchId: r['source_sync_batch_id'] as int?,
           ),
         )
         .toList(growable: false);
@@ -686,6 +695,8 @@ class LocalDatabase {
             accountName: r['account_name'] as String,
             accountKind: (r['account_kind'] as String?) ?? 'cash',
             amountCents: r['amount_cents'] as int,
+            sourceType: (r['source_type'] as String?) ?? 'manual',
+            sourceSyncBatchId: r['source_sync_batch_id'] as int?,
           ),
         )
         .toList(growable: false);
@@ -921,8 +932,8 @@ class LocalDatabase {
   List<Debt> debts() => financialSnapshot.debts;
 
   void addAnchor(BalanceAnchor a) {
-    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id) VALUES(?,?,?,?,?,?)',
-      [_date(a.date),a.totalCents,a.note,a.sourceType,a.correctionCents,a.sourceAccountId]);
+    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id,effective_at,source_sync_batch_id) VALUES(?,?,?,?,?,?,?,?)',
+      [_date(a.date),a.totalCents,a.note,a.sourceType,a.correctionCents,a.sourceAccountId,_timestamp(a.effectiveAt),a.sourceSyncBatchId]);
     _audit('insert', 'balance_anchor', _date(a.date));
   }
 
@@ -932,20 +943,22 @@ class LocalDatabase {
     db.execute('DELETE FROM balance_anchors WHERE anchor_date=?',[_date(date)]);
   }
 
-  void _writeBalanceCheckRows(DateTime date,List<BalanceAccountEntry> entries,{int? legacyTotalCents,String sourceType='manual',int? correctionCents,int? sourceAccountId}) {
+  void _writeBalanceCheckRows(DateTime date,List<BalanceAccountEntry> entries,{int? legacyTotalCents,String sourceType='manual',int? correctionCents,int? sourceAccountId,int? sourceSyncBatchId,DateTime? effectiveAt}) {
     final availableCash=legacyTotalCents ??
         entries.where((e)=>!e.isLiability).fold<int>(0,(sum,e)=>sum+e.amountCents);
     final accountMap=<int,FinanceAccount>{
       for(final a in balanceAccounts(activeOnly:false))
         if(a.id!=null)a.id!:a
     };
-    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id) VALUES(?,?,?,?,?,?)',
-      [_date(date),availableCash,sourceType=='bank'?'Bank balance correction':'Available cash balance',sourceType,correctionCents,sourceAccountId]);
+    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id,effective_at,source_sync_batch_id) VALUES(?,?,?,?,?,?,?,?)',
+      [_date(date),availableCash,sourceType=='bank'?'Bank balance correction':'Available cash balance',sourceType,correctionCents,sourceAccountId,_timestamp(effectiveAt),sourceSyncBatchId]);
     db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
     db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
     for(final e in entries) {
-      db.execute('INSERT INTO balance_account_entries(account_id,anchor_date,account_type,account_name,account_kind,amount_cents) VALUES(?,?,?,?,?,?)',
-        [e.accountId,_date(date),e.accountType,e.accountName,e.accountKind,e.amountCents]);
+      final entrySourceType=sourceType=='manual'?e.sourceType:sourceType;
+      final entrySyncBatchId=sourceSyncBatchId ?? e.sourceSyncBatchId;
+      db.execute('INSERT INTO balance_account_entries(account_id,anchor_date,account_type,account_name,account_kind,amount_cents,source_type,source_sync_batch_id) VALUES(?,?,?,?,?,?,?,?)',
+        [e.accountId,_date(date),e.accountType,e.accountName,e.accountKind,e.amountCents,entrySourceType,entrySyncBatchId]);
       final account=e.accountId==null?null:accountMap[e.accountId!];
       if(account?.isLiability==true&&account?.linkedDebtId!=null){
         db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
@@ -954,10 +967,10 @@ class LocalDatabase {
     }
   }
 
-  void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries, {String sourceType='manual',int? correctionCents,int? sourceAccountId}) {
+  void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries, {String sourceType='manual',int? correctionCents,int? sourceAccountId,int? sourceSyncBatchId,DateTime? effectiveAt}) {
     db.execute('BEGIN');
     try {
-      _writeBalanceCheckRows(date,entries,sourceType:sourceType,correctionCents:correctionCents,sourceAccountId:sourceAccountId);
+      _writeBalanceCheckRows(date,entries,sourceType:sourceType,correctionCents:correctionCents,sourceAccountId:sourceAccountId,sourceSyncBatchId:sourceSyncBatchId,effectiveAt:effectiveAt);
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -998,8 +1011,8 @@ class LocalDatabase {
   }
 
   int addOneOff(OneOffTransaction t) {
-    db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents,direction,category,icon_key,source_type,account_id,external_reference,match_state,matched_recurring_payment_id,matched_scheduled_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-      [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!)]);
+    db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents,direction,category,icon_key,source_type,account_id,external_reference,match_state,matched_recurring_payment_id,matched_scheduled_date,provider_status,observed_at,provider_booked_at,sync_batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!),t.providerStatus,_timestamp(t.observedAt),_timestamp(t.providerBookedAt),t.syncBatchId]);
     final id=db.lastInsertRowId;
     _audit('insert', 'one_off', t.name);
     return id;
@@ -1007,8 +1020,8 @@ class LocalDatabase {
 
   void updateOneOff(OneOffTransaction t) {
     if(t.id==null)throw ArgumentError('One-off transaction id is required for update');
-    db.execute('UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=?,source_type=?,account_id=?,external_reference=?,match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=? WHERE id=?',
-      [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!),t.id]);
+    db.execute('UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=?,source_type=?,account_id=?,external_reference=?,match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=?,provider_status=?,observed_at=?,provider_booked_at=?,sync_batch_id=? WHERE id=?',
+      [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!),t.providerStatus,_timestamp(t.observedAt),_timestamp(t.providerBookedAt),t.syncBatchId,t.id]);
     _audit('update','one_off',t.name);
   }
 
@@ -1031,8 +1044,8 @@ class LocalDatabase {
   }
 
   int recordBalanceReconciliation(BalanceReconciliationRecord record) {
-    db.execute('INSERT INTO balance_reconciliations(reconciliation_date,account_id,account_kind,calculated_cents,reported_cents,correction_cents,source_type,applied,note) VALUES(?,?,?,?,?,?,?,?,?)',
-      [_date(record.date),record.accountId,record.accountKind,record.calculatedCents,record.reportedCents,record.correctionCents,record.sourceType,record.applied?1:0,record.note]);
+    db.execute('INSERT INTO balance_reconciliations(reconciliation_date,account_id,account_kind,calculated_cents,reported_cents,correction_cents,source_type,applied,note,effective_at,observed_at,sync_batch_id,balance_type,provider_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [_date(record.date),record.accountId,record.accountKind,record.calculatedCents,record.reportedCents,record.correctionCents,record.sourceType,record.applied?1:0,record.note,_timestamp(record.effectiveAt),_timestamp(record.observedAt),record.syncBatchId,record.balanceType,record.providerKey]);
     final id=db.lastInsertRowId;
     _audit('insert','balance_reconciliation',_date(record.date));
     return id;
@@ -1054,7 +1067,148 @@ class LocalDatabase {
       applied:(row['applied'] as int)==1,
       note:row['note'] as String?,
       createdAt:row['created_at']==null?null:DateTime.tryParse(row['created_at'].toString()),
+      effectiveAt:_parseTimestamp(row['effective_at']),
+      observedAt:_parseTimestamp(row['observed_at']),
+      syncBatchId:row['sync_batch_id'] as int?,
+      balanceType:row['balance_type'] as String?,
+      providerKey:row['provider_key'] as String?,
     )).toList(growable:false);
+  }
+
+  List<BankPendingTransaction> bankPendingTransactions({int? accountId}) {
+    final rows=accountId==null
+      ?db.select('SELECT * FROM bank_pending_transactions ORDER BY transaction_date,id')
+      :db.select('SELECT * FROM bank_pending_transactions WHERE account_id=? ORDER BY transaction_date,id',[accountId]);
+    return rows.map((row)=>BankPendingTransaction(
+      id:row['id'] as int,
+      accountId:row['account_id'] as int,
+      externalReference:row['external_reference'] as String,
+      date:_parseDate(row['transaction_date']),
+      name:row['name'] as String,
+      amountCents:row['amount_cents'] as int,
+      direction:row['direction'] as String,
+      category:(row['category'] as String?)??'Other',
+      iconKey:(row['icon_key'] as String?)??'repeat',
+      observedAt:_parseTimestamp(row['observed_at'])!,
+      providerUpdatedAt:_parseTimestamp(row['provider_updated_at']),
+      syncBatchId:row['sync_batch_id'] as int?,
+      providerStatus:(row['provider_status'] as String?)??'pending',
+    )).toList(growable:false);
+  }
+
+  void upsertBankPendingTransaction(BankPendingTransaction transaction) {
+    db.execute('''INSERT INTO bank_pending_transactions(
+      account_id,external_reference,transaction_date,name,amount_cents,direction,
+      category,icon_key,observed_at,provider_updated_at,sync_batch_id,provider_status
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(account_id,external_reference) DO UPDATE SET
+      transaction_date=excluded.transaction_date,
+      name=excluded.name,
+      amount_cents=excluded.amount_cents,
+      direction=excluded.direction,
+      category=excluded.category,
+      icon_key=excluded.icon_key,
+      observed_at=excluded.observed_at,
+      provider_updated_at=excluded.provider_updated_at,
+      sync_batch_id=excluded.sync_batch_id,
+      provider_status=excluded.provider_status''',[
+      transaction.accountId,transaction.externalReference,_date(transaction.date),
+      transaction.name,transaction.amountCents,transaction.direction,
+      transaction.category,transaction.iconKey,_timestamp(transaction.observedAt),
+      _timestamp(transaction.providerUpdatedAt),transaction.syncBatchId,
+      transaction.providerStatus,
+    ]);
+  }
+
+  void deleteBankPendingTransaction(int accountId,String externalReference) {
+    db.execute(
+      'DELETE FROM bank_pending_transactions WHERE account_id=? AND external_reference=?',
+      [accountId,externalReference],
+    );
+  }
+
+  List<BankConnectionState> bankConnectionStates() {
+    return db.select('SELECT * FROM bank_connection_states ORDER BY provider_key,connection_ref')
+      .map((row)=>BankConnectionState(
+        connectionRef:row['connection_ref'] as String,
+        providerKey:row['provider_key'] as String,
+        status:(row['status'] as String?)??'active',
+        consentExpiresAt:_parseTimestamp(row['consent_expires_at']),
+        lastSuccessfulSyncAt:_parseTimestamp(row['last_successful_sync_at']),
+        nextRetryAt:_parseTimestamp(row['next_retry_at']),
+        failureCount:(row['failure_count'] as int?)??0,
+        lastErrorCode:row['last_error_code'] as String?,
+        disconnectedAt:_parseTimestamp(row['disconnected_at']),
+      )).toList(growable:false);
+  }
+
+  BankConnectionState? bankConnectionState(String connectionRef) {
+    final rows=db.select(
+      'SELECT * FROM bank_connection_states WHERE connection_ref=?',
+      [connectionRef],
+    );
+    if(rows.isEmpty)return null;
+    final row=rows.single;
+    return BankConnectionState(
+      connectionRef:row['connection_ref'] as String,
+      providerKey:row['provider_key'] as String,
+      status:(row['status'] as String?)??'active',
+      consentExpiresAt:_parseTimestamp(row['consent_expires_at']),
+      lastSuccessfulSyncAt:_parseTimestamp(row['last_successful_sync_at']),
+      nextRetryAt:_parseTimestamp(row['next_retry_at']),
+      failureCount:(row['failure_count'] as int?)??0,
+      lastErrorCode:row['last_error_code'] as String?,
+      disconnectedAt:_parseTimestamp(row['disconnected_at']),
+    );
+  }
+
+  void upsertBankConnectionState(BankConnectionState state) {
+    db.execute('''INSERT INTO bank_connection_states(
+      connection_ref,provider_key,status,consent_expires_at,last_successful_sync_at,
+      next_retry_at,failure_count,last_error_code,disconnected_at
+    ) VALUES(?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(connection_ref) DO UPDATE SET
+      provider_key=excluded.provider_key,
+      status=excluded.status,
+      consent_expires_at=excluded.consent_expires_at,
+      last_successful_sync_at=excluded.last_successful_sync_at,
+      next_retry_at=excluded.next_retry_at,
+      failure_count=excluded.failure_count,
+      last_error_code=excluded.last_error_code,
+      disconnected_at=excluded.disconnected_at''',[
+      state.connectionRef,state.providerKey,state.status,
+      _timestamp(state.consentExpiresAt),_timestamp(state.lastSuccessfulSyncAt),
+      _timestamp(state.nextRetryAt),state.failureCount,state.lastErrorCode,
+      _timestamp(state.disconnectedAt),
+    ]);
+  }
+
+  int createBankSyncBatch(BankSyncBatch batch) {
+    db.execute('''INSERT INTO bank_sync_batches(
+      provider_key,connection_ref,started_at,completed_at,status,retry_count,
+      next_retry_at,error_code
+    ) VALUES(?,?,?,?,?,?,?,?)''',[
+      batch.providerKey,batch.connectionRef,_timestamp(batch.startedAt),
+      _timestamp(batch.completedAt),batch.status,batch.retryCount,
+      _timestamp(batch.nextRetryAt),batch.errorCode,
+    ]);
+    return db.lastInsertRowId;
+  }
+
+  void completeBankSyncBatch(
+    int id, {
+    required String status,
+    DateTime? completedAt,
+    int? retryCount,
+    DateTime? nextRetryAt,
+    String? errorCode,
+  }) {
+    db.execute('''UPDATE bank_sync_batches
+      SET status=?,completed_at=?,retry_count=COALESCE(?,retry_count),
+          next_retry_at=?,error_code=?
+      WHERE id=?''',[
+      status,_timestamp(completedAt),retryCount,_timestamp(nextRetryAt),errorCode,id,
+    ]);
   }
 
   void addRecurring(RecurringPayment r) {

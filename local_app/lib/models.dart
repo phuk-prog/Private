@@ -106,6 +106,8 @@ class BalanceAnchor {
   final String sourceType;
   final int? correctionCents;
   final int? sourceAccountId;
+  final DateTime? effectiveAt;
+  final int? sourceSyncBatchId;
 
   const BalanceAnchor({
     this.id,
@@ -115,6 +117,8 @@ class BalanceAnchor {
     this.sourceType = 'manual',
     this.correctionCents,
     this.sourceAccountId,
+    this.effectiveAt,
+    this.sourceSyncBatchId,
   });
 
   bool get isBankCorrection => sourceType == 'bank';
@@ -185,6 +189,8 @@ class BalanceAccountEntry {
   final String accountName;
   final String accountKind;
   final int amountCents;
+  final String sourceType;
+  final int? sourceSyncBatchId;
 
   const BalanceAccountEntry({
     this.id,
@@ -194,6 +200,8 @@ class BalanceAccountEntry {
     required this.accountName,
     String? accountKind,
     required this.amountCents,
+    this.sourceType = 'manual',
+    this.sourceSyncBatchId,
   }) : accountKind = accountKind ?? (accountType == 'credit_card' ? 'liability' : 'cash');
 
   bool get isLiability => accountKind == 'liability';
@@ -213,6 +221,10 @@ class OneOffTransaction {
   final String matchState;
   final int? matchedRecurringPaymentId;
   final DateTime? matchedScheduledDate;
+  final String providerStatus;
+  final DateTime? observedAt;
+  final DateTime? providerBookedAt;
+  final int? syncBatchId;
 
   const OneOffTransaction({
     this.id,
@@ -228,6 +240,10 @@ class OneOffTransaction {
     this.matchState = 'not_applicable',
     this.matchedRecurringPaymentId,
     this.matchedScheduledDate,
+    this.providerStatus = 'booked',
+    this.observedAt,
+    this.providerBookedAt,
+    this.syncBatchId,
   }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
 
   bool get isBankTransaction => sourceType == 'bank';
@@ -255,6 +271,13 @@ class OneOffTransaction {
     bool clearMatchedRecurringPaymentId = false,
     DateTime? matchedScheduledDate,
     bool clearMatchedScheduledDate = false,
+    String? providerStatus,
+    DateTime? observedAt,
+    bool clearObservedAt = false,
+    DateTime? providerBookedAt,
+    bool clearProviderBookedAt = false,
+    int? syncBatchId,
+    bool clearSyncBatchId = false,
   }) => OneOffTransaction(
     id:id ?? this.id,
     date:date ?? this.date,
@@ -273,6 +296,12 @@ class OneOffTransaction {
     matchedScheduledDate:clearMatchedScheduledDate
         ? null
         : (matchedScheduledDate ?? this.matchedScheduledDate),
+    providerStatus:providerStatus ?? this.providerStatus,
+    observedAt:clearObservedAt ? null : (observedAt ?? this.observedAt),
+    providerBookedAt:clearProviderBookedAt
+        ? null
+        : (providerBookedAt ?? this.providerBookedAt),
+    syncBatchId:clearSyncBatchId ? null : (syncBatchId ?? this.syncBatchId),
   );
 }
 
@@ -288,6 +317,11 @@ class BalanceReconciliationRecord {
   final bool applied;
   final String? note;
   final DateTime? createdAt;
+  final DateTime? effectiveAt;
+  final DateTime? observedAt;
+  final int? syncBatchId;
+  final String? balanceType;
+  final String? providerKey;
 
   const BalanceReconciliationRecord({
     this.id,
@@ -301,6 +335,91 @@ class BalanceReconciliationRecord {
     this.applied = true,
     this.note,
     this.createdAt,
+    this.effectiveAt,
+    this.observedAt,
+    this.syncBatchId,
+    this.balanceType,
+    this.providerKey,
+  });
+}
+
+class BankPendingTransaction {
+  final int? id;
+  final int accountId;
+  final String externalReference;
+  final DateTime date;
+  final String name;
+  final int amountCents;
+  final String direction;
+  final String category;
+  final String iconKey;
+  final DateTime observedAt;
+  final DateTime? providerUpdatedAt;
+  final int? syncBatchId;
+  final String providerStatus;
+
+  const BankPendingTransaction({
+    this.id,
+    required this.accountId,
+    required this.externalReference,
+    required this.date,
+    required this.name,
+    required this.amountCents,
+    required this.direction,
+    this.category = 'Other',
+    this.iconKey = 'repeat',
+    required this.observedAt,
+    this.providerUpdatedAt,
+    this.syncBatchId,
+    this.providerStatus = 'pending',
+  });
+}
+
+class BankConnectionState {
+  final String connectionRef;
+  final String providerKey;
+  final String status;
+  final DateTime? consentExpiresAt;
+  final DateTime? lastSuccessfulSyncAt;
+  final DateTime? nextRetryAt;
+  final int failureCount;
+  final String? lastErrorCode;
+  final DateTime? disconnectedAt;
+
+  const BankConnectionState({
+    required this.connectionRef,
+    required this.providerKey,
+    this.status = 'active',
+    this.consentExpiresAt,
+    this.lastSuccessfulSyncAt,
+    this.nextRetryAt,
+    this.failureCount = 0,
+    this.lastErrorCode,
+    this.disconnectedAt,
+  });
+}
+
+class BankSyncBatch {
+  final int? id;
+  final String providerKey;
+  final String connectionRef;
+  final DateTime startedAt;
+  final DateTime? completedAt;
+  final String status;
+  final int retryCount;
+  final DateTime? nextRetryAt;
+  final String? errorCode;
+
+  const BankSyncBatch({
+    this.id,
+    required this.providerKey,
+    required this.connectionRef,
+    required this.startedAt,
+    this.completedAt,
+    this.status = 'running',
+    this.retryCount = 0,
+    this.nextRetryAt,
+    this.errorCode,
   });
 }
 

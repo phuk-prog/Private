@@ -177,7 +177,11 @@ class LocalDatabase {
           external_reference TEXT,
           match_state TEXT NOT NULL DEFAULT 'not_applicable',
           matched_recurring_payment_id INTEGER,
-          matched_scheduled_date TEXT
+          matched_scheduled_date TEXT,
+          provider_status TEXT NOT NULL DEFAULT 'booked',
+          observed_at TEXT,
+          provider_booked_at TEXT,
+          sync_batch_id INTEGER
         );
 
         CREATE TABLE balance_anchors (
@@ -187,7 +191,9 @@ class LocalDatabase {
           note TEXT,
           source_type TEXT NOT NULL DEFAULT 'manual',
           correction_cents INTEGER,
-          source_account_id INTEGER
+          source_account_id INTEGER,
+          effective_at TEXT,
+          source_sync_batch_id INTEGER
         );
 
         CREATE TABLE balance_accounts (
@@ -210,7 +216,9 @@ class LocalDatabase {
           account_type TEXT NOT NULL,
           account_name TEXT NOT NULL,
           account_kind TEXT NOT NULL DEFAULT 'cash',
-          amount_cents INTEGER NOT NULL
+          amount_cents INTEGER NOT NULL,
+          source_type TEXT NOT NULL DEFAULT 'manual',
+          source_sync_batch_id INTEGER
         );
 
         CREATE TABLE balance_reconciliations (
@@ -224,7 +232,53 @@ class LocalDatabase {
           source_type TEXT NOT NULL DEFAULT 'bank',
           applied INTEGER NOT NULL DEFAULT 1,
           note TEXT,
+          effective_at TEXT,
+          observed_at TEXT,
+          sync_batch_id INTEGER,
+          balance_type TEXT,
+          provider_key TEXT,
           created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE bank_sync_batches (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          provider_key TEXT NOT NULL,
+          connection_ref TEXT NOT NULL,
+          started_at TEXT NOT NULL,
+          completed_at TEXT,
+          status TEXT NOT NULL DEFAULT 'running',
+          retry_count INTEGER NOT NULL DEFAULT 0,
+          next_retry_at TEXT,
+          error_code TEXT
+        );
+
+        CREATE TABLE bank_connection_states (
+          connection_ref TEXT PRIMARY KEY,
+          provider_key TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active',
+          consent_expires_at TEXT,
+          last_successful_sync_at TEXT,
+          next_retry_at TEXT,
+          failure_count INTEGER NOT NULL DEFAULT 0,
+          last_error_code TEXT,
+          disconnected_at TEXT
+        );
+
+        CREATE TABLE bank_pending_transactions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          account_id INTEGER NOT NULL,
+          external_reference TEXT NOT NULL,
+          transaction_date TEXT NOT NULL,
+          name TEXT NOT NULL,
+          amount_cents INTEGER NOT NULL,
+          direction TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'Other',
+          icon_key TEXT NOT NULL DEFAULT 'repeat',
+          observed_at TEXT NOT NULL,
+          provider_updated_at TEXT,
+          sync_batch_id INTEGER,
+          provider_status TEXT NOT NULL DEFAULT 'pending',
+          UNIQUE(account_id,external_reference)
         );
 
         CREATE TABLE debts (
@@ -300,6 +354,10 @@ class LocalDatabase {
           WHERE source_type='bank' AND external_reference IS NOT NULL;
         CREATE INDEX idx_balance_reconciliation_date
           ON balance_reconciliations(reconciliation_date);
+        CREATE INDEX idx_bank_pending_account
+          ON bank_pending_transactions(account_id,transaction_date);
+        CREATE INDEX idx_bank_sync_connection
+          ON bank_sync_batches(connection_ref,started_at);
         CREATE INDEX idx_anchor_date
           ON balance_anchors(anchor_date);
         CREATE INDEX idx_account_anchor_date
@@ -424,6 +482,70 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV2ToV3() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute("ALTER TABLE one_off_transactions ADD COLUMN provider_status TEXT NOT NULL DEFAULT 'booked'");
+      db.execute('ALTER TABLE one_off_transactions ADD COLUMN observed_at TEXT');
+      db.execute('ALTER TABLE one_off_transactions ADD COLUMN provider_booked_at TEXT');
+      db.execute('ALTER TABLE one_off_transactions ADD COLUMN sync_batch_id INTEGER');
+      db.execute('ALTER TABLE balance_anchors ADD COLUMN effective_at TEXT');
+      db.execute('ALTER TABLE balance_anchors ADD COLUMN source_sync_batch_id INTEGER');
+      db.execute("ALTER TABLE balance_account_entries ADD COLUMN source_type TEXT NOT NULL DEFAULT 'manual'");
+      db.execute('ALTER TABLE balance_account_entries ADD COLUMN source_sync_batch_id INTEGER');
+      db.execute('ALTER TABLE balance_reconciliations ADD COLUMN effective_at TEXT');
+      db.execute('ALTER TABLE balance_reconciliations ADD COLUMN observed_at TEXT');
+      db.execute('ALTER TABLE balance_reconciliations ADD COLUMN sync_batch_id INTEGER');
+      db.execute('ALTER TABLE balance_reconciliations ADD COLUMN balance_type TEXT');
+      db.execute('ALTER TABLE balance_reconciliations ADD COLUMN provider_key TEXT');
+      db.execute('''CREATE TABLE bank_sync_batches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        provider_key TEXT NOT NULL,
+        connection_ref TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        completed_at TEXT,
+        status TEXT NOT NULL DEFAULT 'running',
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        next_retry_at TEXT,
+        error_code TEXT
+      )''');
+      db.execute('''CREATE TABLE bank_connection_states (
+        connection_ref TEXT PRIMARY KEY,
+        provider_key TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        consent_expires_at TEXT,
+        last_successful_sync_at TEXT,
+        next_retry_at TEXT,
+        failure_count INTEGER NOT NULL DEFAULT 0,
+        last_error_code TEXT,
+        disconnected_at TEXT
+      )''');
+      db.execute('''CREATE TABLE bank_pending_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL,
+        external_reference TEXT NOT NULL,
+        transaction_date TEXT NOT NULL,
+        name TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        direction TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'Other',
+        icon_key TEXT NOT NULL DEFAULT 'repeat',
+        observed_at TEXT NOT NULL,
+        provider_updated_at TEXT,
+        sync_batch_id INTEGER,
+        provider_status TEXT NOT NULL DEFAULT 'pending',
+        UNIQUE(account_id,external_reference)
+      )''');
+      db.execute('CREATE INDEX idx_bank_pending_account ON bank_pending_transactions(account_id,transaction_date)');
+      db.execute('CREATE INDEX idx_bank_sync_connection ON bank_sync_batches(connection_ref,started_at)');
+      db.execute('PRAGMA user_version = 3');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -431,6 +553,10 @@ class LocalDatabase {
         case 1:
           _migrateV1ToV2();
           version = 2;
+          break;
+        case 2:
+          _migrateV2ToV3();
+          version = 3;
           break;
         default:
           throw StateError(

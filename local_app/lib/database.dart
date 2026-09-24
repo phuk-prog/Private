@@ -491,12 +491,6 @@ class LocalDatabase {
             direction: r['direction'] as String?,
             category: (r['category'] as String?) ?? 'Other',
             iconKey: (r['icon_key'] as String?) ?? 'repeat',
-            sourceType: (r['source_type'] as String?) ?? 'manual',
-            accountId: r['account_id'] as int?,
-            externalReference: r['external_reference'] as String?,
-            matchState: (r['match_state'] as String?) ?? 'not_applicable',
-            matchedRecurringPaymentId: r['matched_recurring_payment_id'] as int?,
-            matchedScheduledDate: r['matched_scheduled_date'] == null ? null : _parseDate(r['matched_scheduled_date']),
           ),
         )
         .toList(growable: false);
@@ -512,6 +506,12 @@ class LocalDatabase {
             direction: r['direction'] as String?,
             category: (r['category'] as String?) ?? 'Other',
             iconKey: (r['icon_key'] as String?) ?? 'repeat',
+            sourceType: (r['source_type'] as String?) ?? 'manual',
+            accountId: r['account_id'] as int?,
+            externalReference: r['external_reference'] as String?,
+            matchState: (r['match_state'] as String?) ?? 'not_applicable',
+            matchedRecurringPaymentId: r['matched_recurring_payment_id'] as int?,
+            matchedScheduledDate: r['matched_scheduled_date'] == null ? null : _parseDate(r['matched_scheduled_date']),
           ),
         )
         .toList(growable: false);

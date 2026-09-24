@@ -83,7 +83,9 @@ class _CalendarTabState extends State<_CalendarTab> {
     final today=day(DateTime.now());
     switch(e.kind){
       case 'balance_anchor':
-        return 'Balance check • resets the running balance';
+        return e.name=='Bank balance correction'
+            ?'Bank balance correction • resets the running balance'
+            :'Balance check • resets the running balance';
       case 'debt_repayment':
         return 'Planned debt payment';
       case 'debt_recorded':
@@ -91,6 +93,8 @@ class _CalendarTabState extends State<_CalendarTab> {
       case 'debt_extra':
         return 'Recorded extra debt payment';
       case 'one_off':
+        final tx=_oneOffForEvent(e);
+        if(tx?.isBankTransaction==true)return 'Recorded bank transaction • ${e.category}';
         return e.date.isAfter(today)?'Planned one-off • ${e.category}':'Recorded one-off • ${e.category}';
       case 'actual_recurring':
         return 'Recorded recurring • ${e.category}';
@@ -203,6 +207,12 @@ class _CalendarTabState extends State<_CalendarTab> {
                 direction:direction,
                 category:category,
                 iconKey:iconKey,
+                sourceType:existing?.sourceType??'manual',
+                accountId:existing?.accountId,
+                externalReference:existing?.externalReference,
+                matchState:existing?.matchState??'not_applicable',
+                matchedRecurringPaymentId:existing?.matchedRecurringPaymentId,
+                matchedScheduledDate:existing?.matchedScheduledDate,
               );
               if(existing==null)widget.store.addOneOff(tx);else widget.store.updateOneOff(tx);
               Navigator.pop(dialogContext,true);
@@ -244,7 +254,18 @@ class _CalendarTabState extends State<_CalendarTab> {
       content:const Text('Transaction deleted'),
       action:SnackBarAction(label:'Undo',onPressed:(){
         widget.store.addOneOff(OneOffTransaction(
-          date:tx.date,name:tx.name,amountCents:tx.amountCents,direction:tx.direction,category:tx.category,iconKey:tx.iconKey,
+          date:tx.date,
+          name:tx.name,
+          amountCents:tx.amountCents,
+          direction:tx.direction,
+          category:tx.category,
+          iconKey:tx.iconKey,
+          sourceType:tx.sourceType,
+          accountId:tx.accountId,
+          externalReference:tx.externalReference,
+          matchState:tx.matchState,
+          matchedRecurringPaymentId:tx.matchedRecurringPaymentId,
+          matchedScheduledDate:tx.matchedScheduledDate,
         ));
         widget.onChanged();
         if(mounted)setState((){});

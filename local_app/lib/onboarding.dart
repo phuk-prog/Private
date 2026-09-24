@@ -179,7 +179,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
       _ => 'Add an opening balance',
     };
     final subtitle = switch (_step) {
-      0 => 'Private, offline-first planning for the money you have and the money coming next.',
+      0 => 'Private, local-first planning for the money you have and the money coming next.',
       1 => 'Security is optional. If you use biometrics, your PIN always remains the fallback.',
       2 => 'Region controls UK bank-holiday working-day rules. No GPS permission is used.',
       _ => 'You can start with a real balance now or set it up later.',
@@ -231,7 +231,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
               leading: Icon(Icons.shield_outlined, size: 36),
               title: Text('Your financial data stays on this device'),
               subtitle: Text(
-                'No account, advertising, analytics, telemetry or hidden cloud database.',
+                'No account is required. No advertising, analytics, telemetry or hidden cloud service.',
               ),
             ),
             const ListTile(

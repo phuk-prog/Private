@@ -387,6 +387,45 @@ class _SettingsTabState extends State<_SettingsTab>{
         },child:const Text('Change')),
       ),
       const SizedBox(height:8),
+      ListTile(
+        leading:const Icon(Icons.account_balance_outlined),
+        title:const Text('Bank balance correction threshold'),
+        subtitle:Text(
+          'When connected banking is enabled, replace the calculated cash balance when the bank differs by at least ${_money(widget.store.bankBalanceCorrectionThresholdCents)}.',
+        ),
+        trailing:TextButton(
+          onPressed:()async{
+            final c=TextEditingController(
+              text:(widget.store.bankBalanceCorrectionThresholdCents/100).toStringAsFixed(2),
+            );
+            final v=await showDialog<double>(
+              context:context,
+              builder:(d)=>AlertDialog(
+                title:const Text('Bank balance correction threshold'),
+                content:TextField(
+                  controller:c,
+                  keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:false),
+                  decoration:InputDecoration(
+                    labelText:'Amount $_currencySymbol',
+                    helperText:'One app-wide threshold for all connected accounts.',
+                  ),
+                ),
+                actions:[
+                  TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),
+                  FilledButton(onPressed:()=>Navigator.pop(d,double.tryParse(c.text.trim())),child:const Text('Save')),
+                ],
+              ),
+            );
+            c.dispose();
+            if(v!=null&&v>=0){
+              widget.store.setBankBalanceCorrectionThresholdCents((v*100).round());
+              if(mounted)setState((){});
+            }
+          },
+          child:const Text('Change'),
+        ),
+      ),
+      const SizedBox(height:8),
       DropdownButtonFormField<String>(
         value:widget.store.region,
         decoration:const InputDecoration(labelText:'Location / bank holidays'),
@@ -806,13 +845,13 @@ Future<int?> _customAutomaticBackupDays() async {
       ListTile(leading:Icon(Icons.folder_outlined),title:Text('Database location'),subtitle:SelectableText(widget.store.path)),
       ListTile(
         leading:Icon(Icons.wifi_off),
-        title:Text('Offline-first'),
-        subtitle:Text('Financial data stays local. No analytics, advertising trackers, telemetry or cloud database.'),
+        title:Text('Local-first'),
+        subtitle:Text('Core financial data remains on-device. Optional online modules are explicit opt-in; this build has no bank/cloud sync enabled and no analytics, ads or telemetry.'),
       ),
       ListTile(
         leading:Icon(Icons.info_outline),
         title:Text('Money Calendar 0.01'),
-        subtitle:Text('Android • private offline-first build'),
+        subtitle:Text('Android • private local-first build'),
       ),
     ]));
   }
@@ -859,7 +898,7 @@ Future<int?> _customAutomaticBackupDays() async {
             ),
             SizedBox(width:10),
             Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text('Private and offline by design.',style:TextStyle(fontWeight:FontWeight.w800)),
+              Text('Private and local-first by design.',style:TextStyle(fontWeight:FontWeight.w800)),
               Text('Key status at a glance',style:TextStyle(fontSize:11,color:colors.muted)),
             ])),
           ]),

@@ -103,8 +103,21 @@ class BalanceAnchor {
   final DateTime date;
   final int totalCents;
   final String? note;
+  final String sourceType;
+  final int? correctionCents;
+  final int? sourceAccountId;
 
-  const BalanceAnchor({this.id, required this.date, required this.totalCents, this.note});
+  const BalanceAnchor({
+    this.id,
+    required this.date,
+    required this.totalCents,
+    this.note,
+    this.sourceType = 'manual',
+    this.correctionCents,
+    this.sourceAccountId,
+  });
+
+  bool get isBankCorrection => sourceType == 'bank';
 }
 
 class FinanceAccount {
@@ -114,6 +127,10 @@ class FinanceAccount {
   final String accountKind;
   final int? linkedDebtId;
   final bool active;
+  final String sourceType;
+  final String? providerKey;
+  final String? providerAccountRef;
+  final String? connectionRef;
 
   const FinanceAccount({
     this.id,
@@ -122,9 +139,14 @@ class FinanceAccount {
     required this.accountKind,
     this.linkedDebtId,
     this.active = true,
+    this.sourceType = 'manual',
+    this.providerKey,
+    this.providerAccountRef,
+    this.connectionRef,
   });
 
   bool get isLiability => accountKind == 'liability';
+  bool get isConnected => sourceType == 'connected';
 
   FinanceAccount copyWith({
     int? id,
@@ -134,6 +156,13 @@ class FinanceAccount {
     int? linkedDebtId,
     bool clearLinkedDebt = false,
     bool? active,
+    String? sourceType,
+    String? providerKey,
+    bool clearProviderKey = false,
+    String? providerAccountRef,
+    bool clearProviderAccountRef = false,
+    String? connectionRef,
+    bool clearConnectionRef = false,
   }) => FinanceAccount(
     id:id ?? this.id,
     name:name ?? this.name,
@@ -141,6 +170,10 @@ class FinanceAccount {
     accountKind:accountKind ?? this.accountKind,
     linkedDebtId:clearLinkedDebt ? null : (linkedDebtId ?? this.linkedDebtId),
     active:active ?? this.active,
+    sourceType:sourceType ?? this.sourceType,
+    providerKey:clearProviderKey ? null : (providerKey ?? this.providerKey),
+    providerAccountRef:clearProviderAccountRef ? null : (providerAccountRef ?? this.providerAccountRef),
+    connectionRef:clearConnectionRef ? null : (connectionRef ?? this.connectionRef),
   );
 }
 
@@ -174,6 +207,12 @@ class OneOffTransaction {
   final String direction;
   final String category;
   final String iconKey;
+  final String sourceType;
+  final int? accountId;
+  final String? externalReference;
+  final String matchState;
+  final int? matchedRecurringPaymentId;
+  final DateTime? matchedScheduledDate;
 
   const OneOffTransaction({
     this.id,
@@ -183,7 +222,20 @@ class OneOffTransaction {
     String? direction,
     this.category = 'Other',
     this.iconKey = 'repeat',
+    this.sourceType = 'manual',
+    this.accountId,
+    this.externalReference,
+    this.matchState = 'not_applicable',
+    this.matchedRecurringPaymentId,
+    this.matchedScheduledDate,
   }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
+
+  bool get isBankTransaction => sourceType == 'bank';
+  bool get suppressesMatchedRecurring =>
+      isBankTransaction &&
+      matchState == 'matched' &&
+      matchedRecurringPaymentId != null &&
+      matchedScheduledDate != null;
 
   OneOffTransaction copyWith({
     int? id,
@@ -193,6 +245,16 @@ class OneOffTransaction {
     String? direction,
     String? category,
     String? iconKey,
+    String? sourceType,
+    int? accountId,
+    bool clearAccountId = false,
+    String? externalReference,
+    bool clearExternalReference = false,
+    String? matchState,
+    int? matchedRecurringPaymentId,
+    bool clearMatchedRecurringPaymentId = false,
+    DateTime? matchedScheduledDate,
+    bool clearMatchedScheduledDate = false,
   }) => OneOffTransaction(
     id:id ?? this.id,
     date:date ?? this.date,
@@ -201,7 +263,45 @@ class OneOffTransaction {
     direction:direction ?? this.direction,
     category:category ?? this.category,
     iconKey:iconKey ?? this.iconKey,
+    sourceType:sourceType ?? this.sourceType,
+    accountId:clearAccountId ? null : (accountId ?? this.accountId),
+    externalReference:clearExternalReference ? null : (externalReference ?? this.externalReference),
+    matchState:matchState ?? this.matchState,
+    matchedRecurringPaymentId:clearMatchedRecurringPaymentId
+        ? null
+        : (matchedRecurringPaymentId ?? this.matchedRecurringPaymentId),
+    matchedScheduledDate:clearMatchedScheduledDate
+        ? null
+        : (matchedScheduledDate ?? this.matchedScheduledDate),
   );
+}
+
+class BalanceReconciliationRecord {
+  final int? id;
+  final DateTime date;
+  final int? accountId;
+  final String accountKind;
+  final int calculatedCents;
+  final int reportedCents;
+  final int correctionCents;
+  final String sourceType;
+  final bool applied;
+  final String? note;
+  final DateTime? createdAt;
+
+  const BalanceReconciliationRecord({
+    this.id,
+    required this.date,
+    this.accountId,
+    required this.accountKind,
+    required this.calculatedCents,
+    required this.reportedCents,
+    required this.correctionCents,
+    this.sourceType = 'bank',
+    this.applied = true,
+    this.note,
+    this.createdAt,
+  });
 }
 
 class DebtRepayment {

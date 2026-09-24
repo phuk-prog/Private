@@ -62,7 +62,7 @@ class LocalDatabase {
       final version = store.schemaVersion;
 
       if (!hadDatabase) {
-        store._createSchemaV1();
+        store._createCurrentSchema();
       } else if (version == 0) {
         throw StateError(
           'This database belongs to an older Money Calendar line. '
@@ -97,13 +97,14 @@ class LocalDatabase {
   int get schemaVersion =>
       (db.select('PRAGMA user_version').first['user_version'] as int?) ?? 0;
 
-  void _createSchemaV1() {
+  void _createCurrentSchema() {
     db.execute('BEGIN IMMEDIATE');
     try {
       db.execute('''
         CREATE TABLE settings (
           id INTEGER PRIMARY KEY CHECK(id=1),
           low_balance_threshold_cents INTEGER NOT NULL DEFAULT 10000,
+          bank_balance_correction_threshold_cents INTEGER NOT NULL DEFAULT 1,
           imported_from_excel INTEGER NOT NULL DEFAULT 0,
           pin_hash TEXT,
           pin_salt TEXT,
@@ -170,14 +171,23 @@ class LocalDatabase {
           amount_cents INTEGER NOT NULL,
           direction TEXT NOT NULL DEFAULT 'out',
           category TEXT NOT NULL DEFAULT 'Other',
-          icon_key TEXT NOT NULL DEFAULT 'repeat'
+          icon_key TEXT NOT NULL DEFAULT 'repeat',
+          source_type TEXT NOT NULL DEFAULT 'manual',
+          account_id INTEGER,
+          external_reference TEXT,
+          match_state TEXT NOT NULL DEFAULT 'not_applicable',
+          matched_recurring_payment_id INTEGER,
+          matched_scheduled_date TEXT
         );
 
         CREATE TABLE balance_anchors (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           anchor_date TEXT NOT NULL UNIQUE,
           total_cents INTEGER NOT NULL,
-          note TEXT
+          note TEXT,
+          source_type TEXT NOT NULL DEFAULT 'manual',
+          correction_cents INTEGER,
+          source_account_id INTEGER
         );
 
         CREATE TABLE balance_accounts (
@@ -186,7 +196,11 @@ class LocalDatabase {
           account_type TEXT NOT NULL,
           account_kind TEXT NOT NULL DEFAULT 'cash',
           linked_debt_id INTEGER,
-          active INTEGER NOT NULL DEFAULT 1
+          active INTEGER NOT NULL DEFAULT 1,
+          source_type TEXT NOT NULL DEFAULT 'manual',
+          provider_key TEXT,
+          provider_account_ref TEXT,
+          connection_ref TEXT
         );
 
         CREATE TABLE balance_account_entries (
@@ -197,6 +211,20 @@ class LocalDatabase {
           account_name TEXT NOT NULL,
           account_kind TEXT NOT NULL DEFAULT 'cash',
           amount_cents INTEGER NOT NULL
+        );
+
+        CREATE TABLE balance_reconciliations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          reconciliation_date TEXT NOT NULL,
+          account_id INTEGER,
+          account_kind TEXT NOT NULL,
+          calculated_cents INTEGER NOT NULL,
+          reported_cents INTEGER NOT NULL,
+          correction_cents INTEGER NOT NULL,
+          source_type TEXT NOT NULL DEFAULT 'bank',
+          applied INTEGER NOT NULL DEFAULT 1,
+          note TEXT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
 
         CREATE TABLE debts (
@@ -267,6 +295,11 @@ class LocalDatabase {
           ON payment_occurrences(occurrence_date);
         CREATE INDEX idx_one_off_date
           ON one_off_transactions(transaction_date);
+        CREATE UNIQUE INDEX idx_bank_transaction_external
+          ON one_off_transactions(account_id,external_reference)
+          WHERE source_type='bank' AND external_reference IS NOT NULL;
+        CREATE INDEX idx_balance_reconciliation_date
+          ON balance_reconciliations(reconciliation_date);
         CREATE INDEX idx_anchor_date
           ON balance_anchors(anchor_date);
         CREATE INDEX idx_account_anchor_date
@@ -291,6 +324,7 @@ class LocalDatabase {
         ('balance_anchors','balance_anchor','id'),
         ('balance_accounts','balance_account','id'),
         ('balance_account_entries','balance_entry','id'),
+        ('balance_reconciliations','balance_reconciliation','id'),
         ('debts','debt','id'),
         ('debt_repayments','debt_repayment','id'),
         ('debt_payment_changes','debt_payment_change','id'),
@@ -300,7 +334,7 @@ class LocalDatabase {
         _createSyncTriggers(spec.$1, spec.$2, spec.$3);
       }
 
-      db.execute('PRAGMA user_version = 1');
+      db.execute('PRAGMA user_version = $currentDatabaseSchemaVersion');
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -349,10 +383,55 @@ class LocalDatabase {
     ''');
   }
 
+  void _migrateV1ToV2() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('ALTER TABLE settings ADD COLUMN bank_balance_correction_threshold_cents INTEGER NOT NULL DEFAULT 1');
+      db.execute("ALTER TABLE one_off_transactions ADD COLUMN source_type TEXT NOT NULL DEFAULT 'manual'");
+      db.execute('ALTER TABLE one_off_transactions ADD COLUMN account_id INTEGER');
+      db.execute('ALTER TABLE one_off_transactions ADD COLUMN external_reference TEXT');
+      db.execute("ALTER TABLE one_off_transactions ADD COLUMN match_state TEXT NOT NULL DEFAULT 'not_applicable'");
+      db.execute('ALTER TABLE one_off_transactions ADD COLUMN matched_recurring_payment_id INTEGER');
+      db.execute('ALTER TABLE one_off_transactions ADD COLUMN matched_scheduled_date TEXT');
+      db.execute("ALTER TABLE balance_anchors ADD COLUMN source_type TEXT NOT NULL DEFAULT 'manual'");
+      db.execute('ALTER TABLE balance_anchors ADD COLUMN correction_cents INTEGER');
+      db.execute('ALTER TABLE balance_anchors ADD COLUMN source_account_id INTEGER');
+      db.execute("ALTER TABLE balance_accounts ADD COLUMN source_type TEXT NOT NULL DEFAULT 'manual'");
+      db.execute('ALTER TABLE balance_accounts ADD COLUMN provider_key TEXT');
+      db.execute('ALTER TABLE balance_accounts ADD COLUMN provider_account_ref TEXT');
+      db.execute('ALTER TABLE balance_accounts ADD COLUMN connection_ref TEXT');
+      db.execute('''CREATE TABLE balance_reconciliations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reconciliation_date TEXT NOT NULL,
+        account_id INTEGER,
+        account_kind TEXT NOT NULL,
+        calculated_cents INTEGER NOT NULL,
+        reported_cents INTEGER NOT NULL,
+        correction_cents INTEGER NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'bank',
+        applied INTEGER NOT NULL DEFAULT 1,
+        note TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )''');
+      db.execute("CREATE UNIQUE INDEX idx_bank_transaction_external ON one_off_transactions(account_id,external_reference) WHERE source_type='bank' AND external_reference IS NOT NULL");
+      db.execute('CREATE INDEX idx_balance_reconciliation_date ON balance_reconciliations(reconciliation_date)');
+      _createSyncTriggers('balance_reconciliations','balance_reconciliation','id');
+      db.execute('PRAGMA user_version = 2');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
       switch (version) {
+        case 1:
+          _migrateV1ToV2();
+          version = 2;
+          break;
         default:
           throw StateError(
             'No database migration is registered from schema version $version.',
@@ -412,6 +491,12 @@ class LocalDatabase {
             direction: r['direction'] as String?,
             category: (r['category'] as String?) ?? 'Other',
             iconKey: (r['icon_key'] as String?) ?? 'repeat',
+            sourceType: (r['source_type'] as String?) ?? 'manual',
+            accountId: r['account_id'] as int?,
+            externalReference: r['external_reference'] as String?,
+            matchState: (r['match_state'] as String?) ?? 'not_applicable',
+            matchedRecurringPaymentId: r['matched_recurring_payment_id'] as int?,
+            matchedScheduledDate: r['matched_scheduled_date'] == null ? null : _parseDate(r['matched_scheduled_date']),
           ),
         )
         .toList(growable: false);
@@ -439,6 +524,9 @@ class LocalDatabase {
             date: _parseDate(r['anchor_date']),
             totalCents: r['total_cents'] as int,
             note: r['note'] as String?,
+            sourceType: (r['source_type'] as String?) ?? 'manual',
+            correctionCents: r['correction_cents'] as int?,
+            sourceAccountId: r['source_account_id'] as int?,
           ),
         )
         .toList(growable: false);
@@ -453,6 +541,10 @@ class LocalDatabase {
             accountKind: (r['account_kind'] as String?) ?? 'cash',
             linkedDebtId: r['linked_debt_id'] as int?,
             active: (r['active'] as int) == 1,
+            sourceType: (r['source_type'] as String?) ?? 'manual',
+            providerKey: r['provider_key'] as String?,
+            providerAccountRef: r['provider_account_ref'] as String?,
+            connectionRef: r['connection_ref'] as String?,
           ),
         )
         .toList(growable: false);
@@ -556,8 +648,10 @@ class LocalDatabase {
 
   bool get hasImportedExcel => (db.select('SELECT imported_from_excel FROM settings WHERE id=1').first['imported_from_excel'] as int) == 1;
   int get lowBalanceThresholdCents => db.select('SELECT low_balance_threshold_cents FROM settings WHERE id=1').first['low_balance_threshold_cents'] as int;
+  int get bankBalanceCorrectionThresholdCents => (db.select('SELECT bank_balance_correction_threshold_cents FROM settings WHERE id=1').first['bank_balance_correction_threshold_cents'] as int?) ?? 1;
   void setImportedExcel() => db.execute('UPDATE settings SET imported_from_excel=1 WHERE id=1');
   void setLowBalanceThresholdCents(int cents) { db.execute('UPDATE settings SET low_balance_threshold_cents=? WHERE id=1', [cents]); _audit('update','setting','low_balance_threshold=$cents'); }
+  void setBankBalanceCorrectionThresholdCents(int cents) { final value=cents.clamp(0,1<<31).toInt(); db.execute('UPDATE settings SET bank_balance_correction_threshold_cents=? WHERE id=1',[value]); _audit('update','setting','bank_balance_correction_threshold=$value'); }
   bool get pinEnabled => ((db.select('SELECT pin_enabled FROM settings WHERE id=1').first['pin_enabled'] as int?) ?? 0) == 1;
   String? get pinHash => db.select('SELECT pin_hash FROM settings WHERE id=1').first['pin_hash'] as String?;
   String? get pinSalt => db.select('SELECT pin_salt FROM settings WHERE id=1').first['pin_salt'] as String?;
@@ -630,6 +724,7 @@ class LocalDatabase {
       db.execute('DELETE FROM debt_balance_anchors');
       db.execute('DELETE FROM debts');
       db.execute('DELETE FROM payment_occurrences');
+      db.execute('DELETE FROM balance_reconciliations');
       db.execute('DELETE FROM balance_account_entries');
       db.execute('DELETE FROM balance_accounts');
       db.execute('DELETE FROM balance_anchors');
@@ -663,8 +758,8 @@ class LocalDatabase {
       activeOnly ? financialSnapshot.activeAccounts : financialSnapshot.accounts;
 
   int insertBalanceAccount(FinanceAccount account) {
-    db.execute('INSERT INTO balance_accounts(name,account_type,account_kind,linked_debt_id,active) VALUES(?,?,?,?,?)',
-      [account.name,account.accountType,account.accountKind,account.linkedDebtId,account.active?1:0]);
+    db.execute('INSERT INTO balance_accounts(name,account_type,account_kind,linked_debt_id,active,source_type,provider_key,provider_account_ref,connection_ref) VALUES(?,?,?,?,?,?,?,?,?)',
+      [account.name,account.accountType,account.accountKind,account.linkedDebtId,account.active?1:0,account.sourceType,account.providerKey,account.providerAccountRef,account.connectionRef]);
     final id=db.lastInsertRowId;
     _audit('insert','balance_account',account.name);
     return id;
@@ -672,8 +767,8 @@ class LocalDatabase {
 
   void updateBalanceAccount(FinanceAccount account) {
     if(account.id==null)throw ArgumentError('Account id is required for update');
-    db.execute('UPDATE balance_accounts SET name=?,account_type=?,account_kind=?,linked_debt_id=?,active=? WHERE id=?',
-      [account.name,account.accountType,account.accountKind,account.linkedDebtId,account.active?1:0,account.id]);
+    db.execute('UPDATE balance_accounts SET name=?,account_type=?,account_kind=?,linked_debt_id=?,active=?,source_type=?,provider_key=?,provider_account_ref=?,connection_ref=? WHERE id=?',
+      [account.name,account.accountType,account.accountKind,account.linkedDebtId,account.active?1:0,account.sourceType,account.providerKey,account.providerAccountRef,account.connectionRef,account.id]);
     _audit('update','balance_account',account.name);
   }
 
@@ -700,7 +795,8 @@ class LocalDatabase {
   List<Debt> debts() => financialSnapshot.debts;
 
   void addAnchor(BalanceAnchor a) {
-    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note) VALUES(?,?,?)', [_date(a.date), a.totalCents, a.note]);
+    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id) VALUES(?,?,?,?,?,?)',
+      [_date(a.date),a.totalCents,a.note,a.sourceType,a.correctionCents,a.sourceAccountId]);
     _audit('insert', 'balance_anchor', _date(a.date));
   }
 
@@ -710,15 +806,15 @@ class LocalDatabase {
     db.execute('DELETE FROM balance_anchors WHERE anchor_date=?',[_date(date)]);
   }
 
-  void _writeBalanceCheckRows(DateTime date,List<BalanceAccountEntry> entries,{int? legacyTotalCents}) {
+  void _writeBalanceCheckRows(DateTime date,List<BalanceAccountEntry> entries,{int? legacyTotalCents,String sourceType='manual',int? correctionCents,int? sourceAccountId}) {
     final availableCash=legacyTotalCents ??
         entries.where((e)=>!e.isLiability).fold<int>(0,(sum,e)=>sum+e.amountCents);
     final accountMap=<int,FinanceAccount>{
       for(final a in balanceAccounts(activeOnly:false))
         if(a.id!=null)a.id!:a
     };
-    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note) VALUES(?,?,?)',
-      [_date(date),availableCash,'Available cash balance']);
+    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id) VALUES(?,?,?,?,?,?)',
+      [_date(date),availableCash,sourceType=='bank'?'Bank balance correction':'Available cash balance',sourceType,correctionCents,sourceAccountId]);
     db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
     db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
     for(final e in entries) {
@@ -732,10 +828,10 @@ class LocalDatabase {
     }
   }
 
-  void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries) {
+  void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries, {String sourceType='manual',int? correctionCents,int? sourceAccountId}) {
     db.execute('BEGIN');
     try {
-      _writeBalanceCheckRows(date,entries);
+      _writeBalanceCheckRows(date,entries,sourceType:sourceType,correctionCents:correctionCents,sourceAccountId:sourceAccountId);
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -775,22 +871,64 @@ class LocalDatabase {
     _audit('delete','balance_check',_date(date));
   }
 
-  void addOneOff(OneOffTransaction t) {
-    db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents,direction,category,icon_key) VALUES(?,?,?,?,?,?)',
-      [_date(t.date), t.name, t.amountCents, t.direction, t.category, t.iconKey]);
+  int addOneOff(OneOffTransaction t) {
+    db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents,direction,category,icon_key,source_type,account_id,external_reference,match_state,matched_recurring_payment_id,matched_scheduled_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+      [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!)]);
+    final id=db.lastInsertRowId;
     _audit('insert', 'one_off', t.name);
+    return id;
   }
 
   void updateOneOff(OneOffTransaction t) {
     if(t.id==null)throw ArgumentError('One-off transaction id is required for update');
-    db.execute('UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=? WHERE id=?',
-      [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.id]);
+    db.execute('UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=?,source_type=?,account_id=?,external_reference=?,match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=? WHERE id=?',
+      [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!),t.id]);
     _audit('update','one_off',t.name);
+  }
+
+  OneOffTransaction? bankTransactionByExternalReference(int accountId,String externalReference) {
+    for(final tx in oneOffs()){
+      if(tx.sourceType=='bank'&&tx.accountId==accountId&&tx.externalReference==externalReference)return tx;
+    }
+    return null;
+  }
+
+  void setBankTransactionMatch(int transactionId,{required String matchState,int? recurringPaymentId,DateTime? scheduledDate}) {
+    db.execute("UPDATE one_off_transactions SET match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=? WHERE id=? AND source_type='bank'",
+      [matchState,recurringPaymentId,scheduledDate==null?null:_date(scheduledDate),transactionId]);
+    _audit('update','bank_transaction_match',transactionId.toString());
   }
 
   void deleteOneOff(int id) {
     db.execute('DELETE FROM one_off_transactions WHERE id=?',[id]);
     _audit('delete','one_off',id.toString());
+  }
+
+  int recordBalanceReconciliation(BalanceReconciliationRecord record) {
+    db.execute('INSERT INTO balance_reconciliations(reconciliation_date,account_id,account_kind,calculated_cents,reported_cents,correction_cents,source_type,applied,note) VALUES(?,?,?,?,?,?,?,?,?)',
+      [_date(record.date),record.accountId,record.accountKind,record.calculatedCents,record.reportedCents,record.correctionCents,record.sourceType,record.applied?1:0,record.note]);
+    final id=db.lastInsertRowId;
+    _audit('insert','balance_reconciliation',_date(record.date));
+    return id;
+  }
+
+  List<BalanceReconciliationRecord> balanceReconciliations({int? accountId}) {
+    final rows=accountId==null
+      ?db.select('SELECT * FROM balance_reconciliations ORDER BY reconciliation_date,id')
+      :db.select('SELECT * FROM balance_reconciliations WHERE account_id=? ORDER BY reconciliation_date,id',[accountId]);
+    return rows.map((row)=>BalanceReconciliationRecord(
+      id:row['id'] as int,
+      date:_parseDate(row['reconciliation_date']),
+      accountId:row['account_id'] as int?,
+      accountKind:row['account_kind'] as String,
+      calculatedCents:row['calculated_cents'] as int,
+      reportedCents:row['reported_cents'] as int,
+      correctionCents:row['correction_cents'] as int,
+      sourceType:(row['source_type'] as String?)??'bank',
+      applied:(row['applied'] as int)==1,
+      note:row['note'] as String?,
+      createdAt:row['created_at']==null?null:DateTime.tryParse(row['created_at'].toString()),
+    )).toList(growable:false);
   }
 
   void addRecurring(RecurringPayment r) {
@@ -894,9 +1032,9 @@ class LocalDatabase {
     final restoreDb=_openBackupDatabase(backupPath,passphrase:passphrase);
     try {
       final version=(restoreDb.select('PRAGMA user_version').first['user_version'] as int?)??0;
-      if(version!=currentDatabaseSchemaVersion){
+      if(version<1||version>currentDatabaseSchemaVersion){
         throw const FormatException(
-          'This backup is not from the Money Calendar 0.01 database format.',
+          'This backup is not from a supported Money Calendar 0.01 database format.',
         );
       }
 
@@ -907,7 +1045,8 @@ class LocalDatabase {
         db.execute('DELETE FROM debt_balance_anchors');
         db.execute('DELETE FROM debts');
         db.execute('DELETE FROM payment_occurrences');
-        db.execute('DELETE FROM balance_account_entries');
+        db.execute('DELETE FROM balance_reconciliations');
+      db.execute('DELETE FROM balance_account_entries');
         db.execute('DELETE FROM balance_accounts');
         db.execute('DELETE FROM balance_anchors');
         db.execute('DELETE FROM one_off_transactions');
@@ -920,14 +1059,15 @@ class LocalDatabase {
         for (final table in const [
           'recurring_payments',
           'payment_occurrences',
+          'balance_accounts',
           'one_off_transactions',
           'balance_anchors',
           'debts',
           'debt_repayments',
           'debt_payment_changes',
           'debt_balance_anchors',
-          'balance_accounts',
           'balance_account_entries',
+          'balance_reconciliations',
           'bank_holidays',
         ]) {
           _copyCommonColumnsFrom(restoreDb,table);
@@ -935,6 +1075,7 @@ class LocalDatabase {
 
         const restorable=<String>[
           'low_balance_threshold_cents',
+          'bank_balance_correction_threshold_cents',
           'imported_from_excel',
           'currency_symbol',
           'date_format',
@@ -1035,7 +1176,7 @@ class LocalDatabase {
       final tables=source.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'].toString()).toSet();
       const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments','sync_metadata'};
       final version=(source.select('PRAGMA user_version').first['user_version'] as int?)??0;
-      if(version!=currentDatabaseSchemaVersion||!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar 0.01 backup.');
+      if(version<1||version>currentDatabaseSchemaVersion||!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar 0.01 backup.');
       int count(String table)=>(source.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
       return {
         'recurring':count('recurring_payments'),

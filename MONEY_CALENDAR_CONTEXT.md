@@ -12,7 +12,7 @@ This file is the handoff document for continuing development of the exact Money 
 - Windows work is intentionally paused for the 0.01 rebuild.
 
 ## Product goal
-Replace the user's existing Excel money calendar with a clearer, safer, offline-first app for phone and desktop while preserving the workbook as a fallback.
+Replace the user's existing Excel money calendar with a clearer, safer, local-first app for phone and desktop while preserving the workbook as a fallback.
 
 ## Privacy / architecture rules
 These are non-negotiable:
@@ -21,7 +21,12 @@ These are non-negotiable:
 - No telemetry, ads, analytics or hidden remote services.
 - Financial data must never be committed to GitHub or sent to development/build infrastructure.
 - Local Wi-Fi sync is an approved optional feature: paired Money Calendar devices may exchange encrypted sync data directly on the same trusted network.
-- Future encrypted Google Drive/online sync and future read-only Open Banking connectivity may be added only as explicit opt-in modules; neither may become required for normal app use.
+- Encrypted online sync, local Wi-Fi sync and read-only Open Banking connectivity are approved optional directions. None may become required for normal app use.
+- Manual accounts and connected accounts must work side by side.
+- The first bank-connection release is read-only: balances, transactions and supported recurring-payment information only; payment initiation remains deferred.
+- Posted bank transactions become recorded actuals and are matched against planned recurring items. High-confidence matches may be accepted automatically; uncertain matches require review; unmatched transactions remain standalone actuals.
+- Connected bank balances are trusted reconciliation inputs. When the bank differs from the calculated position by at least the app-wide correction threshold, Money Calendar records a visible correction and resets the relevant balance from that point.
+- Cash-account reconciliation may reset Calendar available cash; liability/credit reconciliation must update the liability/debt side without reducing Calendar cash twice.
 - Never collect or store a user's bank password/PIN. Regulated bank connectivity must use the bank/provider authorization flow.
 - Network permissions and runtime network calls are allowed only for an approved, user-visible sync/bank/update feature and must remain absent from unrelated features.
 - Manual import/export/backups remain available as fallbacks. Automatic Safety Backup is off by default and user-configurable when enabled. Safety Backups remain encrypted with the installation key; Recovery Backups are passphrase-encrypted and intended to survive reinstall/another device.
@@ -397,3 +402,15 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - The Calendar keeps opening balance above the calendar, closing balance below it, and an end-of-day balance inside every visible day cell.
 - The old Actual / Projected calendar indicator is not part of the redesigned Calendar.
 - All finance-engine rules and calculations remain unchanged by the theme system.
+
+
+## Approved local-first online foundation batch (24 Sep 2026)
+- Keep the encrypted local SQLite database as the authoritative working copy and preserve full manual/offline operation.
+- Add provider-neutral account source metadata: manual, connected or imported. Provider/account identifiers are metadata only; bank authorization credentials/tokens must never be stored in the financial tables or portable backups.
+- Extend one-off transactions so posted bank transactions can carry an account reference, provider transaction reference and recurring-match state without losing that metadata during normal edit/undo flows.
+- Preserve the existing stable sync UID/revision/tombstone mechanism and reuse it for future Wi-Fi/cloud sync instead of introducing a second identity system.
+- Add an app-wide bank balance correction threshold in Settings.
+- Bank-origin cash corrections are explicit balance anchors with the correction amount retained for Calendar/Activity/history display.
+- Liability bank corrections are handled separately from available cash and may update a linked debt balance anchor.
+- Schema v1 migrates transactionally to schema v2 with a pre-migration rollback copy; schema-v1 Recovery Backups remain restorable through common-column import.
+- This foundation adds no live bank provider, no cloud service, no runtime bank API calls and no new Android network permission.

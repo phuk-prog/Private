@@ -37,6 +37,12 @@ class _ReconcileTabState extends State<_ReconcileTab>{
     }
   }
 
+  String _accountSourceLabel(FinanceAccount account){
+    if(!account.isConnected)return '';
+    final provider=account.providerKey?.trim();
+    return provider==null||provider.isEmpty?' • Connected':' • Connected • $provider';
+  }
+
   IconData _accountIcon(FinanceAccount account){
     switch(account.accountType){
       case 'savings': return Icons.savings_rounded;
@@ -181,6 +187,10 @@ class _ReconcileTabState extends State<_ReconcileTab>{
                 accountKind:kind,
                 linkedDebtId:kind=='liability'?linked:null,
                 active:true,
+                sourceType:existing?.sourceType??'manual',
+                providerKey:existing?.providerKey,
+                providerAccountRef:existing?.providerAccountRef,
+                connectionRef:existing?.connectionRef,
               );
               if(existing==null){
                 widget.store.insertBalanceAccount(account);
@@ -235,8 +245,18 @@ class _ReconcileTabState extends State<_ReconcileTab>{
     await showDialog<void>(
       context:context,
       builder:(dialogContext)=>AlertDialog(
-        title:Text('Balance check • ${_dateText(anchor.date)}'),
+        title:Text('${anchor.isBankCorrection?'Bank balance correction':'Balance check'} • ${_dateText(anchor.date)}'),
         content:SizedBox(width:480,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          if(anchor.isBankCorrection&&anchor.correctionCents!=null)ListTile(
+            dense:true,
+            leading:Icon(Icons.sync_alt_rounded),
+            title:Text('Correction applied'),
+            subtitle:Text('Bank-reported cash replaced the calculated balance.'),
+            trailing:Text(
+              '${anchor.correctionCents!>0?'+':''}${_money(anchor.correctionCents)}',
+              style:TextStyle(fontWeight:FontWeight.w900),
+            ),
+          ),
           if(entries.isEmpty)Text('No individual account details were stored for this older balance.'),
           for(final e in entries)ListTile(
             dense:true,
@@ -347,8 +367,8 @@ class _ReconcileTabState extends State<_ReconcileTab>{
           title:Text(account.name,style:TextStyle(fontWeight:FontWeight.w800)),
           subtitle:Text(
             account.isLiability
-              ?'Liability • ${_typeLabel(account.accountType)}${account.linkedDebtId==null?'':' • linked to ${_debtName(account.linkedDebtId)??'debt'}'}'
-              :'Available cash • ${_typeLabel(account.accountType)}',
+              ?'Liability • ${_typeLabel(account.accountType)}${account.linkedDebtId==null?'':' • linked to ${_debtName(account.linkedDebtId)??'debt'}'}${_accountSourceLabel(account)}'
+              :'Available cash • ${_typeLabel(account.accountType)}${_accountSourceLabel(account)}',
           ),
           trailing:PopupMenuButton<String>(
             onSelected:(v){if(v=='edit')editAccount(account);if(v=='remove')archiveAccount(account);},
@@ -426,7 +446,11 @@ class _ReconcileTabState extends State<_ReconcileTab>{
         onTap:()=>showDetails(anchor),
         leading:Icon(Icons.history),
         title:Text(_dateText(anchor.date)),
-        subtitle:Text('Available cash anchor • tap for account details'),
+        subtitle:Text(
+          anchor.isBankCorrection
+            ?'Bank correction ${anchor.correctionCents==null?'':'${anchor.correctionCents!>0?'+':''}${_money(anchor.correctionCents)}'} • tap for details'
+            :'Available cash anchor • tap for account details',
+        ),
         trailing:_moneyValue(context,anchor.totalCents,positiveGreen:true),
       ),
     ]);

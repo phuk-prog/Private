@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/models.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 void main() {
   late Directory dir;
@@ -26,7 +27,8 @@ void main() {
     expect(store.backupReminderDays,30);
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
-    expect(store.schemaVersion,1);
+    expect(store.bankBalanceCorrectionThresholdCents,1);
+    expect(store.schemaVersion,2);
   });
 
   test('backup reminder and automatic safety backup are independent', () {
@@ -477,4 +479,38 @@ void main() {
     expect(store.debts().single.balanceAnchors,isEmpty);
     expect(store.balanceAccounts().length,2);
   });
+
+  test('schema 1 database migrates to schema 2 without losing finance data', () async {
+    final path=store.path;
+    store.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:123400));
+    store.close();
+
+    final raw=sqlite3.open(path);
+    raw.execute('DROP INDEX IF EXISTS idx_bank_transaction_external');
+    raw.execute('DROP INDEX IF EXISTS idx_balance_reconciliation_date');
+    raw.execute('DROP TABLE IF EXISTS balance_reconciliations');
+    raw.execute('ALTER TABLE settings DROP COLUMN bank_balance_correction_threshold_cents');
+    raw.execute('ALTER TABLE one_off_transactions DROP COLUMN source_type');
+    raw.execute('ALTER TABLE one_off_transactions DROP COLUMN account_id');
+    raw.execute('ALTER TABLE one_off_transactions DROP COLUMN external_reference');
+    raw.execute('ALTER TABLE one_off_transactions DROP COLUMN match_state');
+    raw.execute('ALTER TABLE one_off_transactions DROP COLUMN matched_recurring_payment_id');
+    raw.execute('ALTER TABLE one_off_transactions DROP COLUMN matched_scheduled_date');
+    raw.execute('ALTER TABLE balance_anchors DROP COLUMN source_type');
+    raw.execute('ALTER TABLE balance_anchors DROP COLUMN correction_cents');
+    raw.execute('ALTER TABLE balance_anchors DROP COLUMN source_account_id');
+    raw.execute('ALTER TABLE balance_accounts DROP COLUMN source_type');
+    raw.execute('ALTER TABLE balance_accounts DROP COLUMN provider_key');
+    raw.execute('ALTER TABLE balance_accounts DROP COLUMN provider_account_ref');
+    raw.execute('ALTER TABLE balance_accounts DROP COLUMN connection_ref');
+    raw.execute('PRAGMA user_version = 1');
+    raw.dispose();
+
+    store=await LocalDatabase.openAtPath(path);
+    expect(store.schemaVersion,2);
+    expect(store.anchors().single.totalCents,123400);
+    expect(store.anchors().single.sourceType,'manual');
+    expect(store.bankBalanceCorrectionThresholdCents,1);
+  });
+
 }

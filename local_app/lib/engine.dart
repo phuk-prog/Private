@@ -337,8 +337,16 @@ List<MoneyEvent> generateEvents({
   required DateTime end,
 }) {
   final out = <MoneyEvent>[];
+  final matchedRecurringKeys=<String>{
+    for(final tx in oneOffs)
+      if(tx.suppressesMatchedRecurring)
+        '${tx.matchedRecurringPaymentId}|${_key(tx.matchedScheduledDate!)}',
+  };
   for (final rule in recurring) {
-    out.addAll(recurringOccurrences(rule, start, end, holidays));
+    for(final event in recurringOccurrences(rule, start, end, holidays)){
+      final matchKey='${rule.id}|${_key(event.date)}';
+      if(!matchedRecurringKeys.contains(matchKey))out.add(event);
+    }
   }
   for (final tx in oneOffs) {
     if (!tx.date.isBefore(day(start)) && !tx.date.isAfter(day(end))) {
@@ -385,7 +393,7 @@ List<MoneyEvent> activityEvents({
     if(!anchor.date.isBefore(from)&&!anchor.date.isAfter(through)){
       out.add(MoneyEvent(
         day(anchor.date),
-        'Balance check',
+        anchor.isBankCorrection?'Bank balance correction':'Balance check',
         0,
         'balance_anchor',
         sourceId:anchor.id,
@@ -585,7 +593,7 @@ MonthProjection projectMonth({
       if (balance != null) {
         final adjustment = anchor.totalCents - balance;
         if (adjustment != 0) {
-          dayEvents.add(MoneyEvent(date, 'Balance reconciliation', adjustment, 'balance_anchor'));
+          dayEvents.add(MoneyEvent(date, anchor.isBankCorrection?'Bank balance correction':'Balance reconciliation', adjustment, 'balance_anchor',sourceId:anchor.id));
         }
       }
       balance = anchor.totalCents;
@@ -681,7 +689,7 @@ ForecastProjection projectForecast({
     final anchor=anchorMap[_key(date)];
     if(anchor!=null){
       final adjustment=balance==null?0:anchor.totalCents-balance;
-      dayEvents.add(MoneyEvent(date,'Balance check',adjustment,'balance_anchor'));
+      dayEvents.add(MoneyEvent(date,anchor.isBankCorrection?'Bank balance correction':'Balance check',adjustment,'balance_anchor',sourceId:anchor.id));
       balance=anchor.totalCents;
     }
     final low=balance!=null&&balance<thresholdCents;

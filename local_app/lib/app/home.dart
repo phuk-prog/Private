@@ -467,7 +467,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                 Icon(Icons.bolt_rounded, size: 15, color: layout.secondary),
                 const SizedBox(width: 4),
                 Text(
-                  'OFFLINE',
+                  'LOCAL',
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,

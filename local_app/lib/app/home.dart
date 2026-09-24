@@ -214,10 +214,10 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   @override
   Widget build(BuildContext context) {
     final layout = moneyLayout(widget.store.layoutStyle);
-    final wide = MediaQuery.sizeOf(context).width >= 760;
-    // Side-rail themes keep their distinctive rail on wider displays, but
-    // fall back to bottom navigation on phones so the seven-column calendar
-    // retains enough width for readable day and EOD balance cells.
+    // Keep rail navigation on genuinely wide layouts only. This uses the
+    // same breakpoint as the Calendar detail-pane layout so phone and compact
+    // surfaces always retain enough width for seven readable EOD day cells.
+    final wide = MediaQuery.sizeOf(context).width >= 900;
     final useRail =
         (layout.navigation == MoneyLayoutNav.rail && wide) ||
         (layout.navigation == MoneyLayoutNav.side && wide);

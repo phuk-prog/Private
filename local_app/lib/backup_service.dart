@@ -14,6 +14,7 @@ class BackupPreview {
   final int balances;
   final int debts;
   final int repayments;
+  final int bankingAccounts;
 
   const BackupPreview({
     required this.modified,
@@ -21,6 +22,7 @@ class BackupPreview {
     required this.balances,
     required this.debts,
     required this.repayments,
+    required this.bankingAccounts,
   });
 }
 
@@ -107,6 +109,7 @@ class BackupService {
       balances: counts['balances'] ?? 0,
       debts: counts['debts'] ?? 0,
       repayments: counts['repayments'] ?? 0,
+      bankingAccounts: counts['banking_accounts'] ?? 0,
     );
   }
 

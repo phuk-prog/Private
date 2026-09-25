@@ -1599,11 +1599,37 @@ class LocalDatabase {
       final version=(source.select('PRAGMA user_version').first['user_version'] as int?)??0;
       if(version<1||version>currentDatabaseSchemaVersion||!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar 0.01 backup.');
       int count(String table)=>(source.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
+      var bankingAccounts=0;
+      if(tables.contains('balance_accounts')){
+        final accountColumns=source
+            .select('PRAGMA table_info(balance_accounts)')
+            .map((row)=>row['name'].toString())
+            .toSet();
+        final predicates=<String>[];
+        if(accountColumns.contains('source_type')){
+          predicates.add("source_type='connected'");
+        }
+        if(accountColumns.contains('provider_key')){
+          predicates.add("(provider_key IS NOT NULL AND provider_key<>'')");
+        }
+        if(accountColumns.contains('provider_account_ref')){
+          predicates.add("(provider_account_ref IS NOT NULL AND provider_account_ref<>'')");
+        }
+        if(accountColumns.contains('connection_ref')){
+          predicates.add("(connection_ref IS NOT NULL AND connection_ref<>'')");
+        }
+        if(predicates.isNotEmpty){
+          bankingAccounts=(source.select(
+            'SELECT COUNT(*) AS n FROM balance_accounts WHERE ${predicates.join(' OR ')}',
+          ).first['n'] as int?)??0;
+        }
+      }
       return {
         'recurring':count('recurring_payments'),
         'balances':count('balance_anchors'),
         'debts':count('debts'),
         'repayments':count('debt_repayments'),
+        'banking_accounts':bankingAccounts,
       };
     }finally{
       source.close();

@@ -90,9 +90,14 @@ class _SettingsTabState extends State<_SettingsTab>{
         return;
       }
     }
+    final bankingNotice=preview.bankingAccounts<=0
+      ?''
+      :'\nBank-linked accounts: ${preview.bankingAccounts}\n'
+        'Bank access and consent are never restored from backup. '
+        'These accounts will return as manual accounts until banking is connected again.\n';
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Restore backup?'),
-      content:Text('Modified: ${_dateText(preview.modified)}\nRecurring payments: ${preview.recurring}\nBalance checks: ${preview.balances}\nDebts: ${preview.debts}\nRepayments: ${preview.repayments}\n\nA safety backup of the current data will be created first.'),
+      content:Text('Modified: ${_dateText(preview.modified)}\nRecurring payments: ${preview.recurring}\nBalance checks: ${preview.balances}\nDebts: ${preview.debts}\nRepayments: ${preview.repayments}$bankingNotice\nA safety backup of the current data will be created first.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Restore'))],
     ));
     if(ok!=true)return;

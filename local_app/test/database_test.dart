@@ -28,7 +28,7 @@ void main() {
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
     expect(store.bankBalanceCorrectionThresholdCents,1);
-    expect(store.schemaVersion,3);
+    expect(store.schemaVersion,4);
 
     final tables=store.db
         .select("SELECT name FROM sqlite_master WHERE type='table'")
@@ -130,10 +130,10 @@ void main() {
     );
   });
 
-  test('screen privacy defaults on and can be changed', () {
-    expect(store.screenPrivacyEnabled,true);
-    store.setScreenPrivacyEnabled(false);
+  test('screen privacy defaults off and can be enabled', () {
     expect(store.screenPrivacyEnabled,false);
+    store.setScreenPrivacyEnabled(true);
+    expect(store.screenPrivacyEnabled,true);
   });
 
   test('balance check stores one combined anchor and account rows', () {
@@ -939,7 +939,7 @@ void main() {
 
     store.restoreFromBackup(sourcePath);
 
-    expect(store.schemaVersion,3);
+    expect(store.schemaVersion,4);
     expect(store.anchors().single.totalCents,123400);
     expect(store.bankConnectionStates(),isEmpty);
     expect(store.bankPendingTransactions(),isEmpty);
@@ -954,6 +954,23 @@ void main() {
     expect(restored.providerAccountRef,'legacy-acct');
     expect(store.oneOffs().single.externalReference,'legacy-booked-1');
     expect(store.oneOffs().single.sourceType,'bank');
+  });
+
+  test('schema 3 migration turns screenshot protection off once', () async {
+    final path=store.path;
+    store.setScreenPrivacyEnabled(true);
+    store.close();
+
+    final raw=sqlite3.open(path);
+    raw.execute('PRAGMA user_version = 3');
+    raw.dispose();
+
+    store=await LocalDatabase.openAtPath(path);
+    expect(store.schemaVersion,4);
+    expect(store.screenPrivacyEnabled,false);
+
+    store.setScreenPrivacyEnabled(true);
+    expect(store.screenPrivacyEnabled,true);
   });
 
   test('schema 2 database migrates to schema 3 without losing finance data', () async {
@@ -999,7 +1016,7 @@ void main() {
 
     store=await LocalDatabase.openAtPath(path);
 
-    expect(store.schemaVersion,3);
+    expect(store.schemaVersion,4);
     expect(store.anchors().single.totalCents,123400);
 
     final tables=store.db
@@ -1068,7 +1085,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,3);
+    expect(store.schemaVersion,4);
     expect(store.anchors().single.totalCents,123400);
     expect(store.anchors().single.sourceType,'manual');
     expect(store.bankBalanceCorrectionThresholdCents,1);

@@ -128,7 +128,7 @@ jobs:
 
           "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/apk-badging.txt
-          grep -q "versionCode='1'" /tmp/apk-badging.txt
+          grep -q "versionCode='2'" /tmp/apk-badging.txt
           grep -q "versionName='0.01'" /tmp/apk-badging.txt
 
           if [ -x "$APKANALYZER" ]; then
@@ -173,7 +173,7 @@ jobs:
           mkdir -p build/release-info
           {
             echo "Money Calendar 0.01"
-            echo "Android build code: 1"
+            echo "Android build code: 2"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: $SIGNING_MODE"
             echo "APK SHA-256:"
@@ -192,10 +192,10 @@ jobs:
         if: always()
         run: rm -f /tmp/money-calendar-release.jks
 
-      - name: Upload Android 0.01 artifact
+      - name: Upload Android 0.01 build 2 artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: money-calendar-android-0.01-build1
+          name: money-calendar-android-0.01-build2
           path: |
             local_app/${{ steps.build.outputs.apk }}
             local_app/build/release-info/build-info.txt

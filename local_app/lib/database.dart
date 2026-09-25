@@ -113,7 +113,7 @@ class LocalDatabase {
           pin_salt TEXT,
           pin_enabled INTEGER NOT NULL DEFAULT 0,
           lock_timeout_seconds INTEGER NOT NULL DEFAULT 0,
-          screen_privacy_enabled INTEGER NOT NULL DEFAULT 1,
+          screen_privacy_enabled INTEGER NOT NULL DEFAULT 0,
           currency_symbol TEXT NOT NULL DEFAULT '£',
           date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
           region TEXT NOT NULL DEFAULT 'england_wales',
@@ -549,6 +549,20 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV3ToV4() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      // Screenshot protection is now opt-in. Existing installs are switched
+      // off once during migration; users can re-enable it in Settings.
+      db.execute('UPDATE settings SET screen_privacy_enabled=0 WHERE id=1');
+      db.execute('PRAGMA user_version = 4');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -560,6 +574,10 @@ class LocalDatabase {
         case 2:
           _migrateV2ToV3();
           version = 3;
+          break;
+        case 3:
+          _migrateV3ToV4();
+          version = 4;
           break;
         default:
           throw StateError(
@@ -797,7 +815,7 @@ class LocalDatabase {
   void migrateLegacyPinToSecureStorage() { db.execute('UPDATE settings SET pin_enabled=1,pin_hash=NULL,pin_salt=NULL WHERE id=1'); }
   void clearPin() { db.execute('UPDATE settings SET pin_enabled=0,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _audit('update','security','pin_disabled'); }
   void setLockTimeoutSeconds(int seconds) { db.execute('UPDATE settings SET lock_timeout_seconds=? WHERE id=1',[seconds]); _audit('update','setting','lock_timeout_seconds=$seconds'); }
-  bool get screenPrivacyEnabled => ((db.select('SELECT screen_privacy_enabled FROM settings WHERE id=1').first['screen_privacy_enabled'] as int?) ?? 1) == 1;
+  bool get screenPrivacyEnabled => ((db.select('SELECT screen_privacy_enabled FROM settings WHERE id=1').first['screen_privacy_enabled'] as int?) ?? 0) == 1;
   void setScreenPrivacyEnabled(bool enabled) { db.execute('UPDATE settings SET screen_privacy_enabled=? WHERE id=1',[enabled?1:0]); _audit('update','setting','screen_privacy_enabled=${enabled?1:0}'); }
   String get currencySymbol => (db.select('SELECT currency_symbol FROM settings WHERE id=1').first['currency_symbol'] as String?) ?? '£';
   void setCurrencySymbol(String value) { db.execute('UPDATE settings SET currency_symbol=? WHERE id=1',[value]); _audit('update','setting','currency=$value'); }

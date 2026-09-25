@@ -475,7 +475,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       SwitchListTile(
         secondary:const Icon(Icons.visibility_off_outlined),
         title:const Text('Protect screenshots and recent-app previews'),
-        subtitle:const Text('Blocks Android screenshots/screen recording where supported and masks financial details in app previews.'),
+        subtitle:const Text('Off by default. Turn this on to block Android screenshots/screen recording where supported and mask financial details in app previews.'),
         value:widget.store.screenPrivacyEnabled,
         onChanged:(value)async{
           widget.store.setScreenPrivacyEnabled(value);

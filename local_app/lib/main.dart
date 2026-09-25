@@ -8,6 +8,7 @@ import 'backup_service.dart';
 import 'database.dart';
 import 'engine.dart';
 import 'excel_importer.dart';
+import 'finance/financial_input.dart';
 import 'layout_designs.dart';
 import 'models.dart';
 import 'onboarding.dart';

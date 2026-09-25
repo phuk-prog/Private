@@ -32,26 +32,40 @@ class _DebtsTabState extends State<_DebtsTab>{
 
   void editDebt(Debt d){
     name.text=d.name;
-    total.text=(d.originalBalanceCents/100).toStringAsFixed(2);
-    payment.text=(d.defaultPaymentCents/100).toStringAsFixed(2);
+    total.text=formatFinancialAmount(d.originalBalanceCents);
+    payment.text=formatFinancialAmount(d.defaultPaymentCents);
     setState((){frequency=d.paymentFrequency;first=d.paymentStartDate;editingId=d.id;});
   }
 
   void saveDebt(){
-    final t=double.tryParse(total.text),p=double.tryParse(payment.text);
-    if(name.text.trim().isEmpty||t==null||p==null||t<=0||p<=0){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter a debt name, total owed and a default payment greater than zero.')));
+    if(name.text.trim().isEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter a debt name.')));
       return;
     }
+    final totalResult=parseFinancialAmount(total.text,allowZero:false);
+    if(!totalResult.isValid){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+        financialInputErrorText(totalResult.error,fieldName:'Total owed'),
+      )));
+      return;
+    }
+    final paymentResult=parseFinancialAmount(payment.text,allowZero:false);
+    if(!paymentResult.isValid){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+        financialInputErrorText(paymentResult.error,fieldName:'Default payment'),
+      )));
+      return;
+    }
+    final t=totalResult.minorUnits!,p=paymentResult.minorUnits!;
     if(editingId==null){
-      widget.store.insertDebt(name.text.trim(),(t*100).round(),(p*100).round(),paymentFrequency:frequency,paymentStartDate:first);
+      widget.store.insertDebt(name.text.trim(),t,p,paymentFrequency:frequency,paymentStartDate:first);
     } else {
       final old=widget.store.debts().firstWhere((d)=>d.id==editingId);
       widget.store.updateDebt(Debt(
         id:old.id,
         name:name.text.trim(),
-        originalBalanceCents:(t*100).round(),
-        defaultPaymentCents:(p*100).round(),
+        originalBalanceCents:t,
+        defaultPaymentCents:p,
         paymentFrequency:frequency,
         paymentStartDate:first,
         customEvery:old.customEvery,
@@ -94,7 +108,7 @@ class _DebtsTabState extends State<_DebtsTab>{
     if(d.id==null)return;
     var paymentDate=day(DateTime.now());
     final amount=TextEditingController(
-      text:extra?'':(d.defaultPaymentCents/100).toStringAsFixed(2),
+      text:extra?'':formatFinancialAmount(d.defaultPaymentCents),
     );
     final saved=await showDialog<bool>(
       context:context,
@@ -133,12 +147,17 @@ class _DebtsTabState extends State<_DebtsTab>{
           TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
           FilledButton(
             onPressed:(){
-              final value=double.tryParse(amount.text.trim());
-              if(value==null||value<=0)return;
+              final result=parseFinancialAmount(amount.text,allowZero:false);
+              if(!result.isValid){
+                ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content:Text(
+                  financialInputErrorText(result.error,fieldName:'Payment'),
+                )));
+                return;
+              }
               widget.store.upsertRepayment(
                 d.id!,
                 paymentDate,
-                (value*100).round(),
+                result.minorUnits!,
                 status:extra?'extra':'recorded',
               );
               Navigator.pop(dialogContext,true);
@@ -164,7 +183,7 @@ class _DebtsTabState extends State<_DebtsTab>{
     }
     final choices=plan.take(24).toList();
     var effectiveDate=choices.first.date;
-    final amount=TextEditingController(text:(choices.first.amountCents/100).toStringAsFixed(2));
+    final amount=TextEditingController(text:formatFinancialAmount(choices.first.amountCents));
     final saved=await showDialog<bool>(
       context:context,
       builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
@@ -182,7 +201,7 @@ class _DebtsTabState extends State<_DebtsTab>{
               setD((){
                 effectiveDate=v;
                 final selected=choices.firstWhere((x)=>sameDay(x.date,v));
-                amount.text=(selected.amountCents/100).toStringAsFixed(2);
+                amount.text=formatFinancialAmount(selected.amountCents);
               });
             },
           ),
@@ -208,9 +227,14 @@ class _DebtsTabState extends State<_DebtsTab>{
             ),
           FilledButton(
             onPressed:(){
-              final value=double.tryParse(amount.text.trim());
-              if(value==null||value<=0)return;
-              widget.store.upsertDebtPaymentChange(d.id!,effectiveDate,(value*100).round());
+              final result=parseFinancialAmount(amount.text,allowZero:false);
+              if(!result.isValid){
+                ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content:Text(
+                  financialInputErrorText(result.error,fieldName:'Regular payment'),
+                )));
+                return;
+              }
+              widget.store.upsertDebtPaymentChange(d.id!,effectiveDate,result.minorUnits!);
               Navigator.pop(dialogContext,true);
             },
             child:const Text('Apply'),
@@ -229,7 +253,7 @@ class _DebtsTabState extends State<_DebtsTab>{
     if(d.id==null)return;
     var balanceDate=day(DateTime.now());
     final current=debtOutstandingAt(d,balanceDate);
-    final amount=TextEditingController(text:(current/100).toStringAsFixed(2));
+    final amount=TextEditingController(text:formatFinancialAmount(current));
     final saved=await showDialog<bool>(
       context:context,
       builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
@@ -265,12 +289,17 @@ class _DebtsTabState extends State<_DebtsTab>{
           TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
           FilledButton(
             onPressed:(){
-              final value=double.tryParse(amount.text.trim());
-              if(value==null||value<0)return;
+              final result=parseFinancialAmount(amount.text);
+              if(!result.isValid){
+                ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content:Text(
+                  financialInputErrorText(result.error,fieldName:'Current balance'),
+                )));
+                return;
+              }
               widget.store.upsertDebtBalanceAnchor(
                 d.id!,
                 balanceDate,
-                (value*100).round(),
+                result.minorUnits!,
                 note:'Manual current balance',
               );
               Navigator.pop(dialogContext,true);

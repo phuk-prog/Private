@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app/app_metadata.dart';
 import 'database.dart';
+import 'finance/financial_input.dart';
 import 'models.dart';
 import 'secure_auth.dart';
 import 'security.dart';
@@ -138,10 +139,18 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
 
   Future<void> _saveOpeningAndStartTutorial({required bool saveBalance}) async {
     if (saveBalance) {
-      final value = double.tryParse(_openingBalance.text.trim());
-      if (value == null) {
+      final amountResult=parseFinancialAmount(
+        _openingBalance.text,
+        allowNegative:true,
+      );
+      if (!amountResult.isValid) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Enter a valid opening balance.')),
+          SnackBar(content: Text(
+            financialInputErrorText(
+              amountResult.error,
+              fieldName:'Opening balance',
+            ),
+          )),
         );
         return;
       }
@@ -152,7 +161,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
             _openingDate.month,
             _openingDate.day,
           ),
-          totalCents: (value * 100).round(),
+          totalCents: amountResult.minorUnits!,
           note: 'Opening balance',
         ),
       );

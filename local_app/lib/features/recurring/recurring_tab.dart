@@ -30,12 +30,12 @@ class _RecurringTabState extends State<_RecurringTab> {
   @override void dispose(){name.dispose();amount.dispose();customEvery.dispose();search.dispose();super.dispose();}
 
   void edit(RecurringPayment r){
-    name.text=r.name; amount.text=(r.amountCents.abs()/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
+    name.text=r.name; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
     setState((){editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;direction=r.direction;category=r.category;iconKey=r.iconKey;});
   }
 
   void duplicate(RecurringPayment r){
-    name.text='${r.name} copy'; amount.text=(r.amountCents.abs()/100).toStringAsFixed(2); customEvery.text=(r.customEvery??1).toString();
+    name.text='${r.name} copy'; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
     setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=defaultWorkingDayRuleForDirection(r.direction);customUnit=r.customUnit??'days';startDate=DateTime.now();endDate=r.endDate;});
   }
 
@@ -60,12 +60,13 @@ class _RecurringTabState extends State<_RecurringTab> {
   }
 
   RecurringPayment? draftRule(){
-    final p=double.tryParse(amount.text.trim()), ce=int.tryParse(customEvery.text.trim());
-    if(name.text.trim().isEmpty||p==null||p<0) return null;
+    final amountResult=parseFinancialAmount(amount.text);
+    final p=amountResult.minorUnits, ce=int.tryParse(customEvery.text.trim());
+    if(name.text.trim().isEmpty||p==null) return null;
     if(frequency!='monthly'&&startDate==null) return null;
     if((frequency=='custom'||frequency=='other')&&(ce==null||ce<=0)) return null;
     return RecurringPayment(
-      id:editingId,name:name.text.trim(),amountCents:signedPaymentAmount((p.abs()*100).round(),direction),
+      id:editingId,name:name.text.trim(),amountCents:signedPaymentAmount(p,direction),
       direction:direction,category:category,iconKey:iconKey,frequency:frequency,
       dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?(startDate??DateTime.now()):startDate,
       endDate:endDate,workingDayRule:rule,customEvery:(frequency=='custom'||frequency=='other')?ce:null,customUnit:(frequency=='custom'||frequency=='other')?customUnit:null,active:editingActive,
@@ -97,9 +98,16 @@ class _RecurringTabState extends State<_RecurringTab> {
   }
 
   void save(){
+    final amountResult=parseFinancialAmount(amount.text);
+    if(!amountResult.isValid){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+        financialInputErrorText(amountResult.error,fieldName:'Amount'),
+      )));
+      return;
+    }
     final item=draftRule();
     if(item==null){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Check the payment name, amount and schedule.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Check the payment name and schedule.')));
       return;
     }
     if(editingId==null){

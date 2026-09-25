@@ -7,14 +7,14 @@ This is the single current handoff document for Money Calendar. Historical branc
 - Canonical branch: `main`
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
-- Current visible app version: **0.03**
-- Current Android versionCode/build code: **3**
-- Flutter package version: `0.0.3+3`
+- Current visible app version: **0.04**
+- Current Android versionCode/build code: **4**
+- Flutter package version: `0.0.4+4`
 - Version source of truth for the UI: `local_app/lib/app/app_metadata.dart`
 - Android CI/build workflow: `.github/workflows/local-only-build.yml`
 - Flutter dependency resolution is pinned by the committed `local_app/pubspec.lock`; CI must use it without rewriting it.
 - Approved full-audit roadmap: `docs/MONEY_CALENDAR_APPROVED_ROADMAP.md` (approved/planned work; it is not a claim that every item is already implemented).
-- Future installable releases advance together: **0.04/build 4, 0.05/build 5, 0.06/build 6, ...**
+- Future installable releases advance together: **0.05/build 5, 0.06/build 6, 0.07/build 7, ...**
 - Obsolete branch labels may still exist remotely, but they are not development sources. Use `main` only.
 
 ## Product goal
@@ -91,6 +91,7 @@ These must not change silently.
 - Debt repayments must never exceed the remaining debt; the final projected payment is capped.
 - Balance corrections are reconciliation/reset events, not income or spending.
 - Cash/available-cash reconciliation and liability/debt reconciliation must not double-count the same liability against Calendar cash.
+- Interactive money-entry paths use exact decimal-to-minor-unit parsing (`local_app/lib/finance/financial_input.dart`) rather than binary floating-point conversion. Values with too many fractional digits are rejected rather than silently rounded. The legacy Excel importer remains unchanged until the approved Import Centre migration work.
 
 ## Calendar and planning
 - Calendar is the primary screen.
@@ -169,8 +170,8 @@ Before handing over an Android APK:
 `local_app/lib/app/app_metadata.dart` is the UI-facing version source and currently declares:
 
 ```dart
-const String appDisplayVersion = '0.03';
-const int androidBuildCode = 3;
+const String appDisplayVersion = '0.04';
+const int androidBuildCode = 4;
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';
 const int currentDatabaseSchemaVersion = 4;
 ```

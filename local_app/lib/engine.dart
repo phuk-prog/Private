@@ -350,7 +350,18 @@ List<MoneyEvent> generateEvents({
   }
   for (final tx in oneOffs) {
     if (!tx.date.isBefore(day(start)) && !tx.date.isAfter(day(end))) {
-      out.add(MoneyEvent(day(tx.date), tx.name, tx.amountCents, 'one_off',sourceId:tx.id,category:tx.category,iconKey:tx.iconKey));
+      out.add(MoneyEvent(
+        day(tx.date),
+        tx.name,
+        tx.amountCents,
+        'one_off',
+        sourceId:tx.id,
+        category:tx.category,
+        iconKey:tx.iconKey,
+        sourceType:tx.sourceType,
+        syncBatchId:tx.syncBatchId,
+        providerBookedAt:tx.providerBookedAt,
+      ));
     }
   }
   for (final occurrence in paymentOccurrences) {
@@ -414,6 +425,9 @@ List<MoneyEvent> activityEvents({
         sourceId:tx.id,
         category:tx.category,
         iconKey:tx.iconKey,
+        sourceType:tx.sourceType,
+        syncBatchId:tx.syncBatchId,
+        providerBookedAt:tx.providerBookedAt,
       ));
     }
   }
@@ -483,6 +497,22 @@ int activityRecordedMoneyOutCents(List<MoneyEvent> events,DateTime asOf) =>
     events.where((e)=>activityEventCountsAsRecordedMovement(e,asOf)&&e.amountCents<0)
       .fold<int>(0,(sum,e)=>sum+e.amountCents.abs());
 
+bool _eventIsAfterBankAnchor(MoneyEvent event,BalanceAnchor anchor) {
+  if(!anchor.isBankCorrection||
+      event.kind!='one_off'||
+      event.sourceType!='bank'||
+      !sameDay(event.date,anchor.date)){
+    return false;
+  }
+  if(anchor.effectiveAt!=null&&event.providerBookedAt!=null){
+    return event.providerBookedAt!.isAfter(anchor.effectiveAt!);
+  }
+  if(anchor.sourceSyncBatchId!=null&&event.syncBatchId!=null){
+    return event.syncBatchId!>anchor.sourceSyncBatchId!;
+  }
+  return false;
+}
+
 int? balanceAtEndOfDay({
   required DateTime target,
   required List<BalanceAnchor> anchors,
@@ -492,43 +522,64 @@ int? balanceAtEndOfDay({
   List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
 }) {
-  final candidates = anchors.where((a) => !a.date.isAfter(day(target))).toList()
-    ..sort((a, b) => a.date.compareTo(b.date));
-  if (candidates.isEmpty) return null;
+  final candidates=anchors.where((a)=>!a.date.isAfter(day(target))).toList()
+    ..sort((a,b)=>a.date.compareTo(b.date));
+  if(candidates.isEmpty)return null;
 
-  final relevantAnchors = [...candidates];
-  var balance = relevantAnchors.first.totalCents;
-  var segmentStart = relevantAnchors.first.date.add(const Duration(days: 1));
+  final first=candidates.first;
+  var balance=first.totalCents;
+  if(first.isBankCorrection){
+    final sameDayEvents=generateEvents(
+      recurring:recurring,
+      oneOffs:oneOffs,
+      debts:debts,
+      paymentOccurrences:paymentOccurrences,
+      holidays:holidays,
+      start:first.date,
+      end:first.date,
+    );
+    for(final event in sameDayEvents.where((e)=>_eventIsAfterBankAnchor(e,first))){
+      balance+=event.amountCents;
+    }
+  }
+  var segmentStart=first.date.add(const Duration(days:1));
 
-  for (final anchor in relevantAnchors.skip(1)) {
-    if (!segmentStart.isAfter(anchor.date)) {
-      for (final e in generateEvents(
-        recurring: recurring,
-        oneOffs: oneOffs,
-        debts: debts,
-        paymentOccurrences: paymentOccurrences,
-        holidays: holidays,
-        start: segmentStart,
-        end: anchor.date,
-      )) {
-        balance += e.amountCents;
+  for(final anchor in candidates.skip(1)){
+    List<MoneyEvent> segmentEvents=const[];
+    if(!segmentStart.isAfter(anchor.date)){
+      segmentEvents=generateEvents(
+        recurring:recurring,
+        oneOffs:oneOffs,
+        debts:debts,
+        paymentOccurrences:paymentOccurrences,
+        holidays:holidays,
+        start:segmentStart,
+        end:anchor.date,
+      );
+      for(final event in segmentEvents){
+        balance+=event.amountCents;
       }
     }
-    balance = anchor.totalCents;
-    segmentStart = anchor.date.add(const Duration(days: 1));
+    balance=anchor.totalCents;
+    if(anchor.isBankCorrection){
+      for(final event in segmentEvents.where((e)=>_eventIsAfterBankAnchor(e,anchor))){
+        balance+=event.amountCents;
+      }
+    }
+    segmentStart=anchor.date.add(const Duration(days:1));
   }
 
-  if (!segmentStart.isAfter(day(target))) {
-    for (final e in generateEvents(
-      recurring: recurring,
-      oneOffs: oneOffs,
-      debts: debts,
-      paymentOccurrences: paymentOccurrences,
-      holidays: holidays,
-      start: segmentStart,
-      end: day(target),
-    )) {
-      balance += e.amountCents;
+  if(!segmentStart.isAfter(day(target))){
+    for(final event in generateEvents(
+      recurring:recurring,
+      oneOffs:oneOffs,
+      debts:debts,
+      paymentOccurrences:paymentOccurrences,
+      holidays:holidays,
+      start:segmentStart,
+      end:day(target),
+    )){
+      balance+=event.amountCents;
     }
   }
   return balance;
@@ -580,23 +631,40 @@ MonthProjection projectMonth({
   final days = <DayProjection>[];
   for (var n = 1; n <= end.day; n++) {
     final date = DateTime(year, month, n);
-    final dayEvents = [...?eventsByDay[_key(date)]];
-    if (balance != null) {
-      var current = balance;
-      for (final event in dayEvents) {
-        current = current! + event.amountCents;
-      }
-      balance = current;
-    }
-    final anchor = anchorMap[_key(date)];
-    if (anchor != null) {
-      if (balance != null) {
-        final adjustment = anchor.totalCents - balance;
-        if (adjustment != 0) {
-          dayEvents.add(MoneyEvent(date, anchor.isBankCorrection?'Bank balance correction':'Balance reconciliation', adjustment, 'balance_anchor',sourceId:anchor.id));
+    final dayEvents=[...?eventsByDay[_key(date)]];
+    final anchor=anchorMap[_key(date)];
+    if(anchor==null){
+      if(balance!=null){
+        for(final event in dayEvents){
+          balance=balance!+event.amountCents;
         }
       }
-      balance = anchor.totalCents;
+    }else{
+      final afterAnchor=anchor.isBankCorrection
+          ?dayEvents.where((event)=>_eventIsAfterBankAnchor(event,anchor)).toList()
+          :const <MoneyEvent>[];
+      final beforeAnchor=anchor.isBankCorrection
+          ?dayEvents.where((event)=>!_eventIsAfterBankAnchor(event,anchor)).toList()
+          :dayEvents;
+      if(balance!=null){
+        for(final event in beforeAnchor){
+          balance=balance!+event.amountCents;
+        }
+        final adjustment=anchor.totalCents-balance!;
+        if(adjustment!=0){
+          dayEvents.add(MoneyEvent(
+            date,
+            anchor.isBankCorrection?'Bank balance correction':'Balance reconciliation',
+            adjustment,
+            'balance_anchor',
+            sourceId:anchor.id,
+          ));
+        }
+      }
+      balance=anchor.totalCents;
+      for(final event in afterAnchor){
+        balance=balance!+event.amountCents;
+      }
     }
     if (balance != null && (lowest == null || balance < lowest)) {
       lowest = balance;
@@ -679,18 +747,37 @@ ForecastProjection projectForecast({
   final days=<DayProjection>[];
   for(var date=from;!date.isAfter(through);date=date.add(const Duration(days:1))){
     final dayEvents=[...?byDay[_key(date)]];
-    if(balance!=null){
-      var current=balance;
-      for(final event in dayEvents){
-        current=current!+event.amountCents;
-      }
-      balance=current;
-    }
     final anchor=anchorMap[_key(date)];
-    if(anchor!=null){
-      final adjustment=balance==null?0:anchor.totalCents-balance;
-      dayEvents.add(MoneyEvent(date,anchor.isBankCorrection?'Bank balance correction':'Balance check',adjustment,'balance_anchor',sourceId:anchor.id));
+    if(anchor==null){
+      if(balance!=null){
+        for(final event in dayEvents){
+          balance=balance!+event.amountCents;
+        }
+      }
+    }else{
+      final afterAnchor=anchor.isBankCorrection
+          ?dayEvents.where((event)=>_eventIsAfterBankAnchor(event,anchor)).toList()
+          :const <MoneyEvent>[];
+      final beforeAnchor=anchor.isBankCorrection
+          ?dayEvents.where((event)=>!_eventIsAfterBankAnchor(event,anchor)).toList()
+          :dayEvents;
+      if(balance!=null){
+        for(final event in beforeAnchor){
+          balance=balance!+event.amountCents;
+        }
+      }
+      final adjustment=balance==null?0:anchor.totalCents-balance!;
+      dayEvents.add(MoneyEvent(
+        date,
+        anchor.isBankCorrection?'Bank balance correction':'Balance check',
+        adjustment,
+        'balance_anchor',
+        sourceId:anchor.id,
+      ));
       balance=anchor.totalCents;
+      for(final event in afterAnchor){
+        balance=balance!+event.amountCents;
+      }
     }
     final low=balance!=null&&balance<thresholdCents;
     if(low&&firstLow==null)firstLow=date;

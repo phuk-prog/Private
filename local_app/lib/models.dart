@@ -506,6 +506,9 @@ class MoneyEvent {
   final int? sourceId;
   final String category;
   final String iconKey;
+  final String sourceType;
+  final int? syncBatchId;
+  final DateTime? providerBookedAt;
 
   const MoneyEvent(
     this.date,
@@ -515,6 +518,9 @@ class MoneyEvent {
     this.sourceId,
     this.category = 'Other',
     this.iconKey = 'repeat',
+    this.sourceType = 'manual',
+    this.syncBatchId,
+    this.providerBookedAt,
   });
 }
 

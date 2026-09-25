@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app/app_metadata.dart';
 import 'database.dart';
+import 'finance/financial_input.dart';
 import 'models.dart';
 import 'secure_auth.dart';
 import 'security.dart';

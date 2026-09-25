@@ -414,3 +414,38 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Liability bank corrections are handled separately from available cash and may update a linked debt balance anchor.
 - Schema v1 migrates transactionally to schema v2 with a pre-migration rollback copy; schema-v1 Recovery Backups remain restorable through common-column import.
 - This foundation adds no live bank provider, no cloud service, no runtime bank API calls and no new Android network permission.
+
+## Verified banking foundation continuation (25 Sep 2026)
+- Database schema is now **v3**. Schema v1 -> v2 -> v3 migrations are transactional and preserve existing finance data.
+- v3 adds provider transaction timing/provenance, bank balance timing/provenance, temporary pending-transaction storage, bank connection lifecycle state and sync-batch state.
+- Bank operational tables are local metadata only. Provider access/refresh tokens and provider client secrets remain prohibited from the financial SQLite database and backups.
+- Bank transaction lifecycle is conservative:
+  - pending transactions are temporary and never suppress planned recurring items;
+  - booked transactions become durable actuals and remain idempotent by account + provider reference;
+  - rejected/removed pending items disappear without becoming historical actuals;
+  - stale pending cleanup cannot delete booked history.
+- Recurring matching now requires name relation before an exact amount/date candidate can auto-match. Exact amount/date with an unrelated merchant is held for review instead of silently suppressing a planned payment.
+- Only **InterimBooked** and **ClosingBooked** balances are trusted for automatic bank reconciliation. Available, Expected, OpeningBooked, unknown and mixed/untrusted balance types are informational only and never auto-correct Calendar/debt balances.
+- Bank balance corrections retain balance type, provider, effective time, observed time and sync-batch provenance.
+- Same-day bank ordering is provenance-aware:
+  - transactions already reflected by a bank anchor are not counted again;
+  - a booked transaction proven to occur after the anchor is applied after it;
+  - provider booked timestamp takes precedence when available, otherwise a later sync-batch id can establish ordering;
+  - manual/date-only balance anchors keep the existing date-reset semantics.
+- Consent/connection lifecycle states include active, expiring soon, reconnect required, expired, error and disconnected.
+- Consent expiry and authentication failures stop automatic retry and require user reauthorization; transient failures use bounded retry delays (1m, 5m, 15m, 1h, then max 6h).
+- Persisted bank error codes are sanitized identifiers only; arbitrary provider/user text must not be written to banking error-state fields.
+- Default disconnect immediately stops the connection and converts its accounts to manual while preserving imported booked transaction/reconciliation history locally.
+- A separate destructive disconnect path may delete imported bank history for that connection only.
+- Settings shows Connected Banking only when saved banking state exists and uses status wording that never implies access after expiry/disconnect.
+- Balance-history details identify verified booked bank corrections and show balance type/timing provenance when available.
+- Recovery Backup and restore rules are credential/state-minimising:
+  - portable Recovery Backups remove pending transactions, sync batches and connection/consent state;
+  - bank-linked account provider/account identifiers may remain as non-secret reconnect context;
+  - portable/restored accounts are forced to manual and connection_ref is cleared;
+  - booked imported bank history and reconciliation history remain durable;
+  - restore clears any stale live banking state already present on the target installation;
+  - restore preview reports bank-linked accounts and explicitly warns that bank access/consent is not restored.
+- Internal encrypted Safety Backups may contain an exact encrypted database snapshot, but **every restore** still sanitizes live banking state before the restored app becomes usable.
+- No live Moneyhub/API networking, provider tokens, Supabase/Render backend calls, Android INTERNET permission or bank credentials have been added yet.
+- Android CI run **#253** verified static analysis, the full unit/widget test suite, APK build, signing-key cleanup and artifact upload for this milestone.

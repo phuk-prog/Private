@@ -12,6 +12,8 @@ This is the single current handoff document for Money Calendar. Historical branc
 - Flutter package version: `0.0.3+3`
 - Version source of truth for the UI: `local_app/lib/app/app_metadata.dart`
 - Android CI/build workflow: `.github/workflows/local-only-build.yml`
+- Approved full-audit roadmap: `docs/MONEY_CALENDAR_APPROVED_ROADMAP.md` (approved/planned work; do not read it as already implemented)
+- Flutter application dependency lock: `local_app/pubspec.lock` is committed and production CI must enforce it
 - Future installable releases advance together: **0.04/build 4, 0.05/build 5, 0.06/build 6, ...**
 - Obsolete branch labels may still exist remotely, but they are not development sources. Use `main` only.
 
@@ -143,6 +145,7 @@ These must not change silently.
 
 ## Build and release checks
 Before handing over an Android APK:
+- `local_app/pubspec.lock` must be present, committed and accepted by `flutter pub get --enforce-lockfile`.
 - Re-check `main` head and current CI state.
 - Flutter static analysis must pass.
 - Unit/widget tests must pass.
@@ -159,6 +162,7 @@ Before handing over an Android APK:
 - For financial-rule or stored-data changes, document user-visible effects, use migrations where required and add invariant/boundary tests.
 - For significant UI redesigns, review representative visuals/flows before scaling the change.
 - Keep unrelated work out of the active change and maintain a short prioritized backlog.
+- Keep `docs/MONEY_CALENDAR_APPROVED_ROADMAP.md` aligned with approved decisions and mark work as current only after implementation and verification.
 - After tool/network/stream errors, re-check remote state before retrying writes.
 
 ## Current version source

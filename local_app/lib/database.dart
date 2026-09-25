@@ -1454,8 +1454,11 @@ class LocalDatabase {
         db.execute('DELETE FROM debt_balance_anchors');
         db.execute('DELETE FROM debts');
         db.execute('DELETE FROM payment_occurrences');
+        db.execute('DELETE FROM bank_pending_transactions');
+        db.execute('DELETE FROM bank_sync_batches');
+        db.execute('DELETE FROM bank_connection_states');
         db.execute('DELETE FROM balance_reconciliations');
-      db.execute('DELETE FROM balance_account_entries');
+        db.execute('DELETE FROM balance_account_entries');
         db.execute('DELETE FROM balance_accounts');
         db.execute('DELETE FROM balance_anchors');
         db.execute('DELETE FROM one_off_transactions');
@@ -1481,6 +1484,15 @@ class LocalDatabase {
         ]) {
           _copyCommonColumnsFrom(restoreDb,table);
         }
+
+        // Bank credentials and live consent state are deliberately not part of
+        // database restore. Preserve non-secret provider/account identifiers as
+        // reconnect context, but restored accounts must never appear connected.
+        db.execute(
+          "UPDATE balance_accounts "
+          "SET source_type='manual',connection_ref=NULL "
+          "WHERE source_type='connected' OR connection_ref IS NOT NULL",
+        );
 
         const restorable=<String>[
           'low_balance_threshold_cents',
@@ -1646,6 +1658,19 @@ class LocalDatabase {
       out.execute("PRAGMA key='$escaped'");
       await db.backup(out).drain();
       out.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL,pin_enabled=0 WHERE id=1');
+
+      // Recovery Backups keep durable financial history and reconnect context,
+      // but exclude ephemeral live-bank state and never claim an authenticated
+      // provider connection on another install/device.
+      out.execute('DELETE FROM bank_pending_transactions');
+      out.execute('DELETE FROM bank_sync_batches');
+      out.execute('DELETE FROM bank_connection_states');
+      out.execute(
+        "UPDATE balance_accounts "
+        "SET source_type='manual',connection_ref=NULL "
+        "WHERE source_type='connected' OR connection_ref IS NOT NULL",
+      );
+
       out.select('SELECT count(*) AS n FROM sqlite_master');
     }finally{
       out.close();

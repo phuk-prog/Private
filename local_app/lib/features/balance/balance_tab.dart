@@ -60,9 +60,9 @@ class _ReconcileTabState extends State<_ReconcileTab>{
 
   int? _signedCents(FinanceAccount account){
     if(account.id==null)return null;
-    final raw=double.tryParse(_controllerFor(account).text.trim());
-    if(raw==null||raw<0)return null;
-    final cents=(raw*100).round().abs();
+    final result=parseFinancialAmount(_controllerFor(account).text);
+    final cents=result.minorUnits;
+    if(cents==null)return null;
     return account.isLiability?-cents:cents;
   }
 
@@ -96,13 +96,13 @@ class _ReconcileTabState extends State<_ReconcileTab>{
       final c=_controllerFor(account);
       final entry=byId[account.id!];
       if(entry!=null){
-        c.text=(entry.amountCents.abs()/100).toStringAsFixed(2);
+        c.text=formatFinancialAmount(entry.amountCents.abs());
       }else{
         c.clear();
         if(account.isLiability&&account.linkedDebtId!=null&&sameDay(date,DateTime.now())){
           for(final debt in debts){
             if(debt.id==account.linkedDebtId){
-              c.text=(debtOutstandingAt(debt,date)/100).toStringAsFixed(2);
+              c.text=formatFinancialAmount(debtOutstandingAt(debt,date));
               break;
             }
           }

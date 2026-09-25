@@ -131,9 +131,41 @@ jobs:
           grep -q "versionCode='1'" /tmp/apk-badging.txt
           grep -q "versionName='0.01'" /tmp/apk-badging.txt
 
-          if [ -x "$APKANALYZER" ] && "$APKANALYZER" manifest permissions "$APK" | grep -q 'android.permission.INTERNET'; then
-            echo "Built APK unexpectedly requests INTERNET permission."
-            exit 1
+          if [ -x "$APKANALYZER" ]; then
+            "$APKANALYZER" manifest permissions "$APK" | tee /tmp/apk-permissions.txt
+
+            for forbidden_permission in \
+              android.permission.INTERNET \
+              android.permission.ACCESS_NETWORK_STATE \
+              android.permission.ACCESS_WIFI_STATE \
+              android.permission.READ_EXTERNAL_STORAGE \
+              android.permission.WRITE_EXTERNAL_STORAGE \
+              android.permission.READ_MEDIA_IMAGES \
+              android.permission.READ_MEDIA_VIDEO \
+              android.permission.READ_MEDIA_AUDIO \
+              android.permission.READ_MEDIA_VISUAL_USER_SELECTED \
+              android.permission.MANAGE_EXTERNAL_STORAGE \
+              android.permission.QUERY_ALL_PACKAGES \
+              android.permission.CAMERA \
+              android.permission.RECORD_AUDIO \
+              android.permission.ACCESS_FINE_LOCATION \
+              android.permission.ACCESS_COARSE_LOCATION \
+              android.permission.READ_CONTACTS; do
+              if grep -Fq "$forbidden_permission" /tmp/apk-permissions.txt; then
+                echo "Built APK unexpectedly requests forbidden permission: $forbidden_permission"
+                exit 1
+              fi
+            done
+
+            if [ "$SIGNED_RELEASE" = "true" ]; then
+              if ! grep -Fq 'android.permission.REQUEST_INSTALL_PACKAGES' /tmp/apk-permissions.txt; then
+                echo "Release APK is missing the permission required for verified in-app APK installation."
+                exit 1
+              fi
+            elif grep -Fq 'android.permission.REQUEST_INSTALL_PACKAGES' /tmp/apk-permissions.txt; then
+              echo "Development APK must not request package-install permission."
+              exit 1
+            fi
           fi
 
           "$APKSIGNER" verify --verbose --print-certs "$APK"

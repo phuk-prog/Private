@@ -30,6 +30,12 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  test('bootstrap preserves a successful pre-database unlock for the app shell', () {
+    final source=File('lib/app/bootstrap.dart').readAsStringSync();
+    expect(source,contains('initiallyUnlocked: _databaseOpenedInitiallyUnlocked'));
+    expect(source,isNot(contains('initiallyUnlocked: false,\n    );')));
+  });
+
   testWidgets('completed onboarding opens Calendar and marks usable startup', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390,844));
     final dir=Directory.systemTemp.createTempSync('money_calendar_empty_shell_');

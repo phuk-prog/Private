@@ -205,6 +205,11 @@ void main() {
 
     final portable='${dir.path}${Platform.pathSeparator}banking-portable.sqlite';
     await store.exportPortableCopy(portable,'correct horse battery staple');
+    final preview=store.inspectBackupCounts(
+      portable,
+      passphrase:'correct horse battery staple',
+    );
+    expect(preview['banking_accounts'],1);
 
     final copy=sqlite3.open(portable,mode:OpenMode.readOnly);
     copy.execute("PRAGMA key='correct horse battery staple'");

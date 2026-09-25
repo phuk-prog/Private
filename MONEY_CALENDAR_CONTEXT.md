@@ -448,4 +448,17 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
   - restore preview reports bank-linked accounts and explicitly warns that bank access/consent is not restored.
 - Internal encrypted Safety Backups may contain an exact encrypted database snapshot, but **every restore** still sanitizes live banking state before the restored app becomes usable.
 - No live Moneyhub/API networking, provider tokens, Supabase/Render backend calls, Android INTERNET permission or bank credentials have been added yet.
-- Android CI run **#253** verified static analysis, the full unit/widget test suite, APK build, signing-key cleanup and artifact upload for this milestone.
+- Android CI run **#257** verified static analysis, the full unit/widget test suite, APK build, signing-key cleanup and artifact upload for this milestone.
+
+
+### Final connected-banking foundation regression review (25 Sep 2026)
+- Whole-branch review explicitly re-verified the five highest-risk cases:
+  1. a later same-day booked transaction is applied after a bank correction rather than disappearing behind the anchor;
+  2. pending -> booked transition creates exactly one canonical actual and removes temporary pending state;
+  3. unknown/untrusted provider balance types remain informational and cannot auto-correct;
+  4. disconnecting one connection correctly handles multiple accounts on that connection without changing unrelated connections/accounts;
+  5. a real schema-v2 backup restores into schema v3 with durable bank history preserved but no authenticated/live banking state.
+- Banking operational table DDL is regression-tested to exclude access/refresh tokens, client secrets, passwords, sort codes, account numbers and bank PIN fields.
+- Financial-data reset now clears pending bank transactions, sync batches and connection lifecycle state as well as the finance ledger.
+- Duplicate lifecycle-status test coverage was removed.
+- Final code-bearing verification: GitHub Actions run **#257**, conclusion **success**.

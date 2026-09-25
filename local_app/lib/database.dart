@@ -861,6 +861,9 @@ class LocalDatabase {
       db.execute('DELETE FROM debt_balance_anchors');
       db.execute('DELETE FROM debts');
       db.execute('DELETE FROM payment_occurrences');
+      db.execute('DELETE FROM bank_pending_transactions');
+      db.execute('DELETE FROM bank_sync_batches');
+      db.execute('DELETE FROM bank_connection_states');
       db.execute('DELETE FROM balance_reconciliations');
       db.execute('DELETE FROM balance_account_entries');
       db.execute('DELETE FROM balance_accounts');

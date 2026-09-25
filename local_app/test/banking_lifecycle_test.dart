@@ -101,6 +101,16 @@ void main(){
     expect(BankRetryPolicy.nextDelay(20),const Duration(hours:6));
   });
 
+  test('bank connection status copy never implies access after disconnect', (){
+    expect(bankConnectionStatusLabel('active'),'Connected');
+    expect(bankConnectionStatusLabel('expiring_soon'),'Renewal needed soon');
+    expect(bankConnectionStatusLabel('reauth_required'),'Reconnect required');
+    expect(bankConnectionStatusLabel('expired'),'Consent expired');
+    expect(bankConnectionStatusLabel('disconnected'),'Disconnected');
+    expect(bankConnectionStatusLabel('error'),'Sync unavailable');
+    expect(bankConnectionStatusLabel('unexpected'),'Status unavailable');
+  });
+
   test('unsafe error detail is not persisted as an error code', (){
     store.upsertBankConnectionState(const BankConnectionState(
       connectionRef:'conn-1',

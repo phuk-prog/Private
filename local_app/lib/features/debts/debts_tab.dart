@@ -32,26 +32,40 @@ class _DebtsTabState extends State<_DebtsTab>{
 
   void editDebt(Debt d){
     name.text=d.name;
-    total.text=(d.originalBalanceCents/100).toStringAsFixed(2);
-    payment.text=(d.defaultPaymentCents/100).toStringAsFixed(2);
+    total.text=formatFinancialAmount(d.originalBalanceCents);
+    payment.text=formatFinancialAmount(d.defaultPaymentCents);
     setState((){frequency=d.paymentFrequency;first=d.paymentStartDate;editingId=d.id;});
   }
 
   void saveDebt(){
-    final t=double.tryParse(total.text),p=double.tryParse(payment.text);
-    if(name.text.trim().isEmpty||t==null||p==null||t<=0||p<=0){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter a debt name, total owed and a default payment greater than zero.')));
+    if(name.text.trim().isEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter a debt name.')));
       return;
     }
+    final totalResult=parseFinancialAmount(total.text,allowZero:false);
+    if(!totalResult.isValid){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+        financialInputErrorText(totalResult.error,fieldName:'Total owed'),
+      )));
+      return;
+    }
+    final paymentResult=parseFinancialAmount(payment.text,allowZero:false);
+    if(!paymentResult.isValid){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+        financialInputErrorText(paymentResult.error,fieldName:'Default payment'),
+      )));
+      return;
+    }
+    final t=totalResult.minorUnits!,p=paymentResult.minorUnits!;
     if(editingId==null){
-      widget.store.insertDebt(name.text.trim(),(t*100).round(),(p*100).round(),paymentFrequency:frequency,paymentStartDate:first);
+      widget.store.insertDebt(name.text.trim(),t,p,paymentFrequency:frequency,paymentStartDate:first);
     } else {
       final old=widget.store.debts().firstWhere((d)=>d.id==editingId);
       widget.store.updateDebt(Debt(
         id:old.id,
         name:name.text.trim(),
-        originalBalanceCents:(t*100).round(),
-        defaultPaymentCents:(p*100).round(),
+        originalBalanceCents:t,
+        defaultPaymentCents:p,
         paymentFrequency:frequency,
         paymentStartDate:first,
         customEvery:old.customEvery,

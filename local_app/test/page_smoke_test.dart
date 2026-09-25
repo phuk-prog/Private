@@ -67,6 +67,23 @@ void main() {
     expect(find.text('Closing balance'), findsOneWidget);
   });
 
+  testWidgets('calendar zoom controls change and restore the view scale', (tester) async {
+    await launch(tester);
+
+    expect(find.byTooltip('Zoom in'), findsOneWidget);
+    expect(find.byTooltip('Zoom out'), findsOneWidget);
+    expect(find.byTooltip('Today'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    expect(find.text('125%'), findsOneWidget);
+
+    await tester.tap(find.text('Fit'));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+  });
+
   testWidgets('recurring page renders its data-entry form', (tester) async {
     await launch(tester);
 

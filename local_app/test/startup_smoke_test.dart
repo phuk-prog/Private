@@ -6,7 +6,7 @@ import 'package:money_calendar/database.dart';
 import 'package:money_calendar/main.dart';
 
 void main() {
-  testWidgets('fresh 0.01 database starts with onboarding', (tester) async {
+  testWidgets('fresh database starts with onboarding', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390,844));
     final dir=Directory.systemTemp.createTempSync('money_calendar_onboarding_');
     final db=(await tester.runAsync<LocalDatabase>(

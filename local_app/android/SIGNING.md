@@ -1,8 +1,6 @@
 # Android release signing
 
-Money Calendar 0.01 is a fresh-install Android line. The first protected release
-signature used for 0.01 becomes the signing identity that future 0.02+ updates
-must keep.
+Money Calendar uses one permanent Android signing identity for the current 0.03 / build 3 release line and all future installable updates. Future releases must keep this same signing identity so signed APK updates can install in place without losing local app data.
 
 Signing material must never be committed to this repository.
 
@@ -13,11 +11,10 @@ GitHub Actions recognises these repository/environment secrets:
 - ANDROID_KEY_ALIAS
 - ANDROID_KEY_PASSWORD
 
-When all four are present, CI builds the protected signed release APK. When any
-are missing, CI deliberately produces an installable development/debug APK
-instead of inventing or committing a release key.
+When all four are present, CI builds the protected signed release APK. CI verifies the release signer against the pinned public certificate fingerprint before publishing an official artifact.
 
-Before treating an APK as a release, verify the workflow build information says
-Signing mode: protected-release-key and retain a secure offline backup of the
-release keystore and its credentials. Losing the release key prevents normal
-signed updates to the installed app.
+If any protected signing secret is unavailable, CI may produce a debug build for verification, but it must not publish that build as an official Money Calendar release.
+
+Before treating an APK as a release, verify the workflow build information reports the protected release signing identity and retain a secure offline backup of the release keystore and its credentials. Losing the release key prevents normal signed updates to the installed app.
+
+Visible release versioning advances together with Android versionCode: 0.03 uses build code 3, 0.04 uses build code 4, 0.05 uses build code 5, and so on.

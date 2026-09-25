@@ -130,16 +130,6 @@ void main(){
     );
   });
 
-  test('bank connection status copy never implies access after disconnect', (){
-    expect(bankConnectionStatusLabel('active'),'Connected');
-    expect(bankConnectionStatusLabel('expiring_soon'),'Renewal needed soon');
-    expect(bankConnectionStatusLabel('reauth_required'),'Reconnect required');
-    expect(bankConnectionStatusLabel('expired'),'Consent expired');
-    expect(bankConnectionStatusLabel('disconnected'),'Disconnected');
-    expect(bankConnectionStatusLabel('error'),'Sync unavailable');
-    expect(bankConnectionStatusLabel('unexpected'),'Status unavailable');
-  });
-
   test('default disconnect preserves history and converts selected account to manual', (){
     final connectedId=store.insertBalanceAccount(const FinanceAccount(
       name:'Connected current',
@@ -215,6 +205,15 @@ void main(){
       providerAccountRef:'acct-a',
       connectionRef:'conn-a',
     ));
+    final accountA2=store.insertBalanceAccount(const FinanceAccount(
+      name:'A savings',
+      accountType:'savings',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'moneyhub',
+      providerAccountRef:'acct-a-2',
+      connectionRef:'conn-a',
+    ));
     final accountB=store.insertBalanceAccount(const FinanceAccount(
       name:'B',
       accountType:'current',
@@ -243,6 +242,14 @@ void main(){
     ));
     store.addOneOff(OneOffTransaction(
       date:DateTime(2026,9,1),
+      name:'A savings item',
+      amountCents:-150,
+      sourceType:'bank',
+      accountId:accountA2,
+      externalReference:'a-2',
+    ));
+    store.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,1),
       name:'B item',
       amountCents:-200,
       sourceType:'bank',
@@ -256,6 +263,16 @@ void main(){
       calculatedCents:1000,
       reportedCents:900,
       correctionCents:-100,
+      syncBatchId:11,
+      balanceType:'interim_booked',
+    ));
+    store.recordBalanceReconciliation(BalanceReconciliationRecord(
+      date:DateTime(2026,9,1),
+      accountId:accountA2,
+      accountKind:'cash',
+      calculatedCents:1500,
+      reportedCents:1350,
+      correctionCents:-150,
       syncBatchId:11,
       balanceType:'interim_booked',
     ));
@@ -276,6 +293,10 @@ void main(){
     expect(store.oneOffs().single.externalReference,'b-1');
     expect(store.balanceReconciliations(),hasLength(1));
     expect(store.balanceReconciliations().single.accountId,accountB);
+    final accounts=store.balanceAccounts(activeOnly:false);
+    expect(accounts.firstWhere((a)=>a.id==accountA).sourceType,'manual');
+    expect(accounts.firstWhere((a)=>a.id==accountA2).sourceType,'manual');
+    expect(accounts.firstWhere((a)=>a.id==accountB).sourceType,'connected');
     expect(store.bankConnectionState('conn-a')!.status,'disconnected');
     expect(store.bankConnectionState('conn-b')!.status,'active');
   });

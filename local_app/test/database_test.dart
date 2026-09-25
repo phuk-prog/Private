@@ -855,6 +855,107 @@ void main() {
     expect(store.balanceAccounts().length,2);
   });
 
+
+  test('bank operational schema contains no credential columns', () {
+    final rows=store.db.select(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name IN "
+      "('bank_connection_states','bank_sync_batches','bank_pending_transactions')",
+    );
+    final ddl=rows.map((r)=>r['sql'].toString().toLowerCase()).join('\n');
+
+    for(final forbidden in const <String>[
+      'access_token',
+      'refresh_token',
+      'client_secret',
+      'password',
+      'sort_code',
+      'account_number',
+      'bank_pin',
+    ]){
+      expect(ddl, isNot(contains(forbidden)));
+    }
+  });
+
+  test('schema 2 backup restores into schema 3 without authenticated banking state', () async {
+    final sourcePath='${dir.path}${Platform.pathSeparator}schema2-restore.sqlite';
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    final accountId=source.insertBalanceAccount(const FinanceAccount(
+      name:'Legacy connected',
+      accountType:'current',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'moneyhub',
+      providerAccountRef:'legacy-acct',
+      connectionRef:'legacy-conn',
+    ));
+    source.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,1),
+      name:'Legacy booked history',
+      amountCents:-321,
+      sourceType:'bank',
+      accountId:accountId,
+      externalReference:'legacy-booked-1',
+    ));
+    source.addAnchor(BalanceAnchor(
+      date:DateTime(2026,9,1),
+      totalCents:123400,
+    ));
+    source.close();
+
+    final raw=sqlite3.open(sourcePath);
+    void dropColumnIfExists(String table,String column){
+      final columns=raw.select('PRAGMA table_info($table)')
+          .map((r)=>r['name'].toString())
+          .toSet();
+      if(columns.contains(column)){
+        raw.execute('ALTER TABLE $table DROP COLUMN $column');
+      }
+    }
+
+    raw.execute('DROP INDEX IF EXISTS idx_bank_pending_account');
+    raw.execute('DROP INDEX IF EXISTS idx_bank_sync_connection');
+    raw.execute('DROP TABLE IF EXISTS bank_pending_transactions');
+    raw.execute('DROP TABLE IF EXISTS bank_connection_states');
+    raw.execute('DROP TABLE IF EXISTS bank_sync_batches');
+    for(final item in const <(String,String)>[
+      ('one_off_transactions','provider_status'),
+      ('one_off_transactions','observed_at'),
+      ('one_off_transactions','provider_booked_at'),
+      ('one_off_transactions','sync_batch_id'),
+      ('balance_anchors','effective_at'),
+      ('balance_anchors','source_sync_batch_id'),
+      ('balance_account_entries','source_type'),
+      ('balance_account_entries','source_sync_batch_id'),
+      ('balance_reconciliations','effective_at'),
+      ('balance_reconciliations','observed_at'),
+      ('balance_reconciliations','sync_batch_id'),
+      ('balance_reconciliations','balance_type'),
+      ('balance_reconciliations','provider_key'),
+    ]){
+      dropColumnIfExists(item.$1,item.$2);
+    }
+    raw.execute('PRAGMA user_version = 2');
+    raw.dispose();
+
+    store.restoreFromBackup(sourcePath);
+
+    expect(store.schemaVersion,3);
+    expect(store.anchors().single.totalCents,123400);
+    expect(store.bankConnectionStates(),isEmpty);
+    expect(store.bankPendingTransactions(),isEmpty);
+    expect(
+      store.db.select('SELECT COUNT(*) AS n FROM bank_sync_batches').single['n'],
+      0,
+    );
+    final restored=store.balanceAccounts(activeOnly:false).single;
+    expect(restored.sourceType,'manual');
+    expect(restored.connectionRef,isNull);
+    expect(restored.providerKey,'moneyhub');
+    expect(restored.providerAccountRef,'legacy-acct');
+    expect(store.oneOffs().single.externalReference,'legacy-booked-1');
+    expect(store.oneOffs().single.sourceType,'bank');
+  });
+
   test('schema 2 database migrates to schema 3 without losing finance data', () async {
     final path=store.path;
     store.addAnchor(BalanceAnchor(date:DateTime(2026,9,1),totalCents:123400));

@@ -1,0 +1,64 @@
+name: One-time version-neutral database messages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/one-time-version-neutral-db-messages.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Replace only stale user-facing version labels
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path('local_app/lib/database.dart')
+          text = path.read_text(encoding='utf-8')
+          replacements = [
+              (
+                  'This database belongs to an older Money Calendar line. Version 0.01 starts with a clean database.',
+                  'This database belongs to an older Money Calendar line. This database format is not supported by the current app.',
+              ),
+              (
+                  'This backup is not from a supported Money Calendar 0.01 database format.',
+                  'This backup is not from a supported Money Calendar database format.',
+              ),
+              (
+                  'This is not a valid Money Calendar 0.01 backup.',
+                  'This is not a valid Money Calendar backup.',
+              ),
+          ]
+          for old, new in replacements:
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f'Expected exactly one occurrence of {old!r}, found {count}')
+              text = text.replace(old, new)
+          path.write_text(text, encoding='utf-8')
+          PY
+
+          git diff --check
+          test "$(git diff --name-only)" = "local_app/lib/database.dart"
+          test "$(git diff --numstat | wc -l)" -eq 1
+
+      - name: Commit the wording-only change
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add local_app/lib/database.dart
+          git diff --cached --check
+          git commit -m 'Make database compatibility messages version-neutral'
+          git push origin HEAD:main

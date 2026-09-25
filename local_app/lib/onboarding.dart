@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app/app_metadata.dart';
 import 'database.dart';
 import 'models.dart';
 import 'secure_auth.dart';
@@ -187,7 +188,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Money Calendar 0.01'),
+        title: Text('Money Calendar $appDisplayVersion'),
       ),
       body: SafeArea(
         child: Center(

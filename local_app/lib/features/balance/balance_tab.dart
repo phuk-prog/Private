@@ -242,6 +242,18 @@ class _ReconcileTabState extends State<_ReconcileTab>{
     final cash=widget.store.availableCashForDate(anchor.date);
     final liabilities=widget.store.liabilitiesForDate(anchor.date);
     final net=widget.store.netPositionForDate(anchor.date);
+    BalanceReconciliationRecord? bankRecord;
+    if(anchor.isBankCorrection){
+      for(final record in widget.store.balanceReconciliations().reversed){
+        if(!sameDay(record.date,anchor.date))continue;
+        if(anchor.sourceSyncBatchId!=null&&record.syncBatchId!=anchor.sourceSyncBatchId)continue;
+        if(anchor.sourceAccountId!=null&&
+            record.accountId!=null&&
+            record.accountId!=anchor.sourceAccountId)continue;
+        bankRecord=record;
+        break;
+      }
+    }
     await showDialog<void>(
       context:context,
       builder:(dialogContext)=>AlertDialog(
@@ -251,11 +263,34 @@ class _ReconcileTabState extends State<_ReconcileTab>{
             dense:true,
             leading:Icon(Icons.sync_alt_rounded),
             title:Text('Correction applied'),
-            subtitle:Text('Bank-reported cash replaced the calculated balance.'),
+            subtitle:Text('A verified booked bank balance replaced the calculated cash balance.'),
             trailing:Text(
               '${anchor.correctionCents!>0?'+':''}${_money(anchor.correctionCents)}',
               style:TextStyle(fontWeight:FontWeight.w900),
             ),
+          ),
+          if(bankRecord?.balanceType!=null)ListTile(
+            dense:true,
+            leading:Icon(Icons.verified_outlined),
+            title:Text('Bank balance type'),
+            subtitle:Text(
+              bankRecord!.balanceType=='interim_booked'
+                ?'Interim booked'
+                :bankRecord.balanceType=='closing_booked'
+                  ?'Closing booked'
+                  :bankRecord.balanceType!.replaceAll('_',' '),
+            ),
+          ),
+          if(bankRecord?.effectiveAt!=null||bankRecord?.observedAt!=null)ListTile(
+            dense:true,
+            leading:Icon(Icons.schedule_outlined),
+            title:Text('Balance timing'),
+            subtitle:Text([
+              if(bankRecord?.effectiveAt!=null)
+                'Effective ${_dateText(bankRecord!.effectiveAt!)} ${_timeText(bankRecord.effectiveAt!)}',
+              if(bankRecord?.observedAt!=null)
+                'Received ${_dateText(bankRecord!.observedAt!)} ${_timeText(bankRecord.observedAt!)}',
+            ].join(' • ')),
           ),
           if(entries.isEmpty)Text('No individual account details were stored for this older balance.'),
           for(final e in entries)ListTile(

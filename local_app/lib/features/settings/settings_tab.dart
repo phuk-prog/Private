@@ -806,6 +806,64 @@ Future<int?> _customAutomaticBackupDays() async {
     ]));
   }
 
+  Future<void> _showConnectedBanking() async {
+    final states=widget.store.bankConnectionStates();
+    final needsAction=states.any((state)=>
+      state.status=='expiring_soon'||
+      state.status=='reauth_required'||
+      state.status=='expired'||
+      state.status=='error'
+    );
+
+    await _showSettingsSection(
+      'Connected banking',
+      Column(mainAxisSize:MainAxisSize.min,children:[
+        const ListTile(
+          contentPadding:EdgeInsets.zero,
+          leading:Icon(Icons.info_outline),
+          title:Text('Read-only banking status'),
+          subtitle:Text(
+            'Booked transactions become actuals. Pending transactions stay temporary, '
+            'and only verified booked balances can correct Money Calendar automatically.',
+          ),
+          isThreeLine:true,
+        ),
+        for(final state in states)ListTile(
+          contentPadding:EdgeInsets.zero,
+          leading:Icon(
+            state.status=='active'
+              ?Icons.account_balance_rounded
+              :state.status=='disconnected'
+                ?Icons.link_off_rounded
+                :Icons.warning_amber_rounded,
+          ),
+          title:Text(state.providerKey=='moneyhub'?'Moneyhub':state.providerKey),
+          subtitle:Text([
+            bankConnectionStatusLabel(state.status),
+            if(state.lastSuccessfulSyncAt!=null)
+              'Last sync ${_dateText(state.lastSuccessfulSyncAt!)} ${_timeText(state.lastSuccessfulSyncAt!)}',
+            if(state.consentExpiresAt!=null)
+              'Consent until ${_dateText(state.consentExpiresAt!)}',
+          ].join(' • ')),
+          isThreeLine:state.lastSuccessfulSyncAt!=null||state.consentExpiresAt!=null,
+        ),
+        if(needsAction)const Padding(
+          padding:EdgeInsets.only(top:8),
+          child:ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:Icon(Icons.security_update_warning_outlined),
+            title:Text('Bank action may be required'),
+            subtitle:Text(
+              'Live reconnect controls will appear when the secure provider connection is enabled. '
+              'Your local financial history stays available in the meantime.',
+            ),
+            isThreeLine:true,
+          ),
+        ),
+      ]),
+    );
+  }
+
   Future<void> _showHelpAbout() async {
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
@@ -876,6 +934,18 @@ Future<int?> _customAutomaticBackupDays() async {
     final calendar='Daily totals • Low balance ${_money(widget.store.lowBalanceThresholdCents)} • ${_regionLabel(widget.store.region)}';
     final security='${widget.store.pinEnabled?'PIN on':'PIN off'} • ${widget.store.screenPrivacyEnabled?'Screen privacy':'Screen privacy off'}';
     final updates='0.01 • Android • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
+    final bankStates=widget.store.bankConnectionStates();
+    final bankNeedsAction=bankStates.any((state)=>
+      state.status=='expiring_soon'||
+      state.status=='reauth_required'||
+      state.status=='expired'||
+      state.status=='error'
+    );
+    final bankStatus=bankStates.isEmpty
+      ?''
+      :bankStates.length==1
+        ?'${bankStates.single.providerKey=='moneyhub'?'Moneyhub':bankStates.single.providerKey} • ${bankConnectionStatusLabel(bankStates.single.status)}'
+        :'${bankStates.length} saved connections • ${bankNeedsAction?'Action required':'Status available'}';
 
     return ListView(padding:EdgeInsets.fromLTRB(12,12,12,20),children:[
       Text('Settings',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w900)),
@@ -914,6 +984,16 @@ Future<int?> _customAutomaticBackupDays() async {
       _settingsButton(Icons.palette_outlined,'Appearance & display',appearance,_showAppearance),
       _settingsButton(Icons.calendar_month_outlined,'Calendar & planning',calendar,_showCalendarSettings),
       _settingsButton(Icons.security_outlined,'Security & privacy',security,_showSecuritySettings),
+      if(bankStates.isNotEmpty)
+        _settingsButton(
+          Icons.account_balance_outlined,
+          'Connected banking',
+          bankStatus,
+          _showConnectedBanking,
+          trailing:bankNeedsAction
+            ?Icon(Icons.warning_amber_rounded,color:colors.negative)
+            :null,
+        ),
       _settingsButton(
         Icons.cloud_upload_outlined,'Backup & sync',backupLabel,_showBackupSettings,
         trailing:backupDue?Icon(Icons.warning_amber_rounded,color:colors.negative):null,

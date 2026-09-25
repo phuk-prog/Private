@@ -15,6 +15,7 @@ import 'secure_auth.dart';
 import 'security.dart';
 import 'services/apk_update_verifier.dart';
 import 'services/app_lock_controller.dart';
+import 'services/banking_lifecycle.dart';
 import 'services/local_diagnostics.dart';
 import 'services/screen_privacy.dart';
 

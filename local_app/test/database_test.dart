@@ -156,6 +156,13 @@ void main() {
 
 
   test('portable backup strips live banking operational state', () async {
+    store.close();
+    final encryptedPath='${dir.path}${Platform.pathSeparator}banking-live.sqlite';
+    final key=List.filled(64,'5').join();
+    store=await LocalDatabase.openAtPath(
+      encryptedPath,
+      encryptionHexKey:key,
+    );
     final accountId=store.insertBalanceAccount(const FinanceAccount(
       name:'Current',
       accountType:'current',
@@ -233,7 +240,11 @@ void main() {
 
   test('restore clears stale banking state and keeps bank history disconnected', () async {
     final sourcePath='${dir.path}${Platform.pathSeparator}restore-bank-source.sqlite';
-    final source=await LocalDatabase.openAtPath(sourcePath);
+    final sourceKey=List.filled(64,'6').join();
+    final source=await LocalDatabase.openAtPath(
+      sourcePath,
+      encryptionHexKey:sourceKey,
+    );
     final accountId=source.insertBalanceAccount(const FinanceAccount(
       name:'Current',
       accountType:'current',

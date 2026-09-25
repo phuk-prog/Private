@@ -56,6 +56,7 @@ jobs:
           test -f local_app/android/app/src/main/AndroidManifest.xml
           test -f local_app/android/app/build.gradle.kts
           test -f local_app/android/settings.gradle.kts
+          test -f local_app/pubspec.lock
           if grep -Rni 'android.permission.INTERNET' local_app/android; then
             echo "Android project must not request INTERNET permission."
             exit 1
@@ -79,11 +80,12 @@ jobs:
             exit 1
           fi
 
-      - name: Resolve exact build dependencies
+      - name: Resolve locked build dependencies
         working-directory: local_app
         run: |
           set -euo pipefail
-          flutter pub get
+          flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
           dart pub outdated --no-dependency-overrides || true
 
       - name: Static analysis

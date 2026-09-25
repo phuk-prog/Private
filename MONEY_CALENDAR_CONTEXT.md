@@ -12,6 +12,7 @@ This is the single current handoff document for Money Calendar. Historical branc
 - Flutter package version: `0.0.3+3`
 - Version source of truth for the UI: `local_app/lib/app/app_metadata.dart`
 - Android CI/build workflow: `.github/workflows/local-only-build.yml`
+- Flutter dependency resolution is pinned by the committed `local_app/pubspec.lock`; CI must use it without rewriting it.
 - Future installable releases advance together: **0.04/build 4, 0.05/build 5, 0.06/build 6, ...**
 - Obsolete branch labels may still exist remotely, but they are not development sources. Use `main` only.
 
@@ -144,6 +145,7 @@ These must not change silently.
 ## Build and release checks
 Before handing over an Android APK:
 - Re-check `main` head and current CI state.
+- The committed `local_app/pubspec.lock` must exist and CI must resolve dependencies with `flutter pub get --enforce-lockfile` without modifying it.
 - Flutter static analysis must pass.
 - Unit/widget tests must pass.
 - Android build must succeed.

@@ -180,7 +180,11 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/apk-signing.txt
           if [ "$SIGNED_RELEASE" = "true" ]; then
             EXPECTED_SIGNER_SHA256="f947892a5ae8d061f3b064f15af5c9db58ced07200a82dfad62586f3e25aeac7"
-            ACTUAL_SIGNER_SHA256=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/apk-signing.txt | head -1 | tr 'A-F' 'a-f')
+            ACTUAL_SIGNER_SHA256=$(sed -nE 's/^.*certificate SHA-256 digest: ([0-9A-Fa-f]+)$/\1/p' /tmp/apk-signing.txt | head -1 | tr 'A-F' 'a-f')
+            if [ -z "$ACTUAL_SIGNER_SHA256" ]; then
+              echo "Could not read the release APK signer SHA-256 digest from apksigner output."
+              exit 1
+            fi
             if [ "$ACTUAL_SIGNER_SHA256" != "$EXPECTED_SIGNER_SHA256" ]; then
               echo "Release APK was not signed by the permanent Money Calendar signing identity."
               echo "Expected: $EXPECTED_SIGNER_SHA256"

@@ -130,6 +130,16 @@ void main(){
     );
   });
 
+  test('bank connection status copy never implies access after disconnect', (){
+    expect(bankConnectionStatusLabel('active'),'Connected');
+    expect(bankConnectionStatusLabel('expiring_soon'),'Renewal needed soon');
+    expect(bankConnectionStatusLabel('reauth_required'),'Reconnect required');
+    expect(bankConnectionStatusLabel('expired'),'Consent expired');
+    expect(bankConnectionStatusLabel('disconnected'),'Disconnected');
+    expect(bankConnectionStatusLabel('error'),'Sync unavailable');
+    expect(bankConnectionStatusLabel('unexpected'),'Status unavailable');
+  });
+
   test('default disconnect preserves history and converts selected account to manual', (){
     final connectedId=store.insertBalanceAccount(const FinanceAccount(
       name:'Connected current',

@@ -11,6 +11,25 @@ class BankRetryPolicy {
   }
 }
 
+String bankConnectionStatusLabel(String status) {
+  switch(status){
+    case 'active':
+      return 'Connected';
+    case 'expiring_soon':
+      return 'Renewal needed soon';
+    case 'reauth_required':
+      return 'Reconnect required';
+    case 'expired':
+      return 'Consent expired';
+    case 'disconnected':
+      return 'Disconnected';
+    case 'error':
+      return 'Sync unavailable';
+    default:
+      return 'Status unavailable';
+  }
+}
+
 String _safeBankErrorCode(String value) {
   final normalized=value.trim().toLowerCase();
   final safe=RegExp(r'^[a-z0-9][a-z0-9_.-]{0,63}$');

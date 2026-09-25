@@ -17,8 +17,8 @@ android {
         applicationId = "uk.local.moneycalendar.money_calendar"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
-        versionCode = 4
-        versionName = "0.04"
+        versionCode = 5
+        versionName = "0.05"
     }
 
     val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")

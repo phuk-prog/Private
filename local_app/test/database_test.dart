@@ -87,6 +87,49 @@ void main() {
     expect(store.verifyIntegrity(),'ok');
   });
 
+
+  test('reset financial data clears all banking operational state', () {
+    final accountId=store.insertBalanceAccount(const FinanceAccount(
+      name:'Current',
+      accountType:'current',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'moneyhub',
+      providerAccountRef:'acct-reset',
+      connectionRef:'conn-reset',
+    ));
+    store.upsertBankConnectionState(const BankConnectionState(
+      connectionRef:'conn-reset',
+      providerKey:'moneyhub',
+      status:'active',
+    ));
+    final batchId=store.createBankSyncBatch(BankSyncBatch(
+      providerKey:'moneyhub',
+      connectionRef:'conn-reset',
+      startedAt:DateTime.utc(2026,9,25,8),
+    ));
+    store.upsertBankPendingTransaction(BankPendingTransaction(
+      accountId:accountId,
+      externalReference:'pending-reset',
+      date:DateTime(2026,9,25),
+      name:'Pending reset',
+      amountCents:-100,
+      direction:'out',
+      observedAt:DateTime.utc(2026,9,25,8),
+      syncBatchId:batchId,
+    ));
+
+    store.clearFinancialData();
+
+    expect(store.balanceAccounts(activeOnly:false),isEmpty);
+    expect(store.bankConnectionStates(),isEmpty);
+    expect(store.bankPendingTransactions(),isEmpty);
+    expect(
+      store.db.select('SELECT COUNT(*) AS n FROM bank_sync_batches').single['n'],
+      0,
+    );
+  });
+
   test('screen privacy defaults on and can be changed', () {
     expect(store.screenPrivacyEnabled,true);
     store.setScreenPrivacyEnabled(false);

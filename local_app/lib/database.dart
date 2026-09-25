@@ -69,7 +69,7 @@ class LocalDatabase {
       } else if (version == 0) {
         throw StateError(
           'This database belongs to an older Money Calendar line. '
-          'Version 0.01 starts with a clean database.',
+          'This database format is not supported by the current app.',
         );
       } else if (version > currentDatabaseSchemaVersion) {
         throw StateError(
@@ -1464,7 +1464,7 @@ class LocalDatabase {
       final version=(restoreDb.select('PRAGMA user_version').first['user_version'] as int?)??0;
       if(version<1||version>currentDatabaseSchemaVersion){
         throw const FormatException(
-          'This backup is not from a supported Money Calendar 0.01 database format.',
+          'This backup is not from a supported Money Calendar database format.',
         );
       }
 
@@ -1618,7 +1618,7 @@ class LocalDatabase {
       final tables=source.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'].toString()).toSet();
       const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments','sync_metadata'};
       final version=(source.select('PRAGMA user_version').first['user_version'] as int?)??0;
-      if(version<1||version>currentDatabaseSchemaVersion||!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar 0.01 backup.');
+      if(version<1||version>currentDatabaseSchemaVersion||!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar backup.');
       int count(String table)=>(source.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
       var bankingAccounts=0;
       if(tables.contains('balance_accounts')){

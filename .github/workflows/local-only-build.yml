@@ -118,7 +118,7 @@ jobs:
             SIGNED_RELEASE=true
             SIGNING_MODE="protected-release-key"
           else
-            echo "Protected release-signing secrets are not configured; building an installable development APK."
+            echo "Protected release-signing secrets are not configured; building a CI-only debug APK. No installable release artifact will be published."
             flutter build apk --debug
             APK="build/app/outputs/flutter-apk/app-debug.apk"
             SIGNING_MODE="development-debug-key"
@@ -198,10 +198,18 @@ jobs:
         if: always()
         run: rm -f /tmp/money-calendar-release.jks
 
-      - name: Upload Android 0.02 build 2 artifact
+      - name: Explain CI-only debug build
+        if: steps.build.outputs.signed_release != 'true'
+        shell: bash
+        run: |
+          echo "No installable Money Calendar release artifact was published."
+          echo "Configure the protected Android signing secrets to produce update-compatible release APKs."
+
+      - name: Upload Android 0.02 build 2 release artifact
+        if: steps.build.outputs.signed_release == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: money-calendar-android-0.02-build2
+          name: money-calendar-android-0.02-build2-release
           path: |
             local_app/${{ steps.build.outputs.apk }}
             local_app/build/release-info/build-info.txt

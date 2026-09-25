@@ -170,22 +170,34 @@ class _RecurringTabState extends State<_RecurringTab> {
         SizedBox(height:8),
         TextField(controller:amount,keyboardType:TextInputType.numberWithOptions(decimal:true,signed:false),decoration:InputDecoration(labelText:'Amount $_currencySymbol',helperText:'Enter a positive amount. Money Calendar applies ${direction=='in'?'+':'−'} automatically.'),onChanged:(_)=>setState((){})),
         SizedBox(height:8),
-        Row(children:[
-          Expanded(child:DropdownButtonFormField<String>(
+        LayoutBuilder(builder:(context,constraints){
+          Widget categoryField()=>DropdownButtonFormField<String>(
             value:category,
-            decoration:InputDecoration(labelText:'Category'),
-            items:[for(final c in categories)DropdownMenuItem(value:c,child:Text(c))],
-            onChanged:(v)=>setState(()=>category=v!),
-          )),
-          SizedBox(width:8),
-          Expanded(child:DropdownButtonFormField<String>(
-            value:iconKey,
-            decoration:InputDecoration(labelText:'Icon'),
             isExpanded:true,
+            decoration:InputDecoration(labelText:'Category'),
+            items:[for(final c in categories)DropdownMenuItem(value:c,child:Text(c,maxLines:1,overflow:TextOverflow.ellipsis))],
+            onChanged:(v)=>setState(()=>category=v!),
+          );
+          Widget iconField()=>DropdownButtonFormField<String>(
+            value:iconKey,
+            isExpanded:true,
+            decoration:InputDecoration(labelText:'Icon'),
             items:[for(final e in icons.entries)DropdownMenuItem(value:e.key,child:Text(e.value,maxLines:1,overflow:TextOverflow.ellipsis))],
             onChanged:(v)=>setState(()=>iconKey=v!),
-          )),
-        ]),
+          );
+          if(constraints.maxWidth<430){
+            return Column(children:[
+              categoryField(),
+              SizedBox(height:8),
+              iconField(),
+            ]);
+          }
+          return Row(children:[
+            Expanded(child:categoryField()),
+            SizedBox(width:8),
+            Expanded(child:iconField()),
+          ]);
+        }),
         SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:InputDecoration(labelText:'Repeat'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
         if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
         if(frequency!='monthly')OutlinedButton.icon(onPressed:pickStart,icon:Icon(Icons.calendar_today),label:Text(startDate==null?'Choose known / first payment date':'First payment: ${_dateText(startDate!)}')),
@@ -193,7 +205,7 @@ class _RecurringTabState extends State<_RecurringTab> {
           SizedBox(height:8),
           Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'Every'),onChanged:(_)=>setState((){}))),SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])
         ],
-        SizedBox(height:8),DropdownButtonFormField<String>(value:rule,decoration:InputDecoration(labelText:'Working-day rule',helperText:direction=='in'?'Default: previous working day':'Default: next working day'),items:const[
+        SizedBox(height:8),DropdownButtonFormField<String>(value:rule,isExpanded:true,decoration:InputDecoration(labelText:'Working-day rule',helperText:direction=='in'?'Default: previous working day':'Default: next working day'),items:const[
           DropdownMenuItem(value:'exact',child:Text('Exact date')),DropdownMenuItem(value:'next_working_day',child:Text('Next working day')),DropdownMenuItem(value:'previous_working_day',child:Text('Previous working day')),DropdownMenuItem(value:'first_working_day',child:Text('First working day')),DropdownMenuItem(value:'last_working_day',child:Text('Last working day'))
         ],onChanged:(v)=>setState(()=>rule=v!)),
         OutlinedButton.icon(onPressed:pickEnd,icon:Icon(Icons.event_busy),label:Text(endDate==null?'Optional end date':'Ends: ${_dateText(endDate!)}')),

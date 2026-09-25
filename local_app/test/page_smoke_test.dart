@@ -50,12 +50,19 @@ void main() {
 
     expect(find.text('Calendar'), findsWidgets);
     expect(find.text('Opening balance'), findsOneWidget);
+
+    final calendarScroll=find.byType(Scrollable).hitTestable().first;
+    await tester.scrollUntilVisible(
+      find.text('Low balance threshold'),
+      350,
+      scrollable: calendarScroll,
+    );
     expect(find.text('Low balance threshold'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Closing balance'),
-      400,
-      scrollable: find.byType(Scrollable).first,
+      350,
+      scrollable: calendarScroll,
     );
     expect(find.text('Closing balance'), findsOneWidget);
   });
@@ -81,7 +88,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Add payment'),
       350,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: find.byType(Scrollable).hitTestable().first,
     );
     expect(find.text('Add payment'), findsOneWidget);
   });
@@ -116,9 +123,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Appearance & display'), findsOneWidget);
-    expect(find.text('Security & privacy'), findsOneWidget);
-    expect(find.text('Backup & sync'), findsOneWidget);
-    expect(find.text('Updates'), findsOneWidget);
-    expect(find.text('Data & history'), findsOneWidget);
+    final settingsScroll=find.byType(Scrollable).hitTestable().first;
+    for(final label in const[
+      'Security & privacy',
+      'Backup & sync',
+      'Updates',
+      'Data & history',
+    ]){
+      await tester.scrollUntilVisible(
+        find.text(label),
+        300,
+        scrollable:settingsScroll,
+      );
+      expect(find.text(label),findsOneWidget);
+    }
   });
 }

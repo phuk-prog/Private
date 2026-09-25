@@ -3,6 +3,19 @@ import 'dart:math';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
+import 'database.dart';
+import 'security.dart';
+
+class SecureVerifierResolution {
+  final Map<String,String>? verifier;
+  final bool migrated;
+
+  const SecureVerifierResolution({
+    required this.verifier,
+    required this.migrated,
+  });
+}
+
 class SecureAuth {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static final LocalAuthentication _auth = LocalAuthentication();
@@ -27,6 +40,47 @@ class SecureAuth {
     if(hash==null||salt==null||hash.isEmpty||salt.isEmpty)return null;
     final algorithm=await _storage.read(key:_algorithmKey);
     return {'hash':hash,'salt':salt,'algorithm':algorithm??'sha256-v0'};
+  }
+
+  static Future<SecureVerifierResolution> ensureVerifierForDatabase(
+    LocalDatabase store,
+  ) async {
+    final current=await readVerifier();
+
+    if(!store.pinEnabled){
+      if(current!=null)await clearVerifier();
+      return const SecureVerifierResolution(verifier:null,migrated:false);
+    }
+
+    if(current!=null){
+      if(store.pinHash!=null||store.pinSalt!=null){
+        store.migrateLegacyPinToSecureStorage();
+      }
+      return SecureVerifierResolution(verifier:current,migrated:false);
+    }
+
+    final legacyHash=store.pinHash?.trim();
+    final legacySalt=store.pinSalt?.trim();
+    if(legacyHash!=null&&legacyHash.isNotEmpty&&legacySalt!=null&&legacySalt.isNotEmpty){
+      await saveVerifier(
+        legacyHash,
+        legacySalt,
+        PinSecurity.legacyAlgorithm,
+      );
+      store.migrateLegacyPinToSecureStorage();
+      return SecureVerifierResolution(
+        verifier:<String,String>{
+          'hash':legacyHash,
+          'salt':legacySalt,
+          'algorithm':PinSecurity.legacyAlgorithm,
+        },
+        migrated:true,
+      );
+    }
+
+    throw StateError(
+      'PIN lock is enabled but its secure verifier is unavailable.',
+    );
   }
 
   static Future<void> clearVerifier() async {

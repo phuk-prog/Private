@@ -12,6 +12,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
   String? error;
   bool loading = true;
   bool needsPreDatabaseUnlock = false;
+  bool _databaseOpenedInitiallyUnlocked = false;
   String? secureHash;
   String? secureSalt;
   String? secureAlgorithm;
@@ -65,6 +66,25 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     try {
       final key = await SecureAuth.databaseHexKey();
       final db = await LocalDatabase.open(encryptionHexKey: key);
+      final verifierResolution =
+          await SecureAuth.ensureVerifierForDatabase(db);
+
+      if (!initiallyUnlocked && verifierResolution.verifier != null) {
+        final verifier = verifierResolution.verifier!;
+        db.close();
+        if (!mounted) return;
+        setState(() {
+          secureHash = verifier['hash'];
+          secureSalt = verifier['salt'];
+          secureAlgorithm =
+              verifier['algorithm'] ?? PinSecurity.currentAlgorithm;
+          needsPreDatabaseUnlock = true;
+          _databaseOpenedInitiallyUnlocked = false;
+          loading = false;
+        });
+        return;
+      }
+
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
       if (!mounted) {
         db.close();
@@ -72,6 +92,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       }
       setState(() {
         store = db;
+        _databaseOpenedInitiallyUnlocked = initiallyUnlocked;
         loading = false;
       });
     } catch (e, stack) {
@@ -164,7 +185,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
 
     return MoneyCalendarApp(
       store: store!,
-      initiallyUnlocked: false,
+      initiallyUnlocked: _databaseOpenedInitiallyUnlocked,
     );
   }
 }

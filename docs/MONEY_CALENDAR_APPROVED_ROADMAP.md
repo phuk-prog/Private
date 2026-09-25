@@ -1,0 +1,291 @@
+# Money Calendar — Approved Product Roadmap
+
+Date: 2026-09-25
+
+This document records product and architecture decisions approved during the full Money Calendar audit. It is a planning source, not a claim that every item below is already implemented. GitHub `main` and `MONEY_CALENDAR_CONTEXT.md` remain the current-state sources of truth.
+
+## Principles
+
+- Preserve privacy, financial correctness, recoverability and offline-first operation.
+- The encrypted local database remains authoritative.
+- No ads, analytics, telemetry or hidden remote services.
+- Financial behaviour must not change silently.
+- Destructive or migration-sensitive changes require preview, validation, backup/rollback and tests.
+- Accessibility overrides decorative theme choices.
+
+## Calendar
+
+- Keep Calendar as the primary screen and preserve visible end-of-day totals in every day cell.
+- Add pinch zoom/pan with accessible +/-/Fit/Reset controls, sane limits and optional remembered zoom.
+- Normal view still shows the full seven-day week; zoom progressively reveals event names, amounts, markers and counts.
+- Future/projected days receive subtle visual distinction without reducing readability.
+- Today/recenter returns to the current month, centers today and briefly highlights it.
+- Do not add a separate “next low balance” jump control.
+- Add optional Calendar account filtering; default is all available cash.
+- Add compact optional Safe-to-spend display.
+- Add small event indicators in normal full-month view.
+- Long-press day actions: Money out, Money in, Balance check, Open day.
+- Day breakdown shows deterministic running balance after every event and makes every event actionable with source/account context.
+- Forecast gets an interactive scrubber with exact date/balance, threshold/balance-check markers, payday-cycle range and direct What-if entry.
+- Activity groups by day with Money in, Money out and Net, plus quick filters for Money in/out, Recurring, Debt, Balance corrections and later Transfers.
+
+## Recurring payments
+
+- Separate recurring dashboard/list from Add/Edit; Add is a dedicated page and tapping an item opens its detail/editor.
+- Group recurring items into Due soon, Later, Paused and Ended, optionally collapsible, with next date.
+- Show monthly income/outgoing/net summary using the same finance engine.
+- Support Fixed versus Estimated amounts; estimated values remain forecast-only until actual occurrence is confirmed.
+- Optional local reminders/notice periods for charges, renewals and cancellation windows; off by default.
+- Per-occurrence exceptions: skip, change amount or move date without breaking the rule.
+- Optional account assignment; Unassigned remains valid.
+
+## Balance and accounts
+
+- Per-account “Include in Calendar available cash”; defaults depend on account type and savings are configurable.
+- Long-term assets move to Net Worth rather than Calendar cash.
+- Balance checks prefill latest known values and distinguish freshly confirmed versus carried-forward values.
+- Complete balance checks store provenance for confirmed and carried values.
+- Per-account reconciliation status: Up to date, Needs checking, Difference found.
+- Distinguish manual verification from verified connected-bank reconciliation.
+- Optional per-account low-balance thresholds with a global default/inheritance model.
+
+## Debts
+
+- Separate debt dashboard from Add/Edit; tapping a debt opens detail.
+- Dashboard summary: total outstanding, regular payments due this month, extras this month and overall reduction.
+- Factual sort views: balance, APR, smallest balance, next payment and projected payoff; do not prescribe a strategy.
+- Show original -> current -> paid and payoff timing where calculable.
+- Add optional APR/interest/fees modeling. Blank APR means clearly labelled principal-only projection.
+- Actual lender balance corrections remain authoritative.
+- Support promotional interest periods with expiry reminders.
+- Support variable minimum-payment rules with transparent caps/overrides.
+- Extra-payment scenario comparisons show payoff/interest/cost effects but do not change real data until Apply.
+
+## Appearance and accessibility settings
+
+- Keep 16 structurally distinct presets.
+- True live preview for preset, colour, brightness, density, text, borders and related controls; permanent change only on Apply.
+- Cancel restores exact previous state.
+- Restore preset defaults affects visual settings only.
+- No restart where Flutter can safely apply changes live.
+- Favourite presets and recently used presets stay local.
+- Per-preset custom overrides are reversible.
+- Optional automatic light/dark preset switching by system or user schedule.
+- Accessibility overrides theme decoration.
+- Group Appearance controls under Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility.
+- Move currency/date configuration out of Appearance.
+- Enforce accessible touch target floors, system text scaling, contrast, focus/keyboard behaviour, screen-reader semantics and reduced motion/transparency.
+
+## Calendar and planning settings
+
+- Safe-to-spend defaults are conservative: include confirmed/expected regular income and known commitments; exclude uncertain incoming refunds/reimbursements/forecast money until received.
+- Advanced users may explicitly choose limited overrides.
+- Default planning period can be Calendar month or Payday cycle.
+- Payday cycle requires the user to select the recurring income that defines payday; never guess.
+
+## Security and privacy
+
+- Re-authenticate before changing/disabling PIN, biometric settings or sensitive recovery/security settings.
+- Separate privacy-screen timing from app-lock timing.
+- Optional Hide amounts/privacy viewing mode with temporary biometric/PIN reveal.
+- Do not add failed-PIN automatic data wipe.
+- Keep financial data, authentication state, keys and private records on-device where practical.
+
+## Backups and sync
+
+- Optional Automatic Recovery Backup to user-selected storage through the system picker, off by default and encrypted.
+- Change-aware automatic Recovery Backups with a maximum interval; manual backup always remains available.
+- Validate backup creation by reopening, integrity/semantic checks and checksums.
+- Show backup health and last verified Recovery Backup.
+- Keep explicit versioned encryption profile with backward restore compatibility.
+- Same-WiFi sync remains optional and local-first.
+- Pair by QR/one-time code with per-device cryptographic identity.
+- Foreground-only automatic sync on open/resume plus Sync now; no persistent background service.
+- Optional “both devices must be unlocked” requirement.
+- Incoming sync creates a Safety Backup first.
+- Use record/delta sync rather than database replacement.
+- Conflicts require review rather than silent overwrite.
+- PIN/biometric/keys/backup locations/permissions remain device-local.
+- Provide paired-device status and Forget device.
+
+## Updates
+
+- Before installation show version/build, notes, migration impact, signer, compatibility and verified pre-update backup.
+- Stable and Test channels are strictly separated; Stable is default, Test is explicit opt-in and never silently selected.
+- Auto-check/preparation may occur where supported but installation always requires user confirmation.
+- Package identity, signer and build/version checks remain mandatory.
+
+## Data, history and undo
+
+- Import Centre defaults to merge/reconcile. Full replacement is limited to migration/restore workflows.
+- Manage & Reset supports selective categories with previews/counts.
+- Reset all requires re-authentication and verified Safety Backup.
+- Build a full History & Undo Centre.
+- Safe actions may be undone; structurally risky actions are recorded but use compensating changes rather than deleting audit history.
+- Shared financial form controls use exact money parsing, inline validation and no silent value correction.
+- Save/Apply stays disabled until required fields are valid.
+- Consistent unsaved-change protection across editors.
+- Substantial forms may use encrypted local drafts; drafts never become financial records until explicitly saved.
+- Ordinary edits use clear Undo where safe; destructive actions use impact preview, explicit confirmation, re-authentication where appropriate and verified Safety Backup.
+
+## Help, diagnostics and health
+
+- Local App Health covers database integrity/relationships, backup health, secure storage, schema/migrations, signer, local errors, storage and permissions/configuration.
+- Keep diagnostics privacy-safe, local and manually exported only.
+- Add searchable Offline Help Centre with contextual links.
+
+## Connected banking
+
+- Pending outgoings reduce Safe-to-spend immediately; pending incoming money does not increase it until booked.
+- Pending data remains provisional/noncanonical.
+- High-confidence unambiguous reconciliation may happen automatically; ambiguous items go to Review Inbox.
+- Per-account balance reconciliation mode: Review first (default) or Automatic.
+- Only trusted booked-balance types may auto-correct.
+- Connected banking stays read-only initially and never stores bank passwords/PINs.
+
+## Savings goals and planning reserves
+
+- Savings goals/sinking funds are virtual earmarks of existing cash, not fake accounts or duplicate money.
+- Earmarks reduce unreserved/Safe-to-spend but do not change underlying account balances.
+- Internal transfers remain neutral.
+- Optional target amount/date and planned contribution schedule.
+- Future contributions are forecast commitments, not actual spending until confirmed.
+- Projected cash shortfalls are shown explicitly; never silently reduce/reorder contributions.
+- Variable-spending reserves are planning cushions, not transactions.
+- Actual matching spend consumes the reserve rather than adding on top.
+- Unused reserve returns to unreserved/Safe-to-spend by default; optional per-reserve rollover.
+
+## Transfers, review and categorisation
+
+- Own-account transfer detection is a suggestion, never a silent reclassification.
+- Manual transfers create atomic linked records.
+- Transfers are neutral for income/spending.
+- Credit-card purchase is spending; later card payment is a cash-to-liability transfer and must not count as spending twice.
+- Add Transaction Review Inbox for ambiguous/unmatched items.
+- Add local deterministic categorisation/rules engine; rules are only created/confirmed deliberately by the user.
+- No cloud AI categorisation.
+- Split transactions must preserve the original total exactly and maintain transfer/debt semantics.
+
+## Reports and watchlists
+
+- Historical reports use actual transactions by default.
+- Planned values are an explicit overlay/compare mode.
+- Transfers, balance corrections and cash-to-liability payments are excluded from spending.
+- Strict Actual versus Planned labelling.
+- Watchlists monitor categories, merchants, tags, accounts or custom groups and may optionally alert at thresholds.
+- Watchlists do not block spending or silently alter Safe-to-spend.
+- Support calendar month, payday cycle and custom ranges with comparable equivalent prior periods.
+- Partial periods are clearly labelled incomplete.
+- Favourite report views may be saved locally.
+
+## Refunds and reimbursements
+
+- Track Expected, Partially received, Received, Overdue and Cancelled.
+- Expected amount/date appear in Forecast.
+- Expected incoming money does not increase Safe-to-spend until actually received.
+- Incoming matches may complete an expected item automatically only when unambiguous; otherwise use Review Inbox.
+
+## Net Worth
+
+- Separate Net Worth page.
+- Manual categories include property, vehicle, pension/investment, valuables, other assets and non-Calendar liabilities.
+- Net Worth values never enter Calendar available cash unless represented separately as a real cash account.
+- Store dated manual valuation history.
+- No automatic market-price fetching by default.
+- Existing debts/liabilities link by reference rather than duplication.
+- Selling/revaluing an asset never creates Calendar cash automatically.
+
+## Multi-currency
+
+- Per-account/per-transaction explicit ISO currency code.
+- One base/reporting currency.
+- Default Calendar projections stay isolated by currency; converted consolidated view is separate.
+- Original amount/currency remain authoritative.
+- Cross-currency transfers store both actual amounts, explicit fee and effective historical rate; transfer itself remains neutral and fee is an expense.
+- Maintain dated non-destructive FX history; never rewrite originals.
+- Missing historical rate is shown as unavailable/estimated; never silently use today’s rate.
+- Manual FX rates work offline; future online FX is opt-in only.
+
+## What-if scenarios
+
+- Saved scenarios store hypothetical deltas/assumptions rather than cloned financial databases.
+- Recalculate scenarios against current real data.
+- If underlying data changed, flag it and identify relevant changes before comparison.
+- Applying a scenario is previewed, selective and atomic.
+- Create verified Safety Backup before real application where appropriate.
+- Failed validation leaves all real data unchanged.
+- Scenario mode is persistent and unmistakable across affected views.
+- Hypothetical data never triggers real notifications, reconciliation, review queues or automatic actions.
+- Provide clear Save, Discard and Apply actions.
+
+## Import Centre and reconciliation
+
+- Every import creates a traceable import batch with source type, import time, mapping, destination account, record counts and non-sensitive provenance.
+- Import batch is the rollback/undo unit.
+- If imported records were later edited/linked, show consequences before rollback rather than blindly deleting.
+- Automatically skip only high-confidence deterministic duplicates.
+- Similar-looking records are Possible duplicates and require review.
+- Reusable import profiles are allowed.
+- Source-format changes force revalidation and a fresh preview.
+- Preview shows new records, duplicates, possible matches, errors and reconciliation effects.
+- Add CSV, OFX/QFX and CAMT support where feasible, alongside legacy Excel migration.
+
+## Notes, tags, attachments and search
+
+- Add universal notes and tags where useful.
+- Add app-wide local search across transactions, recurring items, debts, accounts, settings and later scenarios/goals.
+- Optional receipt/file attachments are encrypted locally by default.
+- Any cloud attachment storage is a separate opt-in requiring on-device encryption and explicit approval.
+
+## Navigation and global actions
+
+- Keep five primary navigation destinations: Calendar, Recurring, Balance, Debts, Settings.
+- Add app-wide Quick Add adapted to each layout: Money out/in, Balance check, Recurring, Debt/payment, Transfer and later relevant actions.
+- Add app-wide search/direct jump.
+- Preserve exact originating context where practical when navigating back: month/day, zoom/pan, filters, search and scroll.
+- Android Back follows navigation history; manual tab switching does not create endless history.
+
+## Alerts and notifications
+
+- Add local-only opt-in notifications; off by default.
+- Request notification permission only when the user enables reminders.
+- No cloud push or analytics.
+- Avoid exact-alarm privilege unless genuinely needed.
+- Generic private lock-screen text is default; detailed content is opt-in.
+- Central in-app Alerts Centre for bills, cancellation windows, promo expiries, backup problems, consent/reconciliation and similar items.
+- Alerts can be dismissed/snoozed/handled without deleting financial records.
+- Alerts remain visible in-app even if OS notifications are disabled.
+
+## Onboarding
+
+- First choice: Start fresh / Restore Recovery Backup / Import or migrate existing data.
+- Restore happens before recreating device-specific PIN/biometric settings.
+- Initial account setup supports multiple cash/current/savings accounts with balance/date/Calendar inclusion and can be skipped.
+- Keep onboarding short and adaptive; move advanced education into contextual tips and Offline Help.
+
+## Household sharing
+
+- Sharing is optional and uses explicit shared subsets rather than whole-database sharing.
+- Users deliberately choose which accounts, transactions, goals or household records are shared.
+- PINs, biometrics, encryption keys, private accounts, backups, personal notes and device settings remain private.
+- Each member/device has its own cryptographic identity.
+- Shared data is end-to-end encrypted.
+- Adding/removing a member requires explicit confirmation.
+- Revocation stops future access but cannot guarantee erasure of data already legitimately synced to another member’s device.
+
+## Reliability and performance
+
+- Design explicit empty/loading/error/offline/recovery states.
+- Preserve full manual/offline functionality when optional network features fail.
+- Performance work must cover large transaction histories, long forecasts, zoomable Calendar rendering and large imports.
+- Use background/isolate work where appropriate without allowing finance-state races.
+- Add regression tests for finance invariants, migrations, backup/restore, import rollback, accessibility-critical widgets and critical install/update/recovery workflows.
+
+## Delivery order
+
+1. Safety/data foundation: lockfile and supply-chain checks, shared validation, history/undo infrastructure, backup guarantees and migration scaffolding.
+2. Core financial model: account inclusion, transfers, reconciliation, currency foundations, debt interest rules, goals/reserves/refunds and Safe-to-spend.
+3. Core UI: Calendar, Recurring, Balance, Debts, navigation/search/Quick Add, Appearance and accessibility.
+4. Data workflows: Import Centre, Review Inbox, rules/splits/tags/notes, reports/watchlists, scenarios and Net Worth.
+5. Recovery/integration: enhanced backups, update flow, Alerts Centre/local notifications and same-WiFi sync.
+6. Privacy-sensitive expansion: encrypted attachments, live connected banking and household sharing, each with explicit opt-in and security review.

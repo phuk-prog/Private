@@ -286,7 +286,7 @@ void main(){
     expect(store.oneOffs().length,1);
   });
 
-  test('cash correction uses the app-wide threshold and records the difference', (){
+  test('cash correction uses trusted booked balance and app-wide threshold', (){
     final accountId=addConnectedCash();
     store.setBankBalanceCorrectionThresholdCents(500);
     final date=DateTime(2026,9,24);
@@ -294,41 +294,106 @@ void main(){
     final below=banking.reconcileCashSnapshot(
       date:date,
       calculatedAvailableCashCents:100000,
-      completeEntries:[
-        BalanceAccountEntry(
-          accountId:accountId,
-          date:date,
-          accountType:'current',
-          accountName:'Current',
-          accountKind:'cash',
-          amountCents:100400,
+      balances:[
+        BankBalanceSnapshotEntry(
+          entry:BalanceAccountEntry(
+            accountId:accountId,
+            date:date,
+            accountType:'current',
+            accountName:'Current',
+            accountKind:'cash',
+            amountCents:100400,
+          ),
+          balanceType:'InterimBooked',
         ),
       ],
+      syncBatchId:4,
+      observedAt:DateTime.utc(2026,9,24,9),
     );
     expect(below.applied,false);
+    expect(below.trustedBalanceType,true);
     expect(store.anchors(),isEmpty);
 
+    final effective=DateTime.utc(2026,9,24,10,30);
+    final observed=DateTime.utc(2026,9,24,10,35);
     final applied=banking.reconcileCashSnapshot(
       date:date,
       calculatedAvailableCashCents:100000,
-      completeEntries:[
-        BalanceAccountEntry(
-          accountId:accountId,
-          date:date,
-          accountType:'current',
-          accountName:'Current',
-          accountKind:'cash',
-          amountCents:100600,
+      balances:[
+        BankBalanceSnapshotEntry(
+          entry:BalanceAccountEntry(
+            accountId:accountId,
+            date:date,
+            accountType:'current',
+            accountName:'Current',
+            accountKind:'cash',
+            amountCents:100600,
+          ),
+          balanceType:'InterimBooked',
         ),
       ],
+      syncBatchId:5,
+      effectiveAt:effective,
+      observedAt:observed,
     );
     expect(applied.applied,true);
+    expect(applied.trustedBalanceType,true);
     expect(applied.correctionCents,600);
     final anchor=store.anchors().single;
     expect(anchor.totalCents,100600);
     expect(anchor.sourceType,'bank');
     expect(anchor.correctionCents,600);
-    expect(store.balanceReconciliations().single.correctionCents,600);
+    expect(anchor.sourceSyncBatchId,5);
+    expect(anchor.effectiveAt,effective);
+    final record=store.balanceReconciliations().single;
+    expect(record.correctionCents,600);
+    expect(record.balanceType,'interim_booked');
+    expect(record.syncBatchId,5);
+    expect(record.effectiveAt,effective);
+    expect(record.observedAt,observed);
+  });
+
+  test('available balance is informational and never auto-corrects', (){
+    final accountId=addConnectedCash();
+    final date=DateTime(2026,9,24);
+
+    final result=banking.reconcileCashSnapshot(
+      date:date,
+      calculatedAvailableCashCents:100000,
+      balances:[
+        BankBalanceSnapshotEntry(
+          entry:BalanceAccountEntry(
+            accountId:accountId,
+            date:date,
+            accountType:'current',
+            accountName:'Current',
+            accountKind:'cash',
+            amountCents:95000,
+          ),
+          balanceType:'Available',
+        ),
+      ],
+      syncBatchId:6,
+      observedAt:DateTime.utc(2026,9,24,11),
+    );
+
+    expect(result.applied,false);
+    expect(result.trustedBalanceType,false);
+    expect(store.anchors(),isEmpty);
+    final record=store.balanceReconciliations().single;
+    expect(record.applied,false);
+    expect(record.balanceType,'available');
+    expect(record.syncBatchId,6);
+  });
+
+  test('booked-only balance type normalization is conservative', (){
+    expect(isTrustedBookedBalanceType('InterimBooked'),true);
+    expect(isTrustedBookedBalanceType('interim booked'),true);
+    expect(isTrustedBookedBalanceType('ClosingBooked'),true);
+    expect(isTrustedBookedBalanceType('Available'),false);
+    expect(isTrustedBookedBalanceType('Expected'),false);
+    expect(isTrustedBookedBalanceType('OpeningBooked'),false);
+    expect(isTrustedBookedBalanceType('unknown-new-type'),false);
   });
 
   test('liability correction updates linked debt without changing calendar cash', (){
@@ -355,6 +420,10 @@ void main(){
       date:DateTime(2026,9,24),
       calculatedOwedCents:80000,
       reportedOwedCents:82500,
+      balanceType:'ClosingBooked',
+      syncBatchId:7,
+      effectiveAt:DateTime.utc(2026,9,24,18),
+      observedAt:DateTime.utc(2026,9,24,18,5),
     );
 
     expect(result.applied,true);
@@ -364,5 +433,7 @@ void main(){
     final record=store.balanceReconciliations().single;
     expect(record.accountKind,'liability');
     expect(record.correctionCents,2500);
+    expect(record.balanceType,'closing_booked');
+    expect(record.syncBatchId,7);
   });
 }

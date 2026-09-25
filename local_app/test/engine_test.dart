@@ -239,6 +239,147 @@ void main() {
     expect(forecast.upcoming.any((e)=>e.kind=='balance_anchor'&&sameDay(e.date,DateTime(2026,9,24))),true);
   });
 
+
+  test('later sync-batch bank transaction applies after same-day bank anchor', () {
+    final balance=balanceAtEndOfDay(
+      target:DateTime(2026,9,24),
+      anchors:[
+        BalanceAnchor(
+          date:DateTime(2026,9,24),
+          totalCents:100000,
+          sourceType:'bank',
+          sourceSyncBatchId:10,
+        ),
+      ],
+      recurring:const[],
+      oneOffs:[
+        OneOffTransaction(
+          date:DateTime(2026,9,24),
+          name:'Already reflected',
+          amountCents:-1000,
+          sourceType:'bank',
+          syncBatchId:10,
+        ),
+        OneOffTransaction(
+          date:DateTime(2026,9,24),
+          name:'Later booked',
+          amountCents:-500,
+          sourceType:'bank',
+          syncBatchId:11,
+        ),
+      ],
+      debts:const[],
+      holidays:const{},
+    );
+
+    expect(balance,99500);
+  });
+
+  test('provider booked timestamp takes precedence over sync batch ordering', () {
+    final anchorTime=DateTime.utc(2026,9,24,12);
+    final balance=balanceAtEndOfDay(
+      target:DateTime(2026,9,24),
+      anchors:[
+        BalanceAnchor(
+          date:DateTime(2026,9,24),
+          totalCents:100000,
+          sourceType:'bank',
+          effectiveAt:anchorTime,
+          sourceSyncBatchId:10,
+        ),
+      ],
+      recurring:const[],
+      oneOffs:[
+        OneOffTransaction(
+          date:DateTime(2026,9,24),
+          name:'Earlier booked',
+          amountCents:-1000,
+          sourceType:'bank',
+          providerBookedAt:DateTime.utc(2026,9,24,11,55),
+          syncBatchId:11,
+        ),
+        OneOffTransaction(
+          date:DateTime(2026,9,24),
+          name:'Later booked',
+          amountCents:-700,
+          sourceType:'bank',
+          providerBookedAt:DateTime.utc(2026,9,24,12,5),
+          syncBatchId:10,
+        ),
+      ],
+      debts:const[],
+      holidays:const{},
+    );
+
+    expect(balance,99300);
+  });
+
+  test('manual same-day anchor retains date-only reset behavior', () {
+    final balance=balanceAtEndOfDay(
+      target:DateTime(2026,9,24),
+      anchors:[
+        BalanceAnchor(date:DateTime(2026,9,24),totalCents:100000),
+      ],
+      recurring:const[],
+      oneOffs:[
+        OneOffTransaction(
+          date:DateTime(2026,9,24),
+          name:'Same day manual item',
+          amountCents:-500,
+        ),
+      ],
+      debts:const[],
+      holidays:const{},
+    );
+
+    expect(balance,100000);
+  });
+
+  test('forecast applies later same-day bank movement after bank correction', () {
+    final forecast=projectForecast(
+      start:DateTime(2026,9,24),
+      end:DateTime(2026,9,24),
+      thresholdCents:0,
+      anchors:[
+        BalanceAnchor(
+          date:DateTime(2026,9,23),
+          totalCents:105000,
+        ),
+        BalanceAnchor(
+          date:DateTime(2026,9,24),
+          totalCents:100000,
+          sourceType:'bank',
+          sourceSyncBatchId:10,
+        ),
+      ],
+      recurring:const[],
+      oneOffs:[
+        OneOffTransaction(
+          date:DateTime(2026,9,24),
+          name:'Reflected',
+          amountCents:-5000,
+          sourceType:'bank',
+          syncBatchId:10,
+        ),
+        OneOffTransaction(
+          date:DateTime(2026,9,24),
+          name:'After correction',
+          amountCents:-800,
+          sourceType:'bank',
+          syncBatchId:11,
+        ),
+      ],
+      debts:const[],
+      holidays:const{},
+    );
+
+    expect(forecast.closingBalanceCents,99200);
+    expect(
+      forecast.days.single.events.where((x)=>x.name=='After correction').single.amountCents,
+      -800,
+    );
+  });
+
   test('forecast month range uses the requested rolling period', () {
     expect(forecastEndForMonths(DateTime(2026,9,22),1),DateTime(2026,10,21));
     expect(forecastEndForMonths(DateTime(2026,9,22),3),DateTime(2026,12,21));

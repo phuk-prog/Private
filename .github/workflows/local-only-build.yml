@@ -72,6 +72,12 @@ jobs:
             echo "Disallowed network/telemetry/remote-service code detected."
             exit 1
           fi
+          if ! grep -Fq 'versionName = "0.02"' local_app/android/app/build.gradle.kts \
+             || ! grep -Fq "const String appDisplayVersion = '0.02';" local_app/lib/app/app_metadata.dart \
+             || ! grep -Fq 'version: 0.0.2+2' local_app/pubspec.yaml; then
+            echo "App version declarations are out of sync."
+            exit 1
+          fi
 
       - name: Resolve exact build dependencies
         working-directory: local_app
@@ -129,7 +135,7 @@ jobs:
           "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/apk-badging.txt
           grep -q "versionCode='2'" /tmp/apk-badging.txt
-          grep -q "versionName='0.01'" /tmp/apk-badging.txt
+          grep -q "versionName='0.02'" /tmp/apk-badging.txt
 
           if [ -x "$APKANALYZER" ]; then
             "$APKANALYZER" manifest permissions "$APK" | tee /tmp/apk-permissions.txt
@@ -172,7 +178,7 @@ jobs:
 
           mkdir -p build/release-info
           {
-            echo "Money Calendar 0.01"
+            echo "Money Calendar 0.02"
             echo "Android build code: 2"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: $SIGNING_MODE"
@@ -192,10 +198,10 @@ jobs:
         if: always()
         run: rm -f /tmp/money-calendar-release.jks
 
-      - name: Upload Android 0.01 build 2 artifact
+      - name: Upload Android 0.02 build 2 artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: money-calendar-android-0.01-build2
+          name: money-calendar-android-0.02-build2
           path: |
             local_app/${{ steps.build.outputs.apk }}
             local_app/build/release-info/build-info.txt

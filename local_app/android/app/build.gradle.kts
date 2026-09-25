@@ -18,7 +18,7 @@ android {
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = 2
-        versionName = "0.01"
+        versionName = "0.02"
     }
 
     val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")

@@ -462,3 +462,16 @@ The user approved a broad next-stage roadmap. Implement in safe, tested stages r
 - Financial-data reset now clears pending bank transactions, sync batches and connection lifecycle state as well as the finance ledger.
 - Duplicate lifecycle-status test coverage was removed.
 - Final code-bearing verification: GitHub Actions run **#257**, conclusion **success**.
+
+
+## Permanent Android signing identity (25 Sep 2026)
+- Approved permanent Android application identity remains `uk.local.moneycalendar.money_calendar`.
+- A dedicated RSA-4096 Money Calendar app-signing key was created for direct installs and future Google Play continuity.
+- Public signing certificate SHA-256 fingerprint: `F9:47:89:2A:5A:E8:D0:61:F3:B0:64:F1:5A:F5:C9:DB:58:CE:D0:72:00:A8:2D:FA:D6:25:86:F3:E2:5A:EA:C7`.
+- The private keystore and passwords must never be committed to source control. CI consumes them only through protected repository secrets.
+- CI verifies the release APK signer fingerprint against the pinned public fingerprint before publishing an artifact.
+- If protected signing secrets are unavailable, CI may run a debug build for verification but must not publish it as an installable Money Calendar release.
+- Protected-key release runs produce both an APK for direct installation and an AAB for future Play distribution.
+- Visible milestone versioning now advances with releases: 0.03 uses Android build code 3; subsequent installable releases must increment both the visible version and Android versionCode.
+- The first permanently signed direct-install build requires one uninstall/reinstall from the prior debug-signed line. After that, future APKs signed by this identity can update in place.
+- For future Google Play enrolment, transfer this existing app-signing identity into Play App Signing so direct-install and Play continuity are preserved; create a separate upload key at Play enrolment time.

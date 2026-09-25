@@ -72,9 +72,9 @@ jobs:
             echo "Disallowed network/telemetry/remote-service code detected."
             exit 1
           fi
-          if ! grep -Fq 'versionName = "0.02"' local_app/android/app/build.gradle.kts \
-             || ! grep -Fq "const String appDisplayVersion = '0.02';" local_app/lib/app/app_metadata.dart \
-             || ! grep -Fq 'version: 0.0.2+2' local_app/pubspec.yaml; then
+          if ! grep -Fq 'versionName = "0.03"' local_app/android/app/build.gradle.kts \
+             || ! grep -Fq "const String appDisplayVersion = '0.03';" local_app/lib/app/app_metadata.dart \
+             || ! grep -Fq 'version: 0.0.3+3' local_app/pubspec.yaml; then
             echo "App version declarations are out of sync."
             exit 1
           fi
@@ -114,7 +114,10 @@ jobs:
             echo "$ANDROID_KEYSTORE_B64" | base64 -d > /tmp/money-calendar-release.jks
             export ANDROID_KEYSTORE_PATH=/tmp/money-calendar-release.jks
             flutter build apk --release
+            flutter build appbundle --release
             APK="build/app/outputs/flutter-apk/app-release.apk"
+            AAB="build/app/outputs/bundle/release/app-release.aab"
+            test -f "$AAB"
             SIGNED_RELEASE=true
             SIGNING_MODE="protected-release-key"
           else
@@ -134,8 +137,8 @@ jobs:
 
           "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/apk-badging.txt
-          grep -q "versionCode='2'" /tmp/apk-badging.txt
-          grep -q "versionName='0.02'" /tmp/apk-badging.txt
+          grep -q "versionCode='3'" /tmp/apk-badging.txt
+          grep -q "versionName='0.03'" /tmp/apk-badging.txt
 
           if [ -x "$APKANALYZER" ]; then
             "$APKANALYZER" manifest permissions "$APK" | tee /tmp/apk-permissions.txt
@@ -174,12 +177,22 @@ jobs:
             fi
           fi
 
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/apk-signing.txt
+          if [ "$SIGNED_RELEASE" = "true" ]; then
+            EXPECTED_SIGNER_SHA256="f947892a5ae8d061f3b064f15af5c9db58ced07200a82dfad62586f3e25aeac7"
+            ACTUAL_SIGNER_SHA256=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/apk-signing.txt | head -1 | tr 'A-F' 'a-f')
+            if [ "$ACTUAL_SIGNER_SHA256" != "$EXPECTED_SIGNER_SHA256" ]; then
+              echo "Release APK was not signed by the permanent Money Calendar signing identity."
+              echo "Expected: $EXPECTED_SIGNER_SHA256"
+              echo "Actual:   $ACTUAL_SIGNER_SHA256"
+              exit 1
+            fi
+          fi
 
           mkdir -p build/release-info
           {
-            echo "Money Calendar 0.02"
-            echo "Android build code: 2"
+            echo "Money Calendar 0.03"
+            echo "Android build code: 3"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: $SIGNING_MODE"
             echo "APK SHA-256:"
@@ -192,6 +205,9 @@ jobs:
           cp pubspec.lock build/release-info/pubspec.lock
 
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          if [ "$SIGNED_RELEASE" = "true" ]; then
+            echo "aab=$AAB" >> "$GITHUB_OUTPUT"
+          fi
           echo "signed_release=$SIGNED_RELEASE" >> "$GITHUB_OUTPUT"
 
       - name: Remove temporary signing key
@@ -205,13 +221,15 @@ jobs:
           echo "No installable Money Calendar release artifact was published."
           echo "Configure the protected Android signing secrets to produce update-compatible release APKs."
 
-      - name: Upload Android 0.02 build 2 release artifact
+      - name: Upload Android 0.03 build 3 release artifact
         if: steps.build.outputs.signed_release == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: money-calendar-android-0.02-build2-release
+          name: money-calendar-android-0.03-build3-release
           path: |
             local_app/${{ steps.build.outputs.apk }}
+            local_app/${{ steps.build.outputs.aab }}
             local_app/build/release-info/build-info.txt
             local_app/build/release-info/pubspec.lock
+            docs/security/money-calendar-app-signing-certificate.pem
           if-no-files-found: error

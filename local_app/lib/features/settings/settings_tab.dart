@@ -370,8 +370,8 @@ class _SettingsTabState extends State<_SettingsTab>{
         title:const Text('Low balance threshold'),
         subtitle:Text('Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}'),
         trailing:TextButton(onPressed:()async{
-          final c=TextEditingController(text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2));
-          final v=await showDialog<double>(context:context,builder:(d)=>AlertDialog(
+          final c=TextEditingController(text:formatFinancialAmount(widget.store.lowBalanceThresholdCents));
+          final v=await showDialog<int>(context:context,builder:(d)=>AlertDialog(
             title:const Text('Low balance threshold'),
             content:TextField(
               controller:c,
@@ -380,12 +380,21 @@ class _SettingsTabState extends State<_SettingsTab>{
             ),
             actions:[
               TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),
-              FilledButton(onPressed:()=>Navigator.pop(d,double.tryParse(c.text.trim())),child:const Text('Save')),
+              FilledButton(onPressed:(){
+                final result=parseFinancialAmount(c.text,allowNegative:true);
+                if(!result.isValid){
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+                    financialInputErrorText(result.error,fieldName:'Low balance threshold'),
+                  )));
+                  return;
+                }
+                Navigator.pop(d,result.minorUnits);
+              },child:const Text('Save')),
             ],
           ));
           c.dispose();
           if(v!=null){
-            widget.store.setLowBalanceThresholdCents((v*100).round());
+            widget.store.setLowBalanceThresholdCents(v);
             widget.onChanged();
             if(mounted)setState((){});
           }
@@ -401,9 +410,9 @@ class _SettingsTabState extends State<_SettingsTab>{
         trailing:TextButton(
           onPressed:()async{
             final c=TextEditingController(
-              text:(widget.store.bankBalanceCorrectionThresholdCents/100).toStringAsFixed(2),
+              text:formatFinancialAmount(widget.store.bankBalanceCorrectionThresholdCents),
             );
-            final v=await showDialog<double>(
+            final v=await showDialog<int>(
               context:context,
               builder:(d)=>AlertDialog(
                 title:const Text('Bank balance correction threshold'),
@@ -417,13 +426,22 @@ class _SettingsTabState extends State<_SettingsTab>{
                 ),
                 actions:[
                   TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),
-                  FilledButton(onPressed:()=>Navigator.pop(d,double.tryParse(c.text.trim())),child:const Text('Save')),
+                  FilledButton(onPressed:(){
+                    final result=parseFinancialAmount(c.text);
+                    if(!result.isValid){
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+                        financialInputErrorText(result.error,fieldName:'Correction threshold'),
+                      )));
+                      return;
+                    }
+                    Navigator.pop(d,result.minorUnits);
+                  },child:const Text('Save')),
                 ],
               ),
             );
             c.dispose();
-            if(v!=null&&v>=0){
-              widget.store.setBankBalanceCorrectionThresholdCents((v*100).round());
+            if(v!=null){
+              widget.store.setBankBalanceCorrectionThresholdCents(v);
               if(mounted)setState((){});
             }
           },
@@ -1016,9 +1034,7 @@ String _timeText(DateTime d)=>'${d.hour.toString().padLeft(2,'0')}:${d.minute.to
 String _money(int? cents) {
   if (cents == null) return '${_currencySymbol}0.00';
   final sign = cents < 0 ? '-' : '';
-  final abs = cents.abs();
-  final value=(abs/100).toStringAsFixed(2);
-  final parts=value.split('.');
+  final parts=formatFinancialAmount(cents.abs()).split('.');
   final digits=parts[0];
   final grouped=digits.replaceAllMapped(RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),(m)=>',');
   return '$sign$_currencySymbol$grouped.${parts[1]}';

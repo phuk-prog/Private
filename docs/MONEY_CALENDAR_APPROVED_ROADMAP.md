@@ -74,7 +74,24 @@ This document records product and architecture decisions approved during the ful
 - Accessibility overrides theme decoration.
 - Group Appearance controls under Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility.
 - Move currency/date configuration out of Appearance.
-- Enforce accessible touch target floors, system text scaling, contrast, focus/keyboard behaviour, screen-reader semantics and reduced motion/transparency.
+- Enforce a minimum 48dp interactive touch-target floor where platform/layout constraints permit, plus system text scaling, contrast, focus/keyboard behaviour, screen-reader semantics and reduced motion/transparency.
+- Preserve the approved preset catalogue and structural intent:
+  - Ocean Tide — side navigation / glass / light.
+  - Sun Glow — bottom navigation / dashboard.
+  - Forest Cabin — dark side navigation / planner.
+  - Desert Ledger — top navigation / ledger.
+  - Sakura Pastel — side navigation / planner.
+  - Tropical Bento — top navigation / bento.
+  - Aurora Glass — dark side navigation / glass.
+  - Mountain Scenic — top navigation / minimal.
+  - Midnight Neon — dark floating navigation / dashboard.
+  - Coastal Breeze — wide rail / wide layout.
+  - Sunset Copper — drawer / insights.
+  - Garden Mint — floating navigation / bento.
+  - Arctic Blue — side navigation / calendar-first.
+  - Vintage Ledger — drawer / ledger.
+  - Lavender Mist — top navigation / summary-first.
+  - Slate Executive — dark wide rail / wide layout.
 
 ## Calendar and planning settings
 
@@ -82,6 +99,14 @@ This document records product and architecture decisions approved during the ful
 - Advanced users may explicitly choose limited overrides.
 - Default planning period can be Calendar month or Payday cycle.
 - Payday cycle requires the user to select the recurring income that defines payday; never guess.
+
+## Settings information architecture
+
+- Keep Settings as a lightweight category hub, but open substantial settings in full pages rather than cramped dialogs.
+- Approved categories: Appearance & Display; Calendar & Planning; Security & Privacy; Backup & Sync; Updates; Data & History; Help, Diagnostics & About; and Connected Banking when enabled.
+- Appearance subgroups: Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility.
+- Currency and date format belong outside Appearance.
+- Provide Restore preset defaults without resetting unrelated app or financial settings.
 
 ## Security and privacy
 
@@ -95,6 +120,7 @@ This document records product and architecture decisions approved during the ful
 
 - Optional Automatic Recovery Backup to user-selected storage through the system picker, off by default and encrypted.
 - Change-aware automatic Recovery Backups with a maximum interval; manual backup always remains available.
+- Keep retention bounded so automatic and safety snapshots cannot grow without limit; preserve enough verified restore points for practical recovery.
 - Validate backup creation by reopening, integrity/semantic checks and checksums.
 - Show backup health and last verified Recovery Backup.
 - Keep explicit versioned encryption profile with backward restore compatibility.
@@ -114,6 +140,7 @@ This document records product and architecture decisions approved during the ful
 - Stable and Test channels are strictly separated; Stable is default, Test is explicit opt-in and never silently selected.
 - Auto-check/preparation may occur where supported but installation always requires user confirmation.
 - Package identity, signer and build/version checks remain mandatory.
+- Google/Play developer registration remains deferred for now; do not make current development or update continuity depend on it.
 
 ## Data, history and undo
 
@@ -142,6 +169,7 @@ This document records product and architecture decisions approved during the ful
 - Per-account balance reconciliation mode: Review first (default) or Automatic.
 - Only trusted booked-balance types may auto-correct.
 - Connected banking stays read-only initially and never stores bank passwords/PINs.
+- Keep the banking abstraction provider-neutral; Moneyhub is the first planned provider direction, not a hard-coded architectural dependency.
 
 ## Savings goals and planning reserves
 
@@ -280,6 +308,27 @@ This document records product and architecture decisions approved during the ful
 - Performance work must cover large transaction histories, long forecasts, zoomable Calendar rendering and large imports.
 - Use background/isolate work where appropriate without allowing finance-state races.
 - Add regression tests for finance invariants, migrations, backup/restore, import rollback, accessibility-critical widgets and critical install/update/recovery workflows.
+
+## Known implementation findings to resolve during delivery
+
+These are observed implementation risks or inconsistencies, not new product promises.
+
+- Recurring-item delete Undo currently risks reconstructing the item with an incorrect start date; replace this with the approved History & Undo model.
+- Debt delete/Undo has a similar reconstruction-risk pattern and should use durable history/compensating actions.
+- Onboarding privacy-screen initial UI state and the persisted database default are inconsistent; make the default explicit and tested.
+- Some existing navigation text/buttons are below the approved accessibility size/touch-target floor; remediate across all presets.
+- The current app still relies on a single global currency symbol; multi-currency requires a real currency-aware money model and migration, not a formatting-only change.
+- Existing `other_asset` values are currently treated like cash; Net Worth migration must preserve data while preventing long-term assets from silently entering Calendar cash.
+- Transfer implementation must use linked two-sided records and idempotent bank/import matching to avoid duplicate cash movement.
+- Local notifications are not currently present. Before adding them, review the current maintained Flutter notification option, Android permission requirements and exact-alarm implications; request only the minimum permission.
+- Automatic Safety Backup currently has partial retention behaviour while other safety snapshots can accumulate; unify bounded retention without weakening recovery.
+- Recovery export currently reads the complete backup bytes into memory; use a safer streaming/bounded-memory approach for large backups where practical.
+- Backup verification should be strengthened to reopen, integrity-check, semantically validate and checksum created backups.
+- Android Storage Access Framework/system-picker access must remain scoped to user-selected files/folders and never become broad storage access.
+- Preserve sqlite3mc compatibility when refining encryption PRAGMA/profile configuration; migration/restore compatibility must be tested before changing it.
+- The `LOCAL` UI status indicator will need clearer semantics once optional banking or same-WiFi networking exists so it never falsely implies the entire app has no network-capable optional feature.
+- Fix the duplicated Recovery Backup help text/typo noted in current settings/help copy.
+- Reports, reconciliation and imports must use one source-of-truth transaction classification so transfers, balance corrections and liability payments are not inconsistently counted.
 
 ## Delivery order
 

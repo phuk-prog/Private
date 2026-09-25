@@ -50,8 +50,14 @@ void main() {
 
     expect(find.text('Calendar'), findsWidgets);
     expect(find.text('Opening balance'), findsOneWidget);
-    expect(find.text('Closing balance'), findsOneWidget);
     expect(find.text('Low balance threshold'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Closing balance'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Closing balance'), findsOneWidget);
   });
 
   testWidgets('recurring page renders its data-entry form', (tester) async {

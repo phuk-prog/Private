@@ -181,7 +181,8 @@ class _RecurringTabState extends State<_RecurringTab> {
           Expanded(child:DropdownButtonFormField<String>(
             value:iconKey,
             decoration:InputDecoration(labelText:'Icon'),
-            items:[for(final e in icons.entries)DropdownMenuItem(value:e.key,child:Row(children:[Icon(_paymentIcon(e.key),size:18),SizedBox(width:8),Flexible(child:Text(e.value,overflow:TextOverflow.ellipsis))]))],
+            isExpanded:true,
+            items:[for(final e in icons.entries)DropdownMenuItem(value:e.key,child:Text(e.value,maxLines:1,overflow:TextOverflow.ellipsis))],
             onChanged:(v)=>setState(()=>iconKey=v!),
           )),
         ]),

@@ -1332,7 +1332,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                   ?0.52
                   :layout.calendarStructure==MoneyCalendarStructure.planner
                       ?0.55
-                      :0.55),
+                      :0.53),
           crossAxisSpacing:4,
           mainAxisSpacing:4,
         ),

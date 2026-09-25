@@ -580,8 +580,8 @@ Future<int?> _customAutomaticBackupDays() async {
         leading:Icon(Icons.wifi_off_rounded),
         title:Text('Home Wi-Fi sync'),
         subtitle:Text(
-          'Not enabled in 0.01. The database carries conflict-safe record metadata '
-          'for a future local-only sync engine, but the app requests no network permission.',
+          'Not enabled in this build. The database carries conflict-safe record metadata '
+          'for the approved future local-only sync engine, but the app requests no network permission until that feature is implemented.',
         ),
         trailing:Chip(label:Text('OFF')),
       ),
@@ -684,10 +684,10 @@ Future<int?> _customAutomaticBackupDays() async {
 
   Future<void> _showUpdates() async {
     await _showSettingsSection('Updates',Column(mainAxisSize:MainAxisSize.min,children:[
-      const ListTile(
-        leading:Icon(Icons.verified_outlined),
-        title:Text('Money Calendar 0.01'),
-        subtitle:Text('Private Android development build.'),
+      ListTile(
+        leading:const Icon(Icons.verified_outlined),
+        title:Text('Money Calendar $appDisplayVersion'),
+        subtitle:const Text('Private Android development build.'),
       ),
       DropdownButtonFormField<String>(
         value:widget.store.updateChannel,
@@ -913,7 +913,7 @@ Future<int?> _customAutomaticBackupDays() async {
       ),
       ListTile(
         leading:Icon(Icons.info_outline),
-        title:Text('Money Calendar 0.01'),
+        title:Text('Money Calendar $appDisplayVersion'),
         subtitle:Text('Android • private local-first build'),
       ),
     ]));
@@ -938,7 +938,7 @@ Future<int?> _customAutomaticBackupDays() async {
     final appearance='${widget.store.themeMode[0].toUpperCase()}${widget.store.themeMode.substring(1)} • Brightness ${widget.store.brightnessLevel} • ${widget.store.textSize} text • ${widget.store.currencySymbol}';
     final calendar='Daily totals • Low balance ${_money(widget.store.lowBalanceThresholdCents)} • ${_regionLabel(widget.store.region)}';
     final security='${widget.store.pinEnabled?'PIN on':'PIN off'} • ${widget.store.screenPrivacyEnabled?'Screen privacy':'Screen privacy off'}';
-    final updates='0.01 • Android • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
+    final updates='$appDisplayVersion • Android • ${widget.store.updateChannel=='test'?'Test channel':'Stable channel'}';
     final bankStates=widget.store.bankConnectionStates();
     final bankNeedsAction=bankStates.any((state)=>
       state.status=='expiring_soon'||

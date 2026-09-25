@@ -32,6 +32,51 @@ class _CalendarTabState extends State<_CalendarTab> {
   String activityFilter='all';
   String activityCategory='All';
   String activityStatus='recorded';
+  final TransformationController _calendarTransform=TransformationController();
+  double _calendarScale=1.0;
+  bool _flashToday=false;
+  static const double _calendarMinScale=1.0;
+  static const double _calendarMaxScale=2.6;
+
+  @override
+  void dispose(){
+    _calendarTransform.dispose();
+    super.dispose();
+  }
+
+  void _setCalendarScale(double scale,{bool clearPan=true}){
+    final next=scale.clamp(_calendarMinScale,_calendarMaxScale).toDouble();
+    if(clearPan){
+      _calendarTransform.value=Matrix4.diagonal3Values(next,next,1);
+    }
+    if((_calendarScale-next).abs()>0.001&&mounted){
+      setState(()=>_calendarScale=next);
+    }
+  }
+
+  void _fitCalendar()=>_setCalendarScale(1);
+
+  void _resetCalendarView(){
+    _calendarTransform.value=Matrix4.identity();
+    setState((){
+      _calendarScale=1;
+      selectedDayDate=null;
+    });
+  }
+
+  void _goToToday(){
+    final today=day(DateTime.now());
+    _calendarTransform.value=Matrix4.identity();
+    setState((){
+      _calendarScale=1;
+      selectedDayDate=today;
+      _flashToday=true;
+    });
+    widget.onMonthChanged(DateTime(today.year,today.month,1));
+    Future<void>.delayed(const Duration(milliseconds:850),(){
+      if(mounted)setState(()=>_flashToday=false);
+    });
+  }
 
   DayProjection? _selectedDay(){
     if(selectedDayDate!=null){
@@ -1015,6 +1060,50 @@ class _CalendarTabState extends State<_CalendarTab> {
     );
   }
 
+  Future<void> _showDayQuickMenu(DayProjection d,{required bool wide}) async {
+    final action=await showModalBottomSheet<String>(
+      context:context,
+      showDragHandle:true,
+      builder:(sheetContext)=>SafeArea(child:Padding(
+        padding:const EdgeInsets.fromLTRB(12,0,12,16),
+        child:Column(mainAxisSize:MainAxisSize.min,children:[
+          ListTile(
+            leading:const CircleAvatar(child:Icon(Icons.north_east_rounded)),
+            title:const Text('Money out'),
+            subtitle:Text('One-off expense on ${_dateText(d.date)}'),
+            onTap:()=>Navigator.pop(sheetContext,'out'),
+          ),
+          ListTile(
+            leading:const CircleAvatar(child:Icon(Icons.south_west_rounded)),
+            title:const Text('Money in'),
+            subtitle:Text('One-off income on ${_dateText(d.date)}'),
+            onTap:()=>Navigator.pop(sheetContext,'in'),
+          ),
+          ListTile(
+            leading:const CircleAvatar(child:Icon(Icons.account_balance_wallet_rounded)),
+            title:const Text('Balance check'),
+            subtitle:Text('Set the real balance for ${_dateText(d.date)}'),
+            onTap:()=>Navigator.pop(sheetContext,'balance'),
+          ),
+          ListTile(
+            leading:const CircleAvatar(child:Icon(Icons.open_in_full_rounded)),
+            title:const Text('Open day'),
+            subtitle:const Text('View the full day breakdown'),
+            onTap:()=>Navigator.pop(sheetContext,'open'),
+          ),
+        ]),
+      )),
+    );
+    if(action=='in'||action=='out'){
+      await _showOneOffEditor(initialDate:d.date,initialDirection:action!);
+    }else if(action=='balance'){
+      widget.onBalanceCheckRequested(d.date);
+    }else if(action=='open'){
+      setState(()=>selectedDayDate=d.date);
+      if(!wide)await _showDayDialog(d);
+    }
+  }
+
   Future<void> _showAddMenu(DateTime date) async {
     final action=await showModalBottomSheet<String>(
       context:context,
@@ -1257,7 +1346,17 @@ class _CalendarTabState extends State<_CalendarTab> {
     const lowWarning=Color(0xFFF2C94C);
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
+    final todayDate=day(now);
     final currentMonth=selectedMonth.year==now.year&&selectedMonth.month==now.month;
+    final gridItemCount=(firstWeekday-1)+projection.days.length;
+    final gridRows=(gridItemCount/7).ceil();
+    final gridAspectRatio=wide
+        ?1.02
+        :(layout.calendarStructure==MoneyCalendarStructure.bento
+            ?0.52
+            :layout.calendarStructure==MoneyCalendarStructure.planner
+                ?0.55
+                :0.53);
     final content=ListView(padding:EdgeInsets.fromLTRB(10,10,10,86),children:[
       Container(
         padding:EdgeInsets.all(14),
@@ -1329,6 +1428,11 @@ class _CalendarTabState extends State<_CalendarTab> {
             icon:Icon(Icons.chevron_right,color:colors.muted),
             tooltip:'Next month',
           ),
+          IconButton(
+            onPressed:_goToToday,
+            icon:Icon(Icons.my_location_rounded,color:colors.secondary),
+            tooltip:'Today',
+          ),
           if(layout.addPlacement==MoneyAddPlacement.monthBar)
             IconButton.filledTonal(
               onPressed:()=>_showAddMenu(_defaultAddDate()),
@@ -1338,114 +1442,272 @@ class _CalendarTabState extends State<_CalendarTab> {
         ]),
       ),
       SizedBox(height:8),
-      Row(children:[
-        for(final x in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
-          Expanded(child:Padding(
-            padding:EdgeInsets.symmetric(vertical:7),
-            child:Text(x,textAlign:TextAlign.center,style:TextStyle(color:colors.muted,fontSize:10,fontWeight:FontWeight.w800)),
-          )),
-      ]),
-      GridView.builder(
-        shrinkWrap:true,
-        physics:NeverScrollableScrollPhysics(),
-        gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount:7,
-          childAspectRatio:wide
-              ?1.02
-              :(layout.calendarStructure==MoneyCalendarStructure.bento
-                  ?0.52
-                  :layout.calendarStructure==MoneyCalendarStructure.planner
-                      ?0.55
-                      :0.53),
-          crossAxisSpacing:4,
-          mainAxisSpacing:4,
+      Container(
+        padding:EdgeInsets.symmetric(horizontal:6,vertical:4),
+        decoration:BoxDecoration(
+          color:panelColor,
+          borderRadius:BorderRadius.circular(layout.radius.clamp(3.0,30.0).toDouble()),
+          border:Border.all(color:colors.border),
         ),
-        itemCount:(firstWeekday-1)+projection.days.length,
-        itemBuilder:(context,index){
-          if(index<firstWeekday-1)return SizedBox.shrink();
-          final d=projection.days[index-(firstWeekday-1)];
-          final today=sameDay(d.date,now);
-          final selected=selectedDayDate!=null&&sameDay(d.date,selectedDayDate!);
-          final low=d.lowBalance;
-          final movement=dayAdjustmentCents(d);
-          final hasAnchor=_anchorFor(d.date)!=null;
-          return InkWell(
-            borderRadius:BorderRadius.circular(cellRadius),
-            onTap:(){
-              setState(()=>selectedDayDate=d.date);
-              if(!wide)_showDayDialog(d);
-            },
-            child:Container(
-              padding:EdgeInsets.symmetric(horizontal:6,vertical:wide?6:5),
-              decoration:BoxDecoration(
-                color:low
-                    ?lowWarning.withValues(alpha:0.10)
-                    :selected
-                        ?colors.secondary.withValues(alpha:0.12)
-                        :panelColor,
-                borderRadius:BorderRadius.circular(cellRadius),
-                border:Border.all(
-                  color:today||selected?colors.secondary:(low?lowWarning:colors.border),
-                  width:today||selected?1.8:1,
-                ),
-                boxShadow:(today||selected)?[BoxShadow(color:colors.secondary.withValues(alpha:0.18),blurRadius:7)]:null,
-              ),
-              child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                Row(children:[
-                  Text('${d.date.day}',style:TextStyle(fontSize:wide?13:11,fontWeight:FontWeight.w900,color:colors.onSurface)),
-                  Spacer(),
-                  if(hasAnchor)Icon(Icons.tune_rounded,size:10,color:colors.secondary),
-                  if(low)...[SizedBox(width:3),Icon(Icons.circle,size:7,color:lowWarning)],
-                ]),
-                Spacer(),
-                Text('Change',style:TextStyle(fontSize:7,color:colors.muted,fontWeight:FontWeight.w700)),
-                Text(
-                  '${movement>=0?'+':''}${_money(movement)}',
-                  maxLines:1,
-                  overflow:TextOverflow.ellipsis,
-                  style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?colors.positive:colors.negative),
-                ),
-                SizedBox(height:wide?4:2),
-                Container(
-                  width:double.infinity,
-                  padding:EdgeInsets.symmetric(horizontal:wide?5:3,vertical:wide?4:2),
-                  decoration:BoxDecoration(
-                    color:layout.dayTotal,
-                    borderRadius:BorderRadius.circular(totalRadius),
-                  ),
-                  child:Column(
-                    crossAxisAlignment:CrossAxisAlignment.start,
-                    mainAxisSize:MainAxisSize.min,
-                    children:[
-                      Text(
-                        'EOD',
-                        style:TextStyle(
-                          fontSize:wide?7.5:6.5,
-                          height:1,
-                          color:Colors.white.withValues(alpha:0.78),
-                          fontWeight:FontWeight.w800,
-                        ),
-                      ),
-                      SizedBox(height:2),
-                      Text(
-                        _money(d.closingBalanceCents),
-                        maxLines:1,
-                        overflow:TextOverflow.ellipsis,
-                        style:TextStyle(
-                          fontSize:wide?10.5:8,
-                          height:1,
-                          fontWeight:FontWeight.w900,
-                          color:Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ]),
+        child:Row(children:[
+          IconButton(
+            tooltip:'Zoom out',
+            onPressed:_calendarScale<=_calendarMinScale+0.01
+                ?null
+                :()=>_setCalendarScale(_calendarScale-0.25),
+            icon:Icon(Icons.remove_rounded),
+          ),
+          SizedBox(
+            width:46,
+            child:Text(
+              '${(_calendarScale*100).round()}%',
+              textAlign:TextAlign.center,
+              style:TextStyle(fontSize:11,fontWeight:FontWeight.w900,color:colors.onSurface),
             ),
-          );
-        },
+          ),
+          IconButton(
+            tooltip:'Zoom in',
+            onPressed:_calendarScale>=_calendarMaxScale-0.01
+                ?null
+                :()=>_setCalendarScale(_calendarScale+0.25),
+            icon:Icon(Icons.add_rounded),
+          ),
+          Spacer(),
+          TextButton.icon(
+            onPressed:_fitCalendar,
+            icon:Icon(Icons.fit_screen_rounded,size:18),
+            label:Text('Fit'),
+          ),
+          TextButton.icon(
+            onPressed:_resetCalendarView,
+            icon:Icon(Icons.restart_alt_rounded,size:18),
+            label:Text('Reset'),
+          ),
+        ]),
       ),
+      SizedBox(height:6),
+      LayoutBuilder(builder:(context,constraints){
+        final available=(constraints.maxWidth-(6*4)).clamp(1.0,double.infinity).toDouble();
+        final cellWidth=available/7;
+        final gridHeight=(gridRows*(cellWidth/gridAspectRatio))+((gridRows-1)*4);
+        const weekdayHeight=34.0;
+        final viewportHeight=weekdayHeight+gridHeight;
+        return SizedBox(
+          height:viewportHeight,
+          child:ClipRect(
+            child:InteractiveViewer(
+              transformationController:_calendarTransform,
+              minScale:_calendarMinScale,
+              maxScale:_calendarMaxScale,
+              panEnabled:_calendarScale>1.01,
+              scaleEnabled:true,
+              constrained:false,
+              boundaryMargin:EdgeInsets.all(70),
+              onInteractionUpdate:(_){
+                final next=_calendarTransform.value.getMaxScaleOnAxis()
+                    .clamp(_calendarMinScale,_calendarMaxScale)
+                    .toDouble();
+                if((next-_calendarScale).abs()>0.02)setState(()=>_calendarScale=next);
+              },
+              onInteractionEnd:(_){
+                final next=_calendarTransform.value.getMaxScaleOnAxis()
+                    .clamp(_calendarMinScale,_calendarMaxScale)
+                    .toDouble();
+                if((next-_calendarScale).abs()>0.001)setState(()=>_calendarScale=next);
+              },
+              child:SizedBox(
+                width:constraints.maxWidth,
+                height:viewportHeight,
+                child:Column(children:[
+                  SizedBox(
+                    height:weekdayHeight,
+                    child:Row(children:[
+                      for(final x in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+                        Expanded(child:Center(child:Text(
+                          x,
+                          textAlign:TextAlign.center,
+                          style:TextStyle(color:colors.muted,fontSize:10,fontWeight:FontWeight.w800),
+                        ))),
+                    ]),
+                  ),
+                  SizedBox(
+                    height:gridHeight,
+                    child:GridView.builder(
+                      padding:EdgeInsets.zero,
+                      physics:NeverScrollableScrollPhysics(),
+                      gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount:7,
+                        childAspectRatio:gridAspectRatio,
+                        crossAxisSpacing:4,
+                        mainAxisSpacing:4,
+                      ),
+                      itemCount:gridItemCount,
+                      itemBuilder:(context,index){
+                        if(index<firstWeekday-1)return SizedBox.shrink();
+                        final d=projection.days[index-(firstWeekday-1)];
+                        final today=sameDay(d.date,todayDate);
+                        final future=d.date.isAfter(todayDate);
+                        final selected=selectedDayDate!=null&&sameDay(d.date,selectedDayDate!);
+                        final low=d.lowBalance;
+                        final movement=dayAdjustmentCents(d);
+                        final hasAnchor=_anchorFor(d.date)!=null;
+                        final events=d.events.where((e)=>e.kind!='balance_anchor').toList();
+                        final detailLimit=_calendarScale>=2.0?3:_calendarScale>=1.35?1:0;
+                        final shown=detailLimit==0
+                            ?const <MoneyEvent>[]
+                            :events.take(detailLimit).toList();
+                        final remaining=events.length-shown.length;
+                        final semantics=StringBuffer()
+                          ..write('${_dateText(d.date)}. End-of-day balance ${_money(d.closingBalanceCents)}.')
+                          ..write(' ${events.length} ${events.length==1?'event':'events'}.');
+                        if(low)semantics.write(' Below low balance threshold.');
+                        if(hasAnchor)semantics.write(' Balance check recorded.');
+                        return Semantics(
+                          container:true,
+                          button:true,
+                          selected:selected,
+                          label:semantics.toString(),
+                          child:InkWell(
+                            key:ValueKey('calendar-day-${d.date.year}-${d.date.month}-${d.date.day}'),
+                            borderRadius:BorderRadius.circular(cellRadius),
+                            onTap:(){
+                              setState(()=>selectedDayDate=d.date);
+                              if(!wide)_showDayDialog(d);
+                            },
+                            onLongPress:()=>_showDayQuickMenu(d,wide:wide),
+                            child:Container(
+                              padding:EdgeInsets.symmetric(horizontal:6,vertical:wide?6:5),
+                              decoration:BoxDecoration(
+                                color:low
+                                    ?lowWarning.withValues(alpha:0.10)
+                                    :today&&_flashToday
+                                        ?colors.secondary.withValues(alpha:0.22)
+                                        :selected
+                                            ?colors.secondary.withValues(alpha:0.12)
+                                            :future
+                                                ?colors.surfaceAlt.withValues(alpha:0.78)
+                                                :panelColor,
+                                borderRadius:BorderRadius.circular(cellRadius),
+                                border:Border.all(
+                                  color:today||selected?colors.secondary:(low?lowWarning:colors.border),
+                                  width:today||selected?1.8:1,
+                                ),
+                                boxShadow:(today||selected)?[BoxShadow(color:colors.secondary.withValues(alpha:0.18),blurRadius:7)]:null,
+                              ),
+                              child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                                Row(children:[
+                                  Text(
+                                    '${d.date.day}',
+                                    style:TextStyle(
+                                      fontSize:wide?13:11,
+                                      fontWeight:FontWeight.w900,
+                                      color:future&&!today?colors.muted:colors.onSurface,
+                                    ),
+                                  ),
+                                  Spacer(),
+                                  if(events.isNotEmpty)
+                                    Container(
+                                      padding:EdgeInsets.symmetric(horizontal:4,vertical:1),
+                                      decoration:BoxDecoration(
+                                        color:colors.primary.withValues(alpha:0.12),
+                                        borderRadius:BorderRadius.circular(10),
+                                      ),
+                                      child:Text(
+                                        '${events.length}',
+                                        style:TextStyle(fontSize:7,fontWeight:FontWeight.w900,color:colors.primary),
+                                      ),
+                                    ),
+                                  if(hasAnchor)...[
+                                    SizedBox(width:3),
+                                    Icon(Icons.tune_rounded,size:10,color:colors.secondary),
+                                  ],
+                                  if(low)...[SizedBox(width:3),Icon(Icons.circle,size:7,color:lowWarning)],
+                                ]),
+                                if(shown.isEmpty)...[
+                                  Spacer(),
+                                  Text('Change',style:TextStyle(fontSize:7,color:colors.muted,fontWeight:FontWeight.w700)),
+                                  Text(
+                                    '${movement>=0?'+':''}${_money(movement)}',
+                                    maxLines:1,
+                                    overflow:TextOverflow.ellipsis,
+                                    style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?colors.positive:colors.negative),
+                                  ),
+                                ]else ...[
+                                  SizedBox(height:3),
+                                  for(final e in shown)Padding(
+                                    padding:EdgeInsets.only(bottom:2),
+                                    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                                      Text(
+                                        e.name,
+                                        maxLines:1,
+                                        overflow:TextOverflow.ellipsis,
+                                        style:TextStyle(fontSize:7.5,fontWeight:FontWeight.w800,color:colors.onSurface),
+                                      ),
+                                      Text(
+                                        '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
+                                        maxLines:1,
+                                        overflow:TextOverflow.ellipsis,
+                                        style:TextStyle(
+                                          fontSize:7,
+                                          fontWeight:FontWeight.w800,
+                                          color:e.amountCents>=0?colors.positive:colors.negative,
+                                        ),
+                                      ),
+                                    ]),
+                                  ),
+                                  if(remaining>0)
+                                    Text('+$remaining more',style:TextStyle(fontSize:6.5,color:colors.muted,fontWeight:FontWeight.w700)),
+                                  Spacer(),
+                                ],
+                                SizedBox(height:wide?4:2),
+                                Container(
+                                  width:double.infinity,
+                                  padding:EdgeInsets.symmetric(horizontal:wide?5:3,vertical:wide?4:2),
+                                  decoration:BoxDecoration(
+                                    color:layout.dayTotal,
+                                    borderRadius:BorderRadius.circular(totalRadius),
+                                  ),
+                                  child:Column(
+                                    crossAxisAlignment:CrossAxisAlignment.start,
+                                    mainAxisSize:MainAxisSize.min,
+                                    children:[
+                                      Text(
+                                        'EOD',
+                                        style:TextStyle(
+                                          fontSize:wide?7.5:6.5,
+                                          height:1,
+                                          color:Colors.white.withValues(alpha:0.78),
+                                          fontWeight:FontWeight.w800,
+                                        ),
+                                      ),
+                                      SizedBox(height:2),
+                                      Text(
+                                        _money(d.closingBalanceCents),
+                                        maxLines:1,
+                                        overflow:TextOverflow.ellipsis,
+                                        style:TextStyle(
+                                          fontSize:wide?10.5:8,
+                                          height:1,
+                                          fontWeight:FontWeight.w900,
+                                          color:Colors.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ]),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        );
+      }),
       SizedBox(height:10),
       Container(
         padding:EdgeInsets.symmetric(horizontal:12,vertical:10),

@@ -154,6 +154,168 @@ void main() {
     restored.close();
   });
 
+
+  test('portable backup strips live banking operational state', () async {
+    final accountId=store.insertBalanceAccount(const FinanceAccount(
+      name:'Current',
+      accountType:'current',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'moneyhub',
+      providerAccountRef:'acct-1',
+      connectionRef:'conn-1',
+    ));
+    store.upsertBankConnectionState(BankConnectionState(
+      connectionRef:'conn-1',
+      providerKey:'moneyhub',
+      status:'active',
+      consentExpiresAt:DateTime.utc(2026,12,1),
+    ));
+    final batchId=store.createBankSyncBatch(BankSyncBatch(
+      providerKey:'moneyhub',
+      connectionRef:'conn-1',
+      startedAt:DateTime.utc(2026,9,25,8),
+    ));
+    store.upsertBankPendingTransaction(BankPendingTransaction(
+      accountId:accountId,
+      externalReference:'pending-1',
+      date:DateTime(2026,9,25),
+      name:'Pending card',
+      amountCents:-1234,
+      direction:'out',
+      observedAt:DateTime.utc(2026,9,25,8),
+      syncBatchId:batchId,
+    ));
+    store.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,20),
+      name:'Booked history',
+      amountCents:-2500,
+      sourceType:'bank',
+      accountId:accountId,
+      externalReference:'booked-1',
+      syncBatchId:batchId,
+    ));
+
+    final portable='${dir.path}${Platform.pathSeparator}banking-portable.sqlite';
+    await store.exportPortableCopy(portable,'correct horse battery staple');
+
+    final copy=sqlite3.open(portable,mode:OpenMode.readOnly);
+    copy.execute("PRAGMA key='correct horse battery staple'");
+    expect(
+      (copy.select('SELECT COUNT(*) AS n FROM bank_connection_states').single['n'] as int),
+      0,
+    );
+    expect(
+      (copy.select('SELECT COUNT(*) AS n FROM bank_sync_batches').single['n'] as int),
+      0,
+    );
+    expect(
+      (copy.select('SELECT COUNT(*) AS n FROM bank_pending_transactions').single['n'] as int),
+      0,
+    );
+    final account=copy.select(
+      'SELECT source_type,provider_key,provider_account_ref,connection_ref '
+      'FROM balance_accounts WHERE id=?',
+      [accountId],
+    ).single;
+    expect(account['source_type'],'manual');
+    expect(account['provider_key'],'moneyhub');
+    expect(account['provider_account_ref'],'acct-1');
+    expect(account['connection_ref'],isNull);
+    expect(
+      (copy.select(
+        "SELECT COUNT(*) AS n FROM one_off_transactions WHERE external_reference='booked-1'",
+      ).single['n'] as int),
+      1,
+    );
+    copy.close();
+  });
+
+  test('restore clears stale banking state and keeps bank history disconnected', () async {
+    final sourcePath='${dir.path}${Platform.pathSeparator}restore-bank-source.sqlite';
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    final accountId=source.insertBalanceAccount(const FinanceAccount(
+      name:'Current',
+      accountType:'current',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'moneyhub',
+      providerAccountRef:'acct-restore',
+      connectionRef:'conn-source',
+    ));
+    source.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,20),
+      name:'Imported history',
+      amountCents:-990,
+      sourceType:'bank',
+      accountId:accountId,
+      externalReference:'history-1',
+    ));
+    source.recordBalanceReconciliation(BalanceReconciliationRecord(
+      date:DateTime(2026,9,20),
+      accountId:accountId,
+      accountKind:'cash',
+      calculatedCents:100000,
+      reportedCents:99010,
+      correctionCents:-990,
+      balanceType:'interim_booked',
+      providerKey:'moneyhub',
+    ));
+    final portable='${dir.path}${Platform.pathSeparator}restore-bank-portable.sqlite';
+    await source.exportPortableCopy(portable,'correct horse battery staple');
+    source.close();
+
+    store.upsertBankConnectionState(const BankConnectionState(
+      connectionRef:'stale-live',
+      providerKey:'moneyhub',
+      status:'active',
+    ));
+    final staleAccount=store.insertBalanceAccount(const FinanceAccount(
+      name:'Stale',
+      accountType:'current',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'moneyhub',
+      providerAccountRef:'stale',
+      connectionRef:'stale-live',
+    ));
+    store.upsertBankPendingTransaction(BankPendingTransaction(
+      accountId:staleAccount,
+      externalReference:'stale-pending',
+      date:DateTime(2026,9,25),
+      name:'Stale pending',
+      amountCents:-100,
+      direction:'out',
+      observedAt:DateTime.utc(2026,9,25,8),
+    ));
+    store.createBankSyncBatch(BankSyncBatch(
+      providerKey:'moneyhub',
+      connectionRef:'stale-live',
+      startedAt:DateTime.utc(2026,9,25,8),
+    ));
+
+    store.restoreFromBackup(
+      portable,
+      passphrase:'correct horse battery staple',
+    );
+
+    expect(store.bankConnectionStates(),isEmpty);
+    expect(store.bankPendingTransactions(),isEmpty);
+    expect(
+      store.db.select('SELECT COUNT(*) AS n FROM bank_sync_batches').single['n'],
+      0,
+    );
+    final restoredAccount=store.balanceAccounts(activeOnly:false).single;
+    expect(restoredAccount.sourceType,'manual');
+    expect(restoredAccount.isConnected,false);
+    expect(restoredAccount.connectionRef,isNull);
+    expect(restoredAccount.providerKey,'moneyhub');
+    expect(restoredAccount.providerAccountRef,'acct-restore');
+    expect(store.oneOffs().single.externalReference,'history-1');
+    expect(store.oneOffs().single.sourceType,'bank');
+    expect(store.balanceReconciliations(),hasLength(1));
+  });
+
   test('encrypted internal backup restores with the device database key', () async {
     store.close();
     final encryptedPath='${dir.path}${Platform.pathSeparator}encrypted-live.sqlite';

@@ -1226,6 +1226,120 @@ class LocalDatabase {
     ]);
   }
 
+  void disconnectBankConnection(
+    String connectionRef, {
+    bool deleteImportedHistory=false,
+    DateTime? disconnectedAt,
+  }) {
+    db.execute('BEGIN IMMEDIATE');
+    try{
+      final accountRows=db.select(
+        'SELECT id,provider_key,linked_debt_id FROM balance_accounts WHERE connection_ref=?',
+        [connectionRef],
+      );
+      final accountIds=accountRows.map((row)=>row['id'] as int).toList();
+      final linkedDebtIds=accountRows
+          .map((row)=>row['linked_debt_id'] as int?)
+          .whereType<int>()
+          .toSet()
+          .toList();
+      final providerKeys=accountRows
+          .map((row)=>row['provider_key'] as String?)
+          .whereType<String>()
+          .where((value)=>value.isNotEmpty)
+          .toSet();
+      final batchIds=db.select(
+        'SELECT id FROM bank_sync_batches WHERE connection_ref=?',
+        [connectionRef],
+      ).map((row)=>row['id'] as int).toList();
+
+      if(accountIds.isNotEmpty){
+        final marks=List.filled(accountIds.length,'?').join(',');
+        db.execute(
+          'DELETE FROM bank_pending_transactions WHERE account_id IN ('+marks+')',
+          accountIds,
+        );
+
+        if(deleteImportedHistory){
+          db.execute(
+            "DELETE FROM one_off_transactions WHERE source_type='bank' AND account_id IN ("+marks+')',
+            accountIds,
+          );
+          db.execute(
+            "DELETE FROM balance_reconciliations WHERE source_type='bank' AND account_id IN ("+marks+')',
+            accountIds,
+          );
+          db.execute(
+            "DELETE FROM balance_account_entries WHERE source_type='bank' AND account_id IN ("+marks+')',
+            accountIds,
+          );
+          db.execute(
+            "DELETE FROM balance_anchors WHERE source_type='bank' AND source_account_id IN ("+marks+')',
+            accountIds,
+          );
+        }
+      }
+
+      if(deleteImportedHistory&&batchIds.isNotEmpty){
+        final marks=List.filled(batchIds.length,'?').join(',');
+        db.execute(
+          "DELETE FROM balance_anchors WHERE source_type='bank' AND source_sync_batch_id IN ("+marks+')',
+          batchIds,
+        );
+        db.execute(
+          "DELETE FROM balance_reconciliations WHERE source_type='bank' AND sync_batch_id IN ("+marks+')',
+          batchIds,
+        );
+      }
+
+      if(deleteImportedHistory&&linkedDebtIds.isNotEmpty){
+        final marks=List.filled(linkedDebtIds.length,'?').join(',');
+        db.execute(
+          "DELETE FROM debt_balance_anchors WHERE note='Connected bank balance correction' AND debt_id IN ("+marks+')',
+          linkedDebtIds,
+        );
+      }
+
+      db.execute(
+        "UPDATE balance_accounts SET source_type='manual',provider_key=NULL,"
+        "provider_account_ref=NULL,connection_ref=NULL WHERE connection_ref=?",
+        [connectionRef],
+      );
+      db.execute('DELETE FROM bank_sync_batches WHERE connection_ref=?',[connectionRef]);
+
+      final when=_timestamp(disconnectedAt??DateTime.now().toUtc());
+      final stateRows=db.select(
+        'SELECT provider_key FROM bank_connection_states WHERE connection_ref=?',
+        [connectionRef],
+      );
+      if(stateRows.isEmpty){
+        final providerKey=providerKeys.isEmpty?'unknown':providerKeys.first;
+        db.execute(
+          '''INSERT INTO bank_connection_states(
+            connection_ref,provider_key,status,next_retry_at,failure_count,
+            last_error_code,disconnected_at
+          ) VALUES(?,?,'disconnected',NULL,0,NULL,?)''',
+          [connectionRef,providerKey,when],
+        );
+      }else{
+        db.execute(
+          '''UPDATE bank_connection_states
+            SET status='disconnected',next_retry_at=NULL,failure_count=0,
+                last_error_code=NULL,disconnected_at=?
+            WHERE connection_ref=?''',
+          [when,connectionRef],
+        );
+      }
+
+      db.execute('COMMIT');
+      _invalidateFinancialSnapshot();
+    }catch(_){
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _audit('update','bank_connection',connectionRef);
+  }
+
   void addRecurring(RecurringPayment r) {
     db.execute('''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', [r.name, r.amountCents, r.direction, r.category, r.iconKey, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.frozenThrough == null ? null : _date(r.frozenThrough!)]);

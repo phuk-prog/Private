@@ -109,7 +109,7 @@ class _CalendarTabState extends State<_CalendarTab> {
     OneOffTransaction? existing,
   }) async {
     final name=TextEditingController(text:existing?.name??'');
-    final amount=TextEditingController(text:existing==null?'':(existing.amountCents.abs()/100).toStringAsFixed(2));
+    final amount=TextEditingController(text:existing==null?'':formatFinancialAmount(existing.amountCents.abs()));
     var txDate=existing?.date??initialDate;
     var direction=existing?.direction??initialDirection;
     var category=existing?.category??(direction=='in'?'Income':'Other');
@@ -194,16 +194,22 @@ class _CalendarTabState extends State<_CalendarTab> {
           TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
           FilledButton(
             onPressed:(){
-              final value=double.tryParse(amount.text.trim());
-              if(name.text.trim().isEmpty||value==null||value<=0){
-                ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content:Text('Enter a description and an amount greater than zero.')));
+              if(name.text.trim().isEmpty){
+                ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content:Text('Enter a description.')));
+                return;
+              }
+              final amountResult=parseFinancialAmount(amount.text,allowZero:false);
+              if(!amountResult.isValid){
+                ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content:Text(
+                  financialInputErrorText(amountResult.error,fieldName:'Amount'),
+                )));
                 return;
               }
               final tx=OneOffTransaction(
                 id:existing?.id,
                 date:txDate,
                 name:name.text.trim(),
-                amountCents:signedPaymentAmount((value*100).round(),direction),
+                amountCents:signedPaymentAmount(amountResult.minorUnits!,direction),
                 direction:direction,
                 category:category,
                 iconKey:iconKey,
@@ -642,24 +648,23 @@ class _CalendarTabState extends State<_CalendarTab> {
     final entries=widget.store.accountEntriesForDate(anchor.date);
     final controllers=<TextEditingController>[
       for(final entry in entries)
-        TextEditingController(text:(entry.amountCents.abs()/100).toStringAsFixed(2))
+        TextEditingController(text:formatFinancialAmount(entry.amountCents.abs()))
     ];
     final legacy=entries.isEmpty
-      ?TextEditingController(text:(anchor.totalCents.abs()/100).toStringAsFixed(2))
+      ?TextEditingController(text:formatFinancialAmount(anchor.totalCents.abs()))
       :null;
     var editDate=anchor.date;
 
     int? centsFor(int index){
-      final value=double.tryParse(controllers[index].text.trim());
-      if(value==null||value<0)return null;
-      final cents=(value*100).round().abs();
+      final result=parseFinancialAmount(controllers[index].text);
+      final cents=result.minorUnits;
+      if(cents==null)return null;
       return entries[index].isLiability?-cents:cents;
     }
 
     int currentCash(){
       if(entries.isEmpty){
-        final v=double.tryParse(legacy!.text.trim());
-        return v==null?0:(v*100).round();
+        return parseFinancialAmount(legacy!.text).minorUnits??0;
       }
       var total=0;
       for(var i=0;i<entries.length;i++){
@@ -764,12 +769,25 @@ class _CalendarTabState extends State<_CalendarTab> {
           TextButton(onPressed:()=>Navigator.pop(dialogContext),child:Text('Cancel')),
           FilledButton(
             onPressed:()async{
+              int? legacyTotal;
               if(entries.isEmpty){
-                final value=double.tryParse(legacy!.text.trim());
-                if(value==null||value<0)return;
+                final result=parseFinancialAmount(legacy!.text);
+                if(!result.isValid){
+                  ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content:Text(
+                    financialInputErrorText(result.error,fieldName:'Available cash'),
+                  )));
+                  return;
+                }
+                legacyTotal=result.minorUnits;
               }else{
                 for(var i=0;i<entries.length;i++){
-                  if(centsFor(i)==null)return;
+                  if(centsFor(i)==null){
+                    final result=parseFinancialAmount(controllers[i].text);
+                    ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content:Text(
+                      financialInputErrorText(result.error,fieldName:entries[i].accountName),
+                    )));
+                    return;
+                  }
                 }
               }
 
@@ -799,9 +817,6 @@ class _CalendarTabState extends State<_CalendarTab> {
                     amountCents:centsFor(i)!,
                   )
               ];
-              final legacyTotal=entries.isEmpty
-                ?((double.parse(legacy!.text.trim())*100).round())
-                :null;
               widget.store.replaceBalanceCheck(
                 anchor.date,
                 editDate,
@@ -1189,9 +1204,9 @@ class _CalendarTabState extends State<_CalendarTab> {
 
   Future<void> _editLowBalanceThreshold() async {
     final controller=TextEditingController(
-      text:(widget.store.lowBalanceThresholdCents/100).toStringAsFixed(2),
+      text:formatFinancialAmount(widget.store.lowBalanceThresholdCents),
     );
-    final value=await showDialog<double>(
+    final value=await showDialog<int>(
       context:context,
       builder:(dialogContext)=>AlertDialog(
         title:const Text('Low balance threshold'),
@@ -1204,7 +1219,16 @@ class _CalendarTabState extends State<_CalendarTab> {
         actions:[
           TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),
           FilledButton(
-            onPressed:()=>Navigator.pop(dialogContext,double.tryParse(controller.text.trim())),
+            onPressed:(){
+              final result=parseFinancialAmount(controller.text,allowNegative:true);
+              if(!result.isValid){
+                ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content:Text(
+                  financialInputErrorText(result.error,fieldName:'Low balance threshold'),
+                )));
+                return;
+              }
+              Navigator.pop(dialogContext,result.minorUnits);
+            },
             child:const Text('Save'),
           ),
         ],
@@ -1212,7 +1236,7 @@ class _CalendarTabState extends State<_CalendarTab> {
     );
     controller.dispose();
     if(value==null||!mounted)return;
-    widget.store.setLowBalanceThresholdCents((value*100).round());
+    widget.store.setLowBalanceThresholdCents(value);
     widget.onChanged();
     setState((){});
   }

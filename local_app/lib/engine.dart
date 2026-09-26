@@ -808,7 +808,7 @@ ForecastProjection projectForecast({
           balance=balance!+event.amountCents;
         }
       }
-      final adjustment=balance==null?0:anchor.totalCents-balance!;
+      final adjustment=balance==null?0:anchor.totalCents-balance;
       dayEvents.add(MoneyEvent(
         date,
         anchor.isBankCorrection?'Bank balance correction':'Balance check',

@@ -22,7 +22,7 @@ A row is an **upgrade package**, not one tiny feature. Detailed roadmap requirem
 - **DONE** — implemented in current `main` and should be preserved/regression-tested rather than rebuilt.
 - **PARTIAL** — useful implementation exists, but the approved end-state is not complete.
 - **PLANNED** — approved requirement, not yet materially implemented as an end-to-end feature.
-- **NEW** — audit recommendation beyond the original approved roadmap. Each item records whether it has since been approved.
+- **NEWLY APPROVED** — post-audit recommendation approved on 2026-09-26; planned work, not a claim of implementation.
 
 ## Summary
 
@@ -31,10 +31,10 @@ A row is an **upgrade package**, not one tiny feature. Detailed roadmap requirem
 | DONE | 13 |
 | PARTIAL | 12 |
 | PLANNED | 20 |
-| NEW — approved | 1 |\n| NEW — pending decision | 9 |
+| NEWLY APPROVED | 10 |
 | **Total** | **55** |
 
-There are therefore **33 approved packages that still need work**: 12 partial + 20 planned + 1 newly approved audit recommendation. Nine NEW packages still require a decision.
+There are therefore **42 approved packages that still need work**: 12 partial + 20 planned + 10 newly approved audit recommendations. All post-audit recommendations in this register are now approved.
 
 ---
 
@@ -185,36 +185,36 @@ Optional explicit shared subsets, per-member/device cryptographic identity, end-
 
 ---
 
-## NEW — audit recommendations requiring approval
+## NEWLY APPROVED — post-audit recommendations
 
-### N01 — Modularize the large feature files
+### N01 — Modularize the large feature files — APPROVED 2026-09-26
 Break up the very large Calendar, Database, Settings and layout files; remove feature dependence on `part of main.dart` over time. Keep finance behavior unchanged while reducing blast radius.
 
-### N02 — Introduce clear repositories/controllers/domain services
+### N02 — Introduce clear repositories/controllers/domain services — APPROVED 2026-09-26
 Separate persistence, finance rules, view state and presentation so screens stop owning too much database/business logic. Prefer small internal abstractions before adopting a heavy state-management dependency.
 
-### N03 — Canonical typed transaction metadata
+### N03 — Canonical typed transaction metadata — APPROVED 2026-09-26
 Define one durable transaction record vocabulary for payee/display name, original description, amount/currency, account, category, tags, notes, planned/actual, pending/booked, review/reconciliation state, source, transfer/recurring/import linkage and attachment state.
 
-### N04 — Shared finance field/component and content-design system
+### N04 — Shared finance field/component and content-design system — APPROVED 2026-09-26
 Create reusable money/date/account/category controls with prefix/suffix formatting, inline errors, hints and consistent terminology. Perform a dedicated copy pass on labels, helper text, confirmations and empty/error messages.
 
-### N05 — Semantic design-token + layout-recipe architecture
+### N05 — Semantic design-token + layout-recipe architecture — APPROVED 2026-09-26
 Separate visual tokens (surface/color/type/spacing/borders/motion) from structural recipes (navigation/header/calendar/list/detail). Preserve the 16 distinct experiences without duplicating finance logic.
 
-### N06 — Golden/visual regression matrix for all presets
+### N06 — Golden/visual regression matrix for all presets — APPROVED 2026-09-26
 Automated screenshots for all 16 presets across representative phone, landscape/wide and large-text conditions, with overflow and accessibility checks.
 
-### N07 — Large-data performance, lazy lists and isolate policy
+### N07 — Large-data performance, lazy lists and isolate policy — APPROVED 2026-09-26
 Add synthetic long-history/import/forecast benchmarks, lazy/paginated querying/rendering for large lists and use short-lived isolates only for measured CPU-heavy work. Keep database mutation serialized.
 
-### N08 — Stronger invariant and fault-injection testing
+### N08 — Stronger invariant and fault-injection testing — APPROVED 2026-09-26
 Add property/invariant tests for finance calculations plus injected failures around migrations, backup, restore, import, sync and scenario Apply to prove rollback/atomicity.
 
-### N09 — Foreground lifecycle coordinator
+### N09 — Foreground lifecycle coordinator — APPROVED 2026-09-26
 Coordinate app resume/lock/privacy/backup/sync/update checks through one lifecycle boundary to avoid duplicate triggers and finance-state races while preserving the no-persistent-background-service rule.
 
-### N10 — Stronger build provenance and supply-chain reporting
+### N10 — Stronger build provenance and supply-chain reporting — APPROVED 2026-09-26
 Consider SBOM generation, dependency vulnerability reporting, artifact provenance and less manually version-specific CI checks while retaining strict signer/package/version/permission enforcement.
 
 ---
@@ -229,7 +229,7 @@ Consider SBOM generation, dependency vulnerability reporting, artifact provenanc
 6. Complete core UX: A06, A07, A08 and the remainder of P01/P06/P07/P08/P12.
 7. Complete data workflows: A12–A16.
 8. Complete recovery/integration: A17–A20 plus remaining P04/P10/P11.
-9. Add N04–N10 where approved and where they materially improve confidence/maintainability.
+9. Implement N04–N10 where they materially improve confidence/maintainability; all are approved planning work.
 10. Version/build/release changes remain a separate explicit future action.
 
 ## Non-negotiable invariants

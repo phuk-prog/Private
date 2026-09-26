@@ -23,6 +23,16 @@ class DeletedDebtSnapshot {
   });
 }
 
+class StagedDatabaseRecovery {
+  final String livePath;
+  final String stagingPath;
+
+  const StagedDatabaseRecovery({
+    required this.livePath,
+    required this.stagingPath,
+  });
+}
+
 class LocalDatabase {
   final Database db;
   final String path;
@@ -231,6 +241,118 @@ class LocalDatabase {
             encryptionHexKey:encryptionHexKey,
           );
         } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  static Future<void> _deleteDatabaseFiles(String basePath) async {
+    for(final suffix in const <String>['','-wal','-shm']){
+      final file=File('$basePath$suffix');
+      if(await file.exists())await file.delete();
+    }
+  }
+
+  static Future<StagedDatabaseRecovery> stagePortableRecovery({
+    required String livePath,
+    required String backupPath,
+    required String passphrase,
+    required String encryptionHexKey,
+  }) async {
+    if(passphrase.length<8){
+      throw const FormatException(
+        'Recovery Backup passphrase must be at least 8 characters.',
+      );
+    }
+    final stagingPath='$livePath.recovery-staging';
+    await _deleteDatabaseFiles(stagingPath);
+
+    LocalDatabase? staging;
+    try{
+      staging=await openAtPath(
+        stagingPath,
+        encryptionHexKey:encryptionHexKey,
+      );
+      staging.restoreFromBackup(
+        backupPath,
+        passphrase:passphrase,
+      );
+      _verifyMigrationSnapshot(
+        staging.db,
+        expectedSchemaVersion:currentDatabaseSchemaVersion,
+      );
+      try{
+        staging.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+      }catch(_){ }
+      staging.close();
+      staging=null;
+      return StagedDatabaseRecovery(
+        livePath:livePath,
+        stagingPath:stagingPath,
+      );
+    }catch(_){
+      try{staging?.close();}catch(_){ }
+      await _deleteDatabaseFiles(stagingPath);
+      rethrow;
+    }
+  }
+
+  static Future<String?> commitStagedRecovery(
+    StagedDatabaseRecovery staged, {
+    DateTime? now,
+  }) async {
+    final stagingFile=File(staged.stagingPath);
+    if(!await stagingFile.exists()){
+      throw const StateError('Verified recovery staging database is missing.');
+    }
+
+    final liveFile=File(staged.livePath);
+    final parent=liveFile.parent;
+    await parent.create(recursive:true);
+    final preservedDir=Directory(
+      '${parent.path}${Platform.pathSeparator}recovery_preserved',
+    );
+    await preservedDir.create(recursive:true);
+
+    final stampTime=(now??DateTime.now()).toUtc();
+    final stamp=
+        '${stampTime.year}'
+        '${stampTime.month.toString().padLeft(2,'0')}'
+        '${stampTime.day.toString().padLeft(2,'0')}-'
+        '${stampTime.hour.toString().padLeft(2,'0')}'
+        '${stampTime.minute.toString().padLeft(2,'0')}'
+        '${stampTime.second.toString().padLeft(2,'0')}';
+    final liveName=liveFile.uri.pathSegments.isEmpty
+        ?'money_calendar.sqlite'
+        :liveFile.uri.pathSegments.last;
+    final preservedMain=
+        '${preservedDir.path}${Platform.pathSeparator}'
+        '$liveName.failed-$stamp';
+
+    final moved=<(String from,String to)>[];
+    try{
+      for(final suffix in const <String>['','-wal','-shm']){
+        final source=File('${staged.livePath}$suffix');
+        if(!await source.exists())continue;
+        final destination='$preservedMain$suffix';
+        await source.rename(destination);
+        moved.add((from:source.path,to:destination));
+      }
+
+      await stagingFile.rename(staged.livePath);
+      for(final suffix in const <String>['-wal','-shm']){
+        final stale=File('${staged.stagingPath}$suffix');
+        if(await stale.exists())await stale.delete();
+      }
+      return moved.any((item)=>item.from==staged.livePath)
+          ?preservedMain
+          :null;
+    }catch(_){
+      for(final item in moved.reversed){
+        final preserved=File(item.to);
+        if(await preserved.exists()){
+          await preserved.rename(item.from);
+        }
       }
       rethrow;
     }

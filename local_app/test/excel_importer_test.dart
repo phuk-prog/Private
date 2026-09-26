@@ -31,7 +31,7 @@ void main() {
 
     final prepared=await ExcelImporter.prepareMoneyCalendar(_encode(excel));
 
-    expect(prepared.recurring,single);
+    expect(prepared.recurring,hasLength(1));
     expect(prepared.recurring.single.amountCents,-1234);
     expect(prepared.recurring.single.frequency,'monthly');
     expect(prepared.recurring.single.dueDay,31);

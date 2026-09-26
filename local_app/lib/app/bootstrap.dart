@@ -16,6 +16,9 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
   String? secureHash;
   String? secureSalt;
   String? secureAlgorithm;
+  bool recoveryMode = false;
+  String failurePhase = 'startup';
+  String? failureType;
 
   @override
   void initState() {
@@ -28,6 +31,9 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       setState(() {
         loading = true;
         error = null;
+        recoveryMode = false;
+        failurePhase = 'secure_storage';
+        failureType = null;
       });
     }
     try {
@@ -49,6 +55,8 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       await LocalDiagnostics.record(e, stack);
       if (!mounted) return;
       setState(() {
+        failurePhase = 'secure_storage';
+        failureType = e.runtimeType.toString();
         error = 'Money Calendar could not prepare its secure local storage.';
         loading = false;
       });
@@ -63,12 +71,15 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         needsPreDatabaseUnlock = false;
       });
     }
+    var phase='database_key';
     try {
       final databaseExists=await LocalDatabase.defaultDatabaseExists();
       final key=await SecureAuth.databaseHexKey(
         databaseExists:databaseExists,
       );
+      phase='database_open';
       final db = await LocalDatabase.open(encryptionHexKey: key);
+      phase='security_verifier';
       final verifierResolution =
           await SecureAuth.ensureVerifierForDatabase(db);
 
@@ -102,6 +113,8 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       await LocalDiagnostics.record(e, stack);
       if (!mounted) return;
       setState(() {
+        failurePhase = 'database_key';
+        failureType = e.runtimeType.toString();
         error =
             'Your encrypted Money Calendar database is still preserved, but '
             'its secure installation key is unavailable. Money Calendar did '
@@ -114,6 +127,8 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       await LocalDiagnostics.record(e, stack);
       if (!mounted) return;
       setState(() {
+        failurePhase = phase;
+        failureType = e.runtimeType.toString();
         error =
             'The encrypted Money Calendar database could not be opened safely.';
         loading = false;
@@ -156,6 +171,23 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       );
     }
 
+    if (error != null && recoveryMode) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
+        home: _PreDatabaseRecoveryPanel(
+          phase:failurePhase,
+          failureType:failureType,
+          failureMessage:error!,
+          onCancel:(){
+            if(!mounted)return;
+            setState(()=>recoveryMode=false);
+          },
+          onRecovered:()=>_openDatabase(initiallyUnlocked:true),
+        ),
+      );
+    }
+
     if (error != null) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -183,10 +215,34 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
                       const SizedBox(height: 8),
                       Text(error!, textAlign: TextAlign.center),
                       const SizedBox(height: 18),
-                      FilledButton.icon(
-                        onPressed: _prepare,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Try again'),
+                      Wrap(
+                        alignment:WrapAlignment.center,
+                        spacing:10,
+                        runSpacing:10,
+                        children:[
+                          FilledButton.icon(
+                            onPressed:_prepare,
+                            icon:const Icon(Icons.refresh),
+                            label:const Text('Try again'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed:(){
+                              setState(()=>recoveryMode=true);
+                            },
+                            icon:const Icon(Icons.health_and_safety_outlined),
+                            label:const Text('Recovery options'),
+                          ),
+                          TextButton.icon(
+                            onPressed:() async {
+                              await BackupService.exportStartupDiagnosticReport(
+                                phase:failurePhase,
+                                failureType:failureType,
+                              );
+                            },
+                            icon:const Icon(Icons.description_outlined),
+                            label:const Text('Export diagnostics'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -346,6 +402,225 @@ class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
                         label: const Text('Use biometrics'),
                       ),
                   ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+class _PreDatabaseRecoveryPanel extends StatefulWidget {
+  final String phase;
+  final String? failureType;
+  final String failureMessage;
+  final VoidCallback onCancel;
+  final Future<void> Function() onRecovered;
+
+  const _PreDatabaseRecoveryPanel({
+    required this.phase,
+    required this.failureType,
+    required this.failureMessage,
+    required this.onCancel,
+    required this.onRecovered,
+  });
+
+  @override
+  State<_PreDatabaseRecoveryPanel> createState() =>
+      _PreDatabaseRecoveryPanelState();
+}
+
+class _PreDatabaseRecoveryPanelState
+    extends State<_PreDatabaseRecoveryPanel> {
+  final passphrase=TextEditingController();
+  String? backupPath;
+  String? message;
+  bool working=false;
+
+  @override
+  void dispose(){
+    passphrase.dispose();
+    super.dispose();
+  }
+
+  Future<void> _chooseBackup() async {
+    if(working)return;
+    try{
+      final path=await BackupService.chooseRestoreFile();
+      if(path==null||!mounted)return;
+      setState((){
+        backupPath=path;
+        message=null;
+      });
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      if(mounted){
+        setState((){
+          message='The Recovery Backup picker could not be opened.';
+        });
+      }
+    }
+  }
+
+  Future<void> _restore() async {
+    if(working)return;
+    final path=backupPath;
+    if(path==null){
+      setState(()=>message='Choose a Recovery Backup first.');
+      return;
+    }
+    final secret=passphrase.text;
+    if(secret.length<8){
+      setState((){
+        message='Enter the Recovery Backup passphrase (at least 8 characters).';
+      });
+      return;
+    }
+
+    setState((){
+      working=true;
+      message=null;
+    });
+    try{
+      final keyResolution=await SecureAuth.recoveryDatabaseKeyCandidate();
+      final livePath=await LocalDatabase.defaultPath();
+      final staged=await LocalDatabase.stagePortableRecovery(
+        livePath:livePath,
+        backupPath:path,
+        passphrase:secret,
+        encryptionHexKey:keyResolution.key,
+      );
+      if(keyResolution.shouldPersist){
+        await SecureAuth.persistRecoveryDatabaseHexKey(keyResolution.key);
+      }
+      await LocalDatabase.commitStagedRecovery(staged);
+      if(!mounted)return;
+      await widget.onRecovered();
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      if(!mounted)return;
+      setState((){
+        message=
+            'The Recovery Backup could not be verified and restored safely. '
+            'The existing database was not deliberately deleted or reset.';
+      });
+    }finally{
+      if(mounted)setState(()=>working=false);
+    }
+  }
+
+  Future<void> _exportDiagnostics() async {
+    try{
+      await BackupService.exportStartupDiagnosticReport(
+        phase:widget.phase,
+        failureType:widget.failureType,
+      );
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      if(mounted){
+        setState(()=>message='The diagnostic report could not be exported.');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context){
+    return Scaffold(
+      body:SafeArea(
+        child:Center(
+          child:ConstrainedBox(
+            constraints:const BoxConstraints(maxWidth:520),
+            child:SingleChildScrollView(
+              padding:const EdgeInsets.all(24),
+              child:Card(
+                child:Padding(
+                  padding:const EdgeInsets.all(24),
+                  child:Column(
+                    crossAxisAlignment:CrossAxisAlignment.stretch,
+                    children:[
+                      const Icon(Icons.health_and_safety_outlined,size:56),
+                      const SizedBox(height:12),
+                      Text(
+                        'Recovery Mode',
+                        textAlign:TextAlign.center,
+                        style:Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight:FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height:8),
+                      Text(
+                        widget.failureMessage,
+                        textAlign:TextAlign.center,
+                      ),
+                      const SizedBox(height:8),
+                      const Text(
+                        'Money Calendar will restore into a separate encrypted '
+                        'staging database and verify it before replacing the '
+                        'live file. The failed database is preserved locally '
+                        'for investigation. Use a Recovery Backup, not a '
+                        'Safety Backup from another installation.',
+                        textAlign:TextAlign.center,
+                      ),
+                      const SizedBox(height:18),
+                      OutlinedButton.icon(
+                        onPressed:working?null:_chooseBackup,
+                        icon:const Icon(Icons.folder_open),
+                        label:Text(
+                          backupPath==null
+                              ?'Choose Recovery Backup'
+                              :'Recovery Backup selected',
+                        ),
+                      ),
+                      const SizedBox(height:10),
+                      TextField(
+                        controller:passphrase,
+                        enabled:!working,
+                        obscureText:true,
+                        enableSuggestions:false,
+                        autocorrect:false,
+                        decoration:const InputDecoration(
+                          labelText:'Recovery Backup passphrase',
+                        ),
+                      ),
+                      if(message!=null)...[
+                        const SizedBox(height:10),
+                        Text(
+                          message!,
+                          textAlign:TextAlign.center,
+                          style:TextStyle(
+                            color:Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height:16),
+                      FilledButton.icon(
+                        onPressed:working?null:_restore,
+                        icon:working
+                            ?const SizedBox(
+                                width:18,
+                                height:18,
+                                child:CircularProgressIndicator(strokeWidth:2),
+                              )
+                            :const Icon(Icons.restore),
+                        label:Text(
+                          working?'Verifying and restoring…':'Restore safely',
+                        ),
+                      ),
+                      const SizedBox(height:8),
+                      TextButton.icon(
+                        onPressed:working?null:_exportDiagnostics,
+                        icon:const Icon(Icons.description_outlined),
+                        label:const Text('Export startup diagnostics'),
+                      ),
+                      TextButton(
+                        onPressed:working?null:widget.onCancel,
+                        child:const Text('Back'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -129,7 +129,7 @@ void main() {
 
     expect(find.text('Add a debt'), findsOneWidget);
     expect(textFieldLabel('Debt name'), findsOneWidget);
-    expect(textFieldLabel('Total amount owed £'), findsOneWidget);
+    expect(textFieldLabel('Opening balance £'), findsOneWidget);
     expect(textFieldLabel('Default payment £'), findsOneWidget);
   });
 

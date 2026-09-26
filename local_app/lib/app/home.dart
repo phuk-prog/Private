@@ -33,7 +33,6 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     super.initState();
     final now = DateTime.now();
     selectedMonth = DateTime(now.year, now.month, 1);
-    widget.store.refreshFinancialSnapshot();
     projection = _projectCurrentMonth();
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterUsableFrame());
   }

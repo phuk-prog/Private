@@ -1839,4 +1839,80 @@ void main() {
     );
   });
 
+
+  test('sync journal records device-aware causal versions', () async {
+    final actor='11111111111111111111111111111111';
+    final path=
+        '${dir.path}${Platform.pathSeparator}sync-causal.sqlite';
+    final causal=await LocalDatabase.openAtPath(
+      path,
+      syncActorId:actor,
+    );
+    addTearDown(causal.close);
+
+    causal.addRecurring(RecurringPayment(
+      name:'Salary',
+      amountCents:250000,
+      frequency:'monthly',
+      dueDay:28,
+    ));
+    final rule=causal.recurringPayments().single;
+    causal.updateRecurring(rule.copyWith(name:'Salary updated'));
+
+    final meta=causal.db.select(
+      "SELECT uid,revision,last_actor_id,last_actor_sequence "
+      "FROM sync_metadata WHERE entity_type='recurring_payment' AND local_key=?",
+      ['${rule.id}'],
+    ).single;
+    expect(meta['last_actor_id'],actor);
+    expect(meta['last_actor_sequence'],2);
+    expect(meta['revision'],2);
+
+    final journal=causal.db.select(
+      "SELECT operation,origin_actor_id,actor_sequence,base_revision,"
+      "entity_revision,entity_uid FROM sync_change_journal "
+      "WHERE entity_type='recurring_payment' ORDER BY actor_sequence",
+    );
+    expect(journal.length,2);
+    expect(journal.map((row)=>row['operation']).toList(),['insert','update']);
+    expect(journal.map((row)=>row['actor_sequence']).toList(),[1,2]);
+    expect(journal.map((row)=>row['base_revision']).toList(),[0,1]);
+    expect(journal.map((row)=>row['entity_revision']).toList(),[1,2]);
+    expect(journal.every((row)=>row['origin_actor_id']==actor),true);
+    expect(journal.every((row)=>row['entity_uid']==meta['uid']),true);
+
+    final version=causal.db.select(
+      'SELECT actor_sequence FROM sync_entity_versions '
+      'WHERE entity_uid=? AND actor_id=?',
+      [meta['uid'],actor],
+    ).single;
+    expect(version['actor_sequence'],2);
+  });
+
+  test('sync journal actor sequence is monotonic across entities', () async {
+    final actor='22222222222222222222222222222222';
+    final path=
+        '${dir.path}${Platform.pathSeparator}sync-sequence.sqlite';
+    final causal=await LocalDatabase.openAtPath(
+      path,
+      syncActorId:actor,
+    );
+    addTearDown(causal.close);
+
+    causal.addRecurring(RecurringPayment(
+      name:'Salary',
+      amountCents:250000,
+      frequency:'monthly',
+      dueDay:28,
+    ));
+    causal.insertHoliday(DateTime(2026,12,25),'Christmas');
+
+    final seq=causal.db.select(
+      'SELECT actor_sequence FROM sync_change_journal '
+      'WHERE origin_actor_id=? ORDER BY actor_sequence',
+      [actor],
+    ).map((row)=>row['actor_sequence']).toList();
+    expect(seq,[1,2]);
+  });
+
 }

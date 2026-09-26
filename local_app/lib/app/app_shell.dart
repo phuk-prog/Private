@@ -61,12 +61,6 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         ? layout.primary
         : _accentFor(widget.store.accentColor);
     final compact = widget.store.layoutDensity == 'compact';
-    final scale = widget.store.textSize == 'large'
-        ? 1.14
-        : widget.store.textSize == 'small'
-            ? 0.92
-            : 1.0;
-
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Money Calendar',
@@ -92,8 +86,14 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         final media = MediaQuery.of(context);
         return MediaQuery(
           data: media.copyWith(
-            textScaler: TextScaler.linear(scale),
-            disableAnimations: widget.store.reduceAnimation,
+            textScaler: moneyTextScaler(
+              media.textScaler,
+              widget.store.textSize,
+            ),
+            disableAnimations: effectiveDisableAnimations(
+              systemDisableAnimations:media.disableAnimations,
+              appReduceAnimation:widget.store.reduceAnimation,
+            ),
           ),
           child: child ?? const SizedBox.shrink(),
         );

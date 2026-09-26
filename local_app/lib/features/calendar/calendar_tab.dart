@@ -39,6 +39,20 @@ class _CalendarTabState extends State<_CalendarTab> {
   static const double _calendarMaxScale=2.6;
 
   @override
+  void didUpdateWidget(covariant _CalendarTab oldWidget){
+    super.didUpdateWidget(oldWidget);
+    final changedMonth=
+        oldWidget.selectedMonth.year!=widget.selectedMonth.year ||
+        oldWidget.selectedMonth.month!=widget.selectedMonth.month;
+    if(changedMonth &&
+        selectedDayDate!=null &&
+        (selectedDayDate!.year!=widget.selectedMonth.year ||
+         selectedDayDate!.month!=widget.selectedMonth.month)){
+      selectedDayDate=null;
+    }
+  }
+
+  @override
   void dispose(){
     _calendarTransform.dispose();
     super.dispose();
@@ -87,12 +101,11 @@ class _CalendarTabState extends State<_CalendarTab> {
     return widget.projection.days.isEmpty?null:widget.projection.days.first;
   }
 
-  DateTime _defaultAddDate(){
-    if(selectedDayDate!=null)return selectedDayDate!;
-    final now=day(DateTime.now());
-    if(now.year==widget.selectedMonth.year&&now.month==widget.selectedMonth.month)return now;
-    return widget.selectedMonth;
-  }
+  DateTime _defaultAddDate()=>calendarDefaultAddDate(
+    selectedDay:selectedDayDate,
+    visibleMonth:widget.selectedMonth,
+    today:DateTime.now(),
+  );
 
   int? _startingBalance(DayProjection d){
     final i=widget.projection.days.indexWhere((x)=>sameDay(x.date,d.date));
@@ -148,11 +161,48 @@ class _CalendarTabState extends State<_CalendarTab> {
     }
   }
 
+  Future<void> _showBankTransactionDetails(OneOffTransaction tx) async {
+    await showDialog<void>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Bank transaction'),
+        content:SizedBox(
+          width:460,
+          child:Column(
+            mainAxisSize:MainAxisSize.min,
+            crossAxisAlignment:CrossAxisAlignment.start,
+            children:[
+              Text(tx.name,style:Theme.of(dialogContext).textTheme.titleMedium),
+              const SizedBox(height:8),
+              Text(_dateText(tx.date)),
+              const SizedBox(height:4),
+              Text(_money(tx.amountCents)),
+              const SizedBox(height:10),
+              const Text(
+                'This is a provider-derived booked transaction. Its date, amount and provider provenance are read-only here.',
+              ),
+            ],
+          ),
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext),
+            child:const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<bool> _showOneOffEditor({
     required DateTime initialDate,
     String initialDirection='out',
     OneOffTransaction? existing,
   }) async {
+    if(existing!=null&&!canMutateCalendarTransaction(existing)){
+      await _showBankTransactionDetails(existing!);
+      return false;
+    }
     final name=TextEditingController(text:existing?.name??'');
     final amount=TextEditingController(text:existing==null?'':formatFinancialAmount(existing.amountCents.abs()));
     var txDate=existing?.date??initialDate;
@@ -686,6 +736,41 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 
   Future<void> _showBalanceCorrectionEditor(BalanceAnchor anchor) async {
+    if(!canMutateCalendarBalanceAnchor(anchor)){
+      await showDialog<void>(
+        context:context,
+        builder:(dialogContext)=>AlertDialog(
+          title:const Text('Bank balance observation'),
+          content:SizedBox(
+            width:480,
+            child:Column(
+              mainAxisSize:MainAxisSize.min,
+              crossAxisAlignment:CrossAxisAlignment.start,
+              children:[
+                Text('Observed balance: ${_money(anchor.totalCents)}'),
+                const SizedBox(height:6),
+                Text('Date: ${_dateText(anchor.date)}'),
+                if(anchor.effectiveAt!=null)...[
+                  const SizedBox(height:6),
+                  Text('Provider effective time: ${anchor.effectiveAt!.toLocal()}'),
+                ],
+                const SizedBox(height:10),
+                const Text(
+                  'Provider-derived balance observations are immutable facts. Use a separate reviewed manual correction rather than editing or deleting the bank observation.',
+                ),
+              ],
+            ),
+          ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Close'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
     final correctionRadius=layout.id==0?12.0:layout.radius.clamp(4.0,28.0).toDouble();
@@ -1198,7 +1283,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                   '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
                   style:TextStyle(color:e.amountCents>=0?colors.positive:colors.negative,fontWeight:FontWeight.w900),
                 ),
-                if(e.kind=='one_off')...[
+                if(e.kind=='one_off'&&_oneOffForEvent(e)?.isBankTransaction!=true)...[
                   SizedBox(width:2),
                   PopupMenuButton<String>(
                     padding:EdgeInsets.zero,
@@ -1996,14 +2081,6 @@ class _ForecastBalancePainter extends CustomPainter {
   @override bool shouldRepaint(covariant _ForecastBalancePainter oldDelegate){
     return oldDelegate.projection!=projection;
   }
-}
-
-class _Metric extends StatelessWidget {
-  final String label;
-  final String value;
-  const _Metric(this.label, this.value);
-  @override
-  Widget build(BuildContext context) => SizedBox(width: 150, child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label), Text(value, style: Theme.of(context).textTheme.titleLarge)]))));
 }
 
 const _paymentCategories=['Income','Housing','Utilities','Food','Transport','Insurance','Subscriptions','Savings','Debt','Health','Education','Other'];

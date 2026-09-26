@@ -28,7 +28,7 @@ void main() {
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
     expect(store.bankBalanceCorrectionThresholdCents,1);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
 
     final tables=store.db
         .select("SELECT name FROM sqlite_master WHERE type='table'")
@@ -939,7 +939,7 @@ void main() {
 
     store.restoreFromBackup(sourcePath);
 
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
     expect(store.bankConnectionStates(),isEmpty);
     expect(store.bankPendingTransactions(),isEmpty);
@@ -966,7 +966,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.screenPrivacyEnabled,false);
 
     store.setScreenPrivacyEnabled(true);
@@ -1016,7 +1016,7 @@ void main() {
 
     store=await LocalDatabase.openAtPath(path);
 
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
 
     final tables=store.db
@@ -1085,10 +1085,168 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
     expect(store.anchors().single.sourceType,'manual');
     expect(store.bankBalanceCorrectionThresholdCents,1);
+  });
+
+
+  test('created backup passes strict verification', () async {
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}verified-backup.sqlite';
+    final backup=await LocalDatabase.openAtPath(backupPath);
+    backup.addAnchor(BalanceAnchor(
+      date:DateTime(2026,9,1),
+      totalCents:123400,
+    ));
+    backup.close();
+
+    expect(
+      ()=>store.verifyCreatedBackup(backupPath),
+      returnsNormally,
+    );
+  });
+
+  test('created backup verification rejects missing required settings row', () async {
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}invalid-backup.sqlite';
+    final backup=await LocalDatabase.openAtPath(backupPath);
+    backup.close();
+
+    final raw=sqlite3.open(backupPath);
+    raw.execute('DELETE FROM settings');
+    raw.dispose();
+
+    expect(
+      ()=>store.verifyCreatedBackup(backupPath),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+
+  test('future dated real balance checks are rejected', () {
+    final future=DateTime.now().add(const Duration(days:1));
+    expect(
+      ()=>store.saveBalanceCheck(
+        future,
+        <BalanceAccountEntry>[
+          BalanceAccountEntry(
+            date:future,
+            accountType:'current',
+            accountName:'Current',
+            amountCents:10000,
+          ),
+        ],
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(store.anchors(),isEmpty);
+  });
+
+  test('multiple recorded debt repayments can coexist on the same date', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    store.insertRepayment(
+      debtId,
+      DateTime(2026,10,1),
+      10000,
+      status:'recorded',
+    );
+    store.insertRepayment(
+      debtId,
+      DateTime(2026,10,1),
+      5000,
+      status:'extra',
+    );
+
+    final repayments=store.debts().single.repayments;
+    expect(repayments,hasLength(2));
+    expect(repayments.map((x)=>x.amountCents).toSet(),<int>{10000,5000});
+  });
+
+  test('debt payment change upsert preserves row identity', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final date=DateTime(2026,11,1);
+    store.upsertDebtPaymentChange(debtId,date,25000);
+    final first=store.debts().single.paymentChanges.single;
+    store.upsertDebtPaymentChange(debtId,date,30000);
+    final updated=store.debts().single.paymentChanges.single;
+
+    expect(updated.id,first.id);
+    expect(updated.paymentCents,30000);
+  });
+
+  test('debt balance anchor upsert preserves row identity', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final date=DateTime(2026,9,26);
+    store.upsertDebtBalanceAnchor(debtId,date,90000);
+    final first=store.debts().single.balanceAnchors.single;
+    store.upsertDebtBalanceAnchor(debtId,date,85000);
+    final updated=store.debts().single.balanceAnchors.single;
+
+    expect(updated.id,first.id);
+    expect(updated.balanceCents,85000);
+  });
+
+  test('current-schema restore rejects missing required columns before mutation', () async {
+    store.addAnchor(BalanceAnchor(
+      date:DateTime(2026,9,1),
+      totalCents:55500,
+    ));
+
+    final badPath='${dir.path}${Platform.pathSeparator}bad-current.sqlite';
+    final bad=await LocalDatabase.openAtPath(badPath);
+    bad.close();
+
+    final raw=sqlite3.open(badPath);
+    raw.execute('ALTER TABLE recurring_payments DROP COLUMN icon_key');
+    raw.dispose();
+
+    expect(
+      ()=>store.restoreFromBackup(badPath),
+      throwsA(isA<FormatException>()),
+    );
+    expect(store.anchors().single.totalCents,55500);
+  });
+
+
+  test('atomic financial replacement rolls back all destructive changes', () {
+    store.addAnchor(BalanceAnchor(
+      date:DateTime(2026,9,1),
+      totalCents:123400,
+    ));
+
+    expect(
+      ()=>store.runAtomicFinancialReplacement<void>((){
+        store.clearFinancialData();
+        store.addAnchor(BalanceAnchor(
+          date:DateTime(2026,9,2),
+          totalCents:999900,
+        ));
+        throw StateError('synthetic import failure');
+      }),
+      throwsStateError,
+    );
+
+    final anchors=store.anchors();
+    expect(anchors,hasLength(1));
+    expect(anchors.single.date,DateTime(2026,9,1));
+    expect(anchors.single.totalCents,123400);
   });
 
 }

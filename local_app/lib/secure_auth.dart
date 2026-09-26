@@ -16,6 +16,49 @@ class SecureVerifierResolution {
   });
 }
 
+
+class DatabaseKeyUnavailableException implements Exception {
+  final String message;
+  const DatabaseKeyUnavailableException([
+    this.message =
+        'The encrypted database exists but its installation key is unavailable.',
+  ]);
+
+  @override
+  String toString() => message;
+}
+
+class DatabaseKeyResolution {
+  final String key;
+  final bool shouldPersist;
+
+  const DatabaseKeyResolution({
+    required this.key,
+    required this.shouldPersist,
+  });
+}
+
+DatabaseKeyResolution resolveDatabaseHexKey({
+  required String? storedKey,
+  required bool databaseExists,
+  required String Function() generateKey,
+}) {
+  final normalized=storedKey?.trim();
+  if(normalized!=null&&RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(normalized)){
+    return DatabaseKeyResolution(key:normalized,shouldPersist:false);
+  }
+
+  if(databaseExists){
+    throw const DatabaseKeyUnavailableException();
+  }
+
+  final generated=generateKey();
+  if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(generated)){
+    throw StateError('Generated database encryption key is invalid.');
+  }
+  return DatabaseKeyResolution(key:generated,shouldPersist:true);
+}
+
 class SecureAuth {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static final LocalAuthentication _auth = LocalAuthentication();
@@ -121,15 +164,21 @@ class SecureAuth {
     await _storage.delete(key:_retryAfterKey);
   }
 
-  static Future<String> databaseHexKey() async {
+  static Future<String> databaseHexKey({required bool databaseExists}) async {
     final existing=await _storage.read(key:_databaseKey);
-    if(existing!=null&&RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(existing))return existing;
-
-    final random=Random.secure();
-    final bytes=List<int>.generate(32,(_)=>random.nextInt(256));
-    final key=bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
-    await _storage.write(key:_databaseKey,value:key);
-    return key;
+    final resolution=resolveDatabaseHexKey(
+      storedKey:existing,
+      databaseExists:databaseExists,
+      generateKey:(){
+        final random=Random.secure();
+        final bytes=List<int>.generate(32,(_)=>random.nextInt(256));
+        return bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+      },
+    );
+    if(resolution.shouldPersist){
+      await _storage.write(key:_databaseKey,value:resolution.key);
+    }
+    return resolution.key;
   }
 
   static Future<bool> biometricEnabled() async {

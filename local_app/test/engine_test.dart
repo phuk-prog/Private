@@ -453,4 +453,68 @@ void main() {
     expect(withPlanned.any((e)=>e.name=='Card'&&e.kind=='debt_repayment'),true);
     expect(activityRecordedMoneyOutCents(withPlanned,DateTime(2026,9,22)),3000);
   });
+  test('monthly recurrence keeps original anchor day after a short month', () {
+    final rule=RecurringPayment(
+      name:'Month end',
+      amountCents:-1000,
+      frequency:'monthly',
+      startDate:DateTime(2026,1,31),
+      dueDay:31,
+      workingDayRule:'exact',
+    );
+    final events=recurringOccurrences(
+      rule,
+      DateTime(2026,1,1),
+      DateTime(2026,6,30),
+      <DateTime>{},
+    );
+    expect(
+      events.map((e)=>DateTime(e.date.year,e.date.month,e.date.day)).toList(),
+      <DateTime>[
+        DateTime(2026,1,31),
+        DateTime(2026,2,28),
+        DateTime(2026,3,31),
+        DateTime(2026,4,30),
+        DateTime(2026,5,31),
+        DateTime(2026,6,30),
+      ],
+    );
+  });
+
+  test('monthly debt schedule keeps original anchor day after February', () {
+    final debt=Debt(
+      name:'Loan',
+      originalBalanceCents:60000,
+      defaultPaymentCents:10000,
+      paymentStartDate:DateTime(2026,1,31),
+      paymentFrequency:'monthly',
+    );
+    final payments=plannedDebtPayments(debt,DateTime(2026,1,1));
+    expect(
+      payments.take(6).map((p)=>p.date).toList(),
+      <DateTime>[
+        DateTime(2026,1,31),
+        DateTime(2026,2,28),
+        DateTime(2026,3,31),
+        DateTime(2026,4,30),
+        DateTime(2026,5,31),
+        DateTime(2026,6,30),
+      ],
+    );
+  });
+
+  test('unrecorded debt payment due today remains in today plan', () {
+    final debt=Debt(
+      name:'Loan',
+      originalBalanceCents:20000,
+      defaultPaymentCents:10000,
+      paymentStartDate:DateTime(2026,9,26),
+      paymentFrequency:'monthly',
+    );
+    final payments=plannedDebtPayments(debt,DateTime(2026,9,26));
+    expect(payments.first.date,DateTime(2026,9,26));
+    expect(payments.first.amountCents,10000);
+  });
+
+
 }

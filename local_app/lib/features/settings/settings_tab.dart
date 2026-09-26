@@ -35,7 +35,126 @@ class _SettingsTabState extends State<_SettingsTab>{
     return result;
   }
 
+  Future<bool> _reauthenticateSecurityChange() async {
+    if(!widget.store.pinEnabled)return true;
+
+    try{
+      final retryAfter=await SecureAuth.pinRetryAfter();
+      if(retryAfter!=null&&DateTime.now().isBefore(retryAfter)){
+        final seconds=retryAfter.difference(DateTime.now()).inSeconds+1;
+        if(mounted){
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content:Text('Try again in $seconds seconds.')),
+          );
+        }
+        return false;
+      }
+
+      final verifier=await SecureAuth.readVerifier();
+      if(verifier==null){
+        if(mounted){
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content:Text(
+                'The current PIN verifier is unavailable. '
+                'Security settings were not changed.',
+              ),
+            ),
+          );
+        }
+        return false;
+      }
+
+      final biometricEnabled=
+          await SecureAuth.biometricEnabled() &&
+          await SecureAuth.biometricAvailable();
+      final currentPin=TextEditingController();
+      final credential=await showDialog<String>(
+        context:context,
+        builder:(dialogContext)=>AlertDialog(
+          title:const Text('Confirm current protection'),
+          content:TextField(
+            controller:currentPin,
+            obscureText:true,
+            keyboardType:TextInputType.number,
+            maxLength:6,
+            decoration:const InputDecoration(labelText:'Current PIN'),
+          ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Cancel'),
+            ),
+            if(biometricEnabled)
+              TextButton.icon(
+                onPressed:()=>Navigator.pop(dialogContext,'__biometric__'),
+                icon:const Icon(Icons.fingerprint),
+                label:const Text('Use biometrics'),
+              ),
+            FilledButton(
+              onPressed:(){
+                final value=currentPin.text.trim();
+                if(value.isNotEmpty)Navigator.pop(dialogContext,value);
+              },
+              child:const Text('Confirm'),
+            ),
+          ],
+        ),
+      );
+      currentPin.dispose();
+      if(credential==null)return false;
+
+      final ok=credential=='__biometric__'
+          ?await SecureAuth.authenticateBiometric()
+          :await PinSecurity.verify(
+              credential,
+              verifier['salt']!,
+              verifier['hash']!,
+              algorithm:verifier['algorithm'] ??
+                  PinSecurity.currentAlgorithm,
+            );
+      if(ok){
+        await SecureAuth.clearPinFailures();
+        if(credential!='__biometric__' &&
+            verifier['algorithm']==PinSecurity.legacyAlgorithm){
+          final salt=PinSecurity.newSalt();
+          final hash=await PinSecurity.hashPin(credential,salt);
+          await SecureAuth.saveVerifier(
+            hash,
+            salt,
+            PinSecurity.currentAlgorithm,
+          );
+        }
+        return true;
+      }
+
+      await SecureAuth.recordFailedPinAttempt();
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text('Current authentication was not accepted.')),
+        );
+      }
+      return false;
+    }catch(_){
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:Text(
+              'Secure authentication storage is unavailable. '
+              'Security settings were not changed.',
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
   Future<void> setPin() async {
+    if(widget.store.pinEnabled &&
+        !await _reauthenticateSecurityChange()){
+      return;
+    }
     final a=TextEditingController(),b=TextEditingController();
     final p=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
       title:Text(widget.store.pinEnabled?'Change PIN':'Set 4 or 6 digit PIN'),
@@ -52,25 +171,109 @@ class _SettingsTabState extends State<_SettingsTab>{
       ]
     ));
     if(p!=null){
-      final salt=PinSecurity.newSalt();
-      final hash=await PinSecurity.hashPin(p,salt);
+      Map<String,String>? previousVerifier;
       try{
-        await SecureAuth.saveVerifier(hash,salt,PinSecurity.currentAlgorithm);
-      }catch(e){
-        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Secure storage is unavailable: $e')));
+        previousVerifier=await SecureAuth.readVerifier();
+        final salt=PinSecurity.newSalt();
+        final hash=await PinSecurity.hashPin(p,salt);
+        await SecureAuth.saveVerifier(
+          hash,
+          salt,
+          PinSecurity.currentAlgorithm,
+        );
+        try{
+          widget.store.setPinEnabled();
+        }catch(_){
+          if(previousVerifier==null){
+            await SecureAuth.clearVerifier();
+          }else{
+            await SecureAuth.saveVerifier(
+              previousVerifier['hash']!,
+              previousVerifier['salt']!,
+              previousVerifier['algorithm'] ??
+                  PinSecurity.currentAlgorithm,
+            );
+          }
+          rethrow;
+        }
+      }catch(_){
+        if(mounted){
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content:Text(
+                'PIN protection was not changed because secure storage '
+                'or the local database could not be updated safely.',
+              ),
+            ),
+          );
+        }
         return;
       }
-      widget.store.setPinEnabled();
-      if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('PIN saved securely')));}
+      widget.onAppSettingsChanged();
+      if(mounted){
+        setState((){});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text('PIN saved securely')),
+        );
+      }
     }
   }
 
   Future<void> disablePin() async {
-    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Turn PIN off?'),content:const Text('The app will open without asking for a PIN.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Turn off'))],
-    ));
-    if(ok==true){await SecureAuth.clearVerifier();widget.store.clearPin();if(mounted)setState((){});}
+    if(!await _reauthenticateSecurityChange())return;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Turn PIN off?'),
+        content:const Text('The app will open without asking for a PIN.'),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Turn off'),
+          ),
+        ],
+      ),
+    );
+    if(ok!=true)return;
+
+    Map<String,String>? previousVerifier;
+    try{
+      previousVerifier=await SecureAuth.readVerifier();
+      widget.store.clearPin();
+      try{
+        await SecureAuth.clearVerifier();
+      }catch(_){
+        widget.store.setPinEnabled();
+        if(previousVerifier!=null){
+          await SecureAuth.saveVerifier(
+            previousVerifier['hash']!,
+            previousVerifier['salt']!,
+            previousVerifier['algorithm'] ??
+                PinSecurity.currentAlgorithm,
+          );
+        }
+        rethrow;
+      }
+    }catch(_){
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:Text(
+              'PIN protection was not disabled because the change '
+              'could not be completed safely.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    widget.onAppSettingsChanged();
+    if(mounted)setState((){});
   }
 
   Future<void> restore({bool asSync=false}) async {
@@ -104,9 +307,36 @@ class _SettingsTabState extends State<_SettingsTab>{
     final safety=await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
     try{
       widget.store.restoreFromBackup(path,passphrase:passphrase);
-    }catch(e){
-      try{widget.store.restoreFromBackup(safety.path);}catch(_){}
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Restore failed; previous data was recovered. $e')));return;
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      var recovered=false;
+      try{
+        widget.store.restoreFromBackup(safety.path);
+        final integrity=widget.store.verifyIntegrity();
+        if(integrity!='ok'){
+          throw StateError(
+            'Safety Backup rollback integrity check failed: $integrity',
+          );
+        }
+        widget.store.refreshFinancialSnapshot();
+        recovered=true;
+      }catch(rollbackError,rollbackStack){
+        await LocalDiagnostics.record(rollbackError,rollbackStack);
+      }
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content:Text(
+              recovered
+                  ?'Restore failed. The previous data was restored from the '
+                    'Safety Backup and verified.'
+                  :'Restore failed and the Safety Backup rollback could not '
+                    'be verified. Do not reset the app; use Recovery tools.',
+            ),
+          ),
+        );
+      }
+      return;
     }
     if(asSync)widget.store.setLastSync(DateTime.now(),'Imported transfer file');
     widget.onChanged();widget.onAppSettingsChanged();
@@ -183,7 +413,7 @@ class _SettingsTabState extends State<_SettingsTab>{
           child:Row(children:[
             Container(
               width:46,height:46,
-              decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondary.withValues(alpha:0.10),borderRadius:BorderRadius.circular(iconRadius),border:Border.all(color:colors.border)),
+              decoration:BoxDecoration(color:(iconBackground ?? Theme.of(context).colorScheme.secondary.withValues(alpha:0.10)),borderRadius:BorderRadius.circular(iconRadius),border:Border.all(color:colors.border)),
               child:Icon(icon,color:Theme.of(context).colorScheme.secondary,size:25),
             ),
             SizedBox(width:12),
@@ -1031,14 +1261,10 @@ Future<int?> _customAutomaticBackupDays() async {
 String _regionLabel(String r)=>r=='scotland'?'Scotland':r=='northern_ireland'?'Northern Ireland':'England & Wales';
 String _timeText(DateTime d)=>'${d.hour.toString().padLeft(2,'0')}:${d.minute.toString().padLeft(2,'0')}';
 
-String _money(int? cents) {
-  if (cents == null) return '${_currencySymbol}0.00';
-  final sign = cents < 0 ? '-' : '';
-  final parts=formatFinancialAmount(cents.abs()).split('.');
-  final digits=parts[0];
-  final grouped=digits.replaceAllMapped(RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),(m)=>',');
-  return '$sign$_currencySymbol$grouped.${parts[1]}';
-}
+String _money(int? cents) => formatMoneyDisplay(
+  cents,
+  currencySymbol:_currencySymbol,
+);
 
 Color _moneyColor(
   int? cents, {
@@ -1083,7 +1309,6 @@ String _dateText(DateTime d) {
   if(_displayDateFormat=='YYYY-MM-DD') return '$yyyy-$mm-$dd';
   return '$dd/$mm/$yyyy';
 }
-String _acctLabel(String t) => t=='current'?'Current account':t=='savings'?'Savings':t=='credit_card'?'Credit card':t=='cash'?'Cash':'Other';
 String _frequencyText(RecurringPayment r) {
   if(r.frequency=='monthly') return 'Monthly • day ${r.dueDay ?? 1}';
   if(r.frequency=='custom'||r.frequency=='other') return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';

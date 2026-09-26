@@ -15,21 +15,34 @@ DateTime addMonths(DateTime d, int months) {
 }
 
 
-DateTime advanceFrequency(DateTime from, String frequency, {int? customEvery, String? customUnit}) {
+DateTime advanceFrequency(
+  DateTime from,
+  String frequency, {
+  int? customEvery,
+  String? customUnit,
+  int? anchorDay,
+}) {
   final f = frequency.toLowerCase().replaceAll(' ', '_');
+  DateTime addAnchoredMonths(int months) {
+    final first=DateTime(from.year,from.month+months,1);
+    final maxDay=lastDayOfMonth(first.year,first.month).day;
+    final targetDay=(anchorDay??from.day).clamp(1,maxDay).toInt();
+    return DateTime(first.year,first.month,targetDay);
+  }
+
   if (f == 'weekly') return from.add(const Duration(days: 7));
   if (f == 'every_2_weeks' || f == 'two_weekly' || f == 'fortnightly') return from.add(const Duration(days: 14));
   if (f == 'every_4_weeks' || f == '4_weeks' || f == 'four_weekly') return from.add(const Duration(days: 28));
-  if (f == 'monthly') return addMonths(from, 1);
-  if (f == 'quarterly') return addMonths(from, 3);
-  if (f == 'yearly' || f == 'annually') return addMonths(from, 12);
+  if (f == 'monthly') return addAnchoredMonths(1);
+  if (f == 'quarterly') return addAnchoredMonths(3);
+  if (f == 'yearly' || f == 'annually') return addAnchoredMonths(12);
   if (f == 'custom' || f == 'other') {
     final n = customEvery ?? 0;
     if (n <= 0) throw ArgumentError('Custom interval must be greater than zero');
     final u = (customUnit ?? '').toLowerCase();
     if (u == 'days' || u == 'day') return from.add(Duration(days: n));
     if (u == 'weeks' || u == 'week') return from.add(Duration(days: n * 7));
-    if (u == 'months' || u == 'month') return addMonths(from, n);
+    if (u == 'months' || u == 'month') return addAnchoredMonths(n);
   }
   throw ArgumentError('Unsupported frequency: $frequency');
 }
@@ -199,7 +212,13 @@ List<MoneyEvent> recurringOccurrences(
         (rule.frozenThrough == null || actual.isAfter(day(rule.frozenThrough!)))) {
       out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring',sourceId:rule.id,category:rule.category,iconKey:rule.iconKey));
     }
-    base = advanceFrequency(base, frequency, customEvery: rule.customEvery, customUnit: rule.customUnit);
+    base = advanceFrequency(
+      base,
+      frequency,
+      customEvery:rule.customEvery,
+      customUnit:rule.customUnit,
+      anchorDay:rule.startDate!.day,
+    );
   }
   return out;
 }
@@ -249,11 +268,28 @@ int _scheduledDebtPaymentCents(Debt debt, DateTime date, DateTime asOf) {
   return amount;
 }
 
+bool _hasRecordedScheduledDebtPaymentOn(Debt debt,DateTime date) =>
+    debt.repayments.any((payment)=>
+      sameDay(payment.date,date) &&
+      (payment.status=='recorded'||payment.status=='override'));
+
 DateTime _nextDebtScheduleDate(Debt debt, DateTime asOf) {
   var date=day(debt.paymentStartDate);
+  final cutoff=day(asOf);
+  final anchorDay=debt.paymentStartDate.day;
   var guard=0;
-  while(!date.isAfter(day(asOf))&&guard++<20000){
-    date=advanceFrequency(date,debt.paymentFrequency,customEvery:debt.customEvery,customUnit:debt.customUnit);
+  while(
+    (date.isBefore(cutoff) ||
+      (sameDay(date,cutoff)&&_hasRecordedScheduledDebtPaymentOn(debt,date))) &&
+    guard++<20000
+  ){
+    date=advanceFrequency(
+      date,
+      debt.paymentFrequency,
+      customEvery:debt.customEvery,
+      customUnit:debt.customUnit,
+      anchorDay:anchorDay,
+    );
   }
   return date;
 }
@@ -273,7 +309,13 @@ List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
         debt.repayments.any((p)=>(p.status=='override'||p.status=='planned_override')&&sameDay(p.date,date)&&p.date.isAfter(day(asOf)));
     out.add(DebtPaymentProjection(date:date,amountCents:amount,overridden:changed));
     remaining-=amount;
-    date=advanceFrequency(date,debt.paymentFrequency,customEvery:debt.customEvery,customUnit:debt.customUnit);
+    date=advanceFrequency(
+      date,
+      debt.paymentFrequency,
+      customEvery:debt.customEvery,
+      customUnit:debt.customUnit,
+      anchorDay:debt.paymentStartDate.day,
+    );
   }
   return out;
 }
@@ -766,7 +808,7 @@ ForecastProjection projectForecast({
           balance=balance!+event.amountCents;
         }
       }
-      final adjustment=balance==null?0:anchor.totalCents-balance!;
+      final adjustment=balance==null?0:anchor.totalCents-balance;
       dayEvents.add(MoneyEvent(
         date,
         anchor.isBankCorrection?'Bank balance correction':'Balance check',

@@ -70,6 +70,36 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     widget.store.markSuccessfulStartup(DateTime.now());
     try {
       await BackupService.createAutomaticBackupIfDue(widget.store);
+    } on ExcelImportValidationException catch (e) {
+      if(mounted){
+        final shown=e.issues.take(20).toList();
+        await showDialog<void>(
+          context:context,
+          builder:(dialogContext)=>AlertDialog(
+            title:const Text('Import needs correction'),
+            content:SizedBox(
+              width:560,
+              child:SingleChildScrollView(
+                child:Text(
+                  [
+                    'No data was changed. Fix these workbook rows before importing:',
+                    '',
+                    ...shown.map((issue)=>'• $issue'),
+                    if(e.issues.length>shown.length)
+                      '• …and ${e.issues.length-shown.length} more issue(s).',
+                  ].join('\n'),
+                ),
+              ),
+            ),
+            actions:[
+              TextButton(
+                onPressed:()=>Navigator.pop(dialogContext),
+                child:const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      }
     } catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
     }
@@ -189,19 +219,31 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       );
     } catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
+      var recovered=safetyPath==null;
       if (safetyPath != null) {
         try {
-          widget.store.restoreFromBackup(safetyPath!);
+          widget.store.restoreFromBackup(safetyPath);
+          final integrity=widget.store.verifyIntegrity();
+          if(integrity!='ok'){
+            throw StateError(
+              'Safety Backup restored but live integrity check failed: $integrity',
+            );
+          }
           widget.store.refreshFinancialSnapshot();
+          recovered=true;
         } catch (restoreError, restoreStack) {
+          recovered=false;
           await LocalDiagnostics.record(restoreError, restoreStack);
         }
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Import failed. Existing financial data was left unchanged or restored from the Safety Backup.',
+              recovered
+                  ?'Import failed. Existing financial data is intact and verified.'
+                  :'Import failed and Safety Backup recovery could not be verified. '
+                    'Do not reset the app; use Recovery tools or a Recovery Backup.',
             ),
           ),
         );

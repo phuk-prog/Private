@@ -155,4 +155,94 @@ void main() {
       expect(find.text(label),findsOneWidget);
     }
   });
+
+  testWidgets('Calendar Add follows the visible month after month navigation', (tester) async {
+    await launch(tester);
+    final now=DateTime.now();
+    final selected=DateTime(now.year,now.month,5);
+    await tester.tap(find.byKey(
+      ValueKey('calendar-day-${selected.year}-${selected.month}-${selected.day}'),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add'));
+    await tester.pumpAndSettle();
+
+    final next=DateTime(now.year,now.month+1,1);
+    final expected=
+        '${next.day.toString().padLeft(2,'0')}/'
+        '${next.month.toString().padLeft(2,'0')}/${next.year}';
+    expect(find.text('One-off expense on $expected'),findsOneWidget);
+  });
+
+  testWidgets('bank transactions have no generic edit or delete menu', (tester) async {
+    final now=DateTime.now();
+    store.addOneOff(OneOffTransaction(
+      date:now,
+      name:'Provider booked item',
+      amountCents:-1234,
+      sourceType:'bank',
+      externalReference:'provider-1',
+      providerStatus:'booked',
+      observedAt:DateTime.now(),
+      providerBookedAt:DateTime.now(),
+      syncBatchId:1,
+    ));
+
+    await launch(tester);
+    await tester.tap(find.byKey(
+      ValueKey('calendar-day-${now.year}-${now.month}-${now.day}'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Provider booked item'),findsOneWidget);
+    expect(find.byTooltip('Transaction actions'),findsNothing);
+  });
+
+  testWidgets('bank balance corrections open read-only details', (tester) async {
+    final now=DateTime.now();
+    store.addAnchor(BalanceAnchor(
+      date:now,
+      totalCents:100000,
+      sourceType:'bank',
+      correctionCents:500,
+      effectiveAt:DateTime.now(),
+      sourceSyncBatchId:1,
+    ));
+
+    await launch(tester);
+    await tester.tap(find.text('Activity'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bank balance correction').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bank balance observation'),findsOneWidget);
+    expect(find.text('Save'),findsNothing);
+    expect(find.text('Delete'),findsNothing);
+  });
+
+
+  testWidgets('system text scaling remains authoritative', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue=2.0;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+
+    await launch(tester);
+
+    final context=tester.element(find.text('Opening balance'));
+    expect(MediaQuery.textScalerOf(context).scale(10),greaterThanOrEqualTo(20));
+  });
+
+  testWidgets('system reduce motion cannot be disabled by app preference', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue=
+        const FakeAccessibilityFeatures(disableAnimations:true);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+
+    await launch(tester);
+
+    final context=tester.element(find.text('Opening balance'));
+    expect(MediaQuery.disableAnimationsOf(context),true);
+  });
+
 }

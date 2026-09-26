@@ -104,16 +104,25 @@ class _DebtsTabState extends State<_DebtsTab>{
     }
   }
 
-  Future<void> recordDebtPayment(Debt d,{bool extra=false}) async {
+  Future<void> recordDebtPayment(
+    Debt d, {
+    bool extra=false,
+    DebtRepayment? existing,
+  }) async {
     if(d.id==null)return;
-    var paymentDate=day(DateTime.now());
+    final status=existing?.status ?? (extra?'extra':'recorded');
+    var paymentDate=existing?.date ?? day(DateTime.now());
     final amount=TextEditingController(
-      text:extra?'':formatFinancialAmount(d.defaultPaymentCents),
+      text:existing!=null
+          ?formatFinancialAmount(existing.amountCents)
+          :(extra?'':formatFinancialAmount(d.defaultPaymentCents)),
     );
     final saved=await showDialog<bool>(
       context:context,
       builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
-        title:Text(extra?'Record extra payment • ${d.name}':'Record payment • ${d.name}'),
+        title:Text(existing!=null
+            ?'Edit recorded payment • ${d.name}'
+            :(extra?'Record extra payment • ${d.name}':'Record payment • ${d.name}')),
         content:Column(mainAxisSize:MainAxisSize.min,children:[
           TextField(
             controller:amount,
@@ -154,12 +163,21 @@ class _DebtsTabState extends State<_DebtsTab>{
                 )));
                 return;
               }
-              widget.store.upsertRepayment(
-                d.id!,
-                paymentDate,
-                result.minorUnits!,
-                status:extra?'extra':'recorded',
-              );
+              if(existing?.id!=null){
+                widget.store.updateRepayment(
+                  existing!.id!,
+                  date:paymentDate,
+                  amountCents:result.minorUnits!,
+                  status:status,
+                );
+              }else{
+                widget.store.insertRepayment(
+                  d.id!,
+                  paymentDate,
+                  result.minorUnits!,
+                  status:status,
+                );
+              }
               Navigator.pop(dialogContext,true);
             },
             child:const Text('Record'),
@@ -329,8 +347,8 @@ class _DebtsTabState extends State<_DebtsTab>{
         ],
       ),
     );
-    if(ok==true){
-      widget.store.deleteRepayment(d.id!,p.date);
+    if(ok==true&&p.id!=null){
+      widget.store.deleteRepaymentById(p.id!);
       widget.onChanged();
       if(mounted)setState((){});
     }
@@ -407,8 +425,12 @@ class _DebtsTabState extends State<_DebtsTab>{
             trailing:Row(mainAxisSize:MainAxisSize.min,children:[
               _moneyValue(context,x.amountCents),
               PopupMenuButton<String>(
-                onSelected:(v){if(v=='delete')deleteRecordedDebtPayment(d,x);},
+                onSelected:(v){
+                  if(v=='edit')recordDebtPayment(d,existing:x);
+                  if(v=='delete')deleteRecordedDebtPayment(d,x);
+                },
                 itemBuilder:(context)=>const[
+                  PopupMenuItem(value:'edit',child:Text('Edit recorded payment')),
                   PopupMenuItem(value:'delete',child:Text('Delete recorded payment')),
                 ],
               ),

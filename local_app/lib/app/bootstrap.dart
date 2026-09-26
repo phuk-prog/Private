@@ -64,7 +64,10 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       });
     }
     try {
-      final key = await SecureAuth.databaseHexKey();
+      final databaseExists=await LocalDatabase.defaultDatabaseExists();
+      final key=await SecureAuth.databaseHexKey(
+        databaseExists:databaseExists,
+      );
       final db = await LocalDatabase.open(encryptionHexKey: key);
       final verifierResolution =
           await SecureAuth.ensureVerifierForDatabase(db);
@@ -93,6 +96,18 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       setState(() {
         store = db;
         _databaseOpenedInitiallyUnlocked = initiallyUnlocked;
+        loading = false;
+      });
+    } on DatabaseKeyUnavailableException catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+      if (!mounted) return;
+      setState(() {
+        error =
+            'Your encrypted Money Calendar database is still preserved, but '
+            'its secure installation key is unavailable. Money Calendar did '
+            'not create a replacement key. Try again if secure storage may '
+            'recover; otherwise restore from a Recovery Backup rather than '
+            'deleting the existing database.';
         loading = false;
       });
     } catch (e, stack) {

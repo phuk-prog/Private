@@ -184,16 +184,69 @@ class SecureAuth {
     final resolution=resolveDatabaseHexKey(
       storedKey:existing,
       databaseExists:databaseExists,
-      generateKey:(){
-        final random=Random.secure();
-        final bytes=List<int>.generate(32,(_)=>random.nextInt(256));
-        return bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
-      },
+      generateKey:_newDatabaseHexKey,
     );
     if(resolution.shouldPersist){
       await _storage.write(key:_databaseKey,value:resolution.key);
     }
     return resolution.key;
+  }
+
+  static String _newDatabaseHexKey() {
+    final random=Random.secure();
+    final bytes=List<int>.generate(32,(_)=>random.nextInt(256));
+    return bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+  }
+
+  static Future<DatabaseKeyResolution> recoveryDatabaseKeyCandidate() async {
+    final existing=await _storage.read(key:_databaseKey);
+    return resolveDatabaseHexKey(
+      storedKey:existing,
+      databaseExists:false,
+      generateKey:_newDatabaseHexKey,
+    );
+  }
+
+  static Future<void> persistRecoveryDatabaseHexKey(String key) async {
+    if(!RegExp(r'^[0-9a-fA-F]{64}    try {
+      return (await _storage.read(key:_biometricEnabledKey)) == '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> setBiometricEnabled(bool enabled) async {
+    if(enabled){
+      await _storage.write(key:_biometricEnabledKey,value:'1');
+    }else{
+      await _storage.delete(key:_biometricEnabledKey);
+    }
+  }
+
+  static Future<bool> biometricAvailable() async {
+    try {
+      return await _auth.isDeviceSupported() && await _auth.canCheckBiometrics;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> authenticateBiometric() async {
+    try {
+      return await _auth.authenticate(
+        localizedReason:'Unlock Money Calendar',
+        biometricOnly:true,
+        persistAcrossBackgrounding:true,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+}
+).hasMatch(key)){
+      throw const FormatException('Invalid recovery database encryption key.');
+    }
+    await _storage.write(key:_databaseKey,value:key);
   }
 
   static Future<bool> biometricEnabled() async {

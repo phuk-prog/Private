@@ -1096,15 +1096,18 @@ class LocalDatabase {
   void _migrateV5ToV6() {
     db.execute('BEGIN IMMEDIATE');
     try {
-      db.execute(
-        "ALTER TABLE settings ADD COLUMN currency_code "
-        "TEXT NOT NULL DEFAULT 'GBP'",
-      );
-      db.execute(
-        "UPDATE settings SET currency_code=CASE currency_symbol "
-        "WHEN '€' THEN 'EUR' WHEN '\$' THEN 'USD' ELSE 'GBP' END "
-        "WHERE id=1",
-      );
+      final settingsColumns=_columnNames(db,'settings');
+      if(!settingsColumns.contains('currency_code')){
+        db.execute(
+          "ALTER TABLE settings ADD COLUMN currency_code "
+          "TEXT NOT NULL DEFAULT 'GBP'",
+        );
+        db.execute(
+          "UPDATE settings SET currency_code=CASE currency_symbol "
+          "WHEN '€' THEN 'EUR' WHEN '\$' THEN 'USD' ELSE 'GBP' END "
+          "WHERE id=1",
+        );
+      }
       db.execute('PRAGMA user_version = 6');
       db.execute('COMMIT');
     } catch (_) {
@@ -1116,15 +1119,20 @@ class LocalDatabase {
   void _migrateV6ToV7() {
     db.execute('BEGIN IMMEDIATE');
     try {
-      db.execute(
-        'ALTER TABLE sync_metadata ADD COLUMN last_actor_id TEXT',
-      );
-      db.execute(
-        'ALTER TABLE sync_metadata ADD COLUMN last_actor_sequence '
-        'INTEGER NOT NULL DEFAULT 0',
-      );
+      final syncColumns=_columnNames(db,'sync_metadata');
+      if(!syncColumns.contains('last_actor_id')){
+        db.execute(
+          'ALTER TABLE sync_metadata ADD COLUMN last_actor_id TEXT',
+        );
+      }
+      if(!syncColumns.contains('last_actor_sequence')){
+        db.execute(
+          'ALTER TABLE sync_metadata ADD COLUMN last_actor_sequence '
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+      }
       db.execute('''
-        CREATE TABLE sync_entity_versions (
+        CREATE TABLE IF NOT EXISTS sync_entity_versions (
           entity_uid TEXT NOT NULL,
           actor_id TEXT NOT NULL,
           actor_sequence INTEGER NOT NULL,
@@ -1132,7 +1140,7 @@ class LocalDatabase {
         )
       ''');
       db.execute('''
-        CREATE TABLE sync_change_journal (
+        CREATE TABLE IF NOT EXISTS sync_change_journal (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           change_uid TEXT NOT NULL UNIQUE,
           group_uid TEXT NOT NULL,
@@ -1152,11 +1160,11 @@ class LocalDatabase {
         )
       ''');
       db.execute(
-        'CREATE INDEX idx_sync_change_entity '
+        'CREATE INDEX IF NOT EXISTS idx_sync_change_entity '
         'ON sync_change_journal(entity_uid,id)',
       );
       db.execute(
-        'CREATE INDEX idx_sync_change_actor '
+        'CREATE INDEX IF NOT EXISTS idx_sync_change_actor '
         'ON sync_change_journal(origin_actor_id,actor_sequence)',
       );
 

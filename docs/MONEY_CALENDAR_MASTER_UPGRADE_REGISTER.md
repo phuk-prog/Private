@@ -22,7 +22,7 @@ A row is an **upgrade package**, not one tiny feature. Detailed roadmap requirem
 - **DONE** — implemented in current `main` and should be preserved/regression-tested rather than rebuilt.
 - **PARTIAL** — useful implementation exists, but the approved end-state is not complete.
 - **PLANNED** — approved requirement, not yet materially implemented as an end-to-end feature.
-- **NEW** — audit recommendation beyond the currently approved roadmap; requires product approval before implementation.
+- **NEW** — audit recommendation beyond the original approved roadmap. Each item records whether it has since been approved.
 
 ## Summary
 
@@ -31,10 +31,10 @@ A row is an **upgrade package**, not one tiny feature. Detailed roadmap requirem
 | DONE | 13 |
 | PARTIAL | 12 |
 | PLANNED | 20 |
-| NEW | 10 |
+| NEW — approved | 1 |\n| NEW — pending decision | 9 |
 | **Total** | **55** |
 
-There are therefore **32 approved packages that still need work**: 12 partial + 20 planned. The 10 NEW packages are improvement candidates and are not automatically approved for implementation.
+There are therefore **33 approved packages that still need work**: 12 partial + 20 planned + 1 newly approved audit recommendation. Nine NEW packages still require a decision.
 
 ---
 

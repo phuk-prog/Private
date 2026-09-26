@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -346,6 +347,19 @@ class LocalDatabase {
           details TEXT
         );
 
+        CREATE TABLE history_actions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          action_type TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_label TEXT NOT NULL,
+          reversible INTEGER NOT NULL DEFAULT 0,
+          undone_at TEXT,
+          payload_json TEXT
+        );
+
+        CREATE INDEX idx_history_actions_created
+          ON history_actions(id DESC);
         CREATE INDEX idx_recurring_active_name
           ON recurring_payments(active,name);
         CREATE INDEX idx_payment_occurrence_date
@@ -563,6 +577,31 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV4ToV5() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('''CREATE TABLE history_actions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        action_type TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_label TEXT NOT NULL,
+        reversible INTEGER NOT NULL DEFAULT 0,
+        undone_at TEXT,
+        payload_json TEXT
+      )''');
+      db.execute(
+        'CREATE INDEX idx_history_actions_created '
+        'ON history_actions(id DESC)',
+      );
+      db.execute('PRAGMA user_version = 5');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -578,6 +617,10 @@ class LocalDatabase {
         case 3:
           _migrateV3ToV4();
           version = 4;
+          break;
+        case 4:
+          _migrateV4ToV5();
+          version = 5;
           break;
         default:
           throw StateError(
@@ -889,9 +932,16 @@ class LocalDatabase {
       db.execute('DELETE FROM one_off_transactions');
       db.execute('DELETE FROM recurring_payments');
       db.execute('DELETE FROM bank_holidays');
+      db.execute('DELETE FROM history_actions');
       db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
       db.execute('COMMIT');
-      _invalidateFinancialSnapshot();
+      _recordHistoryAction(
+        actionType:'reset',
+        entityType:'database',
+        label:'Financial data reset',
+        reversible:false,
+      );
+      _audit('reset','database','');
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
@@ -1457,6 +1507,352 @@ class LocalDatabase {
     _audit('delete', 'recurring_payment', '$id');
   }
 
+  Map<String,Object?> _historyRow(Map<String,Object?> row) =>
+      Map<String,Object?>.from(row);
+
+  List<Map<String,Object?>> _historyRows(
+    String table,
+    String where,
+    List<Object?> args,
+  ) => db
+      .select('SELECT * FROM $table WHERE $where',args)
+      .map((row)=>_historyRow(Map<String,Object?>.from(row)))
+      .toList(growable:false);
+
+  int _recordHistoryAction({
+    required String actionType,
+    required String entityType,
+    required String label,
+    required bool reversible,
+    Object? payload,
+  }) {
+    db.execute(
+      'INSERT INTO history_actions('
+      'action_type,entity_type,entity_label,reversible,payload_json'
+      ') VALUES(?,?,?,?,?)',
+      [
+        actionType,
+        entityType,
+        label,
+        reversible?1:0,
+        payload==null?null:jsonEncode(payload),
+      ],
+    );
+    final id=db.lastInsertRowId;
+    db.execute(
+      'DELETE FROM history_actions WHERE id NOT IN '
+      '(SELECT id FROM history_actions ORDER BY id DESC LIMIT 1000)',
+    );
+    return id;
+  }
+
+  void _insertSnapshotRow(String table, Map<String,Object?> row) {
+    final columns=row.keys.toList(growable:false);
+    if(columns.isEmpty)throw StateError('Cannot restore an empty history snapshot.');
+    String quote(String value)=>'"${value.replaceAll('"','""')}"';
+    final names=columns.map(quote).join(',');
+    final placeholders=List.filled(columns.length,'?').join(',');
+    db.execute(
+      'INSERT INTO ${quote(table)} ($names) VALUES ($placeholders)',
+      [for(final column in columns)row[column]],
+    );
+  }
+
+  void _reviveSyncMetadata(String entityType,Object localKey) {
+    db.execute(
+      "UPDATE sync_metadata "
+      "SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),"
+      "revision=revision+1,deleted=0 "
+      "WHERE entity_type=? AND local_key=?",
+      [entityType,localKey.toString()],
+    );
+  }
+
+  int deleteOneOffReversibly(int id) {
+    final rows=_historyRows('one_off_transactions','id=?',[id]);
+    if(rows.isEmpty)throw StateError('Transaction no longer exists.');
+    final row=rows.single;
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final historyId=_recordHistoryAction(
+        actionType:'delete',
+        entityType:'one_off',
+        label:(row['name'] as String?)??'Transaction',
+        reversible:true,
+        payload:{'row':row},
+      );
+      db.execute('DELETE FROM one_off_transactions WHERE id=?',[id]);
+      db.execute('COMMIT');
+      _audit('delete','one_off',id.toString());
+      return historyId;
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  int deleteRecurringReversibly(int id) {
+    final rows=_historyRows('recurring_payments','id=?',[id]);
+    if(rows.isEmpty)throw StateError('Recurring payment no longer exists.');
+    final row=rows.single;
+    final occurrenceIds=db
+        .select(
+          'SELECT id FROM payment_occurrences '
+          'WHERE recurring_payment_id=? ORDER BY id',
+          [id],
+        )
+        .map((r)=>r['id'] as int)
+        .toList(growable:false);
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final historyId=_recordHistoryAction(
+        actionType:'delete',
+        entityType:'recurring_payment',
+        label:(row['name'] as String?)??'Recurring payment',
+        reversible:true,
+        payload:{
+          'row':row,
+          'occurrence_ids':occurrenceIds,
+        },
+      );
+      db.execute(
+        'UPDATE payment_occurrences SET recurring_payment_id=NULL '
+        'WHERE recurring_payment_id=?',
+        [id],
+      );
+      db.execute('DELETE FROM recurring_payments WHERE id=?',[id]);
+      db.execute('COMMIT');
+      _audit('delete','recurring_payment',id.toString());
+      return historyId;
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  int deleteDebtReversibly(int id) {
+    final debts=_historyRows('debts','id=?',[id]);
+    if(debts.isEmpty)throw StateError('Debt no longer exists.');
+    final debt=debts.single;
+    final repayments=_historyRows('debt_repayments','debt_id=?',[id]);
+    final changes=_historyRows('debt_payment_changes','debt_id=?',[id]);
+    final anchors=_historyRows('debt_balance_anchors','debt_id=?',[id]);
+    final linkedAccountIds=db
+        .select(
+          'SELECT id FROM balance_accounts WHERE linked_debt_id=? ORDER BY id',
+          [id],
+        )
+        .map((r)=>r['id'] as int)
+        .toList(growable:false);
+
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final historyId=_recordHistoryAction(
+        actionType:'delete',
+        entityType:'debt',
+        label:(debt['name'] as String?)??'Debt',
+        reversible:true,
+        payload:{
+          'debt':debt,
+          'repayments':repayments,
+          'payment_changes':changes,
+          'balance_anchors':anchors,
+          'linked_account_ids':linkedAccountIds,
+        },
+      );
+      db.execute(
+        'UPDATE balance_accounts SET linked_debt_id=NULL '
+        'WHERE linked_debt_id=?',
+        [id],
+      );
+      db.execute('DELETE FROM debt_repayments WHERE debt_id=?',[id]);
+      db.execute('DELETE FROM debt_payment_changes WHERE debt_id=?',[id]);
+      db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=?',[id]);
+      db.execute('DELETE FROM debts WHERE id=?',[id]);
+      db.execute('COMMIT');
+      _audit('delete','debt',id.toString());
+      return historyId;
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  List<HistoryAction> historyActions({int limit=200}) {
+    final safeLimit=limit.clamp(1,1000);
+    return db
+        .select(
+          'SELECT id,created_at,action_type,entity_type,entity_label,'
+          'reversible,undone_at '
+          'FROM history_actions ORDER BY id DESC LIMIT ?',
+          [safeLimit],
+        )
+        .map((row)=>HistoryAction(
+          id:row['id'] as int,
+          createdAt:DateTime.parse(row['created_at'].toString()),
+          actionType:row['action_type'] as String,
+          entityType:row['entity_type'] as String,
+          label:row['entity_label'] as String,
+          reversible:(row['reversible'] as int)==1,
+          undoneAt:row['undone_at']==null
+              ?null
+              :DateTime.tryParse(row['undone_at'].toString()),
+        ))
+        .toList(growable:false);
+  }
+
+  bool undoHistoryAction(int historyId) {
+    final rows=db.select(
+      'SELECT * FROM history_actions WHERE id=?',
+      [historyId],
+    );
+    if(rows.isEmpty)return false;
+    final action=rows.single;
+    if((action['reversible'] as int)!=1||action['undone_at']!=null)return false;
+    final payloadText=action['payload_json'] as String?;
+    if(payloadText==null||payloadText.isEmpty)return false;
+    final payload=jsonDecode(payloadText);
+    if(payload is! Map<String,dynamic>){
+      throw StateError('History snapshot is invalid.');
+    }
+
+    final entityType=action['entity_type'] as String;
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      switch(entityType){
+        case 'one_off':
+          final row=Map<String,Object?>.from(payload['row'] as Map);
+          final id=row['id'] as int;
+          if(db.select('SELECT id FROM one_off_transactions WHERE id=?',[id]).isNotEmpty){
+            throw StateError('That transaction id is already in use.');
+          }
+          _insertSnapshotRow('one_off_transactions',row);
+          _reviveSyncMetadata('one_off',id);
+          break;
+        case 'recurring_payment':
+          final row=Map<String,Object?>.from(payload['row'] as Map);
+          final id=row['id'] as int;
+          if(db.select('SELECT id FROM recurring_payments WHERE id=?',[id]).isNotEmpty){
+            throw StateError('That recurring payment id is already in use.');
+          }
+          final occurrenceIds=(payload['occurrence_ids'] as List<dynamic>? ?? const [])
+              .map((value)=>value as int)
+              .toList(growable:false);
+          for(final occurrenceId in occurrenceIds){
+            final occurrence=db.select(
+              'SELECT recurring_payment_id FROM payment_occurrences WHERE id=?',
+              [occurrenceId],
+            );
+            if(occurrence.isEmpty||
+                occurrence.single['recurring_payment_id']!=null){
+              throw StateError(
+                'Recurring history changed after deletion; exact undo is no longer safe.',
+              );
+            }
+          }
+          _insertSnapshotRow('recurring_payments',row);
+          _reviveSyncMetadata('recurring_payment',id);
+          for(final occurrenceId in occurrenceIds){
+            db.execute(
+              'UPDATE payment_occurrences SET recurring_payment_id=? WHERE id=?',
+              [id,occurrenceId],
+            );
+          }
+          break;
+        case 'debt':
+          final debt=Map<String,Object?>.from(payload['debt'] as Map);
+          final id=debt['id'] as int;
+          if(db.select('SELECT id FROM debts WHERE id=?',[id]).isNotEmpty){
+            throw StateError('That debt id is already in use.');
+          }
+          final repayments=(payload['repayments'] as List<dynamic>? ?? const [])
+              .map((row)=>Map<String,Object?>.from(row as Map))
+              .toList(growable:false);
+          final changes=(payload['payment_changes'] as List<dynamic>? ?? const [])
+              .map((row)=>Map<String,Object?>.from(row as Map))
+              .toList(growable:false);
+          final anchors=(payload['balance_anchors'] as List<dynamic>? ?? const [])
+              .map((row)=>Map<String,Object?>.from(row as Map))
+              .toList(growable:false);
+          final linkedAccountIds=
+              (payload['linked_account_ids'] as List<dynamic>? ?? const [])
+                  .map((value)=>value as int)
+                  .toList(growable:false);
+
+          for(final accountId in linkedAccountIds){
+            final account=db.select(
+              'SELECT linked_debt_id FROM balance_accounts WHERE id=?',
+              [accountId],
+            );
+            if(account.isEmpty||
+                (account.single['linked_debt_id']!=null &&
+                 account.single['linked_debt_id']!=id)){
+              throw StateError(
+                'A linked account changed after deletion; exact undo is no longer safe.',
+              );
+            }
+          }
+          for(final row in repayments){
+            final childId=row['id'] as int?;
+            if(childId!=null&&
+                db.select('SELECT id FROM debt_repayments WHERE id=?',[childId]).isNotEmpty){
+              throw StateError('Debt history changed after deletion; exact undo is no longer safe.');
+            }
+          }
+          for(final row in changes){
+            final childId=row['id'] as int?;
+            if(childId!=null&&
+                db.select('SELECT id FROM debt_payment_changes WHERE id=?',[childId]).isNotEmpty){
+              throw StateError('Debt history changed after deletion; exact undo is no longer safe.');
+            }
+          }
+          for(final row in anchors){
+            final childId=row['id'] as int?;
+            if(childId!=null&&
+                db.select('SELECT id FROM debt_balance_anchors WHERE id=?',[childId]).isNotEmpty){
+              throw StateError('Debt history changed after deletion; exact undo is no longer safe.');
+            }
+          }
+
+          _insertSnapshotRow('debts',debt);
+          _reviveSyncMetadata('debt',id);
+          for(final row in repayments){
+            _insertSnapshotRow('debt_repayments',row);
+            _reviveSyncMetadata('debt_repayment',row['id']!);
+          }
+          for(final row in changes){
+            _insertSnapshotRow('debt_payment_changes',row);
+            _reviveSyncMetadata('debt_payment_change',row['id']!);
+          }
+          for(final row in anchors){
+            _insertSnapshotRow('debt_balance_anchors',row);
+            _reviveSyncMetadata('debt_balance_anchor',row['id']!);
+          }
+          for(final accountId in linkedAccountIds){
+            db.execute(
+              'UPDATE balance_accounts SET linked_debt_id=? WHERE id=?',
+              [id,accountId],
+            );
+          }
+          break;
+        default:
+          throw StateError('This history action cannot be undone.');
+      }
+
+      db.execute(
+        "UPDATE history_actions SET undone_at="
+        "strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
+        [historyId],
+      );
+      db.execute('COMMIT');
+      _audit('undo',entityType,'');
+      return true;
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
 
   void restoreFromBackup(String backupPath,{String? passphrase}) {
     final restoreDb=_openBackupDatabase(backupPath,passphrase:passphrase);
@@ -1487,6 +1883,7 @@ class LocalDatabase {
         db.execute('DELETE FROM bank_holidays');
         db.execute('DELETE FROM sync_metadata');
         db.execute('DELETE FROM audit_log');
+        db.execute('DELETE FROM history_actions');
 
         _copyCommonColumnsFrom(restoreDb,'sync_metadata');
         for (final table in const [
@@ -1561,6 +1958,12 @@ class LocalDatabase {
     } finally {
       restoreDb.close();
     }
+    _recordHistoryAction(
+      actionType:'restore',
+      entityType:'database',
+      label:'Recovery Backup restored',
+      reversible:false,
+    );
     _audit('restore','database','current-schema recovery');
     refreshFinancialSnapshot();
   }

@@ -802,22 +802,22 @@ Future<int?> _customAutomaticBackupDays() async {
       ),
       ListTile(
         leading:const Icon(Icons.history),
-        title:const Text('Change history'),
-        subtitle:Text('${widget.store.recentAudit(limit:100).length} recent recorded changes'),
+        title:const Text('History & Undo'),
+        subtitle:Text(
+          '${widget.store.historyActions(limit:200).where((a)=>a.canUndo).length} '
+          'recent actions can be undone safely',
+        ),
+        trailing:const Icon(Icons.chevron_right),
         onTap:()async{
-          final rows=widget.store.recentAudit(limit:100);
-          await showDialog<void>(context:context,builder:(d)=>AlertDialog(
-            title:const Text('Recent changes'),
-            content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:[
-              if(rows.isEmpty)const Text('No recorded changes yet.'),
-              for(final r in rows)ListTile(
-                dense:true,
-                title:Text('${r['action']} • ${r['entity_type']}'),
-                subtitle:Text('${r['created_at']}  ${r['details']??''}'),
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder:(_)=>_HistoryUndoPage(
+                store:widget.store,
+                onChanged:widget.onChanged,
               ),
-            ])),
-            actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))],
-          ));
+            ),
+          );
+          if(mounted)setState((){});
         },
       ),
       ListTile(
@@ -1025,6 +1025,148 @@ Future<int?> _customAutomaticBackupDays() async {
       _settingsButton(Icons.storage_rounded,'Data & history','Import • Export • History • Verify data',_showDataHistory),
       _settingsButton(Icons.help_outline,'Help, diagnostics & about','Help • App health • Technical info',_showHelpAbout),
     ]);
+  }
+}
+
+class _HistoryUndoPage extends StatefulWidget {
+  final LocalDatabase store;
+  final VoidCallback onChanged;
+
+  const _HistoryUndoPage({
+    required this.store,
+    required this.onChanged,
+  });
+
+  @override
+  State<_HistoryUndoPage> createState()=>_HistoryUndoPageState();
+}
+
+class _HistoryUndoPageState extends State<_HistoryUndoPage> {
+  String _entityName(String value){
+    switch(value){
+      case 'one_off': return 'Transaction';
+      case 'recurring_payment': return 'Recurring payment';
+      case 'debt': return 'Debt';
+      case 'database': return 'Database';
+      default: return value.replaceAll('_',' ');
+    }
+  }
+
+  String _actionName(String value){
+    switch(value){
+      case 'delete': return 'Deleted';
+      case 'restore': return 'Restored';
+      case 'reset': return 'Reset';
+      default: return value.replaceAll('_',' ');
+    }
+  }
+
+  Future<void> _undo(HistoryAction action) async {
+    try{
+      final restored=widget.store.undoHistoryAction(action.id);
+      if(!restored){
+        if(mounted){
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content:Text('This action can no longer be undone.')),
+          );
+        }
+        return;
+      }
+      widget.onChanged();
+      if(mounted){
+        setState((){});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content:Text('Restored ${action.label}.')),
+        );
+      }
+    }catch(_){
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text(
+            'Undo was stopped because related data changed. No partial restore was applied.',
+          )),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context){
+    final actions=widget.store.historyActions(limit:200);
+    final audit=widget.store.recentAudit(limit:100);
+    return Scaffold(
+      appBar:AppBar(title:const Text('History & Undo')),
+      body:ListView(
+        padding:const EdgeInsets.all(16),
+        children:[
+          const Card(
+            child:Padding(
+              padding:EdgeInsets.all(16),
+              child:Row(
+                crossAxisAlignment:CrossAxisAlignment.start,
+                children:[
+                  Icon(Icons.history_toggle_off_rounded),
+                  SizedBox(width:12),
+                  Expanded(child:Text(
+                    'Recent reversible deletions keep an exact encrypted local snapshot. '
+                    'Undo restores the original identifiers and linked records in one transaction. '
+                    'If related data changed, Money Calendar refuses the undo instead of guessing.',
+                  )),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height:12),
+          if(actions.isEmpty)
+            const Padding(
+              padding:EdgeInsets.symmetric(vertical:32),
+              child:Center(child:Text('No recorded history actions yet.')),
+            ),
+          for(final action in actions)
+            Card(
+              child:ListTile(
+                leading:Icon(
+                  action.wasUndone
+                    ?Icons.check_circle_outline_rounded
+                    :action.canUndo
+                      ?Icons.undo_rounded
+                      :Icons.history_rounded,
+                ),
+                title:Text('${_actionName(action.actionType)} • ${action.label}'),
+                subtitle:Text([
+                  _entityName(action.entityType),
+                  '${_dateText(action.createdAt.toLocal())} ${_timeText(action.createdAt.toLocal())}',
+                  if(action.wasUndone)'Undone',
+                  if(!action.reversible)'Recorded only',
+                ].join(' • ')),
+                trailing:action.canUndo
+                  ?TextButton(
+                      onPressed:()=>_undo(action),
+                      child:const Text('Undo'),
+                    )
+                  :null,
+              ),
+            ),
+          if(audit.isNotEmpty)...[
+            const SizedBox(height:18),
+            ExpansionTile(
+              leading:const Icon(Icons.receipt_long_outlined),
+              title:const Text('Technical audit trail'),
+              subtitle:const Text(
+                'Privacy-minimised event log used for diagnostics. Financial names and values are excluded.',
+              ),
+              children:[
+                for(final row in audit)ListTile(
+                  dense:true,
+                  title:Text('${row['action']} • ${row['entity_type']}'),
+                  subtitle:Text('${row['created_at']}  ${row['details']??''}'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

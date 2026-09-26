@@ -287,12 +287,7 @@ class _PinGateState extends State<_PinGate> {
       return;
     }
 
-    final ok = await PinSecurity.verify(
-      pin.text.trim(),
-      salt,
-      hash,
-      algorithm: secureAlgorithm ?? PinSecurity.currentAlgorithm,
-    );
+    final ok = await SecureAuth.verifyCurrentPin(pin.text.trim());
     if (ok) {
       await SecureAuth.clearPinFailures();
       retryAfter = null;

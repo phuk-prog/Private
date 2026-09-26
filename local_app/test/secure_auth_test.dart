@@ -53,6 +53,52 @@ void main(){
     expect(store.pinSalt,isNull);
   });
 
+  test('successful legacy PIN authentication upgrades verifier to Argon2id', ()async{
+    const pin='1234';
+    const salt='legacy-auth-salt';
+    final legacyHash=sha256.convert(utf8.encode('$salt:$pin')).toString();
+    await SecureAuth.saveVerifier(
+      legacyHash,
+      salt,
+      PinSecurity.legacyAlgorithm,
+    );
+
+    expect(await SecureAuth.verifyCurrentPin(pin),true);
+
+    final upgraded=await SecureAuth.readVerifier();
+    expect(upgraded,isNotNull);
+    expect(upgraded!['algorithm'],PinSecurity.currentAlgorithm);
+    expect(upgraded['hash'],isNot(legacyHash));
+    expect(
+      await PinSecurity.verify(
+        pin,
+        upgraded['salt']!,
+        upgraded['hash']!,
+        algorithm:upgraded['algorithm']!,
+      ),
+      true,
+    );
+  });
+
+  test('wrong legacy PIN does not upgrade verifier', ()async{
+    const pin='1234';
+    const salt='legacy-wrong-salt';
+    final legacyHash=sha256.convert(utf8.encode('$salt:$pin')).toString();
+    await SecureAuth.saveVerifier(
+      legacyHash,
+      salt,
+      PinSecurity.legacyAlgorithm,
+    );
+
+    expect(await SecureAuth.verifyCurrentPin('9999'),false);
+
+    final unchanged=await SecureAuth.readVerifier();
+    expect(unchanged,isNotNull);
+    expect(unchanged!['algorithm'],PinSecurity.legacyAlgorithm);
+    expect(unchanged['hash'],legacyHash);
+    expect(unchanged['salt'],salt);
+  });
+
   test('existing secure verifier wins and stale database verifier is cleared', ()async{
     final salt=PinSecurity.newSalt();
     final hash=await PinSecurity.hashPin('2468',salt);

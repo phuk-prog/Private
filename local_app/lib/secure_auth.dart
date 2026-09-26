@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -100,6 +101,7 @@ class SecureAuth {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static final LocalAuthentication _auth = LocalAuthentication();
 
+  static const _verifierBundleKey='money_calendar_pin_verifier_v2';
   static const _hashKey='money_calendar_pin_hash';
   static const _saltKey='money_calendar_pin_salt';
   static const _algorithmKey='money_calendar_pin_algorithm';
@@ -110,28 +112,78 @@ class SecureAuth {
   static const _syncActorIdKey='money_calendar_sync_actor_id';
 
   static Future<void> saveVerifier(String hash,String salt,String algorithm) async {
-    await _storage.write(key:_hashKey,value:hash);
-    await _storage.write(key:_saltKey,value:salt);
-    await _storage.write(key:_algorithmKey,value:algorithm);
+    final bundle=jsonEncode(<String,String>{
+      'hash':hash,
+      'salt':salt,
+      'algorithm':algorithm,
+    });
+    await _storage.write(key:_verifierBundleKey,value:bundle);
+    try{
+      await _storage.delete(key:_hashKey);
+      await _storage.delete(key:_saltKey);
+      await _storage.delete(key:_algorithmKey);
+    }catch(_){
+      // The single verifier bundle is authoritative. Old keys are only
+      // retained as a backward-migration fallback if cleanup is unavailable.
+    }
   }
 
   static Future<Map<String,String>?> readVerifier() async {
+    final bundle=await _storage.read(key:_verifierBundleKey);
+    if(bundle!=null&&bundle.isNotEmpty){
+      try{
+        final decoded=jsonDecode(bundle);
+        if(decoded is! Map<String,dynamic>){
+          throw const FormatException('Invalid secure PIN verifier bundle.');
+        }
+        final hash=decoded['hash'];
+        final salt=decoded['salt'];
+        final algorithm=decoded['algorithm'];
+        if(hash is! String||hash.isEmpty||
+            salt is! String||salt.isEmpty||
+            algorithm is! String||algorithm.isEmpty){
+          throw const FormatException('Invalid secure PIN verifier bundle.');
+        }
+        return <String,String>{
+          'hash':hash,
+          'salt':salt,
+          'algorithm':algorithm,
+        };
+      }catch(error){
+        throw StateError('Secure PIN verifier is invalid: $error');
+      }
+    }
+
     final hash=await _storage.read(key:_hashKey);
     final salt=await _storage.read(key:_saltKey);
     if(hash==null||salt==null||hash.isEmpty||salt.isEmpty)return null;
     final algorithm=await _storage.read(key:_algorithmKey);
-    return {'hash':hash,'salt':salt,'algorithm':algorithm??'sha256-v0'};
+    return <String,String>{
+      'hash':hash,
+      'salt':salt,
+      'algorithm':algorithm??PinSecurity.legacyAlgorithm,
+    };
   }
 
   static Future<bool> verifyCurrentPin(String pin) async {
     final verifier=await readVerifier();
     if(verifier==null)return false;
-    return PinSecurity.verify(
+    final algorithm=
+        verifier['algorithm']??PinSecurity.legacyAlgorithm;
+    final ok=await PinSecurity.verify(
       pin,
       verifier['salt']!,
       verifier['hash']!,
-      algorithm:verifier['algorithm']??PinSecurity.legacyAlgorithm,
+      algorithm:algorithm,
     );
+    if(!ok)return false;
+
+    if(algorithm==PinSecurity.legacyAlgorithm){
+      final salt=PinSecurity.newSalt();
+      final hash=await PinSecurity.hashPin(pin,salt);
+      await saveVerifier(hash,salt,PinSecurity.currentAlgorithm);
+    }
+    return true;
   }
 
   static Future<SecureVerifierResolution> ensureVerifierForDatabase(
@@ -176,6 +228,7 @@ class SecureAuth {
   }
 
   static Future<void> clearVerifier() async {
+    await _storage.delete(key:_verifierBundleKey);
     await _storage.delete(key:_hashKey);
     await _storage.delete(key:_saltKey);
     await _storage.delete(key:_algorithmKey);

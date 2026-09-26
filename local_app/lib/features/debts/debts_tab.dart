@@ -91,16 +91,20 @@ class _DebtsTabState extends State<_DebtsTab>{
       ]
     ));
     if(ok==true){
-      widget.store.deleteDebt(d.id!);widget.onChanged();if(editingId==d.id)reset();setState((){});
+      final undo=widget.store.deleteDebtForUndo(d.id!);
+      widget.onChanged();
+      if(editingId==d.id)reset();
+      if(mounted)setState((){});
       final messenger=ScaffoldMessenger.of(context);
       messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(content:const Text('Debt deleted'),action:SnackBarAction(label:'Undo',onPressed:(){
-        final newId=widget.store.insertDebt(d.name,d.originalBalanceCents,d.defaultPaymentCents,paymentFrequency:d.paymentFrequency,paymentStartDate:d.paymentStartDate,customEvery:d.customEvery,customUnit:d.customUnit);
-        for(final p in d.repayments)widget.store.insertRepayment(newId,p.date,p.amountCents,status:p.status);
-        for(final c in d.paymentChanges)widget.store.upsertDebtPaymentChange(newId,c.effectiveDate,c.paymentCents);
-        for(final a in d.balanceAnchors)widget.store.upsertDebtBalanceAnchor(newId,a.date,a.balanceCents,note:a.note);
-        widget.onChanged();if(mounted)setState((){});
-      })));
+      messenger.showSnackBar(SnackBar(
+        content:const Text('Debt deleted'),
+        action:SnackBarAction(label:'Undo',onPressed:(){
+          widget.store.restoreDeletedDebt(undo);
+          widget.onChanged();
+          if(mounted)setState((){});
+        }),
+      ));
     }
   }
 
@@ -436,6 +440,16 @@ class _DebtsTabState extends State<_DebtsTab>{
 
   @override Widget build(BuildContext context){
     final ds=widget.store.debts();
+    final editingDebt=editingId==null
+        ?null
+        :ds.cast<Debt?>().firstWhere(
+            (d)=>d?.id==editingId,
+            orElse:()=>null,
+          );
+    final openingBalanceLocked=editingDebt!=null &&
+        (editingDebt.repayments.isNotEmpty ||
+         editingDebt.paymentChanges.isNotEmpty ||
+         editingDebt.balanceAnchors.isNotEmpty);
     final now=DateTime.now();
     final projections=<Debt,DebtPayoffProjection>{
       for(final debt in ds) debt:projectDebt(debt,now),
@@ -448,7 +462,18 @@ class _DebtsTabState extends State<_DebtsTab>{
         const SizedBox(height:8),
         TextField(controller:name,decoration:const InputDecoration(labelText:'Debt name')),
         const SizedBox(height:8),
-        TextField(controller:total,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:'Total amount owed $_currencySymbol')),
+        TextField(
+          controller:total,
+          readOnly:openingBalanceLocked,
+          keyboardType:const TextInputType.numberWithOptions(decimal:true),
+          decoration:InputDecoration(
+            labelText:'Opening balance $_currencySymbol',
+            helperText:openingBalanceLocked
+                ?'Opening balance is fixed once payment or balance history exists. '
+                 'Use “Update current balance” for a lender statement balance.'
+                :'The amount owed when this debt starts in Money Calendar.',
+          ),
+        ),
         const SizedBox(height:8),
         TextField(controller:payment,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:'Default payment $_currencySymbol')),
         const SizedBox(height:8),

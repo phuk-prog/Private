@@ -307,9 +307,36 @@ class _SettingsTabState extends State<_SettingsTab>{
     final safety=await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
     try{
       widget.store.restoreFromBackup(path,passphrase:passphrase);
-    }catch(e){
-      try{widget.store.restoreFromBackup(safety.path);}catch(_){}
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Restore failed; previous data was recovered. $e')));return;
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      var recovered=false;
+      try{
+        widget.store.restoreFromBackup(safety.path);
+        final integrity=widget.store.verifyIntegrity();
+        if(integrity!='ok'){
+          throw StateError(
+            'Safety Backup rollback integrity check failed: $integrity',
+          );
+        }
+        widget.store.refreshFinancialSnapshot();
+        recovered=true;
+      }catch(rollbackError,rollbackStack){
+        await LocalDiagnostics.record(rollbackError,rollbackStack);
+      }
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content:Text(
+              recovered
+                  ?'Restore failed. The previous data was restored from the '
+                    'Safety Backup and verified.'
+                  :'Restore failed and the Safety Backup rollback could not '
+                    'be verified. Do not reset the app; use Recovery tools.',
+            ),
+          ),
+        );
+      }
+      return;
     }
     if(asSync)widget.store.setLastSync(DateTime.now(),'Imported transfer file');
     widget.onChanged();widget.onAppSettingsChanged();

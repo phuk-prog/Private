@@ -82,32 +82,48 @@ class _DebtsTabState extends State<_DebtsTab>{
 
   Future<void> deleteDebt(Debt d) async {
     if(d.id==null)return;
-    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:Text('Delete ${d.name}?'),
-      content:const Text('This also deletes its recorded payments, future payment changes and debt balance corrections.'),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),
-        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Delete'))
-      ]
-    ));
-    if(ok==true){
-      final undo=widget.store.deleteDebtForUndo(d.id!);
-      widget.onChanged();
-      if(editingId==d.id)reset();
-      if(mounted)setState((){});
-      final messenger=ScaffoldMessenger.of(context);
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(
-        content:const Text('Debt deleted'),
-        action:SnackBarAction(label:'Undo',onPressed:(){
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(context)=>AlertDialog(
+        title:Text('Delete ${d.name}?'),
+        content:const Text(
+          'This removes the debt and its recorded payments, future payment '
+          'changes and balance corrections. Linked accounts are preserved '
+          'and can be restored with Undo.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(context,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(context,true),
+            child:const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if(ok!=true)return;
+
+    final undo=widget.store.deleteDebtForUndo(d.id!);
+    widget.onChanged();
+    if(editingId==d.id)reset();
+    if(mounted)setState((){});
+
+    final messenger=ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content:const Text('Debt deleted'),
+      action:SnackBarAction(
+        label:'Undo',
+        onPressed:(){
           widget.store.restoreDeletedDebt(undo);
           widget.onChanged();
           if(mounted)setState((){});
-        }),
-      ));
-    }
+        },
+      ),
+    ));
   }
-
   Future<void> recordDebtPayment(Debt d,{bool extra=false}) async {
     if(d.id==null)return;
     var paymentDate=day(DateTime.now());

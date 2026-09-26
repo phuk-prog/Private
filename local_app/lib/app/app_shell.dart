@@ -92,8 +92,12 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         final media = MediaQuery.of(context);
         return MediaQuery(
           data: media.copyWith(
-            textScaler: TextScaler.linear(scale),
-            disableAnimations: widget.store.reduceAnimation,
+            textScaler: _AccessiblePreferenceTextScaler(
+              system: media.textScaler,
+              preferredScale: scale,
+            ),
+            disableAnimations:
+                media.disableAnimations || widget.store.reduceAnimation,
           ),
           child: child ?? const SizedBox.shrink(),
         );
@@ -112,6 +116,30 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
             ),
     );
   }
+}
+
+
+class _AccessiblePreferenceTextScaler implements TextScaler {
+  final TextScaler system;
+  final double preferredScale;
+
+  const _AccessiblePreferenceTextScaler({
+    required this.system,
+    required this.preferredScale,
+  });
+
+  @override
+  double scale(double fontSize) {
+    final systemScaled=system.scale(fontSize);
+    final preferred=fontSize*preferredScale;
+    if(systemScaled>fontSize){
+      return systemScaled>=preferred ? systemScaled : preferred;
+    }
+    return preferred;
+  }
+
+  @override
+  double get textScaleFactor => scale(1);
 }
 
 Color _accentFor(String value) {

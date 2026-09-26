@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -29,6 +30,20 @@ class BackupPreview {
 class BackupService {
   static const int maxRestoreBytes = 250 * 1024 * 1024;
 
+  static Future<String> _verifyCreatedBackup(
+    LocalDatabase store,
+    File file, {
+    String? passphrase,
+  }) async {
+    store.verifyCreatedBackup(file.path,passphrase:passphrase);
+    final digest=await sha256.bind(file.openRead()).first;
+    final checksum=digest.toString();
+    if(checksum.length!=64){
+      throw StateError('Backup checksum generation failed.');
+    }
+    return checksum;
+  }
+
   static Future<File> _portableCopy(
     LocalDatabase store,
     String passphrase, {
@@ -40,6 +55,7 @@ class BackupService {
     );
     if (await file.exists()) await file.delete();
     await store.exportPortableCopy(file.path, passphrase);
+    await _verifyCreatedBackup(store,file,passphrase:passphrase);
     return file;
   }
 
@@ -134,6 +150,11 @@ class BackupService {
       '${backupDir.path}${Platform.pathSeparator}money-calendar-${reason}-${stamp}.sqlite',
     );
     await store.exportEncryptedCopy(target.path);
+    final checksum=await _verifyCreatedBackup(store,target);
+    await File('${target.path}.sha256').writeAsString(
+      '$checksum  ${target.uri.pathSegments.last}\n',
+      flush:true,
+    );
     if (reason == 'auto') {
       await _retainLatest(backupDir, 2, prefix: 'money-calendar-auto-');
       store.setLastAutomaticBackupAt(now);
@@ -172,6 +193,10 @@ class BackupService {
     for (final item in withTimes.skip(count)) {
       try {
         await item.file.delete();
+      } catch (_) {}
+      try {
+        final checksum=File('${item.file.path}.sha256');
+        if(await checksum.exists())await checksum.delete();
       } catch (_) {}
     }
   }

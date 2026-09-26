@@ -4,6 +4,10 @@ Date: 2026-09-26
 
 All findings below came from the completed 16-section full app audit and were approved for implementation on 2026-09-26. This file preserves the approved audit work after removal from the active review queue.
 
+## Completion rule
+
+After the approved audit backlog is implemented, run the complete 16-section full app audit again from the current GitHub `main` state. Re-check security/privacy, data safety, financial correctness, backup/restore, sync, startup, navigation, every page, layouts/themes, controls, accessibility, performance, dependencies, tests/CI and updates/releases. Do not treat implementation as complete until the re-audit is clean or every remaining finding is explicitly documented and prioritised.
+
 ### Section 1 — Security & privacy
 
 - [ ] **P0 — Fail closed on database-key loss.** Split first-run database-key creation from existing-database unlock. If an encrypted database already exists and the secure-storage key is missing, invalid or reset, do not silently generate a replacement key; preserve the database and route the user to recovery/Recovery Backup guidance.

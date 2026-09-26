@@ -1576,4 +1576,37 @@ void main() {
     }
   });
 
+
+  test('same-date balance anchor update preserves row and sync identity', () {
+    final date=DateTime(2026,9,30);
+    store.addAnchor(BalanceAnchor(date:date,totalCents:100000));
+
+    final first=store.db.select(
+      '''SELECT a.id,m.uid,m.revision
+         FROM balance_anchors a
+         JOIN sync_metadata m
+           ON m.entity_type='balance_anchor'
+          AND m.local_key=CAST(a.id AS TEXT)
+         WHERE a.anchor_date=?''',
+      ['2026-09-30'],
+    ).single;
+
+    store.addAnchor(BalanceAnchor(date:date,totalCents:125000));
+
+    final second=store.db.select(
+      '''SELECT a.id,a.total_cents,m.uid,m.revision
+         FROM balance_anchors a
+         JOIN sync_metadata m
+           ON m.entity_type='balance_anchor'
+          AND m.local_key=CAST(a.id AS TEXT)
+         WHERE a.anchor_date=?''',
+      ['2026-09-30'],
+    ).single;
+
+    expect(second['id'],first['id']);
+    expect(second['uid'],first['uid']);
+    expect(second['revision'] as int,greaterThan(first['revision'] as int));
+    expect(second['total_cents'],125000);
+  });
+
 }

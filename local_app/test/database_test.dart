@@ -633,6 +633,59 @@ void main() {
     expect(store.paymentOccurrences().single.recurringPaymentId,isNull);
   });
 
+  test('recurring delete undo restores exact identity and history links', () {
+    store.addRecurring(RecurringPayment(
+      name:'Rent',
+      amountCents:-90000,
+      frequency:'monthly',
+      dueDay:1,
+      startDate:DateTime(2026,1,1),
+    ));
+    final saved=store.recurringPayments().single;
+    final metaBefore=store.db.select(
+      "SELECT uid FROM sync_metadata "
+      "WHERE entity_type='recurring_payment' AND local_key=?",
+      ['${saved.id}'],
+    ).single['uid'];
+    final through=DateTime(2026,8,31);
+    final snapshots=<PaymentOccurrence>[
+      PaymentOccurrence(
+        recurringPaymentId:saved.id,
+        date:DateTime(2026,8,3),
+        name:saved.name,
+        amountCents:saved.amountCents,
+        direction:saved.direction,
+        category:saved.category,
+        iconKey:saved.iconKey,
+      ),
+    ];
+
+    final occurrenceIds=store.deleteRecurringWithFrozenHistory(
+      saved,
+      snapshots,
+      through,
+    );
+    expect(store.recurringPayments(),isEmpty);
+    expect(store.paymentOccurrences().single.recurringPaymentId,isNull);
+
+    store.restoreDeletedRecurring(
+      saved.copyWith(frozenThrough:through),
+      occurrenceIds:occurrenceIds,
+    );
+    final restored=store.recurringPayments().single;
+    expect(restored.id,saved.id);
+    expect(restored.startDate,saved.startDate);
+    expect(store.paymentOccurrences().single.recurringPaymentId,saved.id);
+
+    final metaAfter=store.db.select(
+      "SELECT uid,deleted FROM sync_metadata "
+      "WHERE entity_type='recurring_payment' AND local_key=?",
+      ['${saved.id}'],
+    ).single;
+    expect(metaAfter['uid'],metaBefore);
+    expect(metaAfter['deleted'],0);
+  });
+
   test('one-off transactions support metadata edit and delete', () {
     final date=DateTime(2026,9,18);
     store.addOneOff(OneOffTransaction(

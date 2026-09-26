@@ -158,10 +158,10 @@ void main() {
     );
   });
 
-  test('screen privacy defaults off and can be enabled', () {
-    expect(store.screenPrivacyEnabled,false);
-    store.setScreenPrivacyEnabled(true);
+  test('screen privacy defaults on and can be explicitly disabled', () {
     expect(store.screenPrivacyEnabled,true);
+    store.setScreenPrivacyEnabled(false);
+    expect(store.screenPrivacyEnabled,false);
   });
 
   test('balance check stores one combined anchor and account rows', () {

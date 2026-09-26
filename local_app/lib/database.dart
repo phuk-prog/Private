@@ -1627,11 +1627,15 @@ class LocalDatabase {
   }
 
   void updateRecurringWithFrozenHistory(
+    RecurringPayment original,
     RecurringPayment updated,
     Iterable<PaymentOccurrence> occurrences,
     DateTime through,
   ) {
     final id=updated.id;
+    if(original.id!=id){
+      throw ArgumentError('Recurring update must preserve the original identity');
+    }
     if(id==null)throw ArgumentError('Recurring payment id is required');
     db.execute('BEGIN IMMEDIATE');
     try{
@@ -1692,11 +1696,9 @@ class LocalDatabase {
           [id],
         ).map((row)=>row['id'] as int),
       );
-      db.execute(
-        'UPDATE payment_occurrences SET recurring_payment_id=NULL '
-        'WHERE recurring_payment_id=?',
-        [id],
-      );
+      // Keep historical occurrences linked to the original logical recurring
+      // identity. There is intentionally no foreign-key constraint here: the
+      // source rule may be deleted while its immutable history remains.
       db.execute('DELETE FROM recurring_payments WHERE id=?',[id]);
       db.execute('COMMIT');
     }catch(_){
@@ -1706,6 +1708,10 @@ class LocalDatabase {
     _invalidateFinancialSnapshot();
     _audit('delete','recurring_payment',id.toString());
     return occurrenceIds;
+  }
+
+  void restoreRecurring(RecurringPayment recurring) {
+    restoreDeletedRecurring(recurring,occurrenceIds:const <int>[]);
   }
 
   void restoreDeletedRecurring(
@@ -1740,11 +1746,11 @@ class LocalDatabase {
           recurring.frozenThrough==null?null:_date(recurring.frozenThrough!),
         ],
       );
-      final ids=occurrenceIds.toList();
-      for(final occurrenceId in ids){
+      for(final occurrenceId in occurrenceIds){
         db.execute(
-          'UPDATE payment_occurrences SET recurring_payment_id=? WHERE id=?',
-          [id,occurrenceId],
+          'UPDATE payment_occurrences SET recurring_payment_id=? WHERE id=? '
+          'AND (recurring_payment_id IS NULL OR recurring_payment_id=?)',
+          [id,occurrenceId,id],
         );
       }
       db.execute(

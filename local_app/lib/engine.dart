@@ -452,6 +452,11 @@ List<MoneyEvent> activityEvents({
   final through=day(end);
   final cutoff=day(asOf);
   final out=<MoneyEvent>[];
+  final matchedRecurringKeys=<String>{
+    for(final tx in oneOffs)
+      if(tx.suppressesMatchedRecurring)
+        '${tx.matchedRecurringPaymentId}|${_key(tx.matchedScheduledDate!)}',
+  };
 
   for(final anchor in anchors){
     if(!anchor.date.isBefore(from)&&!anchor.date.isAfter(through)){

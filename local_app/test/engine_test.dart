@@ -677,4 +677,72 @@ void main() {
     expect(balance,100000);
   });
 
+
+  test('same-day bank anchor keeps unmatched recurring items still due', () {
+    final anchor=BalanceAnchor(
+      date:DateTime(2026,9,26),
+      totalCents:100000,
+      sourceType:'bank',
+      effectiveAt:DateTime.utc(2026,9,26,12),
+    );
+    final salary=RecurringPayment(
+      name:'Salary',
+      amountCents:50000,
+      direction:'in',
+      frequency:'monthly',
+      dueDay:26,
+      startDate:DateTime(2026,1,26),
+    );
+    final bill=RecurringPayment(
+      name:'Bill',
+      amountCents:-10000,
+      direction:'out',
+      frequency:'monthly',
+      dueDay:26,
+      startDate:DateTime(2026,1,26),
+    );
+
+    final result=projectMonth(
+      year:2026,
+      month:9,
+      thresholdCents:0,
+      anchors:[anchor],
+      recurring:[salary,bill],
+      oneOffs:const[],
+      debts:const[],
+      holidays:const{},
+    );
+
+    expect(result.days[25].closingBalanceCents,140000);
+  });
+
+  test('same-day bank anchor keeps unrecorded debt payment still due', () {
+    final anchor=BalanceAnchor(
+      date:DateTime(2026,9,26),
+      totalCents:100000,
+      sourceType:'bank',
+      effectiveAt:DateTime.utc(2026,9,26,12),
+    );
+    final debt=Debt(
+      name:'Loan',
+      originalBalanceCents:20000,
+      defaultPaymentCents:10000,
+      paymentStartDate:DateTime(2026,9,26),
+      paymentFrequency:'monthly',
+    );
+
+    final result=projectMonth(
+      year:2026,
+      month:9,
+      thresholdCents:0,
+      anchors:[anchor],
+      recurring:const[],
+      oneOffs:const[],
+      debts:[debt],
+      holidays:const{},
+    );
+
+    expect(result.days[25].closingBalanceCents,90000);
+  });
+
 }

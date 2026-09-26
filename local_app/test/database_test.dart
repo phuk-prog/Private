@@ -98,16 +98,20 @@ void main() {
     store.setSafetyBackupVerification(
       healthy:true,
       verifiedAt:safetyTime,
+      checksumSha256:'a' * 64,
     );
     store.setRecoveryBackupVerification(
       healthy:false,
       verifiedAt:recoveryTime,
+      checksumSha256:'b' * 64,
     );
 
     expect(store.safetyBackupHealth,'healthy');
     expect(store.recoveryBackupHealth,'needs_attention');
     expect(store.lastVerifiedSafetyBackupAt,safetyTime);
     expect(store.lastVerifiedRecoveryBackupAt,recoveryTime);
+    expect(store.lastVerifiedSafetyBackupSha256,'a' * 64);
+    expect(store.lastVerifiedRecoveryBackupSha256,isNull);
   });
 
 
@@ -1140,6 +1144,8 @@ void main() {
     for(final column in const [
       'last_verified_safety_backup_at',
       'last_verified_recovery_backup_at',
+      'last_verified_safety_backup_sha256',
+      'last_verified_recovery_backup_sha256',
       'safety_backup_health',
       'recovery_backup_health',
     ]){
@@ -1164,6 +1170,8 @@ void main() {
     expect(columns,containsAll(<String>{
       'last_verified_safety_backup_at',
       'last_verified_recovery_backup_at',
+      'last_verified_safety_backup_sha256',
+      'last_verified_recovery_backup_sha256',
       'safety_backup_health',
       'recovery_backup_health',
     }));

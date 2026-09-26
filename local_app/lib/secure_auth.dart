@@ -197,6 +197,26 @@ class SecureAuth {
     await _storage.delete(key:_retryAfterKey);
   }
 
+  static String generateDatabaseHexKeyForRecovery() {
+    final random=Random.secure();
+    final bytes=List<int>.generate(32,(_)=>random.nextInt(256));
+    return bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+  }
+
+  static Future<String?> storedDatabaseHexKeyForRecovery() =>
+      _storage.read(key:_databaseKey);
+
+  static Future<void> persistDatabaseHexKeyForRecovery(String? value) async {
+    if(value==null){
+      await _storage.delete(key:_databaseKey);
+      return;
+    }
+    if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value)){
+      throw const FormatException('Invalid recovery database key.');
+    }
+    await _storage.write(key:_databaseKey,value:value);
+  }
+
   static Future<String> databaseHexKey({required bool databaseExists}) async {
     final existing=await _storage.read(key:_databaseKey);
     final resolution=resolveDatabaseHexKey(

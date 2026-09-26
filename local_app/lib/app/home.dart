@@ -191,7 +191,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       await LocalDiagnostics.record(e, stack);
       if (safetyPath != null) {
         try {
-          widget.store.restoreFromBackup(safetyPath!);
+          widget.store.restoreFromBackup(safetyPath);
           widget.store.refreshFinancialSnapshot();
         } catch (restoreError, restoreStack) {
           await LocalDiagnostics.record(restoreError, restoreStack);

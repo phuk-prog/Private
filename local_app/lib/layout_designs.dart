@@ -320,7 +320,7 @@ Color moneyReadableHighlight(
   bool passes(Color candidate)=>
       moneyContrastRatio(candidate,background)>=minimumRatio &&
       (alternateBackground==null ||
-       moneyContrastRatio(candidate,alternateBackground!)>=minimumRatio);
+       moneyContrastRatio(candidate,alternateBackground)>=minimumRatio);
   if(passes(requested))return requested;
 
   final backgrounds=<Color>[background,if(alternateBackground!=null)alternateBackground];

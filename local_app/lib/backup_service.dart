@@ -55,8 +55,8 @@ class BackupService {
       throw const FormatException('Backup file does not exist.');
     }
     final size=await file.length();
-    if(size<=0||size>maxRestoreBytes){
-      throw const FormatException('Backup file size is outside the safe range.');
+    if(size<=0){
+      throw const FormatException('Backup file is empty.');
     }
     final details=store.verifyBackupDatabase(
       file.path,

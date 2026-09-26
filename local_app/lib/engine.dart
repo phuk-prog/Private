@@ -587,62 +587,47 @@ int? balanceAtEndOfDay({
   List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
 }) {
-  final candidates=anchors.where((a)=>!a.date.isAfter(day(target))).toList()
+  final through=day(target);
+  final candidates=anchors
+      .where((anchor)=>!anchor.date.isAfter(through))
+      .toList()
     ..sort((a,b)=>a.date.compareTo(b.date));
   if(candidates.isEmpty)return null;
 
-  final first=candidates.first;
-  var balance=first.totalCents;
-  if(first.isBankCorrection){
+  // A balance anchor is a full reset. Starting from the latest applicable
+  // anchor is financially equivalent to replaying every earlier segment and
+  // then resetting again, but keeps startup/month projection bounded as
+  // financial history grows over years.
+  final anchor=candidates.last;
+  var balance=anchor.totalCents;
+
+  if(anchor.isBankCorrection){
     final sameDayEvents=generateEvents(
       recurring:recurring,
       oneOffs:oneOffs,
       debts:debts,
       paymentOccurrences:paymentOccurrences,
       holidays:holidays,
-      start:first.date,
-      end:first.date,
+      start:anchor.date,
+      end:anchor.date,
     );
-    for(final event in sameDayEvents.where((e)=>_eventIsAfterBankAnchor(e,first))){
+    for(final event in sameDayEvents.where(
+      (event)=>_eventIsAfterBankAnchor(event,anchor),
+    )){
       balance+=event.amountCents;
     }
   }
-  var segmentStart=first.date.add(const Duration(days:1));
 
-  for(final anchor in candidates.skip(1)){
-    List<MoneyEvent> segmentEvents=const[];
-    if(!segmentStart.isAfter(anchor.date)){
-      segmentEvents=generateEvents(
-        recurring:recurring,
-        oneOffs:oneOffs,
-        debts:debts,
-        paymentOccurrences:paymentOccurrences,
-        holidays:holidays,
-        start:segmentStart,
-        end:anchor.date,
-      );
-      for(final event in segmentEvents){
-        balance+=event.amountCents;
-      }
-    }
-    balance=anchor.totalCents;
-    if(anchor.isBankCorrection){
-      for(final event in segmentEvents.where((e)=>_eventIsAfterBankAnchor(e,anchor))){
-        balance+=event.amountCents;
-      }
-    }
-    segmentStart=anchor.date.add(const Duration(days:1));
-  }
-
-  if(!segmentStart.isAfter(day(target))){
+  final afterAnchor=anchor.date.add(const Duration(days:1));
+  if(!afterAnchor.isAfter(through)){
     for(final event in generateEvents(
       recurring:recurring,
       oneOffs:oneOffs,
       debts:debts,
       paymentOccurrences:paymentOccurrences,
       holidays:holidays,
-      start:segmentStart,
-      end:day(target),
+      start:afterAnchor,
+      end:through,
     )){
       balance+=event.amountCents;
     }

@@ -68,6 +68,11 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     _startupReported = true;
     widget.store.markSuccessfulStartup(DateTime.now());
     try {
+      await widget.store.cleanupMigrationRollbackAfterSuccessfulStartup();
+    } catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+    }
+    try {
       await BackupService.createAutomaticBackupIfDue(widget.store);
     } catch (e, stack) {
       await LocalDiagnostics.record(e, stack);

@@ -76,6 +76,14 @@ class LocalDatabase {
     return await file.exists() && await file.length()>0;
   }
 
+  static String migrationRollbackPathFor(String databasePath) {
+    final source=File(databasePath);
+    return '${source.parent.path}${Platform.pathSeparator}'
+        'money_calendar.pre_migration.sqlite';
+  }
+
+  String get migrationRollbackPath => migrationRollbackPathFor(path);
+
   static Future<LocalDatabase> open({
     String? encryptionHexKey,
     String? syncActorId,
@@ -196,9 +204,7 @@ class LocalDatabase {
     final source = File(path);
     await source.parent.create(recursive: true);
     final hadDatabase = await source.exists() && await source.length() > 0;
-    final rollback = File(
-      '${source.parent.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite',
-    );
+    final rollback = File(migrationRollbackPathFor(path));
 
     Database? opened;
     var migrationBackupCreated = false;
@@ -1904,6 +1910,32 @@ class LocalDatabase {
   void setOnboardingComplete(bool value) { db.execute('UPDATE settings SET onboarding_complete=? WHERE id=1',[value?1:0]); _audit('update','setting','onboarding_complete=${value?1:0}'); }
   DateTime? get lastSuccessfulStartup { final v=db.select('SELECT last_successful_startup FROM settings WHERE id=1').first['last_successful_startup'] as String?; return v==null?null:DateTime.tryParse(v); }
   void markSuccessfulStartup(DateTime value) => db.execute('UPDATE settings SET last_successful_startup=? WHERE id=1',[value.toIso8601String()]);
+
+  Future<bool> cleanupMigrationRollbackAfterSuccessfulStartup() async {
+    if(lastSuccessfulStartup==null){
+      throw StateError(
+        'Migration rollback cleanup requires a confirmed successful startup.',
+      );
+    }
+    if(schemaVersion!=currentDatabaseSchemaVersion){
+      throw StateError(
+        'Migration rollback cleanup requires the current database schema.',
+      );
+    }
+
+    _validateMigrationState(
+      currentDatabaseSchemaVersion,
+      phase:'Post-startup',
+    );
+
+    final rollback=File(migrationRollbackPath);
+    final existed=await rollback.exists();
+    for(final suffix in const <String>['','-wal','-shm']){
+      final file=File('$migrationRollbackPath$suffix');
+      if(await file.exists())await file.delete();
+    }
+    return existed;
+  }
   int get databaseSizeBytes { final file=File(path); return file.existsSync()?file.lengthSync():0; }
   String verifyIntegrity() {
     final messages=<String>[];

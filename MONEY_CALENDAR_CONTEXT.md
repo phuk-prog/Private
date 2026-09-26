@@ -118,6 +118,10 @@ These must not change silently.
 - Working-day rule is configurable.
 - Historical/preserved occurrences must not be silently rewritten by later schedule edits.
 
+## Migration rollback retention
+- A verified pre-migration rollback snapshot is retained through migration and the first usable frame, then removed only after the current database passes the post-startup health gate.
+- Failed/unhealthy startup leaves the rollback snapshot untouched. The policy is documented in `docs/MIGRATION_ROLLBACK_RETENTION.md`.
+
 ## Migration validation
 - Every schema migration validates the source before rollback-snapshot creation and validates the resulting current schema before startup accepts it.
 - A failed post-migration validation falls through the verified rollback-snapshot recovery path; a failed pre-migration validation leaves the source untouched.

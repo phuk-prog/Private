@@ -1402,6 +1402,44 @@ void main() {
       456700,
     );
     snapshot.close();
+
+    store.markSuccessfulStartup(DateTime.utc(2026,9,26,12));
+    expect(
+      await store.cleanupMigrationRollbackAfterSuccessfulStartup(),
+      true,
+    );
+    expect(rollback.existsSync(),false);
+    expect(store.anchors().single.totalCents,456700);
+  });
+
+  test('unhealthy migrated database keeps rollback snapshot', () async {
+    final path=store.path;
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,11),totalCents:567800),
+    );
+    store.close();
+
+    final raw=sqlite3.open(path);
+    raw.execute('PRAGMA user_version = 8');
+    raw.close();
+
+    store=await LocalDatabase.openAtPath(path);
+    final rollback=File(store.migrationRollbackPath);
+    expect(rollback.existsSync(),true);
+
+    store.markSuccessfulStartup(DateTime.utc(2026,9,26,13));
+    _dropTriggersForSchemaFixture(store.db,'one_off_transactions');
+    store.db.execute(
+      "INSERT INTO one_off_transactions("
+      "transaction_date,name,amount_cents,direction,account_id"
+      ") VALUES('2026-09-26','Orphan',100,'in',999999)",
+    );
+
+    await expectLater(
+      store.cleanupMigrationRollbackAfterSuccessfulStartup(),
+      throwsA(isA<FormatException>()),
+    );
+    expect(rollback.existsSync(),true);
   });
 
   test('current-schema restore rejects a structurally incomplete backup before replacement', () async {

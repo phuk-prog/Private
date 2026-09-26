@@ -101,12 +101,11 @@ class _CalendarTabState extends State<_CalendarTab> {
     return widget.projection.days.isEmpty?null:widget.projection.days.first;
   }
 
-  DateTime _defaultAddDate(){
-    if(selectedDayDate!=null)return selectedDayDate!;
-    final now=day(DateTime.now());
-    if(now.year==widget.selectedMonth.year&&now.month==widget.selectedMonth.month)return now;
-    return widget.selectedMonth;
-  }
+  DateTime _defaultAddDate()=>calendarDefaultAddDate(
+    selectedDay:selectedDayDate,
+    visibleMonth:widget.selectedMonth,
+    today:DateTime.now(),
+  );
 
   int? _startingBalance(DayProjection d){
     final i=widget.projection.days.indexWhere((x)=>sameDay(x.date,d.date));
@@ -200,7 +199,7 @@ class _CalendarTabState extends State<_CalendarTab> {
     String initialDirection='out',
     OneOffTransaction? existing,
   }) async {
-    if(existing?.isBankTransaction==true){
+    if(existing!=null&&!canMutateCalendarTransaction(existing)){
       await _showBankTransactionDetails(existing!);
       return false;
     }
@@ -737,7 +736,7 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 
   Future<void> _showBalanceCorrectionEditor(BalanceAnchor anchor) async {
-    if(anchor.isBankCorrection){
+    if(!canMutateCalendarBalanceAnchor(anchor)){
       await showDialog<void>(
         context:context,
         builder:(dialogContext)=>AlertDialog(

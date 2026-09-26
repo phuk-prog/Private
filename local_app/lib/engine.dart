@@ -192,8 +192,8 @@ List<MoneyEvent> recurringOccurrences(
       final base = DateTime(cursor.year, cursor.month, rule.dueDay!.clamp(1, maxDay).toInt());
       final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
       if (!actual.isBefore(day(start)) && !actual.isAfter(day(end)) &&
-          (rule.startDate == null || !actual.isBefore(day(rule.startDate!))) &&
-          (rule.endDate == null || !actual.isAfter(day(rule.endDate!))) &&
+          (rule.startDate == null || !base.isBefore(day(rule.startDate!))) &&
+          (rule.endDate == null || !base.isAfter(day(rule.endDate!))) &&
           (rule.frozenThrough == null || actual.isAfter(day(rule.frozenThrough!)))) {
         out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring',sourceId:rule.id,category:rule.category,iconKey:rule.iconKey));
       }
@@ -246,7 +246,7 @@ int debtOutstandingAt(Debt debt, DateTime asOf) {
   final anchor=latestDebtBalanceAnchor(debt,asOf);
   var outstanding=anchor?.balanceCents ?? debt.originalBalanceCents;
   final after=anchor?.date;
-  for(final p in recordedDebtPayments(debt,asOf)){
+  for(final p in recordedDebtPayments(debt,effectiveAsOf)){
     if(after!=null&&!p.date.isAfter(day(after)))continue;
     outstanding=(outstanding-p.amountCents).clamp(0,1<<62).toInt();
   }
@@ -326,7 +326,7 @@ List<DebtPaymentProjection> allDebtPayments(Debt debt,{DateTime? asOf}) =>
 
 DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
   final outstanding=debtOutstandingAt(debt,asOf);
-  final future=plannedDebtPayments(debt,asOf);
+  final future=plannedDebtPayments(debt,effectiveAsOf);
   return DebtPayoffProjection(
     outstandingCents:outstanding,
     futurePayments:future,
@@ -334,11 +334,16 @@ DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
   );
 }
 
-List<MoneyEvent> debtRepaymentEvents(List<Debt> debts, DateTime start, DateTime end) {
+List<MoneyEvent> debtRepaymentEvents(
+  List<Debt> debts,
+  DateTime start,
+  DateTime end, {
+  DateTime? asOf,
+}) {
   final out=<MoneyEvent>[];
-  final asOf=day(DateTime.now());
+  final effectiveAsOf=day(asOf??DateTime.now());
   for(final debt in debts){
-    for(final p in recordedDebtPayments(debt,asOf)){
+    for(final p in recordedDebtPayments(debt,effectiveAsOf)){
       if(!p.date.isBefore(day(start))&&!p.date.isAfter(day(end))&&p.amountCents>0){
         out.add(MoneyEvent(
           p.date,
@@ -352,7 +357,7 @@ List<MoneyEvent> debtRepaymentEvents(List<Debt> debts, DateTime start, DateTime 
       }
     }
     if(!debt.active)continue;
-    for(final p in plannedDebtPayments(debt,asOf)){
+    for(final p in plannedDebtPayments(debt,effectiveAsOf)){
       if(!p.date.isBefore(day(start))&&!p.date.isAfter(day(end))&&p.amountCents>0){
         out.add(MoneyEvent(
           p.date,
@@ -377,6 +382,7 @@ List<MoneyEvent> generateEvents({
   required Set<DateTime> holidays,
   required DateTime start,
   required DateTime end,
+  DateTime? debtAsOf,
 }) {
   final out = <MoneyEvent>[];
   final matchedRecurringKeys=<String>{
@@ -422,7 +428,7 @@ List<MoneyEvent> generateEvents({
       ));
     }
   }
-  out.addAll(debtRepaymentEvents(debts, start, end));
+  out.addAll(debtRepaymentEvents(debts,start,end,asOf:debtAsOf));
   out.sort((a, b) {
     final byDate = a.date.compareTo(b.date);
     return byDate != 0 ? byDate : a.name.compareTo(b.name);
@@ -615,6 +621,7 @@ int? balanceAtEndOfDay({
       holidays:holidays,
       start:anchor.date,
       end:anchor.date,
+      debtAsOf:through,
     );
     for(final event in sameDayEvents.where(
       (event)=>_eventIsAfterBankAnchor(event,anchor),
@@ -633,6 +640,7 @@ int? balanceAtEndOfDay({
       holidays:holidays,
       start:afterAnchor,
       end:through,
+      debtAsOf:through,
     )){
       balance+=event.amountCents;
     }

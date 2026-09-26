@@ -1078,6 +1078,90 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV6ToV7() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute(
+        'ALTER TABLE sync_metadata ADD COLUMN last_actor_id TEXT',
+      );
+      db.execute(
+        'ALTER TABLE sync_metadata ADD COLUMN last_actor_sequence '
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      db.execute('''
+        CREATE TABLE sync_entity_versions (
+          entity_uid TEXT NOT NULL,
+          actor_id TEXT NOT NULL,
+          actor_sequence INTEGER NOT NULL,
+          PRIMARY KEY(entity_uid,actor_id)
+        )
+      ''');
+      db.execute('''
+        CREATE TABLE sync_change_journal (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          change_uid TEXT NOT NULL UNIQUE,
+          group_uid TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_uid TEXT NOT NULL,
+          local_key TEXT NOT NULL,
+          operation TEXT NOT NULL
+            CHECK(operation IN ('insert','update','delete')),
+          origin_actor_id TEXT NOT NULL,
+          actor_sequence INTEGER NOT NULL,
+          base_revision INTEGER NOT NULL,
+          entity_revision INTEGER NOT NULL,
+          payload_version INTEGER NOT NULL DEFAULT 1,
+          payload_json TEXT,
+          created_at TEXT NOT NULL,
+          UNIQUE(origin_actor_id,actor_sequence)
+        )
+      ''');
+      db.execute(
+        'CREATE INDEX idx_sync_change_entity '
+        'ON sync_change_journal(entity_uid,id)',
+      );
+      db.execute(
+        'CREATE INDEX idx_sync_change_actor '
+        'ON sync_change_journal(origin_actor_id,actor_sequence)',
+      );
+
+      db.execute('''
+        INSERT OR IGNORE INTO sync_entity_versions(
+          entity_uid,actor_id,actor_sequence
+        )
+        SELECT uid,'legacy',revision
+        FROM sync_metadata
+      ''');
+      db.execute(
+        "UPDATE sync_metadata SET "
+        "last_actor_id='legacy',last_actor_sequence=revision",
+      );
+
+      for(final spec in const <(String,String,String)>[
+        ('recurring_payments','recurring_payment','id'),
+        ('payment_occurrences','payment_occurrence','id'),
+        ('one_off_transactions','one_off','id'),
+        ('balance_anchors','balance_anchor','id'),
+        ('balance_accounts','balance_account','id'),
+        ('balance_account_entries','balance_entry','id'),
+        ('balance_reconciliations','balance_reconciliation','id'),
+        ('debts','debt','id'),
+        ('debt_repayments','debt_repayment','id'),
+        ('debt_payment_changes','debt_payment_change','id'),
+        ('debt_balance_anchors','debt_balance_anchor','id'),
+        ('bank_holidays','bank_holiday','holiday_date'),
+      ]){
+        _createSyncTriggers(spec.$1,spec.$2,spec.$3);
+      }
+
+      db.execute('PRAGMA user_version = 7');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -1101,6 +1185,10 @@ class LocalDatabase {
         case 5:
           _migrateV5ToV6();
           version = 6;
+          break;
+        case 6:
+          _migrateV6ToV7();
+          version = 7;
           break;
         default:
           throw StateError(

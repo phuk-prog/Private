@@ -398,18 +398,6 @@ class ExcelImporter {
     return value.toString().trim();
   }
 
-  static double _number(CellValue? value) {
-    if (value == null) return 0;
-    final raw =
-        value.toString().replaceAll(',', '').replaceAll('£', '').trim();
-    return double.tryParse(raw) ?? 0;
-  }
-
-  static int? _intOrNull(CellValue? value) {
-    final n = _number(value);
-    return n == 0 ? null : n.round();
-  }
-
   static DateTime? _dateValue(CellValue? value) {
     if (value == null) return null;
     final raw = value.toString().trim();

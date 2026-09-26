@@ -286,6 +286,104 @@ void main(){
     expect(store.oneOffs().length,1);
   });
 
+  test('cash correction rejects incomplete connected cash snapshot', (){
+    final first=addConnectedCash();
+    final second=store.insertBalanceAccount(const FinanceAccount(
+      name:'Savings',
+      accountType:'savings',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'test-provider',
+      providerAccountRef:'acct-savings',
+      connectionRef:'secure-ref',
+    ));
+
+    expect(
+      ()=>banking.reconcileCashSnapshot(
+        date:DateTime(2026,9,24),
+        calculatedAvailableCashCents:100000,
+        balances:[
+          BankBalanceSnapshotEntry(
+            entry:BalanceAccountEntry(
+              accountId:first,
+              date:DateTime(2026,9,24),
+              accountType:'current',
+              accountName:'Current',
+              accountKind:'cash',
+              amountCents:60000,
+            ),
+            balanceType:'InterimBooked',
+          ),
+        ],
+        syncBatchId:20,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+
+    final complete=banking.reconcileCashSnapshot(
+      date:DateTime(2026,9,24),
+      calculatedAvailableCashCents:100000,
+      balances:[
+        BankBalanceSnapshotEntry(
+          entry:BalanceAccountEntry(
+            accountId:first,
+            date:DateTime(2026,9,24),
+            accountType:'current',
+            accountName:'Current',
+            accountKind:'cash',
+            amountCents:60000,
+          ),
+          balanceType:'InterimBooked',
+        ),
+        BankBalanceSnapshotEntry(
+          entry:BalanceAccountEntry(
+            accountId:second,
+            date:DateTime(2026,9,24),
+            accountType:'savings',
+            accountName:'Savings',
+            accountKind:'cash',
+            amountCents:40000,
+          ),
+          balanceType:'InterimBooked',
+        ),
+      ],
+      syncBatchId:21,
+    );
+    expect(complete.reportedCents,100000);
+  });
+
+  test('cash correction rejects mixed manual and connected cash scope', (){
+    final connected=addConnectedCash();
+    store.insertBalanceAccount(const FinanceAccount(
+      name:'Cash wallet',
+      accountType:'cash',
+      accountKind:'cash',
+      sourceType:'manual',
+    ));
+
+    expect(
+      ()=>banking.reconcileCashSnapshot(
+        date:DateTime(2026,9,24),
+        calculatedAvailableCashCents:100000,
+        balances:[
+          BankBalanceSnapshotEntry(
+            entry:BalanceAccountEntry(
+              accountId:connected,
+              date:DateTime(2026,9,24),
+              accountType:'current',
+              accountName:'Current',
+              accountKind:'cash',
+              amountCents:100000,
+            ),
+            balanceType:'InterimBooked',
+          ),
+        ],
+        syncBatchId:22,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
   test('cash correction uses trusted booked balance and app-wide threshold', (){
     final accountId=addConnectedCash();
     store.setBankBalanceCorrectionThresholdCents(500);

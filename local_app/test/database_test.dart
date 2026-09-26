@@ -1091,4 +1091,42 @@ void main() {
     expect(store.bankBalanceCorrectionThresholdCents,1);
   });
 
+
+  test('created Recovery Backup passes strict verification', () async {
+    store.addAnchor(BalanceAnchor(
+      date:DateTime(2026,9,1),
+      totalCents:123400,
+    ));
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}verified-recovery.sqlite';
+    await store.exportPortableCopy(backupPath,'correct-horse');
+
+    expect(
+      ()=>store.verifyCreatedBackup(
+        backupPath,
+        passphrase:'correct-horse',
+      ),
+      returnsNormally,
+    );
+  });
+
+  test('created backup verification rejects missing required settings row', () async {
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}invalid-recovery.sqlite';
+    await store.exportPortableCopy(backupPath,'correct-horse');
+
+    final raw=sqlite3.open(backupPath);
+    raw.execute("PRAGMA key='correct-horse'");
+    raw.execute('DELETE FROM settings');
+    raw.dispose();
+
+    expect(
+      ()=>store.verifyCreatedBackup(
+        backupPath,
+        passphrase:'correct-horse',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
 }

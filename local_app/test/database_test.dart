@@ -500,6 +500,64 @@ void main() {
     expect(deleted['deleted'],1);
   });
 
+  test('debt conflict updates preserve row and sync identity', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final effective=DateTime(2026,11,1);
+    store.upsertDebtPaymentChange(debtId,effective,18000);
+    final firstRow=store.db.select(
+      'SELECT id FROM debt_payment_changes WHERE debt_id=? AND effective_date=?',
+      [debtId,'2026-11-01'],
+    ).single;
+    final firstId=firstRow['id'] as int;
+    final firstMeta=store.db.select(
+      "SELECT uid FROM sync_metadata WHERE entity_type='debt_payment_change' AND local_key=?",
+      ['$firstId'],
+    ).single['uid'];
+
+    store.upsertDebtPaymentChange(debtId,effective,17500);
+    final secondRow=store.db.select(
+      'SELECT id,payment_cents FROM debt_payment_changes WHERE debt_id=? AND effective_date=?',
+      [debtId,'2026-11-01'],
+    ).single;
+    final secondMeta=store.db.select(
+      "SELECT uid FROM sync_metadata WHERE entity_type='debt_payment_change' AND local_key=?",
+      ['$firstId'],
+    ).single['uid'];
+
+    expect(secondRow['id'],firstId);
+    expect(secondRow['payment_cents'],17500);
+    expect(secondMeta,firstMeta);
+  });
+
+  test('holiday conflict update preserves sync identity', () {
+    final date=DateTime(2026,12,31);
+    store.insertHoliday(date,'First name');
+    final firstMeta=store.db.select(
+      "SELECT uid FROM sync_metadata WHERE entity_type='bank_holiday' AND local_key=?",
+      ['2026-12-31'],
+    ).single['uid'];
+
+    store.insertHoliday(date,'Updated name');
+    final secondMeta=store.db.select(
+      "SELECT uid FROM sync_metadata WHERE entity_type='bank_holiday' AND local_key=?",
+      ['2026-12-31'],
+    ).single['uid'];
+
+    expect(
+      store.db.select(
+        'SELECT name FROM bank_holidays WHERE holiday_date=?',
+        ['2026-12-31'],
+      ).single['name'],
+      'Updated name',
+    );
+    expect(secondMeta,firstMeta);
+  });
+
   test('audit history does not retain financial names', () {
     store.addRecurring(
       RecurringPayment(

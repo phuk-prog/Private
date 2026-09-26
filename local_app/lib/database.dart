@@ -1580,21 +1580,188 @@ class LocalDatabase {
     _audit('update', 'recurring_payment', r.name);
   }
 
-  void freezeRecurringHistory(RecurringPayment r, Iterable<PaymentOccurrence> occurrences, DateTime through) {
-    if(r.id==null)return;
-    db.execute('BEGIN');
+  void _insertFrozenRecurringOccurrences(
+    int recurringId,
+    Iterable<PaymentOccurrence> occurrences,
+  ) {
+    for(final occurrence in occurrences){
+      db.execute(
+        '''INSERT OR IGNORE INTO payment_occurrences(
+          recurring_payment_id,occurrence_date,name,amount_cents,
+          direction,category,icon_key
+        ) VALUES(?,?,?,?,?,?,?)''',
+        [
+          recurringId,
+          _date(occurrence.date),
+          occurrence.name,
+          occurrence.amountCents,
+          occurrence.direction,
+          occurrence.category,
+          occurrence.iconKey,
+        ],
+      );
+    }
+  }
+
+  void freezeRecurringHistory(
+    RecurringPayment recurring,
+    Iterable<PaymentOccurrence> occurrences,
+    DateTime through,
+  ) {
+    final id=recurring.id;
+    if(id==null)return;
+    db.execute('BEGIN IMMEDIATE');
     try{
-      for(final x in occurrences){
-        db.execute('''INSERT OR IGNORE INTO payment_occurrences(recurring_payment_id,occurrence_date,name,amount_cents,direction,category,icon_key)
-          VALUES(?,?,?,?,?,?,?)''',[r.id,_date(x.date),x.name,x.amountCents,x.direction,x.category,x.iconKey]);
-      }
-      db.execute('UPDATE recurring_payments SET frozen_through=? WHERE id=?',[_date(through),r.id]);
+      _insertFrozenRecurringOccurrences(id,occurrences);
+      db.execute(
+        'UPDATE recurring_payments SET frozen_through=? WHERE id=?',
+        [_date(through),id],
+      );
       db.execute('COMMIT');
     }catch(_){
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('freeze','recurring_payment',r.id.toString()+' through '+_date(through));
+    _invalidateFinancialSnapshot();
+    _audit('freeze','recurring_payment',id.toString()+' through '+_date(through));
+  }
+
+  void updateRecurringWithFrozenHistory(
+    RecurringPayment updated,
+    Iterable<PaymentOccurrence> occurrences,
+    DateTime through,
+  ) {
+    final id=updated.id;
+    if(id==null)throw ArgumentError('Recurring payment id is required');
+    db.execute('BEGIN IMMEDIATE');
+    try{
+      _insertFrozenRecurringOccurrences(id,occurrences);
+      db.execute(
+        '''UPDATE recurring_payments
+           SET name=?,amount_cents=?,direction=?,category=?,icon_key=?,
+               frequency=?,due_day=?,start_date=?,end_date=?,
+               working_day_rule=?,custom_every=?,custom_unit=?,active=?,
+               frozen_through=?
+           WHERE id=?''',
+        [
+          updated.name,
+          updated.amountCents,
+          updated.direction,
+          updated.category,
+          updated.iconKey,
+          updated.frequency,
+          updated.dueDay,
+          updated.startDate==null?null:_date(updated.startDate!),
+          updated.endDate==null?null:_date(updated.endDate!),
+          updated.workingDayRule,
+          updated.customEvery,
+          updated.customUnit,
+          updated.active?1:0,
+          _date(through),
+          id,
+        ],
+      );
+      db.execute('COMMIT');
+    }catch(_){
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _invalidateFinancialSnapshot();
+    _audit('update','recurring_payment',id.toString());
+  }
+
+  List<int> deleteRecurringWithFrozenHistory(
+    RecurringPayment recurring,
+    Iterable<PaymentOccurrence> occurrences,
+    DateTime through,
+  ) {
+    final id=recurring.id;
+    if(id==null)throw ArgumentError('Recurring payment id is required');
+    final occurrenceIds=<int>[];
+    db.execute('BEGIN IMMEDIATE');
+    try{
+      _insertFrozenRecurringOccurrences(id,occurrences);
+      db.execute(
+        'UPDATE recurring_payments SET frozen_through=? WHERE id=?',
+        [_date(through),id],
+      );
+      occurrenceIds.addAll(
+        db.select(
+          'SELECT id FROM payment_occurrences '
+          'WHERE recurring_payment_id=? ORDER BY id',
+          [id],
+        ).map((row)=>row['id'] as int),
+      );
+      db.execute(
+        'UPDATE payment_occurrences SET recurring_payment_id=NULL '
+        'WHERE recurring_payment_id=?',
+        [id],
+      );
+      db.execute('DELETE FROM recurring_payments WHERE id=?',[id]);
+      db.execute('COMMIT');
+    }catch(_){
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _invalidateFinancialSnapshot();
+    _audit('delete','recurring_payment',id.toString());
+    return occurrenceIds;
+  }
+
+  void restoreDeletedRecurring(
+    RecurringPayment recurring, {
+    required Iterable<int> occurrenceIds,
+  }) {
+    final id=recurring.id;
+    if(id==null)throw ArgumentError('Recurring payment id is required');
+    db.execute('BEGIN IMMEDIATE');
+    try{
+      db.execute(
+        '''INSERT INTO recurring_payments(
+          id,name,amount_cents,direction,category,icon_key,frequency,due_day,
+          start_date,end_date,working_day_rule,custom_every,custom_unit,
+          active,frozen_through
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+        [
+          id,
+          recurring.name,
+          recurring.amountCents,
+          recurring.direction,
+          recurring.category,
+          recurring.iconKey,
+          recurring.frequency,
+          recurring.dueDay,
+          recurring.startDate==null?null:_date(recurring.startDate!),
+          recurring.endDate==null?null:_date(recurring.endDate!),
+          recurring.workingDayRule,
+          recurring.customEvery,
+          recurring.customUnit,
+          recurring.active?1:0,
+          recurring.frozenThrough==null?null:_date(recurring.frozenThrough!),
+        ],
+      );
+      final ids=occurrenceIds.toList();
+      for(final occurrenceId in ids){
+        db.execute(
+          'UPDATE payment_occurrences SET recurring_payment_id=? WHERE id=?',
+          [id,occurrenceId],
+        );
+      }
+      db.execute(
+        '''UPDATE sync_metadata
+           SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+               revision=revision+1,
+               deleted=0
+           WHERE entity_type='recurring_payment' AND local_key=?''',
+        [id.toString()],
+      );
+      db.execute('COMMIT');
+    }catch(_){
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _invalidateFinancialSnapshot();
+    _audit('restore','recurring_payment',id.toString());
   }
 
   void insertHoliday(DateTime d, String name) {
@@ -1698,13 +1865,6 @@ class LocalDatabase {
     db.execute('DELETE FROM debts WHERE id=?',[id]);
     _audit('delete','debt',id.toString());
   }
-
-  void deleteRecurring(int id) {
-    db.execute('UPDATE payment_occurrences SET recurring_payment_id=NULL WHERE recurring_payment_id=?',[id]);
-    db.execute('DELETE FROM recurring_payments WHERE id=?', [id]);
-    _audit('delete', 'recurring_payment', '$id');
-  }
-
 
   Set<String> _columnNames(Database database,String table) =>
       database

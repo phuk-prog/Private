@@ -236,6 +236,10 @@ class LocalDatabase {
           'This database was created by a newer Money Calendar version.',
         );
       } else if (version < currentDatabaseSchemaVersion) {
+        store._validateMigrationState(
+          version,
+          phase:'Pre-migration',
+        );
         await _createVerifiedMigrationSnapshot(
           opened,
           rollback.path,
@@ -244,6 +248,10 @@ class LocalDatabase {
         );
         migrationBackupCreated = true;
         store._migrateFrom(version);
+        store._validateMigrationState(
+          currentDatabaseSchemaVersion,
+          phase:'Post-migration',
+        );
       }
 
       if(initialFinancialSnapshot==null){
@@ -1454,6 +1462,24 @@ class LocalDatabase {
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
+    }
+  }
+
+  void _validateMigrationState(
+    int expectedVersion, {
+    required String phase,
+  }) {
+    try{
+      _verifyMigrationSnapshot(
+        db,
+        expectedSchemaVersion:expectedVersion,
+      );
+      _validateRestoreSource(db,expectedVersion);
+      if(expectedVersion>=9){
+        _verifyReferenceSemantics();
+      }
+    }catch(error){
+      throw FormatException('$phase database validation failed: $error');
     }
   }
 

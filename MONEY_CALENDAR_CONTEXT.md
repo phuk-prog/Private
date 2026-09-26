@@ -118,6 +118,11 @@ These must not change silently.
 - Working-day rule is configurable.
 - Historical/preserved occurrences must not be silently rewritten by later schedule edits.
 
+## Migration validation
+- Every schema migration validates the source before rollback-snapshot creation and validates the resulting current schema before startup accepts it.
+- A failed post-migration validation falls through the verified rollback-snapshot recovery path; a failed pre-migration validation leaves the source untouched.
+- The contract is documented in `docs/DATABASE_MIGRATION_VALIDATION.md`.
+
 ## Database startup worker
 - Encrypted database open/migration/full financial snapshot loading is prepared on a dedicated Dart isolate before the UI opens the already-current database.
 - Native SQLite handles never cross isolates; the worker closes its connection and returns only the financial snapshot/schema result.

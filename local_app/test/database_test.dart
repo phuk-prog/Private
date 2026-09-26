@@ -2278,6 +2278,57 @@ void main() {
     expect(store.verifyIntegrity(),contains('Reference issues: 1'));
   });
 
+  test('malformed pre-migration schema is rejected before migration', () async {
+    final path=store.path;
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,26),totalCents:135700),
+    );
+    store.close();
+
+    final raw=sqlite3.open(path);
+    _dropTriggersForSchemaFixture(raw,'one_off_transactions');
+    raw.execute(
+      'ALTER TABLE one_off_transactions DROP COLUMN provider_status',
+    );
+    raw.execute('PRAGMA user_version = 8');
+    raw.close();
+
+    await expectLater(
+      LocalDatabase.openAtPath(path),
+      throwsA(
+        isA<FormatException>().having(
+          (error)=>error.toString(),
+          'message',
+          contains('Pre-migration database validation failed'),
+        ),
+      ),
+    );
+
+    final unchanged=sqlite3.open(path);
+    try{
+      expect(unchanged.select('PRAGMA user_version').single.values.single,8);
+      final columns=unchanged
+          .select('PRAGMA table_info(one_off_transactions)')
+          .map((row)=>row['name'].toString())
+          .toSet();
+      expect(columns, isNot(contains('provider_status')));
+      expect(
+        unchanged.select(
+          'SELECT total_cents FROM balance_anchors '
+          'WHERE anchor_date=?',
+          ['2026-09-26'],
+        ).single['total_cents'],
+        135700,
+      );
+    }finally{
+      unchanged.close();
+    }
+
+    store=await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}replacement.sqlite',
+    );
+  });
+
   test('schema 8 migrates reference guards and supporting indexes', () async {
     final path=store.path;
     store.close();

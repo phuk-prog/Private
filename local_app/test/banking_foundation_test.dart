@@ -451,6 +451,49 @@ void main(){
     expect(record.observedAt,observed);
   });
 
+
+
+  test('cash correction fails closed on incomplete connected cash snapshot', (){
+    final currentId=addConnectedCash();
+    store.insertBalanceAccount(const FinanceAccount(
+      name:'Savings',
+      accountType:'savings',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'test-provider',
+      providerAccountRef:'savings-1',
+      connectionRef:'secure-ref-1',
+    ));
+    final date=DateTime(2026,9,24);
+
+    expect(
+      ()=>banking.reconcileCashSnapshot(
+        date:date,
+        calculatedAvailableCashCents:100000,
+        balances:[
+          BankBalanceSnapshotEntry(
+            entry:BalanceAccountEntry(
+              accountId:currentId,
+              date:date,
+              accountType:'current',
+              accountName:'Current',
+              accountKind:'cash',
+              amountCents:100600,
+            ),
+            balanceType:'InterimBooked',
+          ),
+        ],
+        syncBatchId:8,
+        effectiveAt:DateTime.utc(2026,9,24,10,30),
+        observedAt:DateTime.utc(2026,9,24,10,35),
+      ),
+      throwsA(isA<FormatException>()),
+    );
+
+    expect(store.anchors(),isEmpty);
+    expect(store.balanceReconciliations(),isEmpty);
+  });
+
   test('available balance is informational and never auto-corrects', (){
     final accountId=addConnectedCash();
     final date=DateTime(2026,9,24);

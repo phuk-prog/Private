@@ -158,6 +158,7 @@ class _PinGateState extends State<_PinGate> {
   String? secureAlgorithm;
   bool authReady = false;
   bool biometric = false;
+  String? authLoadError;
   bool _lastUnlocked = false;
 
   @override
@@ -193,6 +194,7 @@ class _PinGateState extends State<_PinGate> {
 
   Future<void> _loadAuth() async {
     try {
+      authLoadError=null;
       if (widget.store.pinEnabled) {
         final verifier = await SecureAuth.readVerifier();
         secureHash = verifier?['hash'];
@@ -203,10 +205,30 @@ class _PinGateState extends State<_PinGate> {
         final biometricEnabled = await SecureAuth.biometricEnabled();
         biometric =
             biometricEnabled && await SecureAuth.biometricAvailable();
+      } else {
+        secureHash=null;
+        secureSalt=null;
+        secureAlgorithm=null;
+        retryAfter=null;
+        biometric=false;
       }
+    } catch (_) {
+      authLoadError=
+          'Money Calendar could not read the secure app-lock storage. '
+          'Your database has not been changed.';
     } finally {
       if (mounted) setState(() => authReady = true);
     }
+  }
+
+  Future<void> _retryAuthLoad() async {
+    if(mounted){
+      setState((){
+        authReady=false;
+        authLoadError=null;
+      });
+    }
+    await _loadAuth();
   }
 
   @override
@@ -252,6 +274,22 @@ class _PinGateState extends State<_PinGate> {
       algorithm: secureAlgorithm ?? PinSecurity.currentAlgorithm,
     );
     if (ok) {
+      if((secureAlgorithm ?? PinSecurity.currentAlgorithm)==
+          PinSecurity.legacyAlgorithm){
+        final upgradedSalt=PinSecurity.newSalt();
+        final upgradedHash=await PinSecurity.hashPin(
+          pin.text.trim(),
+          upgradedSalt,
+        );
+        await SecureAuth.saveVerifier(
+          upgradedHash,
+          upgradedSalt,
+          PinSecurity.currentAlgorithm,
+        );
+        secureHash=upgradedHash;
+        secureSalt=upgradedSalt;
+        secureAlgorithm=PinSecurity.currentAlgorithm;
+      }
       await SecureAuth.clearPinFailures();
       retryAfter = null;
       _lock.unlock();
@@ -294,6 +332,49 @@ class _PinGateState extends State<_PinGate> {
 
     if (!authReady) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    if(authLoadError!=null){
+      return Scaffold(
+        body:SafeArea(
+          child:Center(
+            child:ConstrainedBox(
+              constraints:const BoxConstraints(maxWidth:420),
+              child:Card(
+                margin:const EdgeInsets.all(24),
+                child:Padding(
+                  padding:const EdgeInsets.all(24),
+                  child:Column(
+                    mainAxisSize:MainAxisSize.min,
+                    children:[
+                      const Icon(Icons.security_rounded,size:48),
+                      const SizedBox(height:12),
+                      const Text(
+                        'App-lock storage unavailable',
+                        style:TextStyle(
+                          fontSize:20,
+                          fontWeight:FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height:8),
+                      Text(
+                        authLoadError!,
+                        textAlign:TextAlign.center,
+                      ),
+                      const SizedBox(height:16),
+                      FilledButton.icon(
+                        onPressed:_retryAuthLoad,
+                        icon:const Icon(Icons.refresh_rounded),
+                        label:const Text('Retry secure storage'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
     if (_lock.unlocked) {

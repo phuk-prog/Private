@@ -1421,4 +1421,151 @@ void main() {
     expect(store.paymentOccurrences().single.name,'Old rent');
   });
 
+
+  test('debt opening balance is immutable once financial history exists', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    store.insertRepayment(
+      debtId,
+      DateTime(2026,10,1),
+      10000,
+    );
+    final before=store.debts().single;
+
+    store.updateDebt(Debt(
+      id:debtId,
+      name:'Loan renamed',
+      originalBalanceCents:55555,
+      defaultPaymentCents:17500,
+      paymentFrequency:before.paymentFrequency,
+      paymentStartDate:before.paymentStartDate,
+      repayments:before.repayments,
+      paymentChanges:before.paymentChanges,
+      balanceAnchors:before.balanceAnchors,
+    ));
+
+    final after=store.debts().single;
+    expect(after.name,'Loan renamed');
+    expect(after.defaultPaymentCents,17500);
+    expect(after.originalBalanceCents,100000);
+  });
+
+  test('debt opening balance can change before any financial history exists', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final before=store.debts().single;
+
+    store.updateDebt(Debt(
+      id:debtId,
+      name:before.name,
+      originalBalanceCents:120000,
+      defaultPaymentCents:before.defaultPaymentCents,
+      paymentFrequency:before.paymentFrequency,
+      paymentStartDate:before.paymentStartDate,
+    ));
+
+    expect(store.debts().single.originalBalanceCents,120000);
+  });
+
+  test('debt delete undo restores exact identities and linked accounts', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final accountId=store.insertBalanceAccount(FinanceAccount(
+      name:'Loan account',
+      accountType:'credit_card',
+      accountKind:'liability',
+      linkedDebtId:debtId,
+    ));
+    final repaymentId=store.insertRepayment(
+      debtId,
+      DateTime(2026,10,1),
+      10000,
+    );
+    store.upsertDebtPaymentChange(
+      debtId,
+      DateTime(2026,11,1),
+      17500,
+    );
+    store.upsertDebtBalanceAnchor(
+      debtId,
+      DateTime(2026,11,15),
+      85000,
+      note:'Statement',
+    );
+
+    final changeId=store.db.select(
+      'SELECT id FROM debt_payment_changes WHERE debt_id=?',
+      [debtId],
+    ).single['id'] as int;
+    final anchorId=store.db.select(
+      'SELECT id FROM debt_balance_anchors WHERE debt_id=?',
+      [debtId],
+    ).single['id'] as int;
+
+    String uid(String type,int id)=>store.db.select(
+      'SELECT uid FROM sync_metadata WHERE entity_type=? AND local_key=?',
+      [type,'$id'],
+    ).single['uid'] as String;
+
+    final debtUid=uid('debt',debtId);
+    final repaymentUid=uid('debt_repayment',repaymentId);
+    final changeUid=uid('debt_payment_change',changeId);
+    final anchorUid=uid('debt_balance_anchor',anchorId);
+
+    final undo=store.deleteDebtForUndo(debtId);
+
+    expect(store.debts(),isEmpty);
+    expect(
+      store.balanceAccounts(activeOnly:false).single.linkedDebtId,
+      isNull,
+    );
+
+    store.restoreDeletedDebt(undo);
+
+    final restored=store.debts().single;
+    expect(restored.id,debtId);
+    expect(restored.repayments.single.id,repaymentId);
+    expect(restored.paymentChanges.single.id,changeId);
+    expect(restored.balanceAnchors.single.id,anchorId);
+    expect(
+      store.balanceAccounts(activeOnly:false)
+          .firstWhere((a)=>a.id==accountId)
+          .linkedDebtId,
+      debtId,
+    );
+
+    expect(uid('debt',debtId),debtUid);
+    expect(uid('debt_repayment',repaymentId),repaymentUid);
+    expect(uid('debt_payment_change',changeId),changeUid);
+    expect(uid('debt_balance_anchor',anchorId),anchorUid);
+
+    for(final item in <(String,int)>[
+      ('debt',debtId),
+      ('debt_repayment',repaymentId),
+      ('debt_payment_change',changeId),
+      ('debt_balance_anchor',anchorId),
+    ]){
+      expect(
+        store.db.select(
+          'SELECT deleted FROM sync_metadata '
+          'WHERE entity_type=? AND local_key=?',
+          [item.$1,'${item.$2}'],
+        ).single['deleted'],
+        0,
+      );
+    }
+  });
+
 }

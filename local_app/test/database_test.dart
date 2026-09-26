@@ -1188,4 +1188,73 @@ void main() {
     );
   });
 
+
+  test('migration rollback snapshot is a verified SQLite snapshot', () async {
+    final path=store.path;
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,10),totalCents:456700),
+    );
+    store.close();
+
+    final raw=sqlite3.open(path);
+    raw.execute('PRAGMA user_version = 4');
+    raw.close();
+
+    store=await LocalDatabase.openAtPath(path);
+    expect(store.schemaVersion,5);
+
+    final rollback=File(
+      '${File(path).parent.path}${Platform.pathSeparator}'
+      'money_calendar.pre_migration.sqlite',
+    );
+    expect(rollback.existsSync(),true);
+
+    final snapshot=sqlite3.open(rollback.path,mode:OpenMode.readOnly);
+    expect(snapshot.select('PRAGMA user_version').single['user_version'],4);
+    expect(
+      snapshot.select('PRAGMA integrity_check').single.values.single,
+      'ok',
+    );
+    expect(
+      snapshot.select(
+        'SELECT total_cents FROM balance_anchors WHERE anchor_date=?',
+        ['2026-09-10'],
+      ).single['total_cents'],
+      456700,
+    );
+    snapshot.close();
+  });
+
+  test('current-schema restore rejects a structurally incomplete backup before replacement', () async {
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,20),totalCents:111100),
+    );
+
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}malformed-current.sqlite';
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    source.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,21),totalCents:999900),
+    );
+    source.close();
+
+    final raw=sqlite3.open(sourcePath);
+    raw.execute('ALTER TABLE one_off_transactions DROP COLUMN provider_status');
+    expect(raw.select('PRAGMA user_version').single['user_version'],5);
+    raw.close();
+
+    expect(
+      ()=>store.restoreFromBackup(sourcePath),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      store.anchors().map((a)=>a.totalCents),
+      contains(111100),
+    );
+    expect(
+      store.anchors().map((a)=>a.totalCents),
+      isNot(contains(999900)),
+    );
+  });
+
 }

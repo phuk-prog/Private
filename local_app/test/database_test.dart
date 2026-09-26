@@ -1331,4 +1331,94 @@ void main() {
     );
   });
 
+
+  test('recurring delete and undo preserve row and sync identity', () {
+    store.addRecurring(
+      RecurringPayment(
+        name:'Rent',
+        amountCents:-10000,
+        frequency:'monthly',
+        dueDay:1,
+        startDate:DateTime(2026,1,1),
+      ),
+    );
+    final rule=store.recurringPayments().single;
+    final id=rule.id!;
+    final firstUid=store.db.select(
+      "SELECT uid FROM sync_metadata "
+      "WHERE entity_type='recurring_payment' AND local_key=?",
+      ['$id'],
+    ).single['uid'];
+
+    final through=DateTime(2026,8,31);
+    final occurrence=PaymentOccurrence(
+      recurringPaymentId:id,
+      date:DateTime(2026,8,1),
+      name:'Rent',
+      amountCents:-10000,
+    );
+    store.deleteRecurringWithFrozenHistory(
+      rule,
+      [occurrence],
+      through,
+    );
+
+    expect(store.recurringPayments(),isEmpty);
+    expect(store.paymentOccurrences().single.recurringPaymentId,id);
+    final tombstone=store.db.select(
+      "SELECT uid,deleted FROM sync_metadata "
+      "WHERE entity_type='recurring_payment' AND local_key=?",
+      ['$id'],
+    ).single;
+    expect(tombstone['uid'],firstUid);
+    expect(tombstone['deleted'],1);
+
+    store.restoreRecurring(
+      rule.copyWith(frozenThrough:through),
+    );
+    final restored=store.recurringPayments().single;
+    expect(restored.id,id);
+    expect(restored.frozenThrough,through);
+    final restoredMeta=store.db.select(
+      "SELECT uid,deleted FROM sync_metadata "
+      "WHERE entity_type='recurring_payment' AND local_key=?",
+      ['$id'],
+    ).single;
+    expect(restoredMeta['uid'],firstUid);
+    expect(restoredMeta['deleted'],0);
+  });
+
+  test('recurring edit freezes history and updates rule atomically', () {
+    store.addRecurring(
+      RecurringPayment(
+        name:'Old rent',
+        amountCents:-10000,
+        frequency:'monthly',
+        dueDay:1,
+        startDate:DateTime(2026,1,1),
+      ),
+    );
+    final oldRule=store.recurringPayments().single;
+    final through=DateTime(2026,8,31);
+    final occurrence=PaymentOccurrence(
+      recurringPaymentId:oldRule.id,
+      date:DateTime(2026,8,1),
+      name:'Old rent',
+      amountCents:-10000,
+    );
+
+    store.updateRecurringWithFrozenHistory(
+      oldRule,
+      oldRule.copyWith(name:'New rent'),
+      [occurrence],
+      through,
+    );
+
+    final updated=store.recurringPayments().single;
+    expect(updated.id,oldRule.id);
+    expect(updated.name,'New rent');
+    expect(updated.frozenThrough,through);
+    expect(store.paymentOccurrences().single.name,'Old rent');
+  });
+
 }

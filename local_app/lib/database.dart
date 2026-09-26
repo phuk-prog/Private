@@ -133,6 +133,8 @@ class LocalDatabase {
           last_automatic_backup_at TEXT,
           last_verified_safety_backup_at TEXT,
           last_verified_recovery_backup_at TEXT,
+          last_verified_safety_backup_sha256 TEXT,
+          last_verified_recovery_backup_sha256 TEXT,
           safety_backup_health TEXT NOT NULL DEFAULT 'unknown',
           recovery_backup_health TEXT NOT NULL DEFAULT 'unknown',
           last_successful_startup TEXT,
@@ -608,6 +610,16 @@ class LocalDatabase {
       if(!settingsColumns.contains('last_verified_recovery_backup_at')){
         db.execute('ALTER TABLE settings ADD COLUMN last_verified_recovery_backup_at TEXT');
       }
+      if(!settingsColumns.contains('last_verified_safety_backup_sha256')){
+        db.execute(
+          'ALTER TABLE settings ADD COLUMN last_verified_safety_backup_sha256 TEXT',
+        );
+      }
+      if(!settingsColumns.contains('last_verified_recovery_backup_sha256')){
+        db.execute(
+          'ALTER TABLE settings ADD COLUMN last_verified_recovery_backup_sha256 TEXT',
+        );
+      }
       if(!settingsColumns.contains('safety_backup_health')){
         db.execute(
           "ALTER TABLE settings ADD COLUMN safety_backup_health "
@@ -922,16 +934,42 @@ class LocalDatabase {
   DateTime? get lastVerifiedRecoveryBackupAt { final v=db.select('SELECT last_verified_recovery_backup_at FROM settings WHERE id=1').first['last_verified_recovery_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   String get safetyBackupHealth => (db.select('SELECT safety_backup_health FROM settings WHERE id=1').first['safety_backup_health'] as String?) ?? 'unknown';
   String get recoveryBackupHealth => (db.select('SELECT recovery_backup_health FROM settings WHERE id=1').first['recovery_backup_health'] as String?) ?? 'unknown';
-  void setSafetyBackupVerification({required bool healthy,DateTime? verifiedAt}) {
+  String? get lastVerifiedSafetyBackupSha256 => db.select(
+    'SELECT last_verified_safety_backup_sha256 FROM settings WHERE id=1',
+  ).first['last_verified_safety_backup_sha256'] as String?;
+  String? get lastVerifiedRecoveryBackupSha256 => db.select(
+    'SELECT last_verified_recovery_backup_sha256 FROM settings WHERE id=1',
+  ).first['last_verified_recovery_backup_sha256'] as String?;
+  void setSafetyBackupVerification({
+    required bool healthy,
+    DateTime? verifiedAt,
+    String? checksumSha256,
+  }) {
     db.execute(
-      'UPDATE settings SET safety_backup_health=?,last_verified_safety_backup_at=? WHERE id=1',
-      [healthy?'healthy':'needs_attention',(verifiedAt??DateTime.now()).toIso8601String()],
+      'UPDATE settings SET safety_backup_health=?,'
+      'last_verified_safety_backup_at=?,'
+      'last_verified_safety_backup_sha256=? WHERE id=1',
+      [
+        healthy?'healthy':'needs_attention',
+        (verifiedAt??DateTime.now()).toIso8601String(),
+        healthy?checksumSha256:null,
+      ],
     );
   }
-  void setRecoveryBackupVerification({required bool healthy,DateTime? verifiedAt}) {
+  void setRecoveryBackupVerification({
+    required bool healthy,
+    DateTime? verifiedAt,
+    String? checksumSha256,
+  }) {
     db.execute(
-      'UPDATE settings SET recovery_backup_health=?,last_verified_recovery_backup_at=? WHERE id=1',
-      [healthy?'healthy':'needs_attention',(verifiedAt??DateTime.now()).toIso8601String()],
+      'UPDATE settings SET recovery_backup_health=?,'
+      'last_verified_recovery_backup_at=?,'
+      'last_verified_recovery_backup_sha256=? WHERE id=1',
+      [
+        healthy?'healthy':'needs_attention',
+        (verifiedAt??DateTime.now()).toIso8601String(),
+        healthy?checksumSha256:null,
+      ],
     );
   }
   bool get onboardingComplete => ((db.select('SELECT onboarding_complete FROM settings WHERE id=1').first['onboarding_complete'] as int?) ?? 0) == 1;

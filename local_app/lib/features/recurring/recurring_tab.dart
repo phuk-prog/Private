@@ -80,21 +80,38 @@ class _RecurringTabState extends State<_RecurringTab> {
     return events.take(count).map((e)=>e.date).toList();
   }
 
-  DateTime freezeHistory(RecurringPayment r){
+  ({DateTime through,List<PaymentOccurrence> occurrences})
+      historySnapshot(RecurringPayment r){
     final through=day(DateTime.now()).subtract(const Duration(days:1));
-    final start=r.frozenThrough?.add(const Duration(days:1)) ?? r.startDate ?? DateTime(2000,1,1);
+    final start=
+        r.frozenThrough?.add(const Duration(days:1)) ??
+        r.startDate ??
+        DateTime(2000,1,1);
     if(start.isAfter(through)){
-      widget.store.freezeRecurringHistory(r,const <PaymentOccurrence>[],through);
-      return through;
+      return (through:through,occurrences:<PaymentOccurrence>[]);
     }
-    final holidays=holidaysForRange(start,through,widget.store.region,widget.store.holidays());
+    final holidays=holidaysForRange(
+      start,
+      through,
+      widget.store.region,
+      widget.store.holidays(),
+    );
     final events=recurringOccurrences(r,start,through,holidays);
-    final snapshots=events.map((e)=>PaymentOccurrence(
-      recurringPaymentId:r.id,date:e.date,name:r.name,amountCents:e.amountCents,
-      direction:r.direction,category:r.category,iconKey:r.iconKey,
-    ));
-    widget.store.freezeRecurringHistory(r,snapshots,through);
-    return through;
+    return (
+      through:through,
+      occurrences:[
+        for(final e in events)
+          PaymentOccurrence(
+            recurringPaymentId:r.id,
+            date:e.date,
+            name:r.name,
+            amountCents:e.amountCents,
+            direction:r.direction,
+            category:r.category,
+            iconKey:r.iconKey,
+          ),
+      ],
+    );
   }
 
   void save(){
@@ -113,9 +130,15 @@ class _RecurringTabState extends State<_RecurringTab> {
     if(editingId==null){
       widget.store.addRecurring(item);
     }else{
-      final old=widget.store.recurringPayments().firstWhere((r)=>r.id==editingId);
-      final through=freezeHistory(old);
-      widget.store.updateRecurring(item.copyWith(frozenThrough:through));
+      final old=
+          widget.store.recurringPayments().firstWhere((r)=>r.id==editingId);
+      final history=historySnapshot(old);
+      widget.store.updateRecurringWithFrozenHistory(
+        old,
+        item.copyWith(frozenThrough:history.through),
+        history.occurrences,
+        history.through,
+      );
     }
     widget.onChanged(); reset();
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved')));
@@ -123,20 +146,23 @@ class _RecurringTabState extends State<_RecurringTab> {
 
   Future<void> remove(RecurringPayment r) async {
     if(r.id==null)return;
-    freezeHistory(r);
-    widget.store.deleteRecurring(r.id!);
-    widget.onChanged(); setState((){});
+    final history=historySnapshot(r);
+    final deletedRule=r.copyWith(frozenThrough:history.through);
+    widget.store.deleteRecurringWithFrozenHistory(
+      r,
+      history.occurrences,
+      history.through,
+    );
+    widget.onChanged();
+    if(mounted)setState((){});
     final messenger=ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(
       content:const Text('Recurring payment deleted'),
       action:SnackBarAction(label:'Undo',onPressed:(){
-        widget.store.addRecurring(RecurringPayment(
-          name:r.name,amountCents:r.amountCents,direction:r.direction,category:r.category,iconKey:r.iconKey,
-          frequency:r.frequency,dueDay:r.dueDay,startDate:DateTime.now(),
-          endDate:r.endDate,workingDayRule:r.workingDayRule,customEvery:r.customEvery,customUnit:r.customUnit,active:r.active,
-        ));
-        widget.onChanged();if(mounted)setState((){});
+        widget.store.restoreRecurring(deletedRule);
+        widget.onChanged();
+        if(mounted)setState((){});
       }),
     ));
   }
@@ -243,9 +269,18 @@ class _RecurringTabState extends State<_RecurringTab> {
         trailing:PopupMenuButton<String>(
           onSelected:(v){
             if(v=='toggle'){
-              final through=freezeHistory(r);
-              widget.store.updateRecurring(r.copyWith(active:!r.active,frozenThrough:through));
-              widget.onChanged();setState((){});
+              final history=historySnapshot(r);
+              widget.store.updateRecurringWithFrozenHistory(
+                r,
+                r.copyWith(
+                  active:!r.active,
+                  frozenThrough:history.through,
+                ),
+                history.occurrences,
+                history.through,
+              );
+              widget.onChanged();
+              setState((){});
             }
             if(v=='edit')edit(r);if(v=='duplicate')duplicate(r);if(v=='delete')remove(r);
           },

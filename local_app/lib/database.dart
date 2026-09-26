@@ -649,6 +649,7 @@ class LocalDatabase {
           actor_sequence INTEGER NOT NULL,
           base_revision INTEGER NOT NULL,
           entity_revision INTEGER NOT NULL,
+          base_vector_json TEXT NOT NULL DEFAULT '{}',
           payload_version INTEGER NOT NULL DEFAULT 1,
           payload_json TEXT,
           created_at TEXT NOT NULL,
@@ -659,6 +660,11 @@ class LocalDatabase {
           ON sync_change_journal(entity_uid,id);
         CREATE INDEX idx_sync_change_actor
           ON sync_change_journal(origin_actor_id,actor_sequence);
+
+        CREATE TABLE sync_write_context (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          group_uid TEXT NOT NULL
+        );
 
         CREATE TABLE audit_log (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -774,6 +780,33 @@ class LocalDatabase {
     final keyNew='CAST(NEW.$keyColumn AS TEXT)';
     final keyOld='CAST(OLD.$keyColumn AS TEXT)';
     final actor=syncActorId;
+    final escapedTable=table.replaceAll('"','""');
+    final columns=db
+        .select('PRAGMA table_info("$escapedTable")')
+        .map((row)=>row['name'].toString())
+        .toList(growable:false);
+
+    String payloadSql(String alias){
+      final arguments=<String>[];
+      for(final column in columns){
+        final jsonKey=column.replaceAll("'","''");
+        final sqlColumn=column.replaceAll('"','""');
+        arguments
+          ..add("'$jsonKey'")
+          ..add('$alias."$sqlColumn"');
+      }
+      return 'json_object(${arguments.join(',')})';
+    }
+
+    final payloadNew=payloadSql('NEW');
+    final payloadOld=payloadSql('OLD');
+    final groupSql=
+        "COALESCE((SELECT group_uid FROM sync_write_context WHERE id=1),"
+        "lower(hex(randomblob(16))))";
+    final baseVectorSql=
+        "COALESCE((SELECT json_group_object(actor_id,actor_sequence) "
+        "FROM sync_entity_versions "
+        "WHERE entity_uid=sync_metadata.uid),'{}')";
 
     db.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
     db.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
@@ -802,12 +835,12 @@ class LocalDatabase {
         INSERT INTO sync_change_journal(
           change_uid,group_uid,entity_type,entity_uid,local_key,operation,
           origin_actor_id,actor_sequence,base_revision,entity_revision,
-          payload_version,payload_json,created_at
+          base_vector_json,payload_version,payload_json,created_at
         )
         SELECT
-          lower(hex(randomblob(16))),lower(hex(randomblob(16))),
+          lower(hex(randomblob(16))),$groupSql,
           '$entityType',uid,$keyNew,'insert','$actor',
-          ${nextSequenceSql()},revision-1,revision,1,NULL,
+          ${nextSequenceSql()},revision-1,revision,$baseVectorSql,1,$payloadNew,
           strftime('%Y-%m-%dT%H:%M:%fZ','now')
         FROM sync_metadata
         WHERE entity_type='$entityType' AND local_key=$keyNew;
@@ -841,12 +874,12 @@ class LocalDatabase {
         INSERT INTO sync_change_journal(
           change_uid,group_uid,entity_type,entity_uid,local_key,operation,
           origin_actor_id,actor_sequence,base_revision,entity_revision,
-          payload_version,payload_json,created_at
+          base_vector_json,payload_version,payload_json,created_at
         )
         SELECT
-          lower(hex(randomblob(16))),lower(hex(randomblob(16))),
+          lower(hex(randomblob(16))),$groupSql,
           '$entityType',uid,$keyNew,'update','$actor',
-          ${nextSequenceSql()},revision-1,revision,1,NULL,
+          ${nextSequenceSql()},revision-1,revision,$baseVectorSql,1,$payloadNew,
           strftime('%Y-%m-%dT%H:%M:%fZ','now')
         FROM sync_metadata
         WHERE entity_type='$entityType' AND local_key=$keyNew;
@@ -880,12 +913,12 @@ class LocalDatabase {
         INSERT INTO sync_change_journal(
           change_uid,group_uid,entity_type,entity_uid,local_key,operation,
           origin_actor_id,actor_sequence,base_revision,entity_revision,
-          payload_version,payload_json,created_at
+          base_vector_json,payload_version,payload_json,created_at
         )
         SELECT
-          lower(hex(randomblob(16))),lower(hex(randomblob(16))),
+          lower(hex(randomblob(16))),$groupSql,
           '$entityType',uid,$keyOld,'delete','$actor',
-          ${nextSequenceSql()},revision-1,revision,1,NULL,
+          ${nextSequenceSql()},revision-1,revision,$baseVectorSql,1,$payloadOld,
           strftime('%Y-%m-%dT%H:%M:%fZ','now')
         FROM sync_metadata
         WHERE entity_type='$entityType' AND local_key=$keyOld;
@@ -1153,6 +1186,7 @@ class LocalDatabase {
           actor_sequence INTEGER NOT NULL,
           base_revision INTEGER NOT NULL,
           entity_revision INTEGER NOT NULL,
+          base_vector_json TEXT NOT NULL DEFAULT '{}',
           payload_version INTEGER NOT NULL DEFAULT 1,
           payload_json TEXT,
           created_at TEXT NOT NULL,
@@ -1167,6 +1201,12 @@ class LocalDatabase {
         'CREATE INDEX IF NOT EXISTS idx_sync_change_actor '
         'ON sync_change_journal(origin_actor_id,actor_sequence)',
       );
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS sync_write_context (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          group_uid TEXT NOT NULL
+        )
+      ''');
 
       db.execute('''
         INSERT OR IGNORE INTO sync_entity_versions(
@@ -1205,6 +1245,32 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV7ToV8() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final journalColumns=_columnNames(db,'sync_change_journal');
+      if(!journalColumns.contains('base_vector_json')){
+        db.execute(
+          "ALTER TABLE sync_change_journal ADD COLUMN "
+          "base_vector_json TEXT NOT NULL DEFAULT '{}'",
+        );
+      }
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS sync_write_context (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          group_uid TEXT NOT NULL
+        )
+      ''');
+      db.execute('DELETE FROM sync_write_context');
+      _recreateAllSyncTriggers();
+      db.execute('PRAGMA user_version = 8');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -1232,6 +1298,10 @@ class LocalDatabase {
         case 6:
           _migrateV6ToV7();
           version = 7;
+          break;
+        case 7:
+          _migrateV7ToV8();
+          version = 8;
           break;
         default:
           throw StateError(
@@ -1844,10 +1914,25 @@ class LocalDatabase {
     }
   }
 
+  void _beginSyncWriteGroup() {
+    final groupUid=_newSyncActorId();
+    db.execute(
+      'INSERT INTO sync_write_context(id,group_uid) VALUES(1,?) '
+      'ON CONFLICT(id) DO UPDATE SET group_uid=excluded.group_uid',
+      [groupUid],
+    );
+  }
+
+  void _endSyncWriteGroup() {
+    db.execute('DELETE FROM sync_write_context WHERE id=1');
+  }
+
   void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries, {String sourceType='manual',int? correctionCents,int? sourceAccountId,int? sourceSyncBatchId,DateTime? effectiveAt}) {
     db.execute('BEGIN');
     try {
+      _beginSyncWriteGroup();
       _writeBalanceCheckRows(date,entries,sourceType:sourceType,correctionCents:correctionCents,sourceAccountId:sourceAccountId,sourceSyncBatchId:sourceSyncBatchId,effectiveAt:effectiveAt);
+      _endSyncWriteGroup();
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -1866,6 +1951,7 @@ class LocalDatabase {
     final newKey=_date(newDate);
     db.execute('BEGIN IMMEDIATE');
     try {
+      _beginSyncWriteGroup();
       if(oldKey!=newKey){
         final destination=db.select(
           'SELECT id FROM balance_anchors WHERE anchor_date=?',
@@ -1896,6 +1982,7 @@ class LocalDatabase {
         entries,
         legacyTotalCents:legacyTotalCents,
       );
+      _endSyncWriteGroup();
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -1906,7 +1993,9 @@ class LocalDatabase {
   void deleteBalanceCheck(DateTime date) {
     db.execute('BEGIN');
     try {
+      _beginSyncWriteGroup();
       _deleteBalanceCheckRows(date);
+      _endSyncWriteGroup();
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -2931,6 +3020,15 @@ class LocalDatabase {
       });
     }
 
+    if(version>=8){
+      _requireColumns(source,'sync_change_journal',{
+        'base_vector_json',
+      });
+      _requireColumns(source,'sync_write_context',{
+        'id','group_uid',
+      });
+    }
+
     if(version==currentDatabaseSchemaVersion){
       const exactTables=<String>[
         'settings',
@@ -2949,6 +3047,7 @@ class LocalDatabase {
         'sync_metadata',
         'sync_entity_versions',
         'sync_change_journal',
+        'sync_write_context',
         'audit_log',
       ];
       for(final table in exactTables){
@@ -2996,6 +3095,7 @@ class LocalDatabase {
         db.execute('DELETE FROM one_off_transactions');
         db.execute('DELETE FROM recurring_payments');
         db.execute('DELETE FROM bank_holidays');
+        db.execute('DELETE FROM sync_write_context');
         db.execute('DELETE FROM sync_change_journal');
         db.execute('DELETE FROM sync_entity_versions');
         db.execute('DELETE FROM sync_metadata');

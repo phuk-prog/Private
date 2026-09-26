@@ -176,7 +176,7 @@ Before handing over an Android APK:
 const String appDisplayVersion = '0.05';
 const int androidBuildCode = 5;
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';
-const int currentDatabaseSchemaVersion = 4;
+const int currentDatabaseSchemaVersion = 8;
 ```
 
 Future visible release numbering should remain the simple sequence requested by the user: **0.01 → 0.02 → 0.03 → 0.04 → 0.05 → 0.06 ...**, with the Android build code incrementing alongside it.

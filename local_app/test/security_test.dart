@@ -5,6 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/security.dart';
 
 void main() {
+  test('new PIN policy requires exactly six digits', () {
+    expect(PinSecurity.isValidNewPin('123456'),true);
+    expect(PinSecurity.isValidNewPin('1234'),false);
+    expect(PinSecurity.isValidNewPin('1234567'),false);
+    expect(PinSecurity.isValidNewPin('12345a'),false);
+  });
+
+
   test('Argon2id PIN verifier accepts correct PIN and rejects wrong PIN', () async {
     final salt=PinSecurity.newSalt();
     final hash=await PinSecurity.hashPin('123456',salt);

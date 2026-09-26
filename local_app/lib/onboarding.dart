@@ -91,12 +91,11 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
             widget.store.pinEnabled && value.isEmpty && await SecureAuth.readVerifier() != null;
         if (!existingCanRemain) {
           if (value != _pinConfirm.text.trim() ||
-              (value.length != 4 && value.length != 6) ||
-              !RegExp(r'^\d+$').hasMatch(value)) {
+              !PinSecurity.isValidNewPin(value)) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Choose a matching 4 or 6 digit PIN.'),
+                  content: Text('Choose a matching 6 digit PIN.'),
                 ),
               );
             }
@@ -287,7 +286,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(labelText: '4 or 6 digit PIN'),
+                decoration: const InputDecoration(labelText: '6 digit PIN'),
               ),
               const SizedBox(height: 8),
               TextField(

@@ -29,6 +29,30 @@ class PinSecurity {
     return base64UrlEncode(await key.extractBytes());
   }
 
+  static bool isValidNewPin(String value) =>
+      RegExp(r'^\d{6}    String pin,
+    String salt,
+    String expectedHash, {
+    String algorithm=currentAlgorithm,
+  }) async {
+    if(algorithm==legacyAlgorithm){
+      final actual=sha256.convert(utf8.encode('$salt:$pin')).toString();
+      return _constantTimeEquals(actual,expectedHash);
+    }
+    if(algorithm!=currentAlgorithm)return false;
+    final actual=await hashPin(pin,salt);
+    return _constantTimeEquals(actual,expectedHash);
+  }
+
+  static bool _constantTimeEquals(String a,String b) {
+    if(a.length!=b.length)return false;
+    var diff=0;
+    for(var i=0;i<a.length;i++)diff|=a.codeUnitAt(i)^b.codeUnitAt(i);
+    return diff==0;
+  }
+}
+).hasMatch(value);
+
   static Future<bool> verify(
     String pin,
     String salt,

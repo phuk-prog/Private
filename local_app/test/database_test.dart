@@ -7,6 +7,12 @@ import 'package:money_calendar/database.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+void _dropSyncTriggersForSchemaFixture(Database db,String table) {
+  db.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+  db.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+  db.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
+}
+
 void main() {
   late Directory dir;
   late LocalDatabase store;
@@ -1051,6 +1057,7 @@ void main() {
 
     final raw=sqlite3.open(sourcePath);
     void dropColumnIfExists(String table,String column){
+      _dropSyncTriggersForSchemaFixture(raw,table);
       final columns=raw.select('PRAGMA table_info($table)')
           .map((r)=>r['name'].toString())
           .toSet();
@@ -1127,6 +1134,7 @@ void main() {
 
     final raw=sqlite3.open(path);
     void dropColumnIfExists(String table,String column){
+      _dropSyncTriggersForSchemaFixture(raw,table);
       final columns=raw.select('PRAGMA table_info($table)')
           .map((r)=>r['name'].toString())
           .toSet();
@@ -1185,6 +1193,7 @@ void main() {
 
     final raw=sqlite3.open(path);
     void dropColumnIfExists(String table,String column){
+      _dropSyncTriggersForSchemaFixture(raw,table);
       final columns=raw.select('PRAGMA table_info($table)')
           .map((r)=>r['name'].toString())
           .toSet();
@@ -1224,6 +1233,7 @@ void main() {
     raw.execute('ALTER TABLE balance_anchors DROP COLUMN source_type');
     raw.execute('ALTER TABLE balance_anchors DROP COLUMN correction_cents');
     raw.execute('ALTER TABLE balance_anchors DROP COLUMN source_account_id');
+    _dropSyncTriggersForSchemaFixture(raw,'balance_accounts');
     raw.execute('ALTER TABLE balance_accounts DROP COLUMN source_type');
     raw.execute('ALTER TABLE balance_accounts DROP COLUMN provider_key');
     raw.execute('ALTER TABLE balance_accounts DROP COLUMN provider_account_ref');
@@ -1322,6 +1332,7 @@ void main() {
     source.close();
 
     final raw=sqlite3.open(sourcePath);
+    _dropSyncTriggersForSchemaFixture(raw,'one_off_transactions');
     raw.execute('ALTER TABLE one_off_transactions DROP COLUMN provider_status');
     expect(raw.select('PRAGMA user_version').single['user_version'],currentDatabaseSchemaVersion);
     raw.close();

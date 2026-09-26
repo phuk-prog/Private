@@ -189,19 +189,31 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       );
     } catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
+      var recovered=safetyPath==null;
       if (safetyPath != null) {
         try {
           widget.store.restoreFromBackup(safetyPath);
+          final integrity=widget.store.verifyIntegrity();
+          if(integrity!='ok'){
+            throw StateError(
+              'Safety Backup restored but live integrity check failed: $integrity',
+            );
+          }
           widget.store.refreshFinancialSnapshot();
+          recovered=true;
         } catch (restoreError, restoreStack) {
+          recovered=false;
           await LocalDiagnostics.record(restoreError, restoreStack);
         }
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Import failed. Existing financial data was left unchanged or restored from the Safety Backup.',
+              recovered
+                  ?'Import failed. Existing financial data is intact and verified.'
+                  :'Import failed and Safety Backup recovery could not be verified. '
+                    'Do not reset the app; use Recovery tools or a Recovery Backup.',
             ),
           ),
         );

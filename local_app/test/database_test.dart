@@ -1249,4 +1249,78 @@ void main() {
     expect(anchors.single.totalCents,123400);
   });
 
+
+  test('failed migration restores verified SQLite rollback snapshot', () async {
+    final path=store.path;
+    final anchorDate=DateTime(2026,9,24);
+    store.addAnchor(BalanceAnchor(
+      date:anchorDate,
+      totalCents:432100,
+    ));
+    store.close();
+
+    final raw=sqlite3.open(path);
+    raw.execute('DROP TABLE debt_repayments');
+    raw.execute('PRAGMA user_version = 4');
+    raw.close();
+
+    await expectLater(
+      LocalDatabase.openAtPath(path),
+      throwsA(anything),
+    );
+
+    final restored=sqlite3.open(path);
+    try{
+      expect(
+        restored.select('PRAGMA user_version').first['user_version'],
+        4,
+      );
+      expect(
+        restored
+            .select(
+              'SELECT total_cents FROM balance_anchors '
+              'WHERE anchor_date=?',
+              ['2026-09-24'],
+            )
+            .single['total_cents'],
+        432100,
+      );
+      expect(
+        restored.select('PRAGMA integrity_check').single.values.single,
+        'ok',
+      );
+    }finally{
+      restored.close();
+    }
+
+    final rollback=File(
+      '${File(path).parent.path}${Platform.pathSeparator}'
+      'money_calendar.pre_migration.sqlite',
+    );
+    expect(rollback.existsSync(),true);
+    final snapshot=sqlite3.open(rollback.path);
+    try{
+      expect(
+        snapshot.select('PRAGMA user_version').first['user_version'],
+        4,
+      );
+      expect(
+        snapshot
+            .select(
+              'SELECT total_cents FROM balance_anchors '
+              'WHERE anchor_date=?',
+              ['2026-09-24'],
+            )
+            .single['total_cents'],
+        432100,
+      );
+    }finally{
+      snapshot.close();
+    }
+
+    store=await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}after-migration-test.sqlite',
+    );
+  });
+
 }

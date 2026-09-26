@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -1913,6 +1914,123 @@ void main() {
       [actor],
     ).map((row)=>row['actor_sequence']).toList();
     expect(seq,[1,2]);
+  });
+
+
+  test('sync journal stores exact row payload and prior version vector', () async {
+    final actor='33333333333333333333333333333333';
+    final path='${dir.path}${Platform.pathSeparator}sync-payload.sqlite';
+    final causal=await LocalDatabase.openAtPath(
+      path,
+      syncActorId:actor,
+    );
+    addTearDown(causal.close);
+
+    causal.addRecurring(RecurringPayment(
+      name:'Salary',
+      amountCents:250000,
+      direction:'in',
+      frequency:'monthly',
+      dueDay:28,
+    ));
+    final rule=causal.recurringPayments().single;
+    causal.updateRecurring(rule.copyWith(
+      name:'Updated salary',
+      amountCents:260000,
+    ));
+
+    final rows=causal.db.select(
+      'SELECT operation,payload_json,base_vector_json '
+      'FROM sync_change_journal '
+      'WHERE entity_type=? ORDER BY actor_sequence',
+      ['recurring_payment'],
+    );
+    expect(rows.length,2);
+
+    final inserted=jsonDecode(rows[0]['payload_json'] as String)
+        as Map<String,dynamic>;
+    expect(inserted['name'],'Salary');
+    expect(inserted['amount_cents'],250000);
+    expect(
+      jsonDecode(rows[0]['base_vector_json'] as String),
+      isEmpty,
+    );
+
+    final updated=jsonDecode(rows[1]['payload_json'] as String)
+        as Map<String,dynamic>;
+    expect(updated['name'],'Updated salary');
+    expect(updated['amount_cents'],260000);
+    expect(
+      jsonDecode(rows[1]['base_vector_json'] as String),
+      containsPair(actor,1),
+    );
+  });
+
+  test('multi-row balance check uses one sync change group', () async {
+    final actor='44444444444444444444444444444444';
+    final path='${dir.path}${Platform.pathSeparator}sync-group.sqlite';
+    final causal=await LocalDatabase.openAtPath(
+      path,
+      syncActorId:actor,
+    );
+    addTearDown(causal.close);
+
+    final debtId=causal.insertDebt(
+      'Card',
+      50000,
+      5000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final cashId=causal.insertBalanceAccount(const FinanceAccount(
+      name:'Current',
+      accountType:'current',
+      accountKind:'cash',
+    ));
+    final cardId=causal.insertBalanceAccount(FinanceAccount(
+      name:'Card',
+      accountType:'credit_card',
+      accountKind:'liability',
+      linkedDebtId:debtId,
+    ));
+    final before=(causal.db.select(
+      'SELECT COALESCE(MAX(id),0) AS id FROM sync_change_journal',
+    ).single['id'] as int?)??0;
+
+    final date=DateTime(2026,9,26);
+    causal.saveBalanceCheck(date,[
+      BalanceAccountEntry(
+        accountId:cashId,
+        date:date,
+        accountType:'current',
+        accountName:'Current',
+        accountKind:'cash',
+        amountCents:100000,
+      ),
+      BalanceAccountEntry(
+        accountId:cardId,
+        date:date,
+        accountType:'credit_card',
+        accountName:'Card',
+        accountKind:'liability',
+        amountCents:-20000,
+      ),
+    ]);
+
+    final rows=causal.db.select(
+      'SELECT group_uid,entity_type FROM sync_change_journal '
+      'WHERE id>? ORDER BY id',
+      [before],
+    );
+    expect(rows.length,greaterThanOrEqualTo(4));
+    expect(rows.map((row)=>row['group_uid']).toSet().length,1);
+    expect(
+      rows.map((row)=>row['entity_type']).toSet(),
+      containsAll(<String>{
+        'balance_anchor',
+        'balance_entry',
+        'debt_balance_anchor',
+      }),
+    );
   });
 
 }

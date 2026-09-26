@@ -53,7 +53,7 @@ String normalizeImportedFrequency(
     return 'yearly';
   }
   throw ImportFieldException(
-    '$sheet row $row: unsupported frequency "$raw".',
+    '$sheet row $row: Frequency "$raw" is unsupported.',
   );
 }
 
@@ -73,7 +73,7 @@ String normalizeImportedWorkingRule(
   if(value=='first working day')return 'first_working_day';
   if(value=='last working day')return 'last_working_day';
   throw ImportFieldException(
-    '$sheet row $row: unsupported working-day rule "$raw".',
+    '$sheet row $row: Working-day rule "$raw" is unsupported.',
   );
 }
 
@@ -87,7 +87,7 @@ int? parseImportedDueDay(
   if(value.isEmpty){
     if(required){
       throw ImportFieldException(
-        '$sheet row $row: due day is required.',
+        '$sheet row $row: Due day is required.',
       );
     }
     return null;
@@ -95,13 +95,13 @@ int? parseImportedDueDay(
   final numeric=double.tryParse(value);
   if(numeric==null||numeric!=numeric.roundToDouble()){
     throw ImportFieldException(
-      '$sheet row $row: due day must be a whole number from 1 to 31.',
+      '$sheet row $row: Due day must be a whole number from 1 to 31.',
     );
   }
   final day=numeric.toInt();
   if(day<1||day>31){
     throw ImportFieldException(
-      '$sheet row $row: due day must be between 1 and 31.',
+      '$sheet row $row: Due day must be between 1 and 31.',
     );
   }
   return day;

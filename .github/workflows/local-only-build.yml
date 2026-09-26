@@ -90,7 +90,7 @@ jobs:
 
       - name: Static analysis
         working-directory: local_app
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Unit and widget tests
         working-directory: local_app

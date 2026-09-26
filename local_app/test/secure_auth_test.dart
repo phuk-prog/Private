@@ -81,6 +81,51 @@ void main(){
     );
   });
 
+  test('existing encrypted database keeps a valid stored database key', (){
+    const key='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    final result=resolveDatabaseHexKey(
+      storedKey:key,
+      databaseExists:true,
+      generateKey:()=>throw StateError('must not generate'),
+    );
+    expect(result.key,key);
+    expect(result.shouldPersist,false);
+  });
+
+  test('existing encrypted database fails closed when database key is missing', (){
+    expect(
+      ()=>resolveDatabaseHexKey(
+        storedKey:null,
+        databaseExists:true,
+        generateKey:()=>throw StateError('must not generate'),
+      ),
+      throwsA(isA<DatabaseKeyUnavailableException>()),
+    );
+  });
+
+  test('existing encrypted database fails closed when stored database key is invalid', (){
+    expect(
+      ()=>resolveDatabaseHexKey(
+        storedKey:'not-a-valid-key',
+        databaseExists:true,
+        generateKey:()=>throw StateError('must not generate'),
+      ),
+      throwsA(isA<DatabaseKeyUnavailableException>()),
+    );
+  });
+
+  test('fresh install creates and persists a database key', (){
+    const generated='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    final result=resolveDatabaseHexKey(
+      storedKey:null,
+      databaseExists:false,
+      generateKey:()=>generated,
+    );
+    expect(result.key,generated);
+    expect(result.shouldPersist,true);
+  });
+
+
   test('database without PIN needs no verifier', ()async{
     final result=await SecureAuth.ensureVerifierForDatabase(store);
     expect(result.verifier,isNull);

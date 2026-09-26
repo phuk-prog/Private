@@ -432,15 +432,30 @@ class _SettingsTabState extends State<_SettingsTab>{
       ),
       const SizedBox(height:10),
       DropdownButtonFormField<String>(
-        value:widget.store.currencySymbol,
+        value:widget.store.currencyCode,
         decoration:const InputDecoration(labelText:'Currency'),
         items:const[
-          DropdownMenuItem(value:'£',child:Text('GBP (£)')),
-          DropdownMenuItem(value:'€',child:Text('Euro (€)')),
-          DropdownMenuItem(value:'\$',child:Text('Dollar (\$)')),
+          DropdownMenuItem(value:'GBP',child:Text('GBP (£)')),
+          DropdownMenuItem(value:'EUR',child:Text('Euro (€)')),
+          DropdownMenuItem(value:'USD',child:Text('Dollar (\$)')),
         ],
-        onChanged:(v){if(v!=null){widget.store.setCurrencySymbol(v);saved();}},
+        onChanged:widget.store.hasFinancialData
+          ?null
+          :(v){
+              if(v!=null){
+                widget.store.setCurrencyCode(v);
+                saved();
+              }
+            },
       ),
+      if(widget.store.hasFinancialData)
+        const Padding(
+          padding:EdgeInsets.only(top:6),
+          child:Text(
+            'Currency is locked because financial amounts already exist. '
+            'Changing currency requires an explicit conversion, not a symbol change.',
+          ),
+        ),
       const SizedBox(height:10),
       DropdownButtonFormField<String>(
         value:widget.store.dateFormat,

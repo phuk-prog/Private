@@ -580,7 +580,7 @@ class LocalDatabase {
   void _migrateV4ToV5() {
     db.execute('BEGIN IMMEDIATE');
     try {
-      db.execute('''CREATE TABLE history_actions (
+      db.execute('''CREATE TABLE IF NOT EXISTS history_actions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         action_type TEXT NOT NULL,
@@ -591,7 +591,7 @@ class LocalDatabase {
         payload_json TEXT
       )''');
       db.execute(
-        'CREATE INDEX idx_history_actions_created '
+        'CREATE INDEX IF NOT EXISTS idx_history_actions_created '
         'ON history_actions(id DESC)',
       );
       db.execute('PRAGMA user_version = 5');

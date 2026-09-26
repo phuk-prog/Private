@@ -394,6 +394,33 @@ class BankingFoundationService {
     if(cashBalances.isEmpty){
       throw const FormatException('A cash balance snapshot requires at least one cash account.');
     }
+
+    final activeCashAccounts=store
+        .balanceAccounts()
+        .where((account)=>!account.isLiability)
+        .toList(growable:false);
+    if(activeCashAccounts.any((account)=>!account.isConnected)){
+      throw const FormatException(
+        'Automatic whole-cash correction requires every active cash account '
+        'to be connected and included in the same trusted snapshot.',
+      );
+    }
+    final expectedCashIds=<int>{
+      for(final account in activeCashAccounts)
+        if(account.id!=null)account.id!,
+    };
+    final suppliedCashIds=<int>{
+      for(final balance in cashBalances)
+        if(balance.entry.accountId!=null)balance.entry.accountId!,
+    };
+    if(suppliedCashIds.length!=cashBalances.length ||
+        expectedCashIds.length!=activeCashAccounts.length ||
+        suppliedCashIds.length!=expectedCashIds.length ||
+        !suppliedCashIds.containsAll(expectedCashIds)){
+      throw const FormatException(
+        'The connected cash snapshot is incomplete or contains duplicate accounts.',
+      );
+    }
     final reported=cashBalances.fold<int>(
       0,
       (sum,balance)=>sum+balance.entry.amountCents,

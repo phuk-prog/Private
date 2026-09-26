@@ -1124,4 +1124,104 @@ void main() {
     );
   });
 
+
+  test('future dated real balance checks are rejected', () {
+    final future=DateTime.now().add(const Duration(days:1));
+    expect(
+      ()=>store.saveBalanceCheck(
+        future,
+        <BalanceAccountEntry>[
+          BalanceAccountEntry(
+            date:future,
+            accountType:'current',
+            accountName:'Current',
+            amountCents:10000,
+          ),
+        ],
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(store.anchors(),isEmpty);
+  });
+
+  test('multiple recorded debt repayments can coexist on the same date', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    store.insertRepayment(
+      debtId,
+      DateTime(2026,10,1),
+      10000,
+      status:'recorded',
+    );
+    store.insertRepayment(
+      debtId,
+      DateTime(2026,10,1),
+      5000,
+      status:'extra',
+    );
+
+    final repayments=store.debts().single.repayments;
+    expect(repayments,hasLength(2));
+    expect(repayments.map((x)=>x.amountCents).toSet(),<int>{10000,5000});
+  });
+
+  test('debt payment change upsert preserves row identity', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final date=DateTime(2026,11,1);
+    store.upsertDebtPaymentChange(debtId,date,25000);
+    final first=store.debts().single.paymentChanges.single;
+    store.upsertDebtPaymentChange(debtId,date,30000);
+    final updated=store.debts().single.paymentChanges.single;
+
+    expect(updated.id,first.id);
+    expect(updated.paymentCents,30000);
+  });
+
+  test('debt balance anchor upsert preserves row identity', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      20000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final date=DateTime(2026,9,26);
+    store.upsertDebtBalanceAnchor(debtId,date,90000);
+    final first=store.debts().single.balanceAnchors.single;
+    store.upsertDebtBalanceAnchor(debtId,date,85000);
+    final updated=store.debts().single.balanceAnchors.single;
+
+    expect(updated.id,first.id);
+    expect(updated.balanceCents,85000);
+  });
+
+  test('current-schema restore rejects missing required columns before mutation', () async {
+    store.addAnchor(BalanceAnchor(
+      date:DateTime(2026,9,1),
+      totalCents:55500,
+    ));
+
+    final badPath='${dir.path}${Platform.pathSeparator}bad-current.sqlite';
+    final bad=await LocalDatabase.openAtPath(badPath);
+    bad.close();
+
+    final raw=sqlite3.open(badPath);
+    raw.execute('ALTER TABLE recurring_payments DROP COLUMN icon_key');
+    raw.dispose();
+
+    expect(
+      ()=>store.restoreFromBackup(badPath),
+      throwsA(isA<FormatException>()),
+    );
+    expect(store.anchors().single.totalCents,55500);
+  });
+
 }

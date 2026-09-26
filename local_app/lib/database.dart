@@ -131,6 +131,10 @@ class LocalDatabase {
           automatic_backup_days INTEGER NOT NULL DEFAULT 0,
           last_backup_at TEXT,
           last_automatic_backup_at TEXT,
+          last_verified_safety_backup_at TEXT,
+          last_verified_recovery_backup_at TEXT,
+          safety_backup_health TEXT NOT NULL DEFAULT 'unknown',
+          recovery_backup_health TEXT NOT NULL DEFAULT 'unknown',
           last_successful_startup TEXT,
           last_sync_at TEXT,
           last_sync_device TEXT,
@@ -594,6 +598,28 @@ class LocalDatabase {
         'CREATE INDEX IF NOT EXISTS idx_history_actions_created '
         'ON history_actions(id DESC)',
       );
+      final settingsColumns=db
+          .select('PRAGMA table_info(settings)')
+          .map((row)=>row['name'].toString())
+          .toSet();
+      if(!settingsColumns.contains('last_verified_safety_backup_at')){
+        db.execute('ALTER TABLE settings ADD COLUMN last_verified_safety_backup_at TEXT');
+      }
+      if(!settingsColumns.contains('last_verified_recovery_backup_at')){
+        db.execute('ALTER TABLE settings ADD COLUMN last_verified_recovery_backup_at TEXT');
+      }
+      if(!settingsColumns.contains('safety_backup_health')){
+        db.execute(
+          "ALTER TABLE settings ADD COLUMN safety_backup_health "
+          "TEXT NOT NULL DEFAULT 'unknown'",
+        );
+      }
+      if(!settingsColumns.contains('recovery_backup_health')){
+        db.execute(
+          "ALTER TABLE settings ADD COLUMN recovery_backup_health "
+          "TEXT NOT NULL DEFAULT 'unknown'",
+        );
+      }
       db.execute('PRAGMA user_version = 5');
       db.execute('COMMIT');
     } catch (_) {
@@ -892,6 +918,22 @@ class LocalDatabase {
   void setLastBackupAt(DateTime value) => db.execute('UPDATE settings SET last_backup_at=? WHERE id=1',[value.toIso8601String()]);
   DateTime? get lastAutomaticBackupAt { final v=db.select('SELECT last_automatic_backup_at FROM settings WHERE id=1').first['last_automatic_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   void setLastAutomaticBackupAt(DateTime value) => db.execute('UPDATE settings SET last_automatic_backup_at=? WHERE id=1',[value.toIso8601String()]);
+  DateTime? get lastVerifiedSafetyBackupAt { final v=db.select('SELECT last_verified_safety_backup_at FROM settings WHERE id=1').first['last_verified_safety_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
+  DateTime? get lastVerifiedRecoveryBackupAt { final v=db.select('SELECT last_verified_recovery_backup_at FROM settings WHERE id=1').first['last_verified_recovery_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
+  String get safetyBackupHealth => (db.select('SELECT safety_backup_health FROM settings WHERE id=1').first['safety_backup_health'] as String?) ?? 'unknown';
+  String get recoveryBackupHealth => (db.select('SELECT recovery_backup_health FROM settings WHERE id=1').first['recovery_backup_health'] as String?) ?? 'unknown';
+  void setSafetyBackupVerification({required bool healthy,DateTime? verifiedAt}) {
+    db.execute(
+      'UPDATE settings SET safety_backup_health=?,last_verified_safety_backup_at=? WHERE id=1',
+      [healthy?'healthy':'needs_attention',(verifiedAt??DateTime.now()).toIso8601String()],
+    );
+  }
+  void setRecoveryBackupVerification({required bool healthy,DateTime? verifiedAt}) {
+    db.execute(
+      'UPDATE settings SET recovery_backup_health=?,last_verified_recovery_backup_at=? WHERE id=1',
+      [healthy?'healthy':'needs_attention',(verifiedAt??DateTime.now()).toIso8601String()],
+    );
+  }
   bool get onboardingComplete => ((db.select('SELECT onboarding_complete FROM settings WHERE id=1').first['onboarding_complete'] as int?) ?? 0) == 1;
   void setOnboardingComplete(bool value) { db.execute('UPDATE settings SET onboarding_complete=? WHERE id=1',[value?1:0]); _audit('update','setting','onboarding_complete=${value?1:0}'); }
   DateTime? get lastSuccessfulStartup { final v=db.select('SELECT last_successful_startup FROM settings WHERE id=1').first['last_successful_startup'] as String?; return v==null?null:DateTime.tryParse(v); }
@@ -2016,6 +2058,62 @@ class LocalDatabase {
     throw const FormatException(
       'Backup is encrypted with another key or is not a readable Money Calendar backup.',
     );
+  }
+
+  Map<String,Object?> verifyBackupDatabase(
+    String backupPath, {
+    String? passphrase,
+  }) {
+    final source=_openBackupDatabase(backupPath,passphrase:passphrase);
+    try{
+      final tables=source
+          .select("SELECT name FROM sqlite_master WHERE type='table'")
+          .map((r)=>r['name'].toString())
+          .toSet();
+      const required={
+        'settings',
+        'recurring_payments',
+        'balance_anchors',
+        'debts',
+        'debt_repayments',
+        'sync_metadata',
+      };
+      final version=
+          (source.select('PRAGMA user_version').first['user_version'] as int?)??0;
+      if(version<1||
+          version>currentDatabaseSchemaVersion||
+          !tables.containsAll(required)){
+        throw const FormatException('This is not a valid Money Calendar backup.');
+      }
+
+      final integrity=source
+          .select('PRAGMA integrity_check')
+          .expand((row)=>row.keys.map((key)=>row[key].toString()))
+          .toList(growable:false);
+      final sqliteOk=integrity.length==1&&integrity.single.toLowerCase()=='ok';
+      final foreign=source.select('PRAGMA foreign_key_check');
+      final settingsCount=
+          (source.select('SELECT COUNT(*) AS n FROM settings WHERE id=1')
+              .single['n'] as int?)??0;
+      if(!sqliteOk||foreign.isNotEmpty||settingsCount!=1){
+        throw const FormatException(
+          'Backup integrity or relationships are invalid.',
+        );
+      }
+
+      int count(String table)=>
+          (source.select('SELECT COUNT(*) AS n FROM $table').single['n'] as int?)??0;
+      return <String,Object?>{
+        'schema_version':version,
+        'integrity':'ok',
+        'recurring':count('recurring_payments'),
+        'balances':count('balance_anchors'),
+        'debts':count('debts'),
+        'repayments':count('debt_repayments'),
+      };
+    }finally{
+      source.close();
+    }
   }
 
   Map<String,int> inspectBackupCounts(String backupPath,{String? passphrase}) {

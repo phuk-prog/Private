@@ -511,7 +511,11 @@ void main() {
     expect(updated['revision'] as int,greaterThan(first['revision'] as int));
     expect(updated['deleted'],0);
 
-    store.deleteRecurring(recurring.id!);
+    store.deleteRecurringWithFrozenHistory(
+      recurring,
+      const <PaymentOccurrence>[],
+      DateTime(2026,8,31),
+    );
     final deleted=store.db.select(
       "SELECT uid,revision,deleted FROM sync_metadata "
       "WHERE entity_type='recurring_payment' AND local_key=?",
@@ -628,9 +632,13 @@ void main() {
         amountCents:-90000,direction:'out',category:'Housing',iconKey:'home',
       )
     ],DateTime(2026,8,31));
-    store.deleteRecurring(saved.id!);
+    store.deleteRecurringWithFrozenHistory(
+      saved,
+      const <PaymentOccurrence>[],
+      DateTime(2026,8,31),
+    );
     expect(store.recurringPayments(),isEmpty);
-    expect(store.paymentOccurrences().single.recurringPaymentId,isNull);
+    expect(store.paymentOccurrences().single.recurringPaymentId,saved.id);
   });
 
   test('recurring delete undo restores exact identity and history links', () {
@@ -666,7 +674,7 @@ void main() {
       through,
     );
     expect(store.recurringPayments(),isEmpty);
-    expect(store.paymentOccurrences().single.recurringPaymentId,isNull);
+    expect(store.paymentOccurrences().single.recurringPaymentId,saved.id);
 
     store.restoreDeletedRecurring(
       saved.copyWith(frozenThrough:through),

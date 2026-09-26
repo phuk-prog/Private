@@ -1623,6 +1623,114 @@ class LocalDatabase {
     );
   }
 
+  void verifyCreatedBackup(
+    String backupPath, {
+    String? passphrase,
+  }) {
+    final source=_openBackupDatabase(backupPath,passphrase:passphrase);
+    try {
+      final integrity=source
+          .select('PRAGMA integrity_check')
+          .expand((row)=>row.keys.map((key)=>'${row[key]}'))
+          .toList();
+      final sqliteOk=
+          integrity.length==1&&integrity.first.toLowerCase()=='ok';
+      if(!sqliteOk){
+        throw FormatException(
+          'Backup integrity check failed: ${integrity.join('; ')}',
+        );
+      }
+
+      final foreign=source.select('PRAGMA foreign_key_check');
+      if(foreign.isNotEmpty){
+        throw FormatException(
+          'Backup foreign-key check failed with ${foreign.length} issue(s).',
+        );
+      }
+
+      final version=
+          (source.select('PRAGMA user_version').first['user_version'] as int?)??0;
+      if(version!=currentDatabaseSchemaVersion){
+        throw FormatException(
+          'New backup schema $version does not match the current schema '
+          '$currentDatabaseSchemaVersion.',
+        );
+      }
+
+      final tables=source
+          .select("SELECT name FROM sqlite_master WHERE type='table'")
+          .map((row)=>row['name'].toString())
+          .toSet();
+      const required=<String>{
+        'settings',
+        'recurring_payments',
+        'payment_occurrences',
+        'one_off_transactions',
+        'balance_anchors',
+        'balance_accounts',
+        'balance_account_entries',
+        'balance_reconciliations',
+        'debts',
+        'debt_repayments',
+        'debt_payment_changes',
+        'debt_balance_anchors',
+        'bank_holidays',
+        'sync_metadata',
+        'audit_log',
+      };
+      if(!tables.containsAll(required)){
+        final missing=required.difference(tables).toList()..sort();
+        throw FormatException(
+          'Backup is missing required table(s): ${missing.join(', ')}',
+        );
+      }
+
+      final settingsRows=source
+          .select('SELECT COUNT(*) AS n FROM settings WHERE id=1')
+          .single['n'] as int? ?? 0;
+      if(settingsRows!=1){
+        throw const FormatException(
+          'Backup settings state is incomplete.',
+        );
+      }
+
+      int orphanCount(String sql)=>
+          (source.select(sql).single['n'] as int?)??0;
+
+      final orphanDebtRows=
+          orphanCount(
+            'SELECT COUNT(*) AS n FROM debt_repayments r '
+            'LEFT JOIN debts d ON d.id=r.debt_id WHERE d.id IS NULL',
+          )+
+          orphanCount(
+            'SELECT COUNT(*) AS n FROM debt_payment_changes c '
+            'LEFT JOIN debts d ON d.id=c.debt_id WHERE d.id IS NULL',
+          )+
+          orphanCount(
+            'SELECT COUNT(*) AS n FROM debt_balance_anchors a '
+            'LEFT JOIN debts d ON d.id=a.debt_id WHERE d.id IS NULL',
+          );
+      if(orphanDebtRows!=0){
+        throw FormatException(
+          'Backup contains $orphanDebtRows orphaned debt record(s).',
+        );
+      }
+
+      final orphanAccountEntries=orphanCount(
+        'SELECT COUNT(*) AS n FROM balance_account_entries e '
+        'LEFT JOIN balance_accounts a ON a.id=e.account_id '
+        'WHERE e.account_id IS NOT NULL AND a.id IS NULL',
+      );
+      if(orphanAccountEntries!=0){
+        throw FormatException(
+          'Backup contains $orphanAccountEntries orphaned balance entry record(s).',
+        );
+      }
+    } finally {
+      source.close();
+    }
+  }
+
   Map<String,int> inspectBackupCounts(String backupPath,{String? passphrase}) {
     final source=_openBackupDatabase(backupPath,passphrase:passphrase);
     try{

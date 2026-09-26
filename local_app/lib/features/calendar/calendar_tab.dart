@@ -297,29 +297,27 @@ class _CalendarTabState extends State<_CalendarTab> {
       ),
     );
     if(ok!=true||tx.id==null)return;
-    widget.store.deleteOneOff(tx.id!);
+    final historyId=widget.store.deleteOneOffReversibly(tx.id!);
     widget.onChanged();
     if(mounted)setState((){});
     if(!mounted)return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content:const Text('Transaction deleted'),
       action:SnackBarAction(label:'Undo',onPressed:(){
-        widget.store.addOneOff(OneOffTransaction(
-          date:tx.date,
-          name:tx.name,
-          amountCents:tx.amountCents,
-          direction:tx.direction,
-          category:tx.category,
-          iconKey:tx.iconKey,
-          sourceType:tx.sourceType,
-          accountId:tx.accountId,
-          externalReference:tx.externalReference,
-          matchState:tx.matchState,
-          matchedRecurringPaymentId:tx.matchedRecurringPaymentId,
-          matchedScheduledDate:tx.matchedScheduledDate,
-        ));
-        widget.onChanged();
-        if(mounted)setState((){});
+        try{
+          final restored=widget.store.undoHistoryAction(historyId);
+          if(!restored)return;
+          widget.onChanged();
+          if(mounted)setState((){});
+        }catch(_){
+          if(mounted){
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content:Text(
+                'Undo is no longer safe because related data changed.',
+              )),
+            );
+          }
+        }
       }),
     ));
   }

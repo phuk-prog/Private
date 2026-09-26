@@ -112,7 +112,24 @@ class _ReconcileTabState extends State<_ReconcileTab>{
     if(notify&&mounted)setState((){});
   }
 
-  void beginForDate(DateTime d)=>_loadForDate(d);
+  void beginForDate(DateTime d){
+    final today=day(DateTime.now());
+    if(canRecordActualBalanceCheck(d,today:today)){
+      _loadForDate(d);
+      return;
+    }
+    _loadForDate(today);
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(!mounted)return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:Text(
+            'Real balance checks cannot be future-dated. Showing today instead.',
+          ),
+        ),
+      );
+    });
+  }
 
   Future<void> editAccount([FinanceAccount? existing]) async {
     final name=TextEditingController(text:existing?.name??'');
@@ -214,21 +231,43 @@ class _ReconcileTabState extends State<_ReconcileTab>{
 
   Future<void> archiveAccount(FinanceAccount account) async {
     if(account.id==null)return;
+    final connected=requiresBankDisconnect(account);
     final ok=await showDialog<bool>(
       context:context,
       builder:(dialogContext)=>AlertDialog(
-        title:Text('Remove ${account.name}?'),
-        content:const Text('The account will stop appearing in new balance checks. Its historical balance-check entries will be kept.'),
+        title:Text(connected
+            ?'Disconnect and remove ${account.name}?'
+            :'Remove ${account.name}?'),
+        content:Text(
+          connected
+              ?'Money Calendar will first disconnect this bank connection, '
+                'clear live connection state, keep imported history, then '
+                'remove the account from future balance checks.'
+              :'The account will stop appearing in new balance checks. '
+                'Its historical balance-check entries will be kept.',
+        ),
         actions:[
-          TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
-          FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Remove account')),
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:Text(connected?'Disconnect & remove':'Remove account'),
+          ),
         ],
       ),
     );
     if(ok==true){
+      if(connected){
+        BankingLifecycleService(widget.store).disconnect(
+          account.connectionRef!,
+          deleteImportedHistory:false,
+        );
+      }
       widget.store.archiveBalanceAccount(account.id!);
-      final c=_values.remove(account.id!);
-      c?.dispose();
+      final controller=_values.remove(account.id!);
+      controller?.dispose();
       widget.onChanged();
       if(mounted)setState((){});
     }
@@ -314,16 +353,28 @@ class _ReconcileTabState extends State<_ReconcileTab>{
         ]))),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(dialogContext),child:Text('Close')),
-          if(entries.isNotEmpty)FilledButton(
-            onPressed:(){Navigator.pop(dialogContext);_loadForDate(anchor.date);},
-            child:Text('Edit balance check'),
-          ),
+          if(entries.isNotEmpty&&canEditBalanceAnchor(anchor))
+            FilledButton(
+              onPressed:(){
+                Navigator.pop(dialogContext);
+                _loadForDate(anchor.date);
+              },
+              child:const Text('Edit balance check'),
+            ),
         ],
       ),
     );
   }
 
   Future<void> save() async {
+    if(!canRecordActualBalanceCheck(date,today:DateTime.now())){
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:Text('Real balance checks cannot be dated in the future.'),
+        ),
+      );
+      return;
+    }
     final accounts=widget.store.balanceAccounts();
     if(accounts.isEmpty){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Add at least one account first.')));
@@ -423,7 +474,16 @@ class _ReconcileTabState extends State<_ReconcileTab>{
         SizedBox(height:10),
         OutlinedButton.icon(
           onPressed:()async{
-            final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:date);
+            final today=day(DateTime.now());
+            final initial=canRecordActualBalanceCheck(date,today:today)
+                ?date
+                :today;
+            final x=await showDatePicker(
+              context:context,
+              firstDate:DateTime(2000),
+              lastDate:today,
+              initialDate:initial,
+            );
             if(x!=null)_loadForDate(x);
           },
           icon:Icon(Icons.calendar_today),

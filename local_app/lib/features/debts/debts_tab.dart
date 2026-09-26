@@ -154,7 +154,7 @@ class _DebtsTabState extends State<_DebtsTab>{
                 )));
                 return;
               }
-              widget.store.upsertRepayment(
+              widget.store.insertRepayment(
                 d.id!,
                 paymentDate,
                 result.minorUnits!,
@@ -330,7 +330,13 @@ class _DebtsTabState extends State<_DebtsTab>{
       ),
     );
     if(ok==true){
-      widget.store.deleteRepayment(d.id!,p.date);
+      if(p.id==null){
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text('This payment has no stable record identity and cannot be deleted safely.')),
+        );
+        return;
+      }
+      widget.store.deleteRepaymentById(p.id!);
       widget.onChanged();
       if(mounted)setState((){});
     }

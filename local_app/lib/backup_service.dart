@@ -124,6 +124,7 @@ class BackupService {
         store.setRecoveryBackupVerification(
           healthy:true,
           verifiedAt:verification.verifiedAt,
+          checksumSha256:verification.checksumSha256,
         );
       }
       return uri;
@@ -216,6 +217,7 @@ class BackupService {
     store.setSafetyBackupVerification(
       healthy:true,
       verifiedAt:verification.verifiedAt,
+      checksumSha256:verification.checksumSha256,
     );
     return target;
   }
@@ -282,6 +284,16 @@ class BackupService {
       )
       ..writeln(
         'Last recovery backup: ${store.lastBackupAt?.toIso8601String() ?? 'never'}',
+      )
+      ..writeln('Safety backup health: ${store.safetyBackupHealth}')
+      ..writeln(
+        'Last verified safety backup: '
+        '${store.lastVerifiedSafetyBackupAt?.toIso8601String() ?? 'never'}',
+      )
+      ..writeln('Recovery backup health: ${store.recoveryBackupHealth}')
+      ..writeln(
+        'Last verified recovery backup: '
+        '${store.lastVerifiedRecoveryBackupAt?.toIso8601String() ?? 'never'}',
       )
       ..writeln(
         'Last successful startup: ${store.lastSuccessfulStartup?.toIso8601String() ?? 'unknown'}',

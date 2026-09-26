@@ -61,12 +61,6 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         ? layout.primary
         : _accentFor(widget.store.accentColor);
     final compact = widget.store.layoutDensity == 'compact';
-    final scale = widget.store.textSize == 'large'
-        ? 1.14
-        : widget.store.textSize == 'small'
-            ? 0.92
-            : 1.0;
-
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Money Calendar',
@@ -92,12 +86,14 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         final media = MediaQuery.of(context);
         return MediaQuery(
           data: media.copyWith(
-            textScaler: _AccessiblePreferenceTextScaler(
-              system: media.textScaler,
-              preferredScale: scale,
+            textScaler: moneyTextScaler(
+              media.textScaler,
+              widget.store.textSize,
             ),
-            disableAnimations:
-                media.disableAnimations || widget.store.reduceAnimation,
+            disableAnimations: effectiveDisableAnimations(
+              systemDisableAnimations:media.disableAnimations,
+              appReduceAnimation:widget.store.reduceAnimation,
+            ),
           ),
           child: child ?? const SizedBox.shrink(),
         );
@@ -118,29 +114,6 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
   }
 }
 
-
-class _AccessiblePreferenceTextScaler implements TextScaler {
-  final TextScaler system;
-  final double preferredScale;
-
-  const _AccessiblePreferenceTextScaler({
-    required this.system,
-    required this.preferredScale,
-  });
-
-  @override
-  double scale(double fontSize) {
-    final systemScaled=system.scale(fontSize);
-    final preferred=fontSize*preferredScale;
-    if(systemScaled>fontSize){
-      return systemScaled>=preferred ? systemScaled : preferred;
-    }
-    return preferred;
-  }
-
-  @override
-  double get textScaleFactor => scale(1);
-}
 
 Color _accentFor(String value) {
   switch (value) {

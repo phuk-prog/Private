@@ -14,6 +14,7 @@ This is the single current handoff document for Money Calendar. Historical branc
 - Android CI/build workflow: `.github/workflows/local-only-build.yml`
 - Flutter dependency resolution is pinned by the committed `local_app/pubspec.lock`; CI must use it without rewriting it.
 - Approved full-audit roadmap: `docs/MONEY_CALENDAR_APPROVED_ROADMAP.md` (approved/planned work; it is not a claim that every item is already implemented).
+- Master upgrade register: `docs/MONEY_CALENDAR_MASTER_UPGRADE_REGISTER.md`; all 10 post-audit architecture/UX/quality recommendations were approved on 2026-09-26 as planned work and are not yet claims of implementation.
 - Future installable releases advance together: **0.06/build 6, 0.07/build 7, 0.08/build 8, ...**
 - Obsolete branch labels may still exist remotely, but they are not development sources. Use `main` only.
 

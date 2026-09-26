@@ -50,6 +50,102 @@ class LocalDatabase {
   }
 
 
+  static void _applyDatabaseKey(
+    Database database,
+    String? encryptionHexKey,
+  ) {
+    if(encryptionHexKey==null)return;
+    if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(encryptionHexKey)){
+      throw const FormatException('Invalid database encryption key.');
+    }
+    database.execute("PRAGMA hexkey='$encryptionHexKey'");
+  }
+
+  static void _verifyMigrationSnapshot(
+    Database database, {
+    required int expectedSchemaVersion,
+  }) {
+    final integrity=database
+        .select('PRAGMA integrity_check')
+        .expand((row)=>row.keys.map((key)=>'${row[key]}'))
+        .toList();
+    if(integrity.length!=1||integrity.single.toLowerCase()!='ok'){
+      throw FormatException(
+        'Migration snapshot integrity check failed: ${integrity.join('; ')}',
+      );
+    }
+    final foreign=database.select('PRAGMA foreign_key_check');
+    if(foreign.isNotEmpty){
+      throw FormatException(
+        'Migration snapshot foreign-key check failed with '
+        '${foreign.length} issue(s).',
+      );
+    }
+    final version=(database.select('PRAGMA user_version')
+        .single['user_version'] as int?)??0;
+    if(version!=expectedSchemaVersion){
+      throw FormatException(
+        'Migration snapshot schema $version does not match expected '
+        '$expectedSchemaVersion.',
+      );
+    }
+    final settings=database.select(
+      'SELECT COUNT(*) AS n FROM settings WHERE id=1',
+    );
+    if(settings.isEmpty||((settings.single['n'] as int?)??0)!=1){
+      throw const FormatException(
+        'Migration snapshot settings state is incomplete.',
+      );
+    }
+  }
+
+  static Future<void> _createVerifiedMigrationSnapshot(
+    Database source,
+    String targetPath, {
+    required int expectedSchemaVersion,
+    String? encryptionHexKey,
+  }) async {
+    final file=File(targetPath);
+    if(await file.exists())await file.delete();
+    final target=sqlite3.open(targetPath);
+    try{
+      _applyDatabaseKey(target,encryptionHexKey);
+      await source.backup(target).drain();
+      _verifyMigrationSnapshot(
+        target,
+        expectedSchemaVersion:expectedSchemaVersion,
+      );
+    }finally{
+      target.close();
+    }
+  }
+
+  static Future<void> _restoreVerifiedMigrationSnapshot(
+    String snapshotPath,
+    String targetPath, {
+    required int expectedSchemaVersion,
+    String? encryptionHexKey,
+  }) async {
+    final snapshot=sqlite3.open(snapshotPath,mode:OpenMode.readOnly);
+    Database? target;
+    try{
+      _applyDatabaseKey(snapshot,encryptionHexKey);
+      _verifyMigrationSnapshot(
+        snapshot,
+        expectedSchemaVersion:expectedSchemaVersion,
+      );
+      target=sqlite3.open(targetPath);
+      _applyDatabaseKey(target,encryptionHexKey);
+      await snapshot.backup(target).drain();
+      _verifyMigrationSnapshot(
+        target,
+        expectedSchemaVersion:expectedSchemaVersion,
+      );
+    }finally{
+      try{target?.close();}catch(_){}
+      snapshot.close();
+    }
+  }
   static Future<LocalDatabase> openAtPath(
     String path, {
     String? encryptionHexKey,
@@ -97,8 +193,12 @@ class LocalDatabase {
           'This database was created by a newer Money Calendar version.',
         );
       } else if (version < currentDatabaseSchemaVersion) {
-        if (await rollback.exists()) await rollback.delete();
-        await source.copy(rollback.path);
+        await _createVerifiedMigrationSnapshot(
+          opened,
+          rollback.path,
+          expectedSchemaVersion:version,
+          encryptionHexKey:encryptionHexKey,
+        );
         migrationBackupCreated = true;
         store._migrateFrom(version);
       }
@@ -111,7 +211,25 @@ class LocalDatabase {
       } catch (_) {}
       if (migrationBackupCreated && await rollback.exists()) {
         try {
-          await rollback.copy(path);
+          final rollbackDb=sqlite3.open(
+            rollback.path,
+            mode:OpenMode.readOnly,
+          );
+          int rollbackVersion;
+          try{
+            _applyDatabaseKey(rollbackDb,encryptionHexKey);
+            rollbackVersion=(rollbackDb
+                .select('PRAGMA user_version')
+                .single['user_version'] as int?)??0;
+          }finally{
+            rollbackDb.close();
+          }
+          await _restoreVerifiedMigrationSnapshot(
+            rollback.path,
+            path,
+            expectedSchemaVersion:rollbackVersion,
+            encryptionHexKey:encryptionHexKey,
+          );
         } catch (_) {}
       }
       rethrow;

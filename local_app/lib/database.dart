@@ -23,7 +23,12 @@ String _newSyncActorId() {
 
 String _validateSyncActorId(String value) {
   final normalized=value.trim().toLowerCase();
-  if(!RegExp(r'^[0-9a-f]{32}
+  if(!RegExp(r'^[0-9a-f]{32}$').hasMatch(normalized)){
+    throw const FormatException('Invalid sync actor identity.');
+  }
+  return normalized;
+}
+
 class DeletedDebtSnapshot {
   final Debt debt;
   final List<int> linkedAccountIds;
@@ -326,7 +331,7 @@ class LocalDatabase {
   }) async {
     final stagingFile=File(staged.stagingPath);
     if(!await stagingFile.exists()){
-      throw const StateError('Verified recovery staging database is missing.');
+      throw StateError('Verified recovery staging database is missing.');
     }
 
     final liveFile=File(staged.livePath);
@@ -352,7 +357,7 @@ class LocalDatabase {
         '${preservedDir.path}${Platform.pathSeparator}'
         '$liveName.failed-$stamp';
 
-    final moved=<(String from,String to)>[];
+    final moved=<({String from,String to})>[];
     try{
       for(final suffix in const <String>['','-wal','-shm']){
         final source=File('${staged.livePath}$suffix');

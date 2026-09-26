@@ -7,14 +7,14 @@ This is the single current handoff document for Money Calendar. Historical branc
 - Canonical branch: `main`
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
-- Current visible app version: **0.04**
-- Current Android versionCode/build code: **4**
-- Flutter package version: `0.0.4+4`
+- Current visible app version: **0.05**
+- Current Android versionCode/build code: **5**
+- Flutter package version: `0.0.5+5`
 - Version source of truth for the UI: `local_app/lib/app/app_metadata.dart`
 - Android CI/build workflow: `.github/workflows/local-only-build.yml`
 - Flutter dependency resolution is pinned by the committed `local_app/pubspec.lock`; CI must use it without rewriting it.
 - Approved full-audit roadmap: `docs/MONEY_CALENDAR_APPROVED_ROADMAP.md` (approved/planned work; it is not a claim that every item is already implemented).
-- Future installable releases advance together: **0.05/build 5, 0.06/build 6, 0.07/build 7, ...**
+- Future installable releases advance together: **0.06/build 6, 0.07/build 7, 0.08/build 8, ...**
 - Obsolete branch labels may still exist remotely, but they are not development sources. Use `main` only.
 
 ## Product goal
@@ -97,6 +97,9 @@ These must not change silently.
 - Calendar is the primary screen.
 - Monday–Sunday day columns.
 - Month navigation and current-month/today indication.
+- Calendar supports pinch zoom/pan with accessible zoom out/in, Fit and Reset controls. Normal scale keeps the full seven-day week visible; higher zoom levels progressively reveal event names and amounts.
+- Calendar day cells show compact event-count indicators, future days are subtly differentiated, Today recentres the current month/day, and long-press exposes Money out, Money in, Balance check and Open day quick actions.
+- Day cells expose combined accessibility semantics including date, end-of-day balance, event count, low-balance state and balance-check state.
 - Opening balance above the calendar and closing balance below it.
 - Every visible day shows its end-of-day balance directly in the day cell.
 - Opening a day explains how its end balance was reached: starting balance, each money-in/out/debt/one-off/recurring/balance-reset item, net movement and ending balance.
@@ -170,10 +173,10 @@ Before handing over an Android APK:
 `local_app/lib/app/app_metadata.dart` is the UI-facing version source and currently declares:
 
 ```dart
-const String appDisplayVersion = '0.04';
-const int androidBuildCode = 4;
+const String appDisplayVersion = '0.05';
+const int androidBuildCode = 5;
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';
 const int currentDatabaseSchemaVersion = 4;
 ```
 
-Future visible release numbering should remain the simple sequence requested by the user: **0.01 → 0.02 → 0.03 → 0.04 → 0.05 ...**, with the Android build code incrementing alongside it.
+Future visible release numbering should remain the simple sequence requested by the user: **0.01 → 0.02 → 0.03 → 0.04 → 0.05 → 0.06 ...**, with the Android build code incrementing alongside it.

@@ -1,6 +1,6 @@
 # Android release signing
 
-Money Calendar uses one permanent Android signing identity for the current 0.04 / build 4 release line and all future installable updates. Future releases must keep this same signing identity so signed APK updates can install in place without losing local app data.
+Money Calendar uses one permanent Android signing identity for the current 0.05 / build 5 release line and all future installable updates. Future releases must keep this same signing identity so signed APK updates can install in place without losing local app data.
 
 Signing material must never be committed to this repository.
 

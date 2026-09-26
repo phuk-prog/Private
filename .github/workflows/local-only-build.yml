@@ -73,9 +73,9 @@ jobs:
             echo "Disallowed network/telemetry/remote-service code detected."
             exit 1
           fi
-          if ! grep -Fq 'versionName = "0.04"' local_app/android/app/build.gradle.kts \
-             || ! grep -Fq "const String appDisplayVersion = '0.04';" local_app/lib/app/app_metadata.dart \
-             || ! grep -Fq 'version: 0.0.4+4' local_app/pubspec.yaml; then
+          if ! grep -Fq 'versionName = "0.05"' local_app/android/app/build.gradle.kts \
+             || ! grep -Fq "const String appDisplayVersion = '0.05';" local_app/lib/app/app_metadata.dart \
+             || ! grep -Fq 'version: 0.0.5+5' local_app/pubspec.yaml; then
             echo "App version declarations are out of sync."
             exit 1
           fi
@@ -139,8 +139,8 @@ jobs:
 
           "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/apk-badging.txt
-          grep -q "versionCode='4'" /tmp/apk-badging.txt
-          grep -q "versionName='0.04'" /tmp/apk-badging.txt
+          grep -q "versionCode='5'" /tmp/apk-badging.txt
+          grep -q "versionName='0.05'" /tmp/apk-badging.txt
 
           if [ -x "$APKANALYZER" ]; then
             "$APKANALYZER" manifest permissions "$APK" | tee /tmp/apk-permissions.txt
@@ -197,8 +197,8 @@ jobs:
 
           mkdir -p build/release-info
           {
-            echo "Money Calendar 0.04"
-            echo "Android build code: 4"
+            echo "Money Calendar 0.05"
+            echo "Android build code: 5"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: $SIGNING_MODE"
             echo "APK SHA-256:"
@@ -227,11 +227,11 @@ jobs:
           echo "No installable Money Calendar release artifact was published."
           echo "Configure the protected Android signing secrets to produce update-compatible release APKs."
 
-      - name: Upload Android 0.04 build 4 release artifact
+      - name: Upload Android 0.05 build 5 release artifact
         if: steps.build.outputs.signed_release == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: money-calendar-android-0.04-build4-release
+          name: money-calendar-android-0.05-build5-release
           path: |
             local_app/${{ steps.build.outputs.apk }}
             local_app/${{ steps.build.outputs.aab }}

@@ -497,7 +497,7 @@ int activityRecordedMoneyOutCents(List<MoneyEvent> events,DateTime asOf) =>
     events.where((e)=>activityEventCountsAsRecordedMovement(e,asOf)&&e.amountCents<0)
       .fold<int>(0,(sum,e)=>sum+e.amountCents.abs());
 
-bool _eventIsAfterBankAnchor(MoneyEvent event,BalanceAnchor anchor) {
+bool eventIsAfterBankAnchor(MoneyEvent event,BalanceAnchor anchor) {
   if(!anchor.isBankCorrection||
       event.kind!='one_off'||
       event.sourceType!='bank'||
@@ -538,7 +538,7 @@ int? balanceAtEndOfDay({
       start:first.date,
       end:first.date,
     );
-    for(final event in sameDayEvents.where((e)=>_eventIsAfterBankAnchor(e,first))){
+    for(final event in sameDayEvents.where((e)=>eventIsAfterBankAnchor(e,first))){
       balance+=event.amountCents;
     }
   }
@@ -562,7 +562,7 @@ int? balanceAtEndOfDay({
     }
     balance=anchor.totalCents;
     if(anchor.isBankCorrection){
-      for(final event in segmentEvents.where((e)=>_eventIsAfterBankAnchor(e,anchor))){
+      for(final event in segmentEvents.where((e)=>eventIsAfterBankAnchor(e,anchor))){
         balance+=event.amountCents;
       }
     }
@@ -641,10 +641,10 @@ MonthProjection projectMonth({
       }
     }else{
       final afterAnchor=anchor.isBankCorrection
-          ?dayEvents.where((event)=>_eventIsAfterBankAnchor(event,anchor)).toList()
+          ?dayEvents.where((event)=>eventIsAfterBankAnchor(event,anchor)).toList()
           :const <MoneyEvent>[];
       final beforeAnchor=anchor.isBankCorrection
-          ?dayEvents.where((event)=>!_eventIsAfterBankAnchor(event,anchor)).toList()
+          ?dayEvents.where((event)=>!eventIsAfterBankAnchor(event,anchor)).toList()
           :dayEvents;
       if(balance!=null){
         for(final event in beforeAnchor){
@@ -756,10 +756,10 @@ ForecastProjection projectForecast({
       }
     }else{
       final afterAnchor=anchor.isBankCorrection
-          ?dayEvents.where((event)=>_eventIsAfterBankAnchor(event,anchor)).toList()
+          ?dayEvents.where((event)=>eventIsAfterBankAnchor(event,anchor)).toList()
           :const <MoneyEvent>[];
       final beforeAnchor=anchor.isBankCorrection
-          ?dayEvents.where((event)=>!_eventIsAfterBankAnchor(event,anchor)).toList()
+          ?dayEvents.where((event)=>!eventIsAfterBankAnchor(event,anchor)).toList()
           :dayEvents;
       if(balance!=null){
         for(final event in beforeAnchor){

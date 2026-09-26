@@ -11,6 +11,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
   LocalDatabase? store;
   String? error;
   bool loading = true;
+  String loadingMessage = 'Preparing Money Calendar…';
   bool needsPreDatabaseUnlock = false;
   bool _databaseOpenedInitiallyUnlocked = false;
   bool recoveryBusy = false;
@@ -32,6 +33,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     if (mounted) {
       setState(() {
         loading = true;
+        loadingMessage = 'Checking secure storage…';
         error = null;
         recoveryMode = false;
         failurePhase = 'secure_storage';
@@ -69,6 +71,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     if (mounted) {
       setState(() {
         loading = true;
+        loadingMessage = 'Preparing secure database…';
         error = null;
         needsPreDatabaseUnlock = false;
       });
@@ -80,10 +83,37 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         databaseExists:databaseExists,
       );
       final actorId=await SecureAuth.syncActorId();
-      phase='database_open';
-      final db=await LocalDatabase.open(
+      final path=await LocalDatabase.defaultPath();
+
+      phase='database_worker';
+      if(mounted){
+        setState(() {
+          loadingMessage='Checking and preparing database…';
+        });
+      }
+      final prepared=await DatabaseStartupWorker.prepare(
+        path:path,
         encryptionHexKey:key,
         syncActorId:actorId,
+      );
+      if(prepared.schemaVersion!=currentDatabaseSchemaVersion){
+        throw StateError(
+          'Database worker returned schema ${prepared.schemaVersion}; '
+          'expected $currentDatabaseSchemaVersion.',
+        );
+      }
+
+      phase='database_open';
+      if(mounted){
+        setState(() {
+          loadingMessage='Finalizing secure database…';
+        });
+      }
+      final db=await LocalDatabase.openAtPath(
+        path,
+        encryptionHexKey:key,
+        syncActorId:actorId,
+        initialFinancialSnapshot:prepared.financialSnapshot,
       );
       phase='security_verifier';
       final verifierResolution =
@@ -305,7 +335,18 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     if (loading) {
       return const MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: Scaffold(body: Center(child: CircularProgressIndicator())),
+        home: Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize:MainAxisSize.min,
+              children:[
+                const CircularProgressIndicator(),
+                const SizedBox(height:16),
+                Text(loadingMessage,textAlign:TextAlign.center),
+              ],
+            ),
+          ),
+        ),
       );
     }
 

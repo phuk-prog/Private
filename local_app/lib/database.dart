@@ -79,11 +79,13 @@ class LocalDatabase {
   static Future<LocalDatabase> open({
     String? encryptionHexKey,
     String? syncActorId,
+    FinancialSnapshot? initialFinancialSnapshot,
   }) async {
     return openAtPath(
       await defaultPath(),
       encryptionHexKey:encryptionHexKey,
       syncActorId:syncActorId,
+      initialFinancialSnapshot:initialFinancialSnapshot,
     );
   }
 
@@ -188,6 +190,7 @@ class LocalDatabase {
     String path, {
     String? encryptionHexKey,
     String? syncActorId,
+    FinancialSnapshot? initialFinancialSnapshot,
   }) async {
     final actorId=_validateSyncActorId(syncActorId??_newSyncActorId());
     final source = File(path);
@@ -243,7 +246,16 @@ class LocalDatabase {
         store._migrateFrom(version);
       }
 
-      store.refreshFinancialSnapshot();
+      if(initialFinancialSnapshot==null){
+        store.refreshFinancialSnapshot();
+      }else{
+        if(store.schemaVersion!=currentDatabaseSchemaVersion){
+          throw StateError(
+            'Prepared financial snapshot does not match the current schema.',
+          );
+        }
+        store._financialSnapshot=initialFinancialSnapshot;
+      }
       return store;
     } catch (_) {
       try {

@@ -11,6 +11,7 @@ import 'app/app_metadata.dart';
 import 'backup_crypto.dart';
 import 'backup_service.dart';
 import 'database.dart';
+import 'database_startup_worker.dart';
 import 'engine.dart';
 import 'excel_importer.dart';
 import 'finance/financial_input.dart';

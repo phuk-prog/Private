@@ -118,6 +118,12 @@ These must not change silently.
 - Working-day rule is configurable.
 - Historical/preserved occurrences must not be silently rewritten by later schedule edits.
 
+## Database startup worker
+- Encrypted database open/migration/full financial snapshot loading is prepared on a dedicated Dart isolate before the UI opens the already-current database.
+- Native SQLite handles never cross isolates; the worker closes its connection and returns only the financial snapshot/schema result.
+- The UI adopts that prepared snapshot so startup does not immediately perform a second full financial load.
+- Interactive writes are still synchronous for now; moving all ongoing persistence behind one controlled writer remains a separate approved follow-up. See `docs/DATABASE_WORKER_ARCHITECTURE.md`.
+
 ## SQLite runtime profile
 - The live database uses an explicit conservative sqlite3mc profile after successful key unlock: foreign keys on, 5-second busy timeout, DELETE rollback journal, synchronous EXTRA, temp storage in memory and normal locking.
 - WAL remains deliberately disabled until encrypted backup/migration/crash-recovery evidence supports changing it. The contract is documented in `docs/SQLITE_RUNTIME_PROFILE.md`.

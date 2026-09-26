@@ -6,6 +6,7 @@ import 'package:money_calendar/app/app_metadata.dart';
 import 'package:money_calendar/backup_crypto.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/database_runtime_profile.dart';
+import 'package:money_calendar/database_startup_worker.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -32,6 +33,40 @@ void main() {
   tearDown(() {
     store.close();
     if(dir.existsSync())dir.deleteSync(recursive:true);
+  });
+
+  test('startup worker migrates and returns reusable financial snapshot', () async {
+    final path=store.path;
+    final actorId=store.syncActorId;
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,26),totalCents:246800),
+    );
+    store.close();
+
+    final raw=sqlite3.open(path);
+    raw.execute('PRAGMA user_version = 8');
+    raw.close();
+
+    final prepared=await DatabaseStartupWorker.prepare(
+      path:path,
+      encryptionHexKey:null,
+      syncActorId:actorId,
+    );
+
+    expect(prepared.schemaVersion,currentDatabaseSchemaVersion);
+    expect(prepared.workerDebugName,DatabaseStartupWorker.debugName);
+    expect(prepared.financialSnapshot.anchors.single.totalCents,246800);
+
+    store=await LocalDatabase.openAtPath(
+      path,
+      syncActorId:actorId,
+      initialFinancialSnapshot:prepared.financialSnapshot,
+    );
+    expect(
+      identical(store.financialSnapshot,prepared.financialSnapshot),
+      true,
+    );
+    expect(store.schemaVersion,currentDatabaseSchemaVersion);
   });
 
   test('database runtime profile is explicit and conservative', () {

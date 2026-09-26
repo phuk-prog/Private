@@ -577,12 +577,26 @@ Future<int?> _customAutomaticBackupDays() async {
   Future<void> _createRecoveryBackup() async {
     final passphrase=await _transferPassphrase(confirm:true);
     if(passphrase==null)return;
-    final uri=await BackupService.exportRecoveryBackup(widget.store,passphrase);
-    if(context.mounted&&uri!=null){
-      setState((){});
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content:Text('Recovery Backup created. Keep its passphrase somewhere safe.')),
-      );
+    try{
+      final uri=await BackupService.exportRecoveryBackup(widget.store,passphrase);
+      if(context.mounted&&uri!=null){
+        setState((){});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text(
+            'Recovery Backup created and verified. Keep its passphrase somewhere safe.',
+          )),
+        );
+      }
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      if(context.mounted){
+        setState((){});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text(
+            'Recovery Backup verification failed. No backup was marked healthy.',
+          )),
+        );
+      }
     }
   }
 
@@ -592,6 +606,10 @@ Future<int?> _customAutomaticBackupDays() async {
     final automaticDays=widget.store.automaticBackupDays;
     final lastAuto=widget.store.lastAutomaticBackupAt;
     final lastRecovery=widget.store.lastBackupAt;
+    final lastVerifiedSafety=widget.store.lastVerifiedSafetyBackupAt;
+    final lastVerifiedRecovery=widget.store.lastVerifiedRecoveryBackupAt;
+    final safetyHealth=widget.store.safetyBackupHealth;
+    final recoveryHealth=widget.store.recoveryBackupHealth;
 
     await _showSettingsSection('Backup & sync',Column(mainAxisSize:MainAxisSize.min,children:[
       const ListTile(
@@ -644,28 +662,65 @@ Future<int?> _customAutomaticBackupDays() async {
       ),
       const SizedBox(height:10),
       Card(child:ListTile(
-        leading:const Icon(Icons.restore_outlined),
+        leading:Icon(
+          safetyHealth=='healthy'
+            ?Icons.verified_rounded
+            :safetyHealth=='needs_attention'
+              ?Icons.warning_amber_rounded
+              :Icons.restore_outlined,
+          color:safetyHealth=='healthy'
+            ?colors.positive
+            :safetyHealth=='needs_attention'
+              ?colors.negative
+              :null,
+        ),
         title:const Text('Safety Backup'),
-        subtitle:Text(
+        subtitle:Text([
           lastAuto==null
             ?'No automatic Safety Backup yet. These use the installation key and are for rollback/recovery inside this install.'
             :'Last automatic Safety Backup ${_dateText(lastAuto)} at ${_timeText(lastAuto)}',
-        ),
+          if(lastVerifiedSafety!=null)
+            'Last verified ${_dateText(lastVerifiedSafety)} at ${_timeText(lastVerifiedSafety)}',
+        ].join(' • ')),
         trailing:Text(
-          automaticDays<=0?'Manual only':'Protected',
-          style:TextStyle(color:colors.positive,fontWeight:FontWeight.w800),
+          safetyHealth=='healthy'
+            ?'Healthy'
+            :safetyHealth=='needs_attention'
+              ?'Needs attention'
+              :automaticDays<=0?'Manual only':'Not verified',
+          style:TextStyle(
+            color:safetyHealth=='needs_attention'?colors.negative:colors.positive,
+            fontWeight:FontWeight.w800,
+          ),
         ),
       )),
       SizedBox(
         width:double.infinity,
         child:OutlinedButton.icon(
           onPressed:()async{
-            await BackupService.createSafetyBackup(widget.store,reason:'manual-safety');
-            if(mounted){
-              setState((){});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content:Text('Safety Backup created inside this installation.')),
+            try{
+              await BackupService.createSafetyBackup(
+                widget.store,
+                reason:'manual-safety',
               );
+              if(mounted){
+                setState((){});
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content:Text(
+                    'Safety Backup created and verified inside this installation.',
+                  )),
+                );
+              }
+            }catch(e,stack){
+              await LocalDiagnostics.record(e,stack);
+              if(mounted){
+                setState((){});
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content:Text(
+                    'Safety Backup verification failed. The unusable copy was discarded.',
+                  )),
+                );
+              }
             }
           },
           icon:const Icon(Icons.shield_outlined),
@@ -674,12 +729,36 @@ Future<int?> _customAutomaticBackupDays() async {
       ),
       const Divider(height:26),
       Card(child:ListTile(
-        leading:const Icon(Icons.lock_reset),
+        leading:Icon(
+          recoveryHealth=='healthy'
+            ?Icons.verified_user_rounded
+            :recoveryHealth=='needs_attention'
+              ?Icons.warning_amber_rounded
+              :Icons.lock_reset,
+          color:recoveryHealth=='healthy'
+            ?colors.positive
+            :recoveryHealth=='needs_attention'
+              ?colors.negative
+              :null,
+        ),
         title:const Text('Recovery Backup'),
-        subtitle:Text(
+        subtitle:Text([
           lastRecovery==null
-            ?'Passphrase protected. Use this after uninstall/reinstall or on anreinstall or another device.'
+            ?'Passphrase protected. Use this after uninstall/reinstall or on another device.'
             :'Last Recovery Backup ${_dateText(lastRecovery)} at ${_timeText(lastRecovery)}',
+          if(lastVerifiedRecovery!=null)
+            'Last verified ${_dateText(lastVerifiedRecovery)} at ${_timeText(lastVerifiedRecovery)}',
+        ].join(' • ')),
+        trailing:Text(
+          recoveryHealth=='healthy'
+            ?'Healthy'
+            :recoveryHealth=='needs_attention'
+              ?'Needs attention'
+              :'Not verified',
+          style:TextStyle(
+            color:recoveryHealth=='needs_attention'?colors.negative:colors.positive,
+            fontWeight:FontWeight.w800,
+          ),
         ),
       )),
       SizedBox(

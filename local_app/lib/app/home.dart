@@ -70,6 +70,36 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     widget.store.markSuccessfulStartup(DateTime.now());
     try {
       await BackupService.createAutomaticBackupIfDue(widget.store);
+    } on ExcelImportValidationException catch (e) {
+      if(mounted){
+        final shown=e.issues.take(20).toList();
+        await showDialog<void>(
+          context:context,
+          builder:(dialogContext)=>AlertDialog(
+            title:const Text('Import needs correction'),
+            content:SizedBox(
+              width:560,
+              child:SingleChildScrollView(
+                child:Text(
+                  [
+                    'No data was changed. Fix these workbook rows before importing:',
+                    '',
+                    ...shown.map((issue)=>'• $issue'),
+                    if(e.issues.length>shown.length)
+                      '• …and ${e.issues.length-shown.length} more issue(s).',
+                  ].join('\n'),
+                ),
+              ),
+            ),
+            actions:[
+              TextButton(
+                onPressed:()=>Navigator.pop(dialogContext),
+                child:const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      }
     } catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
     }

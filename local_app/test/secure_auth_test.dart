@@ -137,4 +137,31 @@ void main(){
     expect(result.verifier,isNull);
     expect(result.migrated,false);
   });
+
+  test('sync actor id reuses a valid secure-storage identity', (){
+    const actor='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    final result=resolveSyncActorId(
+      storedActorId:actor,
+      generateActorId:()=>throw StateError('must not generate'),
+    );
+    expect(result.actorId,actor);
+    expect(result.shouldPersist,false);
+  });
+
+  test('sync actor id replaces missing or invalid secure-storage identity', (){
+    const generated='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    final missing=resolveSyncActorId(
+      storedActorId:null,
+      generateActorId:()=>generated,
+    );
+    final invalid=resolveSyncActorId(
+      storedActorId:'invalid',
+      generateActorId:()=>generated,
+    );
+    expect(missing.actorId,generated);
+    expect(missing.shouldPersist,true);
+    expect(invalid.actorId,generated);
+    expect(invalid.shouldPersist,true);
+  });
+
 }

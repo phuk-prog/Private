@@ -88,6 +88,28 @@ void main() {
     expect(store.verifyIntegrity(),'ok');
   });
 
+  test('backup health state persists independently for safety and recovery', () {
+    final safetyTime=DateTime(2026,9,26,7,30);
+    final recoveryTime=DateTime(2026,9,26,7,45);
+
+    expect(store.safetyBackupHealth,'unknown');
+    expect(store.recoveryBackupHealth,'unknown');
+
+    store.setSafetyBackupVerification(
+      healthy:true,
+      verifiedAt:safetyTime,
+    );
+    store.setRecoveryBackupVerification(
+      healthy:false,
+      verifiedAt:recoveryTime,
+    );
+
+    expect(store.safetyBackupHealth,'healthy');
+    expect(store.recoveryBackupHealth,'needs_attention');
+    expect(store.lastVerifiedSafetyBackupAt,safetyTime);
+    expect(store.lastVerifiedRecoveryBackupAt,recoveryTime);
+  });
+
 
   test('reset financial data clears all banking operational state', () {
     final accountId=store.insertBalanceAccount(const FinanceAccount(
@@ -1098,6 +1120,58 @@ void main() {
     expect(restored.providerAccountRef,'legacy-acct');
     expect(store.oneOffs().single.externalReference,'legacy-booked-1');
     expect(store.oneOffs().single.sourceType,'bank');
+  });
+
+  test('schema 4 migration adds durable history and backup health without losing data', () async {
+    final path=store.path;
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,1),totalCents:123400),
+    );
+    store.close();
+
+    final raw=sqlite3.open(path);
+    raw.execute('DROP INDEX IF EXISTS idx_history_actions_created');
+    raw.execute('DROP TABLE IF EXISTS history_actions');
+
+    final settingsColumns=raw
+        .select('PRAGMA table_info(settings)')
+        .map((row)=>row['name'].toString())
+        .toSet();
+    for(final column in const [
+      'last_verified_safety_backup_at',
+      'last_verified_recovery_backup_at',
+      'safety_backup_health',
+      'recovery_backup_health',
+    ]){
+      if(settingsColumns.contains(column)){
+        raw.execute('ALTER TABLE settings DROP COLUMN $column');
+      }
+    }
+    raw.execute('PRAGMA user_version = 4');
+    raw.dispose();
+
+    store=await LocalDatabase.openAtPath(path);
+    expect(store.schemaVersion,5);
+    expect(store.anchors().single.totalCents,123400);
+    expect(store.historyActions(),isEmpty);
+    expect(store.safetyBackupHealth,'unknown');
+    expect(store.recoveryBackupHealth,'unknown');
+
+    final columns=store.db
+        .select('PRAGMA table_info(settings)')
+        .map((row)=>row['name'].toString())
+        .toSet();
+    expect(columns,containsAll(<String>{
+      'last_verified_safety_backup_at',
+      'last_verified_recovery_backup_at',
+      'safety_backup_health',
+      'recovery_backup_health',
+    }));
+    final tables=store.db
+        .select("SELECT name FROM sqlite_master WHERE type='table'")
+        .map((row)=>row['name'].toString())
+        .toSet();
+    expect(tables,contains('history_actions'));
   });
 
   test('schema 3 migration turns screenshot protection off once', () async {

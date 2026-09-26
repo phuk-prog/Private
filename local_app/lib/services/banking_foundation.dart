@@ -477,7 +477,7 @@ class BankingFoundationService {
 
     store.saveBalanceCheck(
       day(date),
-      balances.map((x)=>x.entry).toList(growable:false),
+      cashBalances.map((x)=>x.entry).toList(growable:false),
       sourceType:'bank',
       correctionCents:correction,
       sourceAccountId:accountId,

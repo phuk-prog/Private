@@ -1224,4 +1224,29 @@ void main() {
     expect(store.anchors().single.totalCents,55500);
   });
 
+
+  test('atomic financial replacement rolls back all destructive changes', () {
+    store.addAnchor(BalanceAnchor(
+      date:DateTime(2026,9,1),
+      totalCents:123400,
+    ));
+
+    expect(
+      ()=>store.runAtomicFinancialReplacement<void>((){
+        store.clearFinancialData();
+        store.addAnchor(BalanceAnchor(
+          date:DateTime(2026,9,2),
+          totalCents:999900,
+        ));
+        throw StateError('synthetic import failure');
+      }),
+      throwsStateError,
+    );
+
+    final anchors=store.anchors();
+    expect(anchors,hasLength(1));
+    expect(anchors.single.date,DateTime(2026,9,1));
+    expect(anchors.single.totalCents,123400);
+  });
+
 }

@@ -1343,7 +1343,11 @@ class _CalendarTabState extends State<_CalendarTab> {
     final panelColor=layout.glassSurface
         ?colors.surface.withValues(alpha:0.86)
         :colors.surface;
-    const lowWarning=Color(0xFFF2C94C);
+    final lowWarning=moneyReadableHighlight(
+      const Color(0xFFF2C94C),
+      colors.surface,
+      alternateBackground:colors.surfaceAlt,
+    );
     final firstWeekday=DateTime(selectedMonth.year,selectedMonth.month,1).weekday;
     final now=DateTime.now();
     final todayDate=day(now);
@@ -1680,7 +1684,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                         style:TextStyle(
                                           fontSize:wide?7.5:6.5,
                                           height:1,
-                                          color:colors.onDayTotal.withValues(alpha:0.82),
+                                          color:colors.onDayTotal,
                                           fontWeight:FontWeight.w800,
                                         ),
                                       ),

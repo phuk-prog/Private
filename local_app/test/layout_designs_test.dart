@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/layout_designs.dart';
 
@@ -72,27 +73,27 @@ void main() {
       expect(
         moneyContrastRatio(primary,layout.surface),
         greaterThanOrEqualTo(4.5),
-        reason:'undefined primary highlight must stand out',
+        reason:'${layout.name} primary highlight must stand out',
       );
       expect(
         moneyContrastRatio(secondary,layout.surface),
         greaterThanOrEqualTo(4.5),
-        reason:'undefined secondary highlight must stand out',
+        reason:'${layout.name} secondary highlight must stand out',
       );
       expect(
         moneyContrastRatio(muted,layout.surface),
         greaterThanOrEqualTo(4.5),
-        reason:'undefined supporting text must remain readable',
+        reason:'${layout.name} supporting text must remain readable',
       );
       expect(
         moneyContrastRatio(dayTotal,layout.surfaceAlt),
         greaterThanOrEqualTo(4.5),
-        reason:'undefined day-total highlight must stand out',
+        reason:'${layout.name} day-total highlight must stand out',
       );
       expect(
         moneyContrastRatio(moneyReadableForeground(dayTotal),dayTotal),
         greaterThanOrEqualTo(4.5),
-        reason:'undefined day-total text must remain readable',
+        reason:'${layout.name} day-total text must remain readable',
       );
     }
   });
@@ -121,22 +122,22 @@ void main() {
           expect(
             moneyContrastRatio(scheme.primary,scheme.surface),
             greaterThanOrEqualTo(4.5),
-            reason:'undefined $brightness primary',
+            reason:'${layout.name} $brightness primary',
           );
           expect(
             moneyContrastRatio(scheme.secondary,scheme.surface),
             greaterThanOrEqualTo(4.5),
-            reason:'undefined $brightness secondary',
+            reason:'${layout.name} $brightness secondary',
           );
           expect(
             moneyContrastRatio(scheme.onPrimary,scheme.primary),
             greaterThanOrEqualTo(4.5),
-            reason:'undefined $brightness button text',
+            reason:'${layout.name} $brightness button text',
           );
           expect(
             moneyContrastRatio(theme.dividerColor,scheme.surface),
             greaterThanOrEqualTo(3),
-            reason:'undefined $brightness borders',
+            reason:'${layout.name} $brightness borders',
           );
         }
       }

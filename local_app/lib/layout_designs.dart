@@ -720,7 +720,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
   static const labels=['Calendar','Recurring','Balance','Debts','Settings'];
   static const icons=[Icons.calendar_month,Icons.repeat,Icons.account_balance_wallet,Icons.payments,Icons.settings];
 
-  Widget _topDestination(int i,MoneyLayoutSpec l,Color primary,Color muted){
+  Widget _topDestination(int i,Color primary,Color muted){
     final selected=page==i;
     return InkWell(
       onTap:()=>setState(()=>page=i),
@@ -757,7 +757,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
       ?PreferredSize(
           preferredSize:Size.fromHeight(l.navExtent.clamp(48.0,82.0).toDouble()),
           child:Row(children:[
-            for(var i=0;i<labels.length;i)Expanded(child:_topDestination(i,l,theme.colorScheme.primary,previewMuted)),
+            for(var i=0;i<labels.length;i)Expanded(child:_topDestination(i,theme.colorScheme.primary,previewMuted)),
           ]),
         )
       :null;

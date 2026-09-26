@@ -580,12 +580,22 @@ class _SettingsTabState extends State<_SettingsTab>{
           DropdownMenuItem(value:'scotland',child:Text('Scotland')),
           DropdownMenuItem(value:'northern_ireland',child:Text('Northern Ireland')),
         ],
-        onChanged:(v){
-          if(v!=null){
-            widget.store.setRegion(v);
-            widget.onChanged();
-            if(mounted)setState((){});
-          }
+        onChanged:(v)async{
+          if(v==null||v==widget.store.region)return;
+          final through=day(DateTime.now()).subtract(const Duration(days:1));
+          final frozen=buildRegionHistoryFreeze(
+            recurring:widget.store.recurringPayments(),
+            oldRegion:widget.store.region,
+            customHolidays:widget.store.holidays(),
+            through:through,
+          );
+          widget.store.setRegionPreservingHistory(
+            v,
+            through:through,
+            frozenOccurrences:frozen,
+          );
+          widget.onChanged();
+          if(mounted)setState((){});
         },
       ),
       const SizedBox(height:10),

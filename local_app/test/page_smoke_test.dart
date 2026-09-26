@@ -223,4 +223,26 @@ void main() {
     expect(find.text('Delete'),findsNothing);
   });
 
+
+  testWidgets('system text scaling remains authoritative', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue=2.0;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+
+    await launch(tester);
+
+    final context=tester.element(find.text('Opening balance'));
+    expect(MediaQuery.textScalerOf(context).scale(10),greaterThanOrEqualTo(20));
+  });
+
+  testWidgets('system reduce motion cannot be disabled by app preference', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue=
+        const FakeAccessibilityFeatures(disableAnimations:true);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+
+    await launch(tester);
+
+    final context=tester.element(find.text('Opening balance'));
+    expect(MediaQuery.disableAnimationsOf(context),true);
+  });
+
 }

@@ -330,6 +330,21 @@ These are observed implementation risks or inconsistencies, not new product prom
 - Fix the duplicated Recovery Backup help text/typo noted in current settings/help copy.
 - Reports, reconciliation and imports must use one source-of-truth transaction classification so transfers, balance corrections and liability payments are not inconsistently counted.
 
+## Approved post-audit architecture, UX and quality improvements
+
+Approved on 2026-09-26. These are planned improvements, not claims about current implementation.
+
+- Modularize the large Calendar, Database, Settings and layout files while preserving behavior and reducing feature coupling.
+- Introduce clear repository, controller and domain-service boundaries so persistence, finance rules, view state and presentation are independently testable.
+- Define canonical typed transaction metadata for display/payee text, source description, money/currency, account, category, tags, notes, planned/actual, pending/booked, review/reconciliation state and record linkages.
+- Create a shared finance field/component and content-design system with consistent inline validation, terminology, hints, confirmations and empty/error states.
+- Separate semantic design tokens from structural layout recipes so all 16 presets remain genuinely distinct without duplicating finance logic.
+- Add golden/visual regression coverage across all presets at representative phone, landscape/wide and large-text conditions.
+- Add synthetic large-data performance coverage, lazy/paginated large lists and short-lived isolate work only for measured CPU-heavy operations; keep financial database mutation serialized.
+- Add stronger finance property/invariant tests and fault-injection tests for migrations, backup/restore, import, sync and atomic scenario application.
+- Introduce one foreground lifecycle coordinator for resume, app lock, privacy, backup, sync and update checks without adding a persistent background service.
+- Strengthen release provenance and supply-chain reporting, including evaluation of SBOM generation, dependency vulnerability reporting and artifact provenance while retaining signer/package/version/permission enforcement.
+
 ## Delivery order
 
 1. Safety/data foundation: lockfile and supply-chain checks, shared validation, history/undo infrastructure, backup guarantees and migration scaffolding.

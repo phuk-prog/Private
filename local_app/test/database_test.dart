@@ -31,7 +31,7 @@ void main() {
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
     expect(store.bankBalanceCorrectionThresholdCents,1);
-    expect(store.schemaVersion,6);
+    expect(store.schemaVersion,currentDatabaseSchemaVersion);
 
     final tables=store.db
         .select("SELECT name FROM sqlite_master WHERE type='table'")
@@ -1086,7 +1086,7 @@ void main() {
 
     store.restoreFromBackup(sourcePath);
 
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,currentDatabaseSchemaVersion);
     expect(store.anchors().single.totalCents,123400);
     expect(store.bankConnectionStates(),isEmpty);
     expect(store.bankPendingTransactions(),isEmpty);
@@ -1113,7 +1113,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,currentDatabaseSchemaVersion);
     expect(store.screenPrivacyEnabled,false);
 
     store.setScreenPrivacyEnabled(true);
@@ -1163,7 +1163,7 @@ void main() {
 
     store=await LocalDatabase.openAtPath(path);
 
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,currentDatabaseSchemaVersion);
     expect(store.anchors().single.totalCents,123400);
 
     final tables=store.db
@@ -1232,7 +1232,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,currentDatabaseSchemaVersion);
     expect(store.anchors().single.totalCents,123400);
     expect(store.anchors().single.sourceType,'manual');
     expect(store.bankBalanceCorrectionThresholdCents,1);
@@ -1806,7 +1806,11 @@ void main() {
 
     final sourcePath=
         '${dir.path}${Platform.pathSeparator}recovery-source-2.sqlite';
-    final source=await LocalDatabase.openAtPath(sourcePath);
+    final sourceKey=List.filled(64,'a').join();
+    final source=await LocalDatabase.openAtPath(
+      sourcePath,
+      encryptionHexKey:sourceKey,
+    );
     source.addAnchor(
       BalanceAnchor(date:DateTime(2026,9,2),totalCents:444400),
     );

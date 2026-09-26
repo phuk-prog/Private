@@ -28,7 +28,7 @@ void main() {
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
     expect(store.bankBalanceCorrectionThresholdCents,1);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
 
     final tables=store.db
         .select("SELECT name FROM sqlite_master WHERE type='table'")
@@ -38,6 +38,7 @@ void main() {
       'bank_pending_transactions',
       'bank_connection_states',
       'bank_sync_batches',
+      'history_actions',
     }));
   });
 
@@ -128,6 +129,10 @@ void main() {
       store.db.select('SELECT COUNT(*) AS n FROM bank_sync_batches').single['n'],
       0,
     );
+    final history=store.historyActions();
+    expect(history.length,1);
+    expect(history.single.actionType,'reset');
+    expect(history.single.reversible,false);
   });
 
   test('screen privacy defaults off and can be enabled', () {
@@ -154,6 +159,145 @@ void main() {
     final debt=store.debts().single;
     expect(debt.repayments.length,1);
     expect(debt.repayments.single.amountCents,25000);
+  });
+
+  test('transaction deletion restores the exact record and sync identity', () {
+    final id=store.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,18),
+      name:'Car service',
+      amountCents:-22000,
+      direction:'out',
+      category:'Transport',
+      iconKey:'car',
+      sourceType:'manual',
+    ));
+    final syncBefore=store.db.select(
+      "SELECT uid,revision FROM sync_metadata "
+      "WHERE entity_type='one_off' AND local_key=?",
+      ['$id'],
+    ).single;
+
+    final historyId=store.deleteOneOffReversibly(id);
+    expect(store.oneOffs(),isEmpty);
+    expect(store.historyActions().first.canUndo,true);
+
+    expect(store.undoHistoryAction(historyId),true);
+    final restored=store.oneOffs().single;
+    expect(restored.id,id);
+    expect(restored.name,'Car service');
+    expect(restored.amountCents,-22000);
+    expect(restored.category,'Transport');
+
+    final syncAfter=store.db.select(
+      "SELECT uid,revision,deleted FROM sync_metadata "
+      "WHERE entity_type='one_off' AND local_key=?",
+      ['$id'],
+    ).single;
+    expect(syncAfter['uid'],syncBefore['uid']);
+    expect(syncAfter['revision'] as int,greaterThan(syncBefore['revision'] as int));
+    expect(syncAfter['deleted'],0);
+    expect(store.historyActions().first.wasUndone,true);
+  });
+
+  test('recurring deletion undo preserves schedule dates and frozen history links', () {
+    store.addRecurring(RecurringPayment(
+      name:'Rent',
+      amountCents:-90000,
+      direction:'out',
+      category:'Housing',
+      iconKey:'home',
+      frequency:'monthly',
+      dueDay:1,
+      startDate:DateTime(2026,1,1),
+      endDate:DateTime(2027,1,1),
+      workingDayRule:'next_working_day',
+    ));
+    var recurring=store.recurringPayments().single;
+    store.freezeRecurringHistory(
+      recurring,
+      [
+        PaymentOccurrence(
+          recurringPaymentId:recurring.id,
+          date:DateTime(2026,8,3),
+          name:'Rent',
+          amountCents:-90000,
+          direction:'out',
+          category:'Housing',
+          iconKey:'home',
+        ),
+      ],
+      DateTime(2026,8,31),
+    );
+    recurring=store.recurringPayments().single;
+    final originalId=recurring.id!;
+    final occurrenceId=store.paymentOccurrences().single.id!;
+
+    final historyId=store.deleteRecurringReversibly(originalId);
+    expect(store.recurringPayments(),isEmpty);
+    expect(store.paymentOccurrences().single.recurringPaymentId,isNull);
+
+    expect(store.undoHistoryAction(historyId),true);
+    final restored=store.recurringPayments().single;
+    expect(restored.id,originalId);
+    expect(restored.startDate,DateTime(2026,1,1));
+    expect(restored.endDate,DateTime(2027,1,1));
+    expect(restored.frozenThrough,DateTime(2026,8,31));
+    final occurrence=store.paymentOccurrences().single;
+    expect(occurrence.id,occurrenceId);
+    expect(occurrence.recurringPaymentId,originalId);
+  });
+
+  test('debt deletion undo restores child records and account link exactly', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      10000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    store.upsertRepayment(
+      debtId,
+      DateTime(2026,9,20),
+      12000,
+      status:'recorded',
+    );
+    store.upsertDebtPaymentChange(
+      debtId,
+      DateTime(2026,11,1),
+      15000,
+    );
+    store.upsertDebtBalanceAnchor(
+      debtId,
+      DateTime(2026,9,21),
+      88000,
+      note:'Statement balance',
+    );
+    final accountId=store.insertBalanceAccount(FinanceAccount(
+      name:'Loan account',
+      accountType:'loan',
+      accountKind:'liability',
+      linkedDebtId:debtId,
+    ));
+    final before=store.debts().single;
+    final repaymentId=before.repayments.single.id;
+    final changeId=before.paymentChanges.single.id;
+    final anchorId=before.balanceAnchors.single.id;
+
+    final historyId=store.deleteDebtReversibly(debtId);
+    expect(store.debts(),isEmpty);
+    expect(
+      store.balanceAccounts(activeOnly:false).single.linkedDebtId,
+      isNull,
+    );
+
+    expect(store.undoHistoryAction(historyId),true);
+    final restored=store.debts().single;
+    expect(restored.id,debtId);
+    expect(restored.repayments.single.id,repaymentId);
+    expect(restored.paymentChanges.single.id,changeId);
+    expect(restored.balanceAnchors.single.id,anchorId);
+    final account=store.balanceAccounts(activeOnly:false)
+        .firstWhere((a)=>a.id==accountId);
+    expect(account.linkedDebtId,debtId);
   });
 
   test('PIN verifier is not restored from another database', () async {
@@ -939,7 +1083,7 @@ void main() {
 
     store.restoreFromBackup(sourcePath);
 
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
     expect(store.bankConnectionStates(),isEmpty);
     expect(store.bankPendingTransactions(),isEmpty);
@@ -966,7 +1110,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.screenPrivacyEnabled,false);
 
     store.setScreenPrivacyEnabled(true);
@@ -1016,7 +1160,7 @@ void main() {
 
     store=await LocalDatabase.openAtPath(path);
 
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
 
     final tables=store.db
@@ -1085,7 +1229,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
     expect(store.anchors().single.sourceType,'manual');
     expect(store.bankBalanceCorrectionThresholdCents,1);

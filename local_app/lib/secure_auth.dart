@@ -16,16 +16,16 @@ class SecureVerifierResolution {
   });
 }
 
+
 class DatabaseKeyUnavailableException implements Exception {
   final String message;
-
   const DatabaseKeyUnavailableException([
     this.message =
         'The encrypted database exists but its installation key is unavailable.',
   ]);
 
   @override
-  String toString()=>message;
+  String toString() => message;
 }
 
 class DatabaseKeyResolution {
@@ -45,29 +45,24 @@ DatabaseKeyResolution resolveDatabaseHexKey({
 }) {
   final normalized=storedKey?.trim();
   if(normalized!=null&&RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(normalized)){
-    return DatabaseKeyResolution(
-      key:normalized.toLowerCase(),
-      shouldPersist:false,
-    );
+    return DatabaseKeyResolution(key:normalized,shouldPersist:false);
   }
 
   if(databaseExists){
     throw const DatabaseKeyUnavailableException();
   }
 
-  final generated=generateKey().trim().toLowerCase();
-  if(!RegExp(r'^[0-9a-f]{64}$').hasMatch(generated)){
+  final generated=generateKey();
+  if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(generated)){
     throw StateError('Generated database encryption key is invalid.');
   }
-  return DatabaseKeyResolution(
-    key:generated,
-    shouldPersist:true,
-  );
+  return DatabaseKeyResolution(key:generated,shouldPersist:true);
 }
 
 bool securityChangeRequiresReauthentication({
   required bool pinEnabled,
-})=>pinEnabled;
+}) => pinEnabled;
+
 
 class SyncActorResolution {
   final String actorId;
@@ -102,8 +97,8 @@ SyncActorResolution resolveSyncActorId({
 }
 
 class SecureAuth {
-  static const FlutterSecureStorage _storage=FlutterSecureStorage();
-  static final LocalAuthentication _auth=LocalAuthentication();
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static final LocalAuthentication _auth = LocalAuthentication();
 
   static const _hashKey='money_calendar_pin_hash';
   static const _saltKey='money_calendar_pin_salt';
@@ -114,11 +109,7 @@ class SecureAuth {
   static const _biometricEnabledKey='money_calendar_biometric_enabled';
   static const _syncActorIdKey='money_calendar_sync_actor_id';
 
-  static Future<void> saveVerifier(
-    String hash,
-    String salt,
-    String algorithm,
-  ) async {
+  static Future<void> saveVerifier(String hash,String salt,String algorithm) async {
     await _storage.write(key:_hashKey,value:hash);
     await _storage.write(key:_saltKey,value:salt);
     await _storage.write(key:_algorithmKey,value:algorithm);
@@ -129,11 +120,7 @@ class SecureAuth {
     final salt=await _storage.read(key:_saltKey);
     if(hash==null||salt==null||hash.isEmpty||salt.isEmpty)return null;
     final algorithm=await _storage.read(key:_algorithmKey);
-    return <String,String>{
-      'hash':hash,
-      'salt':salt,
-      'algorithm':algorithm??PinSecurity.legacyAlgorithm,
-    };
+    return {'hash':hash,'salt':salt,'algorithm':algorithm??'sha256-v0'};
   }
 
   static Future<bool> verifyCurrentPin(String pin) async {
@@ -154,28 +141,19 @@ class SecureAuth {
 
     if(!store.pinEnabled){
       if(current!=null)await clearVerifier();
-      return const SecureVerifierResolution(
-        verifier:null,
-        migrated:false,
-      );
+      return const SecureVerifierResolution(verifier:null,migrated:false);
     }
 
     if(current!=null){
       if(store.pinHash!=null||store.pinSalt!=null){
         store.migrateLegacyPinToSecureStorage();
       }
-      return SecureVerifierResolution(
-        verifier:current,
-        migrated:false,
-      );
+      return SecureVerifierResolution(verifier:current,migrated:false);
     }
 
     final legacyHash=store.pinHash?.trim();
     final legacySalt=store.pinSalt?.trim();
-    if(legacyHash!=null&&
-        legacyHash.isNotEmpty&&
-        legacySalt!=null&&
-        legacySalt.isNotEmpty){
+    if(legacyHash!=null&&legacyHash.isNotEmpty&&legacySalt!=null&&legacySalt.isNotEmpty){
       await saveVerifier(
         legacyHash,
         legacySalt,
@@ -206,9 +184,7 @@ class SecureAuth {
   }
 
   static Future<int> failedPinAttempts() async =>
-      int.tryParse(
-        await _storage.read(key:_failedAttemptsKey)??'',
-      )??0;
+      int.tryParse(await _storage.read(key:_failedAttemptsKey)??'')??0;
 
   static Future<DateTime?> pinRetryAfter() async {
     final raw=await _storage.read(key:_retryAfterKey);
@@ -219,25 +195,16 @@ class SecureAuth {
     if(attempts<5)return Duration.zero;
     final exponent=(attempts-5).clamp(0,5).toInt();
     final seconds=30*(1<<exponent);
-    return Duration(
-      seconds:seconds.clamp(30,600).toInt(),
-    );
+    return Duration(seconds:seconds.clamp(30,600).toInt());
   }
 
   static Future<DateTime?> recordFailedPinAttempt() async {
     final attempts=await failedPinAttempts()+1;
-    await _storage.write(
-      key:_failedAttemptsKey,
-      value:'$attempts',
-    );
+    await _storage.write(key:_failedAttemptsKey,value:'$attempts');
     final delay=_delayForAttempt(attempts);
     if(delay==Duration.zero)return null;
-
     final retry=DateTime.now().add(delay);
-    await _storage.write(
-      key:_retryAfterKey,
-      value:retry.toIso8601String(),
-    );
+    await _storage.write(key:_retryAfterKey,value:retry.toIso8601String());
     return retry;
   }
 
@@ -248,43 +215,27 @@ class SecureAuth {
 
   static String _newDatabaseHexKey() {
     final random=Random.secure();
-    final bytes=List<int>.generate(
-      32,
-      (_)=>random.nextInt(256),
-    );
-    return bytes
-        .map((byte)=>byte.toRadixString(16).padLeft(2,'0'))
-        .join();
+    final bytes=List<int>.generate(32,(_)=>random.nextInt(256));
+    return bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
   }
 
-  static String generateDatabaseHexKeyForRecovery() =>
-      _newDatabaseHexKey();
+  static String generateDatabaseHexKeyForRecovery() => _newDatabaseHexKey();
 
   static Future<String?> storedDatabaseHexKeyForRecovery() =>
       _storage.read(key:_databaseKey);
 
-  static Future<void> persistDatabaseHexKeyForRecovery(
-    String? value,
-  ) async {
+  static Future<void> persistDatabaseHexKeyForRecovery(String? value) async {
     if(value==null){
       await _storage.delete(key:_databaseKey);
       return;
     }
-    final normalized=value.trim().toLowerCase();
-    if(!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalized)){
-      throw const FormatException(
-        'Invalid recovery database key.',
-      );
+    if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value)){
+      throw const FormatException('Invalid recovery database key.');
     }
-    await _storage.write(
-      key:_databaseKey,
-      value:normalized,
-    );
+    await _storage.write(key:_databaseKey,value:value);
   }
 
-  static Future<String> databaseHexKey({
-    required bool databaseExists,
-  }) async {
+  static Future<String> databaseHexKey({required bool databaseExists}) async {
     final existing=await _storage.read(key:_databaseKey);
     final resolution=resolveDatabaseHexKey(
       storedKey:existing,
@@ -292,16 +243,12 @@ class SecureAuth {
       generateKey:_newDatabaseHexKey,
     );
     if(resolution.shouldPersist){
-      await _storage.write(
-        key:_databaseKey,
-        value:resolution.key,
-      );
+      await _storage.write(key:_databaseKey,value:resolution.key);
     }
     return resolution.key;
   }
 
-  static Future<DatabaseKeyResolution>
-      recoveryDatabaseKeyCandidate() async {
+  static Future<DatabaseKeyResolution> recoveryDatabaseKeyCandidate() async {
     final existing=await _storage.read(key:_databaseKey);
     return resolveDatabaseHexKey(
       storedKey:existing,
@@ -310,27 +257,18 @@ class SecureAuth {
     );
   }
 
-  static Future<void> persistRecoveryDatabaseHexKey(
-    String key,
-  ) =>
+  static Future<void> persistRecoveryDatabaseHexKey(String key) =>
       persistDatabaseHexKeyForRecovery(key);
-
-  static String _newSyncActorId() {
-    final random=Random.secure();
-    final bytes=List<int>.generate(
-      16,
-      (_)=>random.nextInt(256),
-    );
-    return bytes
-        .map((byte)=>byte.toRadixString(16).padLeft(2,'0'))
-        .join();
-  }
 
   static Future<String> syncActorId() async {
     final existing=await _storage.read(key:_syncActorIdKey);
     final resolution=resolveSyncActorId(
       storedActorId:existing,
-      generateActorId:_newSyncActorId,
+      generateActorId:(){
+        final random=Random.secure();
+        final bytes=List<int>.generate(16,(_)=>random.nextInt(256));
+        return bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+      },
     );
     if(resolution.shouldPersist){
       await _storage.write(
@@ -342,47 +280,37 @@ class SecureAuth {
   }
 
   static Future<bool> biometricEnabled() async {
-    try{
-      return (await _storage.read(
-        key:_biometricEnabledKey,
-      ))=='1';
-    }catch(_){
+    try {
+      return (await _storage.read(key:_biometricEnabledKey)) == '1';
+    } catch (_) {
       return false;
     }
   }
 
-  static Future<void> setBiometricEnabled(
-    bool enabled,
-  ) async {
+  static Future<void> setBiometricEnabled(bool enabled) async {
     if(enabled){
-      await _storage.write(
-        key:_biometricEnabledKey,
-        value:'1',
-      );
+      await _storage.write(key:_biometricEnabledKey,value:'1');
     }else{
-      await _storage.delete(
-        key:_biometricEnabledKey,
-      );
+      await _storage.delete(key:_biometricEnabledKey);
     }
   }
 
   static Future<bool> biometricAvailable() async {
-    try{
-      return await _auth.isDeviceSupported() &&
-          await _auth.canCheckBiometrics;
-    }catch(_){
+    try {
+      return await _auth.isDeviceSupported() && await _auth.canCheckBiometrics;
+    } catch (_) {
       return false;
     }
   }
 
   static Future<bool> authenticateBiometric() async {
-    try{
+    try {
       return await _auth.authenticate(
         localizedReason:'Unlock Money Calendar',
         biometricOnly:true,
         persistAcrossBackgrounding:true,
       );
-    }catch(_){
+    } catch (_) {
       return false;
     }
   }

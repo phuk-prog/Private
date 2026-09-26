@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app/accessibility_preferences.dart';
 import 'app/app_metadata.dart';
 import 'backup_service.dart';
 import 'database.dart';

@@ -1449,40 +1449,44 @@ class _CalendarTabState extends State<_CalendarTab> {
           borderRadius:BorderRadius.circular(layout.radius.clamp(3.0,30.0).toDouble()),
           border:Border.all(color:colors.border),
         ),
-        child:Row(children:[
-          IconButton(
-            tooltip:'Zoom out',
-            onPressed:_calendarScale<=_calendarMinScale+0.01
-                ?null
-                :()=>_setCalendarScale(_calendarScale-0.25),
-            icon:Icon(Icons.remove_rounded),
-          ),
-          SizedBox(
-            width:46,
-            child:Text(
-              '${(_calendarScale*100).round()}%',
-              textAlign:TextAlign.center,
-              style:TextStyle(fontSize:11,fontWeight:FontWeight.w900,color:colors.onSurface),
+        child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+            IconButton(
+              tooltip:'Zoom out',
+              onPressed:_calendarScale<=_calendarMinScale+0.01
+                  ?null
+                  :()=>_setCalendarScale(_calendarScale-0.25),
+              icon:Icon(Icons.remove_rounded),
             ),
-          ),
-          IconButton(
-            tooltip:'Zoom in',
-            onPressed:_calendarScale>=_calendarMaxScale-0.01
-                ?null
-                :()=>_setCalendarScale(_calendarScale+0.25),
-            icon:Icon(Icons.add_rounded),
-          ),
-          Spacer(),
-          TextButton.icon(
-            onPressed:_fitCalendar,
-            icon:Icon(Icons.fit_screen_rounded,size:18),
-            label:Text('Fit'),
-          ),
-          TextButton.icon(
-            onPressed:_resetCalendarView,
-            icon:Icon(Icons.restart_alt_rounded,size:18),
-            label:Text('Reset'),
-          ),
+            SizedBox(
+              width:54,
+              child:Text(
+                '${(_calendarScale*100).round()}%',
+                textAlign:TextAlign.center,
+                style:TextStyle(fontSize:11,fontWeight:FontWeight.w900,color:colors.onSurface),
+              ),
+            ),
+            IconButton(
+              tooltip:'Zoom in',
+              onPressed:_calendarScale>=_calendarMaxScale-0.01
+                  ?null
+                  :()=>_setCalendarScale(_calendarScale+0.25),
+              icon:Icon(Icons.add_rounded),
+            ),
+          ]),
+          Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+            TextButton.icon(
+              onPressed:_fitCalendar,
+              icon:Icon(Icons.fit_screen_rounded,size:18),
+              label:Text('Fit'),
+            ),
+            SizedBox(width:8),
+            TextButton.icon(
+              onPressed:_resetCalendarView,
+              icon:Icon(Icons.restart_alt_rounded,size:18),
+              label:Text('Reset'),
+            ),
+          ]),
         ]),
       ),
       SizedBox(height:6),

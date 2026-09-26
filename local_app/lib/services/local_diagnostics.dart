@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -28,6 +30,34 @@ class LocalDiagnostics {
 
   static void requestUiRecovery() {
     recoveryNotifier.value++;
+  }
+
+  static Future<Uri?> exportPrivacySafeReport() async {
+    final directory=await getApplicationSupportDirectory();
+    final file=File(
+      '${directory.path}${Platform.pathSeparator}'
+      'money_calendar_diagnostics.jsonl',
+    );
+    final entries=await file.exists()
+        ?await file.readAsLines()
+        :const <String>[];
+    final report=StringBuffer()
+      ..writeln('Money Calendar privacy-safe startup diagnostics')
+      ..writeln('Generated: ${DateTime.now().toUtc().toIso8601String()}')
+      ..writeln()
+      ..writeln(
+        'This report excludes financial amounts, account names, transaction '
+        'names, PIN data, passphrases and database encryption keys.',
+      )
+      ..writeln()
+      ..writeln('Recorded local error entries: ${entries.length}');
+    for(final entry in entries){
+      report.writeln(entry);
+    }
+    return FilePicker.saveFile(
+      fileName:'money-calendar-startup-diagnostics.txt',
+      bytes:Uint8List.fromList(utf8.encode(report.toString())),
+    );
   }
 
   static Future<void> record(Object error, StackTrace? stack) async {

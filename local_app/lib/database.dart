@@ -1633,15 +1633,209 @@ class LocalDatabase {
   }
 
 
+  Set<String> _columnNames(Database database,String table) =>
+      database
+          .select('PRAGMA table_info("$table")')
+          .map((row)=>row['name'].toString())
+          .toSet();
+
+  List<String> _tableSchemaSignature(Database database,String table) {
+    final columns=database
+        .select('PRAGMA table_info("$table")')
+        .map((row)=>
+            '${row['cid']}|${row['name']}|${row['type']}|'
+            '${row['notnull']}|${row['dflt_value']}|${row['pk']}')
+        .toList();
+
+    final foreignKeys=database
+        .select('PRAGMA foreign_key_list("$table")')
+        .map((row)=>
+            'fk|${row['table']}|${row['from']}|${row['to']}|'
+            '${row['on_update']}|${row['on_delete']}')
+        .toList()
+      ..sort();
+
+    final uniqueIndexes=<String>[];
+    for(final row in database.select('PRAGMA index_list("$table")')){
+      if((row['unique'] as int? ?? 0)!=1)continue;
+      final name=row['name'].toString();
+      final indexed=database
+          .select('PRAGMA index_info("$name")')
+          .map((indexRow)=>indexRow['name'].toString())
+          .join(',');
+      uniqueIndexes.add('unique|$indexed');
+    }
+    uniqueIndexes.sort();
+
+    return <String>[...columns,...foreignKeys,...uniqueIndexes];
+  }
+
+  void _requireColumns(
+    Database source,
+    String table,
+    Set<String> required,
+  ) {
+    final tables=source
+        .select("SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+            [table]);
+    if(tables.isEmpty){
+      throw FormatException('Backup is missing required table $table.');
+    }
+    final actual=_columnNames(source,table);
+    if(!actual.containsAll(required)){
+      final missing=required.difference(actual).toList()..sort();
+      throw FormatException(
+        'Backup table $table is missing required column(s): '
+        '${missing.join(', ')}.',
+      );
+    }
+  }
+
+  void _validateRestoreSource(Database source,int version) {
+    final integrity=source
+        .select('PRAGMA integrity_check')
+        .expand((row)=>row.keys.map((key)=>'${row[key]}'))
+        .toList();
+    if(integrity.length!=1||integrity.single.toLowerCase()!='ok'){
+      throw FormatException(
+        'Backup integrity check failed: ${integrity.join('; ')}',
+      );
+    }
+    final foreign=source.select('PRAGMA foreign_key_check');
+    if(foreign.isNotEmpty){
+      throw FormatException(
+        'Backup foreign-key check failed with ${foreign.length} issue(s).',
+      );
+    }
+    if(version<1||version>currentDatabaseSchemaVersion){
+      throw const FormatException(
+        'This backup is not from a supported Money Calendar database format.',
+      );
+    }
+
+    const baseRequired=<String,Set<String>>{
+      'settings':{'id','currency_symbol','date_format','region','layout_style'},
+      'recurring_payments':{
+        'id','name','amount_cents','frequency','active',
+      },
+      'payment_occurrences':{
+        'id','occurrence_date','name','amount_cents','direction',
+      },
+      'one_off_transactions':{
+        'id','transaction_date','name','amount_cents','direction',
+      },
+      'balance_anchors':{'id','anchor_date','total_cents'},
+      'balance_accounts':{
+        'id','name','account_type','account_kind','active',
+      },
+      'balance_account_entries':{
+        'id','account_id','anchor_date','account_type','account_name',
+        'account_kind','amount_cents',
+      },
+      'debts':{
+        'id','name','original_balance_cents','default_payment_cents',
+        'payment_frequency','payment_start_date','active',
+      },
+      'debt_repayments':{
+        'id','debt_id','payment_date','amount_cents','status',
+      },
+      'debt_payment_changes':{
+        'id','debt_id','effective_date','payment_cents',
+      },
+      'debt_balance_anchors':{
+        'id','debt_id','anchor_date','balance_cents',
+      },
+      'bank_holidays':{'holiday_date','name'},
+      'sync_metadata':{
+        'entity_type','local_key','uid','revision','deleted',
+      },
+    };
+    for(final entry in baseRequired.entries){
+      _requireColumns(source,entry.key,entry.value);
+    }
+
+    if(version>=2){
+      _requireColumns(source,'balance_reconciliations',{
+        'id','reconciliation_date','account_kind','calculated_cents',
+        'reported_cents','correction_cents','source_type','applied',
+      });
+      _requireColumns(source,'one_off_transactions',{
+        ...baseRequired['one_off_transactions']!,
+        'source_type','account_id','external_reference','match_state',
+        'matched_recurring_payment_id','matched_scheduled_date',
+      });
+      _requireColumns(source,'balance_anchors',{
+        ...baseRequired['balance_anchors']!,
+        'source_type','correction_cents','source_account_id',
+      });
+    }
+
+    if(version>=3){
+      _requireColumns(source,'one_off_transactions',{
+        ...baseRequired['one_off_transactions']!,
+        'provider_status','observed_at','provider_booked_at','sync_batch_id',
+      });
+      _requireColumns(source,'balance_anchors',{
+        ...baseRequired['balance_anchors']!,
+        'effective_at','source_sync_batch_id',
+      });
+      _requireColumns(source,'balance_account_entries',{
+        ...baseRequired['balance_account_entries']!,
+        'source_type','source_sync_batch_id',
+      });
+    }
+
+    if(version>=6){
+      _requireColumns(source,'settings',{
+        ...baseRequired['settings']!,
+        'currency_code',
+      });
+    }
+
+    if(version==currentDatabaseSchemaVersion){
+      const exactTables=<String>[
+        'settings',
+        'recurring_payments',
+        'payment_occurrences',
+        'one_off_transactions',
+        'balance_anchors',
+        'balance_accounts',
+        'balance_account_entries',
+        'balance_reconciliations',
+        'debts',
+        'debt_repayments',
+        'debt_payment_changes',
+        'debt_balance_anchors',
+        'bank_holidays',
+        'sync_metadata',
+        'audit_log',
+      ];
+      for(final table in exactTables){
+        final sourceSignature=_tableSchemaSignature(source,table);
+        final liveSignature=_tableSchemaSignature(db,table);
+        if(sourceSignature.join('\n')!=liveSignature.join('\n')){
+          throw FormatException(
+            'Current-schema backup table $table does not match the '
+            'Money Calendar schema.',
+          );
+        }
+      }
+    }
+
+    final settingsRows=source
+        .select('SELECT COUNT(*) AS n FROM settings WHERE id=1')
+        .single['n'] as int? ?? 0;
+    if(settingsRows!=1){
+      throw const FormatException('Backup settings state is incomplete.');
+    }
+  }
+
   void restoreFromBackup(String backupPath,{String? passphrase}) {
     final restoreDb=_openBackupDatabase(backupPath,passphrase:passphrase);
     try {
-      final version=(restoreDb.select('PRAGMA user_version').first['user_version'] as int?)??0;
-      if(version<1||version>currentDatabaseSchemaVersion){
-        throw const FormatException(
-          'This backup is not from a supported Money Calendar database format.',
-        );
-      }
+      final version=
+          (restoreDb.select('PRAGMA user_version').first['user_version'] as int?)??0;
+      _validateRestoreSource(restoreDb,version);
 
       db.execute('BEGIN');
       try {

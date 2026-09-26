@@ -162,47 +162,84 @@ class ExcelImporter {
           name,amountRaw,frequencyRaw,dueDayRaw,startRaw,workingRaw,activeRaw,
         ].any((value)=>value.isNotEmpty);
         if(!rowHasData)continue;
+        var rowValid=true;
         if(name.isEmpty){
-          errors.add('Recurring Payments row $displayRow: payment name is required.');
-          continue;
+          errors.add(
+            'Recurring Payments row $displayRow: Payment name is required.',
+          );
+          rowValid=false;
         }
 
+        int? amountCents;
         try{
-          final amountCents=parseImportedMoney(
+          amountCents=parseImportedMoney(
             amountRaw,
             sheet:'Recurring Payments',
             row:displayRow,
             field:'Amount',
             allowZero:false,
           );
-          final frequency=normalizeImportedFrequency(
+        }catch(error){
+          recordError(error);
+          rowValid=false;
+        }
+
+        String? frequency;
+        try{
+          frequency=normalizeImportedFrequency(
             frequencyRaw,
             sheet:'Recurring Payments',
             row:displayRow,
           );
-          final working=normalizeImportedWorkingRule(
+        }catch(error){
+          recordError(error);
+          rowValid=false;
+        }
+
+        String? working;
+        try{
+          working=normalizeImportedWorkingRule(
             workingRaw,
             sheet:'Recurring Payments',
             row:displayRow,
           );
-          final dueDay=parseImportedDueDay(
+        }catch(error){
+          recordError(error);
+          rowValid=false;
+        }
+
+        int? dueDay;
+        try{
+          dueDay=parseImportedDueDay(
             dueDayRaw,
             sheet:'Recurring Payments',
             row:displayRow,
             required:frequency=='monthly',
           );
-          final startDate=_dateValue(startValue);
-          if(startRaw.isNotEmpty&&startDate==null){
-            throw ImportFieldException(
-              'Recurring Payments row $displayRow: start date is invalid.',
-            );
-          }
-          if(frequency!='monthly'&&startDate==null){
-            throw ImportFieldException(
-              'Recurring Payments row $displayRow: a first payment date is required for $frequency.',
-            );
-          }
+        }catch(error){
+          recordError(error);
+          rowValid=false;
+        }
 
+        final startDate=_dateValue(startValue);
+        if(startRaw.isNotEmpty&&startDate==null){
+          errors.add(
+            'Recurring Payments row $displayRow: Start date is invalid.',
+          );
+          rowValid=false;
+        }
+        if(frequency!=null&&frequency!='monthly'&&startDate==null){
+          errors.add(
+            'Recurring Payments row $displayRow: Start date is required '
+            'for $frequency.',
+          );
+          rowValid=false;
+        }
+
+        if(rowValid &&
+            amountCents!=null &&
+            frequency!=null &&
+            working!=null){
           recurring.add(
             RecurringPayment(
               name:name,
@@ -214,8 +251,6 @@ class ExcelImporter {
               active:activeRaw.toLowerCase()!='no',
             ),
           );
-        }catch(error){
-          recordError(error);
         }
       }
     }

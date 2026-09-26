@@ -118,6 +118,10 @@ These must not change silently.
 - Working-day rule is configurable.
 - Historical/preserved occurrences must not be silently rewritten by later schedule edits.
 
+## SQLite runtime profile
+- The live database uses an explicit conservative sqlite3mc profile after successful key unlock: foreign keys on, 5-second busy timeout, DELETE rollback journal, synchronous EXTRA, temp storage in memory and normal locking.
+- WAL remains deliberately disabled until encrypted backup/migration/crash-recovery evidence supports changing it. The contract is documented in `docs/SQLITE_RUNTIME_PROFILE.md`.
+
 ## Database relational integrity
 - Schema 9 enforces live account/debt references with migration-safe SQLite guard triggers and supporting indexes, and includes the same semantic checks in migration, backup verification, restore and live integrity reporting.
 - Historical provenance references that must survive rule/operational-row deletion are intentionally not strict live foreign keys. The policy is documented in `docs/DATABASE_RELATIONAL_INTEGRITY.md`.

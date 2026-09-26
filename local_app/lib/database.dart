@@ -7,6 +7,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'app/app_metadata.dart';
 import 'backup_crypto.dart';
 import 'data/financial_snapshot.dart';
+import 'database_runtime_profile.dart';
 import 'models.dart';
 
 String _date(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -216,7 +217,7 @@ class LocalDatabase {
         }
       }
 
-      opened.execute('PRAGMA foreign_keys = ON');
+      DatabaseRuntimeProfile.apply(opened);
       final store = LocalDatabase._(opened, path, encryptionHexKey, actorId);
       final version = store.schemaVersion;
 

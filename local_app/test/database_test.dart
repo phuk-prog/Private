@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/app/app_metadata.dart';
 import 'package:money_calendar/backup_crypto.dart';
 import 'package:money_calendar/database.dart';
+import 'package:money_calendar/database_runtime_profile.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -31,6 +32,50 @@ void main() {
   tearDown(() {
     store.close();
     if(dir.existsSync())dir.deleteSync(recursive:true);
+  });
+
+  test('database runtime profile is explicit and conservative', () {
+    DatabaseRuntimeProfile.verify(store.db);
+    expect(
+      store.db.select('PRAGMA foreign_keys').single.values.single,
+      1,
+    );
+    expect(
+      store.db.select('PRAGMA busy_timeout').single.values.single,
+      DatabaseRuntimeProfile.busyTimeoutMs,
+    );
+    expect(
+      store.db
+          .select('PRAGMA journal_mode')
+          .single
+          .values
+          .single
+          .toString()
+          .toLowerCase(),
+      DatabaseRuntimeProfile.journalMode,
+    );
+    expect(
+      store.db.select('PRAGMA synchronous').single.values.single,
+      DatabaseRuntimeProfile.synchronousLevel,
+    );
+    expect(
+      store.db.select('PRAGMA temp_store').single.values.single,
+      DatabaseRuntimeProfile.tempStore,
+    );
+  });
+
+  test('encrypted database also applies the runtime profile', () async {
+    store.close();
+    final path=
+        '${dir.path}${Platform.pathSeparator}runtime-encrypted.sqlite';
+    final key=List.filled(64,'d').join();
+    store=await LocalDatabase.openAtPath(
+      path,
+      encryptionHexKey:key,
+    );
+
+    DatabaseRuntimeProfile.verify(store.db);
+    expect(store.verifyIntegrity(),'ok');
   });
 
   test('fresh database has settings defaults', () {

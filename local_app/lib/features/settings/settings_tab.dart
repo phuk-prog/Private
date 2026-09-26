@@ -167,7 +167,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(mounted)setState((){});
   }
 
-  Widget _settingsButton(IconData icon,String title,String subtitle,VoidCallback onTap,{Color? iconBackground,Widget? trailing}){
+  Widget _settingsButton(IconData icon,String title,String subtitle,VoidCallback onTap,{Widget? trailing}){
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
     final rowRadius=layout.id==0?16.0:layout.radius.clamp(3.0,28.0).toDouble();
@@ -1083,7 +1083,6 @@ String _dateText(DateTime d) {
   if(_displayDateFormat=='YYYY-MM-DD') return '$yyyy-$mm-$dd';
   return '$dd/$mm/$yyyy';
 }
-String _acctLabel(String t) => t=='current'?'Current account':t=='savings'?'Savings':t=='credit_card'?'Credit card':t=='cash'?'Cash':'Other';
 String _frequencyText(RecurringPayment r) {
   if(r.frequency=='monthly') return 'Monthly • day ${r.dueDay ?? 1}';
   if(r.frequency=='custom'||r.frequency=='other') return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';

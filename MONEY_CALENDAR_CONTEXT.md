@@ -118,6 +118,11 @@ These must not change silently.
 - Working-day rule is configurable.
 - Historical/preserved occurrences must not be silently rewritten by later schedule edits.
 
+## Migration/failure fixture coverage
+- Real SQLite migration fixtures cover every supported schema version v1 through v8 into the current schema.
+- Failure tests cover mid-chain migration rollback, corrupt source rejection, atomic write rollback and late restore rollback. True disk exhaustion/process-death I/O remains a device-level integration test requirement.
+- Coverage and limitations are documented in `docs/MIGRATION_FAILURE_FIXTURES.md`.
+
 ## Migration rollback retention
 - A verified pre-migration rollback snapshot is retained through migration and the first usable frame, then removed only after the current database passes the post-startup health gate.
 - Failed/unhealthy startup leaves the rollback snapshot untouched. The policy is documented in `docs/MIGRATION_ROLLBACK_RETENTION.md`.

@@ -21,6 +21,80 @@ void _dropTriggersForSchemaFixture(Database db,String table) {
   }
 }
 
+void _dropTriggersWithPrefix(Database db,String prefix) {
+  final names=db.select(
+    "SELECT name FROM sqlite_master "
+    "WHERE type='trigger' AND name LIKE ?",
+    ['$prefix%'],
+  ).map((row)=>row['name'].toString()).toList();
+  for(final name in names){
+    final escaped=name.replaceAll('"','""');
+    db.execute('DROP TRIGGER IF EXISTS "'+escaped+'"');
+  }
+}
+
+void _dropPostVersion8Artifacts(Database db) {
+  _dropTriggersWithPrefix(db,'ref_');
+  for(final index in const <String>[
+    'idx_one_off_account_date',
+    'idx_anchor_source_account_date',
+    'idx_balance_reconciliation_account_date',
+    'idx_balance_accounts_linked_debt_all',
+  ]){
+    db.execute('DROP INDEX IF EXISTS $index');
+  }
+}
+
+void _downgradeCurrentFixture(Database db,int version) {
+  if(version<5||version>8){
+    throw ArgumentError.value(version,'version','Expected schema 5 through 8');
+  }
+  _dropPostVersion8Artifacts(db);
+
+  if(version<=7){
+    _dropTriggersWithPrefix(db,'sync_');
+    db.execute('DROP TABLE IF EXISTS sync_write_context');
+    final journalColumns=db
+        .select('PRAGMA table_info(sync_change_journal)')
+        .map((row)=>row['name'].toString())
+        .toSet();
+    if(journalColumns.contains('base_vector_json')){
+      db.execute(
+        'ALTER TABLE sync_change_journal DROP COLUMN base_vector_json',
+      );
+    }
+  }
+
+  if(version<=6){
+    db.execute('DROP TABLE IF EXISTS sync_entity_versions');
+    db.execute('DROP TABLE IF EXISTS sync_change_journal');
+    final metadataColumns=db
+        .select('PRAGMA table_info(sync_metadata)')
+        .map((row)=>row['name'].toString())
+        .toSet();
+    if(metadataColumns.contains('last_actor_id')){
+      db.execute('ALTER TABLE sync_metadata DROP COLUMN last_actor_id');
+    }
+    if(metadataColumns.contains('last_actor_sequence')){
+      db.execute(
+        'ALTER TABLE sync_metadata DROP COLUMN last_actor_sequence',
+      );
+    }
+  }
+
+  if(version==5){
+    final settingsColumns=db
+        .select('PRAGMA table_info(settings)')
+        .map((row)=>row['name'].toString())
+        .toSet();
+    if(settingsColumns.contains('currency_code')){
+      db.execute('ALTER TABLE settings DROP COLUMN currency_code');
+    }
+  }
+
+  db.execute('PRAGMA user_version = $version');
+}
+
 void main() {
   late Directory dir;
   late LocalDatabase store;
@@ -2364,6 +2438,188 @@ void main() {
 
     store=await LocalDatabase.openAtPath(
       '${dir.path}${Platform.pathSeparator}replacement.sqlite',
+    );
+  });
+
+  test('schemas 5 through 7 migrate to current without losing finance data', () async {
+    for(final version in const <int>[5,6,7]){
+      final path=
+          '${dir.path}${Platform.pathSeparator}schema-$version.sqlite';
+      final fixture=await LocalDatabase.openAtPath(path);
+      fixture.addAnchor(
+        BalanceAnchor(
+          date:DateTime(2026,9,version),
+          totalCents:100000+version,
+        ),
+      );
+      fixture.close();
+
+      final raw=sqlite3.open(path);
+      _downgradeCurrentFixture(raw,version);
+      raw.close();
+
+      final migrated=await LocalDatabase.openAtPath(path);
+      try{
+        expect(
+          migrated.schemaVersion,
+          currentDatabaseSchemaVersion,
+          reason:'schema $version did not reach current',
+        );
+        expect(
+          migrated.anchors().single.totalCents,
+          100000+version,
+          reason:'schema $version lost financial data',
+        );
+        expect(migrated.verifyIntegrity(),'ok');
+      }finally{
+        migrated.close();
+      }
+    }
+  });
+
+  test('mid-chain migration failure restores exact schema 7 snapshot', () async {
+    final path=
+        '${dir.path}${Platform.pathSeparator}mid-migration-failure.sqlite';
+    final fixture=await LocalDatabase.openAtPath(path);
+    fixture.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,17),totalCents:717171),
+    );
+    fixture.close();
+
+    final raw=sqlite3.open(path);
+    _dropPostVersion8Artifacts(raw);
+    _dropTriggersWithPrefix(raw,'ref_');
+    _dropTriggersWithPrefix(raw,'sync_');
+    raw.execute(
+      "INSERT INTO one_off_transactions("
+      "transaction_date,name,amount_cents,direction,account_id"
+      ") VALUES('2026-09-17','Orphan fixture',100,'in',999999)",
+    );
+    raw.execute('DROP TABLE IF EXISTS sync_write_context');
+    raw.execute(
+      'ALTER TABLE sync_change_journal DROP COLUMN base_vector_json',
+    );
+    raw.execute('PRAGMA user_version = 7');
+    raw.close();
+
+    await expectLater(
+      LocalDatabase.openAtPath(path),
+      throwsA(isA<FormatException>()),
+    );
+
+    final restored=sqlite3.open(path);
+    try{
+      expect(restored.select('PRAGMA user_version').single.values.single,7);
+      expect(
+        restored.select(
+          'SELECT total_cents FROM balance_anchors '
+          'WHERE anchor_date=?',
+          ['2026-09-17'],
+        ).single['total_cents'],
+        717171,
+      );
+      expect(
+        restored.select(
+          "SELECT COUNT(*) AS n FROM one_off_transactions "
+          "WHERE account_id=999999",
+        ).single['n'],
+        1,
+      );
+      final journalColumns=restored
+          .select('PRAGMA table_info(sync_change_journal)')
+          .map((row)=>row['name'].toString())
+          .toSet();
+      expect(journalColumns,isNot(contains('base_vector_json')));
+      expect(
+        restored.select(
+          "SELECT COUNT(*) AS n FROM sqlite_master "
+          "WHERE type='table' AND name='sync_write_context'",
+        ).single['n'],
+        0,
+      );
+    }finally{
+      restored.close();
+    }
+  });
+
+  test('corrupt database source is rejected without rewriting file', () async {
+    final path=
+        '${dir.path}${Platform.pathSeparator}corrupt-source.sqlite';
+    final fixture=await LocalDatabase.openAtPath(path);
+    fixture.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,18),totalCents:818181),
+    );
+    fixture.close();
+
+    final file=File(path);
+    final bytes=file.readAsBytesSync();
+    final truncated=bytes.take(128).toList(growable:false);
+    file.writeAsBytesSync(truncated,flush:true);
+
+    await expectLater(
+      LocalDatabase.openAtPath(path),
+      throwsA(anything),
+    );
+    expect(file.readAsBytesSync(),truncated);
+  });
+
+  test('atomic financial replacement rolls back write failure', () {
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,19),totalCents:919191),
+    );
+
+    expect(
+      ()=>store.replaceFinancialDataAtomically<void>((){
+        store.addAnchor(
+          BalanceAnchor(date:DateTime(2026,9,20),totalCents:202020),
+        );
+        store.db.execute(
+          'INSERT INTO settings(id) VALUES(1)',
+        );
+      }),
+      throwsA(isA<SqliteException>()),
+    );
+
+    expect(store.anchors(),hasLength(1));
+    expect(store.anchors().single.totalCents,919191);
+  });
+
+  test('late restore validation failure rolls live data back atomically', () async {
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,21),totalCents:111111),
+    );
+
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}late-restore-failure.sqlite';
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    source.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,22),totalCents:999999),
+    );
+    source.close();
+
+    final raw=sqlite3.open(sourcePath);
+    _dropTriggersForSchemaFixture(raw,'one_off_transactions');
+    raw.execute(
+      "INSERT INTO one_off_transactions("
+      "transaction_date,name,amount_cents,direction,account_id"
+      ") VALUES('2026-09-22','Orphan restore',100,'in',999999)",
+    );
+    raw.execute('PRAGMA user_version = 8');
+    raw.close();
+
+    expect(
+      ()=>store.restoreFromBackup(sourcePath),
+      throwsA(isA<FormatException>()),
+    );
+
+    expect(store.anchors(),hasLength(1));
+    expect(store.anchors().single.totalCents,111111);
+    expect(
+      store.db.select(
+        "SELECT COUNT(*) AS n FROM one_off_transactions "
+        "WHERE name='Orphan restore'",
+      ).single['n'],
+      0,
     );
   });
 

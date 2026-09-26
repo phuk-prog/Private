@@ -20,13 +20,24 @@ Map<int,List<PaymentOccurrence>> buildRegionHistoryFreeze({
       result[id]=const <PaymentOccurrence>[];
       continue;
     }
+    // Working-day adjustment can move an occurrence across a month
+    // boundary. Generate one month either side of the freeze interval, then
+    // keep only occurrences that actually happened by the cutoff. The rule's
+    // nominal start/end dates are still enforced by recurringOccurrences.
+    final generationStart=DateTime(start.year,start.month-1,1);
+    final generationEnd=DateTime(cutoff.year,cutoff.month+2,0);
     final holidays=holidaysForRange(
-      start,
-      cutoff,
+      generationStart,
+      generationEnd,
       oldRegion,
       customHolidays,
     );
-    final generated=recurringOccurrences(rule,start,cutoff,holidays);
+    final generated=recurringOccurrences(
+      rule,
+      generationStart,
+      generationEnd,
+      holidays,
+    ).where((event)=>!event.date.isAfter(cutoff));
     result[id]=[
       for(final event in generated)
         PaymentOccurrence(

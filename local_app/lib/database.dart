@@ -903,6 +903,36 @@ class LocalDatabase {
     ''');
   }
 
+  static const _syncTriggerSpecs=<(String,String,String)>[
+    ('recurring_payments','recurring_payment','id'),
+    ('payment_occurrences','payment_occurrence','id'),
+    ('one_off_transactions','one_off','id'),
+    ('balance_anchors','balance_anchor','id'),
+    ('balance_accounts','balance_account','id'),
+    ('balance_account_entries','balance_entry','id'),
+    ('balance_reconciliations','balance_reconciliation','id'),
+    ('debts','debt','id'),
+    ('debt_repayments','debt_repayment','id'),
+    ('debt_payment_changes','debt_payment_change','id'),
+    ('debt_balance_anchors','debt_balance_anchor','id'),
+    ('bank_holidays','bank_holiday','holiday_date'),
+  ];
+
+  void _dropAllSyncTriggers() {
+    for(final spec in _syncTriggerSpecs){
+      final table=spec.$1;
+      db.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+      db.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+      db.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
+    }
+  }
+
+  void _recreateAllSyncTriggers() {
+    for(final spec in _syncTriggerSpecs){
+      _createSyncTriggers(spec.$1,spec.$2,spec.$3);
+    }
+  }
+
   void _migrateV1ToV2() {
     db.execute('BEGIN IMMEDIATE');
     try {
@@ -2873,6 +2903,21 @@ class LocalDatabase {
       });
     }
 
+    if(version>=7){
+      _requireColumns(source,'sync_metadata',{
+        'entity_type','local_key','uid','revision','deleted',
+        'last_actor_id','last_actor_sequence',
+      });
+      _requireColumns(source,'sync_entity_versions',{
+        'entity_uid','actor_id','actor_sequence',
+      });
+      _requireColumns(source,'sync_change_journal',{
+        'change_uid','group_uid','entity_type','entity_uid','local_key',
+        'operation','origin_actor_id','actor_sequence','base_revision',
+        'entity_revision','payload_version','payload_json','created_at',
+      });
+    }
+
     if(version==currentDatabaseSchemaVersion){
       const exactTables=<String>[
         'settings',
@@ -2889,6 +2934,8 @@ class LocalDatabase {
         'debt_balance_anchors',
         'bank_holidays',
         'sync_metadata',
+        'sync_entity_versions',
+        'sync_change_journal',
         'audit_log',
       ];
       for(final table in exactTables){
@@ -2918,6 +2965,7 @@ class LocalDatabase {
           (restoreDb.select('PRAGMA user_version').first['user_version'] as int?)??0;
       _validateRestoreSource(restoreDb,version);
 
+      _dropAllSyncTriggers();
       db.execute('BEGIN');
       try {
         db.execute('DELETE FROM debt_repayments');
@@ -2935,10 +2983,14 @@ class LocalDatabase {
         db.execute('DELETE FROM one_off_transactions');
         db.execute('DELETE FROM recurring_payments');
         db.execute('DELETE FROM bank_holidays');
+        db.execute('DELETE FROM sync_change_journal');
+        db.execute('DELETE FROM sync_entity_versions');
         db.execute('DELETE FROM sync_metadata');
         db.execute('DELETE FROM audit_log');
 
         _copyCommonColumnsFrom(restoreDb,'sync_metadata');
+        _copyCommonColumnsFrom(restoreDb,'sync_entity_versions');
+        _copyCommonColumnsFrom(restoreDb,'sync_change_journal');
         for (final table in const [
           'recurring_payments',
           'payment_occurrences',
@@ -2954,6 +3006,24 @@ class LocalDatabase {
           'bank_holidays',
         ]) {
           _copyCommonColumnsFrom(restoreDb,table);
+        }
+
+        final sourceVersionTables=restoreDb
+            .select("SELECT name FROM sqlite_master WHERE type='table'")
+            .map((row)=>row['name'].toString())
+            .toSet();
+        if(!sourceVersionTables.contains('sync_entity_versions')){
+          db.execute('''
+            INSERT OR IGNORE INTO sync_entity_versions(
+              entity_uid,actor_id,actor_sequence
+            )
+            SELECT uid,'legacy',revision FROM sync_metadata
+          ''');
+          db.execute(
+            "UPDATE sync_metadata SET "
+            "last_actor_id='legacy',last_actor_sequence=revision "
+            "WHERE last_actor_id IS NULL",
+          );
         }
 
         // Bank credentials and live consent state are deliberately not part of
@@ -3026,6 +3096,8 @@ class LocalDatabase {
       } catch (_) {
         db.execute('ROLLBACK');
         rethrow;
+      } finally {
+        _recreateAllSyncTriggers();
       }
     } finally {
       restoreDb.close();
@@ -5916,6 +5988,8 @@ class LocalDatabase {
         'debt_balance_anchors',
         'bank_holidays',
         'sync_metadata',
+        'sync_entity_versions',
+        'sync_change_journal',
         'audit_log',
       ];
       for(final table in exactTables){

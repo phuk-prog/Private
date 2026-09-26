@@ -28,7 +28,7 @@ void main() {
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
     expect(store.bankBalanceCorrectionThresholdCents,1);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
 
     final tables=store.db
         .select("SELECT name FROM sqlite_master WHERE type='table'")
@@ -939,7 +939,7 @@ void main() {
 
     store.restoreFromBackup(sourcePath);
 
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
     expect(store.bankConnectionStates(),isEmpty);
     expect(store.bankPendingTransactions(),isEmpty);
@@ -966,7 +966,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.screenPrivacyEnabled,false);
 
     store.setScreenPrivacyEnabled(true);
@@ -1016,7 +1016,7 @@ void main() {
 
     store=await LocalDatabase.openAtPath(path);
 
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
 
     final tables=store.db
@@ -1085,7 +1085,7 @@ void main() {
     raw.dispose();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
     expect(store.anchors().single.totalCents,123400);
     expect(store.anchors().single.sourceType,'manual');
     expect(store.bankBalanceCorrectionThresholdCents,1);

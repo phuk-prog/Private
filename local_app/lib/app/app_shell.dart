@@ -150,6 +150,7 @@ class _PinGate extends StatefulWidget {
 class _PinGateState extends State<_PinGate> {
   late final AppLockController _lock;
   final pin = TextEditingController();
+  final _contentNavigatorKey=GlobalKey<NavigatorState>();
 
   DateTime? retryAfter;
   String? secureHash;
@@ -158,6 +159,8 @@ class _PinGateState extends State<_PinGate> {
   bool authReady = false;
   bool biometric = false;
   bool _lastUnlocked = false;
+  bool _contentStarted = false;
+  String? authLoadError;
 
   @override
   void initState() {
@@ -169,6 +172,7 @@ class _PinGateState extends State<_PinGate> {
       initiallyUnlocked: widget.initiallyUnlocked,
     );
     _lastUnlocked = _lock.unlocked;
+    _contentStarted = _lock.unlocked;
     _lock.addListener(_onLockChanged);
     _lock.start();
     _loadAuth();
@@ -186,12 +190,19 @@ class _PinGateState extends State<_PinGate> {
 
   void _onLockChanged() {
     if (_lastUnlocked && !_lock.unlocked) pin.clear();
+    if (_lock.unlocked) _contentStarted = true;
     _lastUnlocked = _lock.unlocked;
     if (mounted) setState(() {});
   }
 
   Future<void> _loadAuth() async {
+    Object? loadError;
     try {
+      secureHash=null;
+      secureSalt=null;
+      secureAlgorithm=null;
+      biometric=false;
+      retryAfter=null;
       if (widget.store.pinEnabled) {
         final verifier = await SecureAuth.readVerifier();
         secureHash = verifier?['hash'];
@@ -203,9 +214,28 @@ class _PinGateState extends State<_PinGate> {
         biometric =
             biometricEnabled && await SecureAuth.biometricAvailable();
       }
+    } catch (e, stack) {
+      loadError=e;
+      await LocalDiagnostics.record(e,stack);
     } finally {
-      if (mounted) setState(() => authReady = true);
+      if (mounted) {
+        setState(() {
+          authLoadError=loadError==null
+              ?null
+              :'Secure storage is temporarily unavailable. '
+               'Your financial database has not been deleted or reset.';
+          authReady = true;
+        });
+      }
     }
+  }
+
+  void _retryAuthLoad() {
+    setState(() {
+      authReady=false;
+      authLoadError=null;
+    });
+    _loadAuth();
   }
 
   @override
@@ -217,7 +247,19 @@ class _PinGateState extends State<_PinGate> {
   }
 
   Future<void> check() async {
-    retryAfter = await SecureAuth.pinRetryAfter();
+    try {
+      retryAfter = await SecureAuth.pinRetryAfter();
+    } catch (e,stack) {
+      await LocalDiagnostics.record(e,stack);
+      if(mounted){
+        setState(() {
+          authLoadError=
+              'Secure storage is temporarily unavailable. '
+              'Try again before changing or recovering app-lock state.';
+        });
+      }
+      return;
+    }
     if (retryAfter != null && DateTime.now().isBefore(retryAfter!)) {
       final seconds = retryAfter!.difference(DateTime.now()).inSeconds + 1;
       if (mounted) {
@@ -235,8 +277,9 @@ class _PinGateState extends State<_PinGate> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'The local app-lock verifier is unavailable. '
-              'Use a Recovery Backup or reinstall Money Calendar.',
+              'The local app-lock verifier is missing. Retry secure storage '
+              'first; if it cannot be recovered, use a Recovery Backup. '
+              'Your encrypted database has not been deleted.',
             ),
           ),
         );
@@ -268,87 +311,186 @@ class _PinGateState extends State<_PinGate> {
   }
 
   Future<void> _useBiometric() async {
-    if (await SecureAuth.authenticateBiometric()) {
-      await SecureAuth.clearPinFailures();
-      _lock.unlock();
+    try {
+      if (await SecureAuth.authenticateBiometric()) {
+        await SecureAuth.clearPinFailures();
+        _lock.unlock();
+      }
+    } catch (e,stack) {
+      await LocalDiagnostics.record(e,stack);
+      if(mounted){
+        setState(() {
+          authLoadError=
+              'Biometric security is temporarily unavailable. '
+              'Retry or use your PIN.';
+        });
+      }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (_lock.privacyHidden) {
-      return const Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.lock_outline, size: 48),
-              SizedBox(height: 8),
-              Text('Money Calendar'),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (!authReady) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
-    if (_lock.unlocked) {
-      return MoneyCalendarHome(
+  Widget _contentNavigator() => Navigator(
+    key:_contentNavigatorKey,
+    onGenerateRoute:(_)=>MaterialPageRoute<void>(
+      settings:const RouteSettings(name:'/home'),
+      builder:(_)=>MoneyCalendarHome(
         store: widget.store,
         onAppSettingsChanged: widget.onAppSettingsChanged,
-      );
-    }
+      ),
+    ),
+  );
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Card(
-              margin: const EdgeInsets.all(24),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.lock, size: 48),
-                    Text(
-                      'Money Calendar',
-                      style: Theme.of(context).textTheme.headlineSmall,
+  Widget _privacyOverlay() => const Material(
+    key:Key('app-lock-overlay'),
+    color:Colors.black,
+    child:SafeArea(
+      child:Center(
+        child:Column(
+          mainAxisSize:MainAxisSize.min,
+          children:[
+            Icon(Icons.lock_outline,size:48,color:Colors.white),
+            SizedBox(height:8),
+            Text(
+              'Money Calendar',
+              style:TextStyle(color:Colors.white),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _loadingOverlay() => const Material(
+    key:Key('app-lock-overlay'),
+    child:Center(child:CircularProgressIndicator()),
+  );
+
+  Widget _authErrorOverlay() => Material(
+    key:const Key('app-lock-overlay'),
+    child:SafeArea(
+      child:Center(
+        child:ConstrainedBox(
+          constraints:const BoxConstraints(maxWidth:380),
+          child:Card(
+            margin:const EdgeInsets.all(24),
+            child:Padding(
+              padding:const EdgeInsets.all(24),
+              child:Column(
+                mainAxisSize:MainAxisSize.min,
+                children:[
+                  const Icon(Icons.security_rounded,size:48),
+                  const SizedBox(height:12),
+                  Text(
+                    'Security storage unavailable',
+                    style:Theme.of(context).textTheme.titleLarge,
+                    textAlign:TextAlign.center,
+                  ),
+                  const SizedBox(height:8),
+                  Text(
+                    authLoadError ??
+                        'Money Calendar could not read secure app-lock storage.',
+                    textAlign:TextAlign.center,
+                  ),
+                  const SizedBox(height:16),
+                  SizedBox(
+                    width:double.infinity,
+                    child:FilledButton(
+                      onPressed:_retryAuthLoad,
+                      child:const Text('Try again'),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: pin,
-                      autofocus: true,
-                      obscureText: true,
-                      maxLength: 6,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'PIN'),
-                      onSubmitted: (_) => check(),
-                    ),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: check,
-                        child: const Text('Unlock'),
-                      ),
-                    ),
-                    if (biometric)
-                      TextButton.icon(
-                        onPressed: _useBiometric,
-                        icon: const Icon(Icons.fingerprint),
-                        label: const Text('Use biometrics'),
-                      ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
+    ),
+  );
+
+  Widget _lockedOverlay() => Material(
+    key:const Key('app-lock-overlay'),
+    child:SafeArea(
+      child:Center(
+        child:ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Card(
+            margin: const EdgeInsets.all(24),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.lock, size: 48),
+                  Text(
+                    'Money Calendar',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: pin,
+                    autofocus: true,
+                    obscureText: true,
+                    maxLength: 6,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'PIN'),
+                    onSubmitted: (_) => check(),
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: check,
+                      child: const Text('Unlock'),
+                    ),
+                  ),
+                  if (biometric)
+                    TextButton.icon(
+                      onPressed: _useBiometric,
+                      icon: const Icon(Icons.fingerprint),
+                      label: const Text('Use biometrics'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final overlayActive=
+        _lock.privacyHidden ||
+        !authReady ||
+        authLoadError!=null ||
+        !_lock.unlocked;
+
+    Widget? overlay;
+    if(_lock.privacyHidden){
+      overlay=_privacyOverlay();
+    }else if(!authReady){
+      overlay=_loadingOverlay();
+    }else if(authLoadError!=null){
+      overlay=_authErrorOverlay();
+    }else if(!_lock.unlocked){
+      overlay=_lockedOverlay();
+    }
+
+    return Stack(
+      fit:StackFit.expand,
+      children:[
+        if(_contentStarted)
+          IgnorePointer(
+            ignoring:overlayActive,
+            child:ExcludeSemantics(
+              excluding:overlayActive,
+              child:_contentNavigator(),
+            ),
+          )
+        else
+          const SizedBox.expand(),
+        if(overlay!=null)overlay,
+      ],
     );
   }
 }

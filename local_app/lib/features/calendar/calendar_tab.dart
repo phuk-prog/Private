@@ -1998,14 +1998,6 @@ class _ForecastBalancePainter extends CustomPainter {
   }
 }
 
-class _Metric extends StatelessWidget {
-  final String label;
-  final String value;
-  const _Metric(this.label, this.value);
-  @override
-  Widget build(BuildContext context) => SizedBox(width: 150, child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label), Text(value, style: Theme.of(context).textTheme.titleLarge)]))));
-}
-
 const _paymentCategories=['Income','Housing','Utilities','Food','Transport','Insurance','Subscriptions','Savings','Debt','Health','Education','Other'];
 const _paymentIconLabels=<String,String>{
   'repeat':'General','salary':'Salary / work','home':'Home','electricity':'Electricity','wifi':'Internet / Wi-Fi',

@@ -1442,7 +1442,14 @@ class LocalDatabase {
     _audit('freeze','recurring_payment',r.id.toString()+' through '+_date(through));
   }
 
-  void insertHoliday(DateTime d, String name) { db.execute('INSERT OR REPLACE INTO bank_holidays(holiday_date,name) VALUES(?,?)', [_date(d), name]); _invalidateFinancialSnapshot(); }
+  void insertHoliday(DateTime d, String name) {
+    db.execute(
+      'INSERT INTO bank_holidays(holiday_date,name) VALUES(?,?) '
+      'ON CONFLICT(holiday_date) DO UPDATE SET name=excluded.name',
+      [_date(d),name],
+    );
+    _invalidateFinancialSnapshot();
+  }
 
   int insertDebt(String name, int originalBalanceCents, int defaultPaymentCents, {String paymentFrequency='monthly', required DateTime paymentStartDate, int? customEvery, String? customUnit}) {
     db.execute('INSERT INTO debts(name,original_balance_cents,default_payment_cents,payment_frequency,payment_start_date,custom_every,custom_unit,active) VALUES(?,?,?,?,?,?,?,1)',
@@ -1491,8 +1498,13 @@ class LocalDatabase {
   }
 
   void upsertDebtPaymentChange(int debtId, DateTime effectiveDate, int paymentCents) {
-    db.execute('INSERT OR REPLACE INTO debt_payment_changes(debt_id,effective_date,payment_cents) VALUES(?,?,?)',
-      [debtId,_date(effectiveDate),paymentCents]);
+    db.execute(
+      'INSERT INTO debt_payment_changes(debt_id,effective_date,payment_cents) '
+      'VALUES(?,?,?) '
+      'ON CONFLICT(debt_id,effective_date) DO UPDATE SET '
+      'payment_cents=excluded.payment_cents',
+      [debtId,_date(effectiveDate),paymentCents],
+    );
     _audit('update','debt_payment_change',debtId.toString());
   }
 
@@ -1502,10 +1514,19 @@ class LocalDatabase {
   }
 
   void upsertDebtBalanceAnchor(int debtId, DateTime date, int balanceCents, {String? note}) {
-    db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
-      [debtId,_date(date),balanceCents,note]);
-    db.execute("UPDATE balance_account_entries SET amount_cents=? WHERE anchor_date=? AND account_id IN (SELECT id FROM balance_accounts WHERE linked_debt_id=? AND active=1)",
-      [-balanceCents.abs(),_date(date),debtId]);
+    db.execute(
+      'INSERT INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) '
+      'VALUES(?,?,?,?) '
+      'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
+      'balance_cents=excluded.balance_cents,note=excluded.note',
+      [debtId,_date(date),balanceCents,note],
+    );
+    db.execute(
+      "UPDATE balance_account_entries SET amount_cents=? "
+      "WHERE anchor_date=? AND account_id IN "
+      "(SELECT id FROM balance_accounts WHERE linked_debt_id=? AND active=1)",
+      [-balanceCents.abs(),_date(date),debtId],
+    );
     _audit('update','debt_balance_anchor',debtId.toString());
   }
 

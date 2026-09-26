@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/engine.dart';
+import 'package:money_calendar/uk_bank_holidays.dart';
 import 'package:money_calendar/models.dart';
 
 void main() {
@@ -47,6 +48,58 @@ void main() {
     expect(ew.any((d)=>d.month==12 && (d.day==25 || d.day==28)), true);
     final ni = regionalBankHolidays(2026, 'northern_ireland');
     expect(ni.any((d)=>d.month==3 && d.day==17), true);
+  });
+
+  test('Scotland dataset excludes Easter Monday and includes 2026 World Cup holiday', () {
+    final holidays=regionalBankHolidays(2026,'scotland');
+    expect(
+      holidays.any((date)=>sameDay(date,DateTime(2026,4,3))),
+      true,
+    );
+    expect(
+      holidays.any((date)=>sameDay(date,DateTime(2026,4,6))),
+      false,
+    );
+    expect(
+      holidays.any((date)=>sameDay(date,DateTime(2026,6,15))),
+      true,
+    );
+  });
+
+  test('offline exceptions reproduce VE day and 2022 one-off holidays', () {
+    final holidays2020=regionalBankHolidays(2020,'england_wales');
+    expect(
+      holidays2020.any((date)=>sameDay(date,DateTime(2020,5,8))),
+      true,
+    );
+    expect(
+      holidays2020.any((date)=>sameDay(date,DateTime(2020,5,4))),
+      false,
+    );
+
+    final holidays2022=regionalBankHolidays(2022,'england_wales');
+    for(final expected in <DateTime>[
+      DateTime(2022,6,2),
+      DateTime(2022,6,3),
+      DateTime(2022,9,19),
+    ]){
+      expect(
+        holidays2022.any((date)=>sameDay(date,expected)),
+        true,
+        reason:'Missing offline exception $expected',
+      );
+    }
+    expect(
+      holidays2022.any((date)=>sameDay(date,DateTime(2022,5,30))),
+      false,
+    );
+  });
+
+  test('bank holiday dataset publishes its authoritative horizon', () {
+    expect(ukBankHolidayDatasetVersion,isNotEmpty);
+    expect(ukBankHolidayYearIsAuthoritative(2019),true);
+    expect(ukBankHolidayYearIsAuthoritative(2028),true);
+    expect(ukBankHolidayYearIsAuthoritative(2029),false);
   });
 
   test('holiday range keeps custom holidays alongside regional ones', () {

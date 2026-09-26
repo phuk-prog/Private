@@ -146,6 +146,11 @@ These must not change silently.
 - Schema 9 enforces live account/debt references with migration-safe SQLite guard triggers and supporting indexes, and includes the same semantic checks in migration, backup verification, restore and live integrity reporting.
 - Historical provenance references that must survive rule/operational-row deletion are intentionally not strict live foreign keys. The policy is documented in `docs/DATABASE_RELATIONAL_INTEGRITY.md`.
 
+## UK bank holidays
+- UK bank holidays are offline and versioned. Stable regional rules are corrected by the GOV.UK-validated exception dataset through published year 2028, with local custom holidays layered on top.
+- Scotland includes Good Friday but not Easter Monday; exceptional holidays such as the 2022 Jubilee/state funeral, 2023 Coronation and Scotland's 15 June 2026 World Cup holiday are explicit data.
+- Years beyond the published horizon use baseline rules but are not treated as authoritative for unknown future one-off holidays. See `docs/UK_BANK_HOLIDAY_DATASET.md`.
+
 ## Accounts, balances and debts
 - Balance checks use persistent account definitions rather than recreating account types every time.
 - Saved accounts distinguish available cash from liabilities.

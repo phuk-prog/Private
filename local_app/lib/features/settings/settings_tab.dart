@@ -167,7 +167,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(mounted)setState((){});
   }
 
-  Widget _settingsButton(IconData icon,String title,String subtitle,VoidCallback onTap,{Widget? trailing}){
+  Widget _settingsButton(IconData icon,String title,String subtitle,VoidCallback onTap,{Color? iconBackground,Widget? trailing}){
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
     final rowRadius=layout.id==0?16.0:layout.radius.clamp(3.0,28.0).toDouble();
@@ -183,7 +183,7 @@ class _SettingsTabState extends State<_SettingsTab>{
           child:Row(children:[
             Container(
               width:46,height:46,
-              decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondary.withValues(alpha:0.10),borderRadius:BorderRadius.circular(iconRadius),border:Border.all(color:colors.border)),
+              decoration:BoxDecoration(color:(iconBackground ?? Theme.of(context).colorScheme.secondary.withValues(alpha:0.10)),borderRadius:BorderRadius.circular(iconRadius),border:Border.all(color:colors.border)),
               child:Icon(icon,color:Theme.of(context).colorScheme.secondary,size:25),
             ),
             SizedBox(width:12),

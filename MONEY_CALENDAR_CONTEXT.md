@@ -153,6 +153,7 @@ These must not change silently.
 - Portable Recovery Backups use versioned crypto profile v1: sqlite3mc `chacha20`, legacy mode `0`, PBKDF2-SHA256 with `kdf_iter=64007`, plaintext header `0`, and authentication checking enabled.
 - New Recovery Backup passphrases require 15 to 256 characters without composition rules. Unversioned older backups using the former eight-character minimum remain restorable through the compatibility path.
 - The detailed compatibility contract is documented in `docs/RECOVERY_BACKUP_CRYPTO_PROFILE.md`.
+- `REQUEST_INSTALL_PACKAGES` remains release-only for the current verified local-APK installer handoff; debug builds must not contain it. Reassess/remove it whenever the update/distribution architecture changes. The decision is documented in `docs/ANDROID_UPDATE_INSTALL_PERMISSION.md`.
 
 ## Build and release checks
 Before handing over an Android APK:

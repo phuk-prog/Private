@@ -22,7 +22,7 @@ void main() {
 
   test('bank-derived balance anchors are read-only in generic balance editor', () {
     expect(
-      canEditBalanceAnchor(const BalanceAnchor(
+      canEditBalanceAnchor(BalanceAnchor(
         date:DateTime(2026,9,1),
         totalCents:10000,
         sourceType:'bank',
@@ -30,7 +30,7 @@ void main() {
       false,
     );
     expect(
-      canEditBalanceAnchor(const BalanceAnchor(
+      canEditBalanceAnchor(BalanceAnchor(
         date:DateTime(2026,9,1),
         totalCents:10000,
       )),

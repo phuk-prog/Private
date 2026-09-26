@@ -23,15 +23,6 @@ class DeletedDebtSnapshot {
   });
 }
 
-class DeletedDebtUndo {
-  final Debt debt;
-  final List<int> linkedAccountIds;
-
-  const DeletedDebtUndo({
-    required this.debt,
-    required this.linkedAccountIds,
-  });
-}
 class LocalDatabase {
   final Database db;
   final String path;
@@ -1823,7 +1814,7 @@ class LocalDatabase {
       'SELECT original_balance_cents FROM debts WHERE id=?',
       [id],
     );
-    if(current.isEmpty)return;
+    if(current.isEmpty)throw StateError('Debt no longer exists.');
     final original=debtHasFinancialHistory(id)
         ?current.single['original_balance_cents'] as int
         :d.originalBalanceCents;
@@ -1832,21 +1823,30 @@ class LocalDatabase {
       'payment_frequency=?,payment_start_date=?,custom_every=?,custom_unit=?,'
       'active=? WHERE id=?',
       [
-        d.name,original,d.defaultPaymentCents,d.paymentFrequency,
-        _date(d.paymentStartDate),d.customEvery,d.customUnit,d.active?1:0,id,
+        d.name,
+        original,
+        d.defaultPaymentCents,
+        d.paymentFrequency,
+        _date(d.paymentStartDate),
+        d.customEvery,
+        d.customUnit,
+        d.active?1:0,
+        id,
       ],
     );
     _audit('update','debt',id.toString());
-    _invalidateFinancialSnapshot();
   }
-  int insertRepayment(  int insertRepayment(
+
+  int insertRepayment(
     int debtId,
     DateTime date,
     int amountCents, {
     String status='recorded',
   }) {
     db.execute(
-      'INSERT INTO debt_repayments(debt_id,payment_date,amount_cents,status) VALUES(?,?,?,?)',
+      'INSERT INTO debt_repayments('
+      'debt_id,payment_date,amount_cents,status'
+      ') VALUES(?,?,?,?)',
       [debtId,_date(date),amountCents,status],
     );
     final id=db.lastInsertRowId;
@@ -1861,21 +1861,30 @@ class LocalDatabase {
     required String status,
   }) {
     db.execute(
-      'UPDATE debt_repayments SET payment_date=?,amount_cents=?,status=? WHERE id=?',
+      'UPDATE debt_repayments SET '
+      'payment_date=?,amount_cents=?,status=? WHERE id=?',
       [_date(date),amountCents,status,repaymentId],
     );
     _audit('update','debt_repayment',repaymentId.toString());
   }
 
   void deleteRepaymentById(int repaymentId) {
-    db.execute('DELETE FROM debt_repayments WHERE id=?',[repaymentId]);
+    db.execute(
+      'DELETE FROM debt_repayments WHERE id=?',
+      [repaymentId],
+    );
     _audit('delete','debt_repayment',repaymentId.toString());
   }
 
-  void upsertDebtPaymentChange(int debtId, DateTime effectiveDate, int paymentCents) {
+  void upsertDebtPaymentChange(
+    int debtId,
+    DateTime effectiveDate,
+    int paymentCents,
+  ) {
     db.execute(
-      'INSERT INTO debt_payment_changes(debt_id,effective_date,payment_cents) '
-      'VALUES(?,?,?) '
+      'INSERT INTO debt_payment_changes('
+      'debt_id,effective_date,payment_cents'
+      ') VALUES(?,?,?) '
       'ON CONFLICT(debt_id,effective_date) DO UPDATE SET '
       'payment_cents=excluded.payment_cents',
       [debtId,_date(effectiveDate),paymentCents],
@@ -1884,69 +1893,48 @@ class LocalDatabase {
   }
 
   void deleteDebtPaymentChange(int debtId, DateTime effectiveDate) {
-    db.execute('DELETE FROM debt_payment_changes WHERE debt_id=? AND effective_date=?',[debtId,_date(effectiveDate)]);
+    db.execute(
+      'DELETE FROM debt_payment_changes '
+      'WHERE debt_id=? AND effective_date=?',
+      [debtId,_date(effectiveDate)],
+    );
     _audit('delete','debt_payment_change',debtId.toString());
   }
 
-  void upsertDebtBalanceAnchor(int debtId, DateTime date, int balanceCents, {String? note}) {
+  void upsertDebtBalanceAnchor(
+    int debtId,
+    DateTime date,
+    int balanceCents, {
+    String? note,
+  }) {
     db.execute(
-      'INSERT INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) '
-      'VALUES(?,?,?,?) '
+      'INSERT INTO debt_balance_anchors('
+      'debt_id,anchor_date,balance_cents,note'
+      ') VALUES(?,?,?,?) '
       'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
       'balance_cents=excluded.balance_cents,note=excluded.note',
       [debtId,_date(date),balanceCents,note],
     );
     db.execute(
-      "UPDATE balance_account_entries SET amount_cents=? "
-      "WHERE anchor_date=? AND account_id IN "
-      "(SELECT id FROM balance_accounts WHERE linked_debt_id=? AND active=1)",
+      'UPDATE balance_account_entries SET amount_cents=? '
+      'WHERE anchor_date=? AND account_id IN '
+      '(SELECT id FROM balance_accounts '
+      'WHERE linked_debt_id=? AND active=1)',
       [-balanceCents.abs(),_date(date),debtId],
     );
     _audit('update','debt_balance_anchor',debtId.toString());
   }
 
   void deleteDebtBalanceAnchor(int debtId, DateTime date) {
-    db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=? AND anchor_date=?',[debtId,_date(date)]);
+    db.execute(
+      'DELETE FROM debt_balance_anchors '
+      'WHERE debt_id=? AND anchor_date=?',
+      [debtId,_date(date)],
+    );
     _audit('delete','debt_balance_anchor',debtId.toString());
   }
 
-  DeletedDebtSnapshot deleteDebtForUndo(int id) {
-    final debt=debts().firstWhere(
-      (item)=>item.id==id,
-      orElse:()=>throw StateError('Debt does not exist.'),
-    );
-    final linkedAccountIds=db
-        .select(
-          'SELECT id FROM balance_accounts WHERE linked_debt_id=? ORDER BY id',
-          [id],
-        )
-        .map((row)=>row['id'] as int)
-        .toList(growable:false);
-
-    db.execute('BEGIN IMMEDIATE');
-    try {
-      db.execute(
-        'UPDATE balance_accounts SET linked_debt_id=NULL WHERE linked_debt_id=?',
-        [id],
-      );
-      db.execute('DELETE FROM debt_repayments WHERE debt_id=?',[id]);
-      db.execute('DELETE FROM debt_payment_changes WHERE debt_id=?',[id]);
-      db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=?',[id]);
-      db.execute('DELETE FROM debts WHERE id=?',[id]);
-      db.execute('COMMIT');
-    } catch (_) {
-      db.execute('ROLLBACK');
-      rethrow;
-    }
-    _invalidateFinancialSnapshot();
-    _audit('delete','debt',id.toString());
-    return DeletedDebtSnapshot(
-      debt:debt,
-      linkedAccountIds:linkedAccountIds,
-    );
-  }
-
-  void _reviveSyncEntity(String entityType,int id) {
+  void _reviveSyncMetadata(String entityType,int id) {
     db.execute(
       '''UPDATE sync_metadata
          SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
@@ -1957,13 +1945,55 @@ class LocalDatabase {
     );
   }
 
+  DeletedDebtSnapshot deleteDebtForUndo(int id) {
+    final debt=debts().firstWhere(
+      (item)=>item.id==id,
+      orElse:()=>throw StateError('Debt does not exist.'),
+    );
+    final linkedAccountIds=db
+        .select(
+          'SELECT id FROM balance_accounts '
+          'WHERE linked_debt_id=? ORDER BY id',
+          [id],
+        )
+        .map((row)=>row['id'] as int)
+        .toList(growable:false);
+
+    db.execute('BEGIN IMMEDIATE');
+    try{
+      db.execute(
+        'UPDATE balance_accounts SET linked_debt_id=NULL '
+        'WHERE linked_debt_id=?',
+        [id],
+      );
+      db.execute('DELETE FROM debt_repayments WHERE debt_id=?',[id]);
+      db.execute('DELETE FROM debt_payment_changes WHERE debt_id=?',[id]);
+      db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=?',[id]);
+      db.execute('DELETE FROM debts WHERE id=?',[id]);
+      db.execute('COMMIT');
+    }catch(_){
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _audit('delete','debt',id.toString());
+    return DeletedDebtSnapshot(
+      debt:debt,
+      linkedAccountIds:linkedAccountIds,
+    );
+  }
+
   void restoreDeletedDebt(DeletedDebtSnapshot snapshot) {
     final debt=snapshot.debt;
     final id=debt.id;
-    if(id==null)throw ArgumentError('Deleted debt snapshot has no stable id.');
+    if(id==null){
+      throw ArgumentError('Deleted debt snapshot has no stable id.');
+    }
+    if(db.select('SELECT 1 FROM debts WHERE id=?',[id]).isNotEmpty){
+      throw StateError('Debt identity is already in use.');
+    }
 
     db.execute('BEGIN IMMEDIATE');
-    try {
+    try{
       db.execute(
         '''INSERT INTO debts(
           id,name,original_balance_cents,default_payment_cents,
@@ -1982,21 +2012,21 @@ class LocalDatabase {
         ],
       );
 
-      for(final payment in debt.repayments){
-        final paymentId=payment.id;
-        if(paymentId==null){
-          throw StateError('Deleted repayment is missing its stable identity.');
+      for(final repayment in debt.repayments){
+        final repaymentId=repayment.id;
+        if(repaymentId==null){
+          throw StateError('Deleted repayment has no stable id.');
         }
         db.execute(
           '''INSERT INTO debt_repayments(
             id,debt_id,payment_date,amount_cents,status
           ) VALUES(?,?,?,?,?)''',
           [
-            paymentId,
+            repaymentId,
             id,
-            _date(payment.date),
-            payment.amountCents,
-            payment.status,
+            _date(repayment.date),
+            repayment.amountCents,
+            repayment.status,
           ],
         );
       }
@@ -2004,185 +2034,61 @@ class LocalDatabase {
       for(final change in debt.paymentChanges){
         final changeId=change.id;
         if(changeId==null){
-          throw StateError('Deleted payment change is missing its stable identity.');
+          throw StateError('Deleted payment change has no stable id.');
         }
         db.execute(
           '''INSERT INTO debt_payment_changes(
             id,debt_id,effective_date,payment_cents
           ) VALUES(?,?,?,?)''',
-          [
-            changeId,
-            id,
-            _date(change.effectiveDate),
-            change.paymentCents,
-          ],
+          [changeId,id,_date(change.effectiveDate),change.paymentCents],
         );
       }
 
       for(final anchor in debt.balanceAnchors){
         final anchorId=anchor.id;
         if(anchorId==null){
-          throw StateError('Deleted debt balance anchor is missing its stable identity.');
+          throw StateError('Deleted debt balance anchor has no stable id.');
         }
         db.execute(
           '''INSERT INTO debt_balance_anchors(
             id,debt_id,anchor_date,balance_cents,note
           ) VALUES(?,?,?,?,?)''',
-          [
-            anchorId,
-            id,
-            _date(anchor.date),
-            anchor.balanceCents,
-            anchor.note,
-          ],
+          [anchorId,id,_date(anchor.date),anchor.balanceCents,anchor.note],
         );
       }
 
       for(final accountId in snapshot.linkedAccountIds){
         db.execute(
-          'UPDATE balance_accounts SET linked_debt_id=? WHERE id=?',
-          [id,accountId],
-        );
-      }
-
-      _reviveSyncEntity('debt',id);
-      for(final payment in debt.repayments){
-        _reviveSyncEntity('debt_repayment',payment.id!);
-      }
-      for(final change in debt.paymentChanges){
-        _reviveSyncEntity('debt_payment_change',change.id!);
-      }
-      for(final anchor in debt.balanceAnchors){
-        _reviveSyncEntity('debt_balance_anchor',anchor.id!);
-      }
-
-      db.execute('COMMIT');
-    } catch (_) {
-      db.execute('ROLLBACK');
-      rethrow;
-    }
-    _invalidateFinancialSnapshot();
-    _audit('restore','debt',id.toString());
-  }
-
-  void _reviveSyncMetadata(String entityType,int id) {
-    db.execute(
-      '''UPDATE sync_metadata
-         SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-             revision=revision+1,deleted=0
-         WHERE entity_type=? AND local_key=?''',
-      [entityType,id.toString()],
-    );
-  }
-
-  DeletedDebtUndo deleteDebtForUndo(int id) {
-    final debt=debts().firstWhere((item)=>item.id==id);
-    final linkedAccountIds=balanceAccounts(activeOnly:false)
-        .where((account)=>account.linkedDebtId==id&&account.id!=null)
-        .map((account)=>account.id!)
-        .toList(growable:false);
-
-    db.execute('BEGIN IMMEDIATE');
-    try{
-      db.execute(
-        'UPDATE balance_accounts SET linked_debt_id=NULL WHERE linked_debt_id=?',
-        [id],
-      );
-      db.execute('DELETE FROM debt_repayments WHERE debt_id=?',[id]);
-      db.execute('DELETE FROM debt_payment_changes WHERE debt_id=?',[id]);
-      db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=?',[id]);
-      db.execute('DELETE FROM debts WHERE id=?',[id]);
-      db.execute('COMMIT');
-    }catch(_){
-      db.execute('ROLLBACK');
-      rethrow;
-    }
-    _invalidateFinancialSnapshot();
-    _audit('delete','debt',id.toString());
-    return DeletedDebtUndo(debt:debt,linkedAccountIds:linkedAccountIds);
-  }
-
-  void restoreDeletedDebt(DeletedDebtUndo undo) {
-    final debt=undo.debt;
-    final id=debt.id;
-    if(id==null)throw ArgumentError('Deleted debt must have an id');
-    db.execute('BEGIN IMMEDIATE');
-    try{
-      db.execute(
-        '''INSERT INTO debts(
-          id,name,original_balance_cents,default_payment_cents,
-          payment_frequency,payment_start_date,custom_every,custom_unit,active
-        ) VALUES(?,?,?,?,?,?,?,?,?)''',
-        [
-          id,debt.name,debt.originalBalanceCents,debt.defaultPaymentCents,
-          debt.paymentFrequency,_date(debt.paymentStartDate),
-          debt.customEvery,debt.customUnit,debt.active?1:0,
-        ],
-      );
-
-      for(final repayment in debt.repayments){
-        db.execute(
-          '''INSERT INTO debt_repayments(
-            id,debt_id,payment_date,amount_cents,status
-          ) VALUES(?,?,?,?,?)''',
-          [
-            repayment.id,id,_date(repayment.date),
-            repayment.amountCents,repayment.status,
-          ],
-        );
-      }
-      for(final change in debt.paymentChanges){
-        db.execute(
-          '''INSERT INTO debt_payment_changes(
-            id,debt_id,effective_date,payment_cents
-          ) VALUES(?,?,?,?)''',
-          [change.id,id,_date(change.effectiveDate),change.paymentCents],
-        );
-      }
-      for(final anchor in debt.balanceAnchors){
-        db.execute(
-          '''INSERT INTO debt_balance_anchors(
-            id,debt_id,anchor_date,balance_cents,note
-          ) VALUES(?,?,?,?,?)''',
-          [anchor.id,id,_date(anchor.date),anchor.balanceCents,anchor.note],
-        );
-      }
-      for(final accountId in undo.linkedAccountIds){
-        db.execute(
-          'UPDATE balance_accounts SET linked_debt_id=? WHERE id=?',
+          'UPDATE balance_accounts SET linked_debt_id=? '
+          'WHERE id=? AND linked_debt_id IS NULL',
           [id,accountId],
         );
       }
 
       _reviveSyncMetadata('debt',id);
       for(final repayment in debt.repayments){
-        if(repayment.id!=null){
-          _reviveSyncMetadata('debt_repayment',repayment.id!);
-        }
+        _reviveSyncMetadata('debt_repayment',repayment.id!);
       }
       for(final change in debt.paymentChanges){
-        if(change.id!=null){
-          _reviveSyncMetadata('debt_payment_change',change.id!);
-        }
+        _reviveSyncMetadata('debt_payment_change',change.id!);
       }
       for(final anchor in debt.balanceAnchors){
-        if(anchor.id!=null){
-          _reviveSyncMetadata('debt_balance_anchor',anchor.id!);
-        }
+        _reviveSyncMetadata('debt_balance_anchor',anchor.id!);
       }
+
       db.execute('COMMIT');
     }catch(_){
       db.execute('ROLLBACK');
       rethrow;
     }
-    _invalidateFinancialSnapshot();
     _audit('restore','debt',id.toString());
   }
 
   void deleteDebt(int id) {
     deleteDebtForUndo(id);
   }
-  Set<String> _columnNames  Set<String> _columnNames(Database database,String table) =>
+
+  Set<String> _columnNames(Database database,String table) =>
       database
           .select('PRAGMA table_info("$table")')
           .map((row)=>row['name'].toString())

@@ -4,6 +4,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app/accessibility_preferences.dart';
+import 'app/balance_policies.dart';
 import 'app/calendar_policies.dart';
 import 'app/app_metadata.dart';
 import 'backup_service.dart';

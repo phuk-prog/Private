@@ -176,6 +176,7 @@ Before handing over an Android APK:
 - Keep unrelated work out of the active change and maintain a short prioritized backlog.
 - Keep `docs/MONEY_CALENDAR_APPROVED_ROADMAP.md` aligned with approved decisions; move items into current-state documentation only after implementation and verification.
 - After tool/network/stream errors, re-check remote state before retrying writes.
+- GitHub `main` protection remains an external administration blocker because the connected integration cannot administer branch protection/rulesets. Track it in `docs/EXTERNAL_ADMIN_BLOCKERS.md`; do not treat the audit as fully complete until it is configured and verified.
 
 ## Current version source
 `local_app/lib/app/app_metadata.dart` is the UI-facing version source and currently declares:

@@ -682,17 +682,23 @@ class LocalDatabase {
           ON payment_occurrences(occurrence_date);
         CREATE INDEX idx_one_off_date
           ON one_off_transactions(transaction_date);
+        CREATE INDEX idx_one_off_account_date
+          ON one_off_transactions(account_id,transaction_date);
         CREATE UNIQUE INDEX idx_bank_transaction_external
           ON one_off_transactions(account_id,external_reference)
           WHERE source_type='bank' AND external_reference IS NOT NULL;
         CREATE INDEX idx_balance_reconciliation_date
           ON balance_reconciliations(reconciliation_date);
+        CREATE INDEX idx_balance_reconciliation_account_date
+          ON balance_reconciliations(account_id,reconciliation_date);
         CREATE INDEX idx_bank_pending_account
           ON bank_pending_transactions(account_id,transaction_date);
         CREATE INDEX idx_bank_sync_connection
           ON bank_sync_batches(connection_ref,started_at);
         CREATE INDEX idx_anchor_date
           ON balance_anchors(anchor_date);
+        CREATE INDEX idx_anchor_source_account_date
+          ON balance_anchors(source_account_id,anchor_date);
         CREATE INDEX idx_account_anchor_date
           ON balance_account_entries(anchor_date);
         CREATE INDEX idx_balance_accounts_active
@@ -702,6 +708,8 @@ class LocalDatabase {
         CREATE UNIQUE INDEX idx_balance_accounts_linked_debt
           ON balance_accounts(linked_debt_id)
           WHERE linked_debt_id IS NOT NULL AND active=1;
+        CREATE INDEX idx_balance_accounts_linked_debt_all
+          ON balance_accounts(linked_debt_id);
         CREATE INDEX idx_debt_active ON debts(active);
         CREATE INDEX idx_debt_payment_date ON debt_repayments(payment_date);
         CREATE INDEX idx_debt_change_date ON debt_payment_changes(effective_date);
@@ -724,6 +732,7 @@ class LocalDatabase {
       ]) {
         _createSyncTriggers(spec.$1, spec.$2, spec.$3);
       }
+      _createReferenceGuardTriggers();
 
       db.execute('PRAGMA user_version = $currentDatabaseSchemaVersion');
       db.execute('COMMIT');
@@ -971,6 +980,139 @@ class LocalDatabase {
     for(final spec in _syncTriggerSpecs){
       _createSyncTriggers(spec.$1,spec.$2,spec.$3);
     }
+  }
+
+  static const _referenceGuardSpecs=<(String,String,String,String)>[
+    ('balance_accounts','linked_debt_id','debts','id'),
+    ('one_off_transactions','account_id','balance_accounts','id'),
+    ('balance_anchors','source_account_id','balance_accounts','id'),
+    ('balance_account_entries','account_id','balance_accounts','id'),
+    ('balance_reconciliations','account_id','balance_accounts','id'),
+    ('bank_pending_transactions','account_id','balance_accounts','id'),
+  ];
+
+  void _dropReferenceGuardTriggers() {
+    for(final spec in _referenceGuardSpecs){
+      final base='ref_'+spec.$1+'_'+spec.$2;
+      db.execute('DROP TRIGGER IF EXISTS '+base+'_insert');
+      db.execute('DROP TRIGGER IF EXISTS '+base+'_update');
+    }
+    db.execute('DROP TRIGGER IF EXISTS ref_balance_accounts_delete');
+    db.execute('DROP TRIGGER IF EXISTS ref_debts_delete');
+  }
+
+  void _createReferenceGuardTriggers() {
+    _dropReferenceGuardTriggers();
+    for(final spec in _referenceGuardSpecs){
+      final table=spec.$1;
+      final column=spec.$2;
+      final target=spec.$3;
+      final targetColumn=spec.$4;
+      final base='ref_'+table+'_'+column;
+      final message='Invalid '+table+'.'+column+' reference';
+      db.execute('''
+        CREATE TRIGGER ${base}_insert
+        BEFORE INSERT ON $table
+        WHEN NEW.$column IS NOT NULL
+          AND NOT EXISTS(
+            SELECT 1 FROM $target
+            WHERE $targetColumn=NEW.$column
+          )
+        BEGIN
+          SELECT RAISE(ABORT,'$message');
+        END
+      ''');
+      db.execute('''
+        CREATE TRIGGER ${base}_update
+        BEFORE UPDATE OF $column ON $table
+        WHEN NEW.$column IS NOT NULL
+          AND NOT EXISTS(
+            SELECT 1 FROM $target
+            WHERE $targetColumn=NEW.$column
+          )
+        BEGIN
+          SELECT RAISE(ABORT,'$message');
+        END
+      ''');
+    }
+
+    db.execute('''
+      CREATE TRIGGER ref_balance_accounts_delete
+      BEFORE DELETE ON balance_accounts
+      WHEN EXISTS(
+        SELECT 1 FROM one_off_transactions WHERE account_id=OLD.id
+      ) OR EXISTS(
+        SELECT 1 FROM balance_anchors WHERE source_account_id=OLD.id
+      ) OR EXISTS(
+        SELECT 1 FROM balance_account_entries WHERE account_id=OLD.id
+      ) OR EXISTS(
+        SELECT 1 FROM balance_reconciliations WHERE account_id=OLD.id
+      ) OR EXISTS(
+        SELECT 1 FROM bank_pending_transactions WHERE account_id=OLD.id
+      )
+      BEGIN
+        SELECT RAISE(ABORT,'Balance account is still referenced');
+      END
+    ''');
+    db.execute('''
+      CREATE TRIGGER ref_debts_delete
+      BEFORE DELETE ON debts
+      WHEN EXISTS(
+        SELECT 1 FROM balance_accounts WHERE linked_debt_id=OLD.id
+      )
+      BEGIN
+        SELECT RAISE(ABORT,'Debt is still linked to an account');
+      END
+    ''');
+  }
+
+  Map<String,int> _referenceIntegrityIssues([Database? source]) {
+    final database=source??db;
+    int count(String sql)=>
+        (database.select(sql).single['n'] as int?)??0;
+    final issues=<String,int>{
+      'balance_accounts.linked_debt_id':count(
+        'SELECT COUNT(*) AS n FROM balance_accounts a '
+        'LEFT JOIN debts d ON d.id=a.linked_debt_id '
+        'WHERE a.linked_debt_id IS NOT NULL AND d.id IS NULL',
+      ),
+      'one_off_transactions.account_id':count(
+        'SELECT COUNT(*) AS n FROM one_off_transactions t '
+        'LEFT JOIN balance_accounts a ON a.id=t.account_id '
+        'WHERE t.account_id IS NOT NULL AND a.id IS NULL',
+      ),
+      'balance_anchors.source_account_id':count(
+        'SELECT COUNT(*) AS n FROM balance_anchors b '
+        'LEFT JOIN balance_accounts a ON a.id=b.source_account_id '
+        'WHERE b.source_account_id IS NOT NULL AND a.id IS NULL',
+      ),
+      'balance_account_entries.account_id':count(
+        'SELECT COUNT(*) AS n FROM balance_account_entries e '
+        'LEFT JOIN balance_accounts a ON a.id=e.account_id '
+        'WHERE e.account_id IS NOT NULL AND a.id IS NULL',
+      ),
+      'balance_reconciliations.account_id':count(
+        'SELECT COUNT(*) AS n FROM balance_reconciliations r '
+        'LEFT JOIN balance_accounts a ON a.id=r.account_id '
+        'WHERE r.account_id IS NOT NULL AND a.id IS NULL',
+      ),
+      'bank_pending_transactions.account_id':count(
+        'SELECT COUNT(*) AS n FROM bank_pending_transactions p '
+        'LEFT JOIN balance_accounts a ON a.id=p.account_id '
+        'WHERE a.id IS NULL',
+      ),
+    };
+    issues.removeWhere((_,value)=>value==0);
+    return issues;
+  }
+
+  void _verifyReferenceSemantics([Database? source]) {
+    final issues=_referenceIntegrityIssues(source);
+    if(issues.isEmpty)return;
+    final details=issues.entries
+        .map((entry)=>entry.key+': '+entry.value.toString())
+        .join(', ');
+    throw FormatException('Database contains invalid references: '+details);
   }
 
   void _migrateV1ToV2() {
@@ -1273,6 +1415,35 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV8ToV9() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _verifyReferenceSemantics();
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_one_off_account_date '
+        'ON one_off_transactions(account_id,transaction_date)',
+      );
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_anchor_source_account_date '
+        'ON balance_anchors(source_account_id,anchor_date)',
+      );
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_balance_reconciliation_account_date '
+        'ON balance_reconciliations(account_id,reconciliation_date)',
+      );
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_balance_accounts_linked_debt_all '
+        'ON balance_accounts(linked_debt_id)',
+      );
+      _createReferenceGuardTriggers();
+      db.execute('PRAGMA user_version = 9');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -1304,6 +1475,10 @@ class LocalDatabase {
         case 7:
           _migrateV7ToV8();
           version = 8;
+          break;
+        case 8:
+          _migrateV8ToV9();
+          version = 9;
           break;
         default:
           throw StateError(
@@ -1697,11 +1872,16 @@ class LocalDatabase {
       for(final key in row.keys){messages.add('${row[key]}');}
     }
     final foreign=db.select('PRAGMA foreign_key_check');
+    final references=_referenceIntegrityIssues();
     final sqliteOk=messages.length==1&&messages.first.toLowerCase()=='ok';
-    if(sqliteOk&&foreign.isEmpty)return 'ok';
+    if(sqliteOk&&foreign.isEmpty&&references.isEmpty)return 'ok';
     final details=<String>[];
     if(!sqliteOk)details.add('SQLite: ${messages.join('; ')}');
     if(foreign.isNotEmpty)details.add('Foreign-key issues: ${foreign.length}');
+    if(references.isNotEmpty){
+      final count=references.values.fold<int>(0,(sum,value)=>sum+value);
+      details.add('Reference issues: $count');
+    }
     return details.join(' • ');
   }
   DateTime? get lastSyncAt { final v=db.select('SELECT last_sync_at FROM settings WHERE id=1').first['last_sync_at'] as String?; return v==null?null:DateTime.tryParse(v); }
@@ -1709,19 +1889,19 @@ class LocalDatabase {
   void setLastSync(DateTime value,String device){db.execute('UPDATE settings SET last_sync_at=?,last_sync_device=? WHERE id=1',[value.toIso8601String(),device]);_audit('update','sync',device);}
 
   void _clearFinancialDataRows() {
-    db.execute('DELETE FROM debt_repayments');
-    db.execute('DELETE FROM debt_payment_changes');
-    db.execute('DELETE FROM debt_balance_anchors');
-    db.execute('DELETE FROM debts');
     db.execute('DELETE FROM payment_occurrences');
     db.execute('DELETE FROM bank_pending_transactions');
     db.execute('DELETE FROM bank_sync_batches');
     db.execute('DELETE FROM bank_connection_states');
     db.execute('DELETE FROM balance_reconciliations');
     db.execute('DELETE FROM balance_account_entries');
-    db.execute('DELETE FROM balance_accounts');
     db.execute('DELETE FROM balance_anchors');
     db.execute('DELETE FROM one_off_transactions');
+    db.execute('DELETE FROM balance_accounts');
+    db.execute('DELETE FROM debt_repayments');
+    db.execute('DELETE FROM debt_payment_changes');
+    db.execute('DELETE FROM debt_balance_anchors');
+    db.execute('DELETE FROM debts');
     db.execute('DELETE FROM recurring_payments');
     db.execute('DELETE FROM bank_holidays');
     db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
@@ -3080,6 +3260,7 @@ class LocalDatabase {
       _validateRestoreSource(restoreDb,version);
 
       _dropAllSyncTriggers();
+      _dropReferenceGuardTriggers();
       db.execute('BEGIN');
       try {
         db.execute('DELETE FROM debt_repayments');
@@ -3207,12 +3388,14 @@ class LocalDatabase {
             );
           }
         }
+        _verifyReferenceSemantics();
         db.execute('COMMIT');
       } catch (_) {
         db.execute('ROLLBACK');
         rethrow;
       } finally {
         _recreateAllSyncTriggers();
+        _createReferenceGuardTriggers();
       }
     } finally {
       restoreDb.close();
@@ -3412,6 +3595,7 @@ class LocalDatabase {
           'Backup contains $orphanAccountEntries orphaned balance entry record(s).',
         );
       }
+      _verifyReferenceSemantics(source);
     } finally {
       source.close();
     }

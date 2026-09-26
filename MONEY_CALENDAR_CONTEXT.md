@@ -118,6 +118,10 @@ These must not change silently.
 - Working-day rule is configurable.
 - Historical/preserved occurrences must not be silently rewritten by later schedule edits.
 
+## Database relational integrity
+- Schema 9 enforces live account/debt references with migration-safe SQLite guard triggers and supporting indexes, and includes the same semantic checks in migration, backup verification, restore and live integrity reporting.
+- Historical provenance references that must survive rule/operational-row deletion are intentionally not strict live foreign keys. The policy is documented in `docs/DATABASE_RELATIONAL_INTEGRITY.md`.
+
 ## Accounts, balances and debts
 - Balance checks use persistent account definitions rather than recreating account types every time.
 - Saved accounts distinguish available cash from liabilities.
@@ -185,7 +189,7 @@ Before handing over an Android APK:
 const String appDisplayVersion = '0.05';
 const int androidBuildCode = 5;
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';
-const int currentDatabaseSchemaVersion = 8;
+const int currentDatabaseSchemaVersion = 9;
 ```
 
 Future visible release numbering should remain the simple sequence requested by the user: **0.01 → 0.02 → 0.03 → 0.04 → 0.05 → 0.06 ...**, with the Android build code incrementing alongside it.

@@ -8,10 +8,15 @@ import 'package:money_calendar/database.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-void _dropSyncTriggersForSchemaFixture(Database db,String table) {
-  db.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
-  db.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
-  db.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
+void _dropTriggersForSchemaFixture(Database db,String table) {
+  final names=db.select(
+    "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name=?",
+    [table],
+  ).map((row)=>row['name'].toString()).toList();
+  for(final name in names){
+    final escaped=name.replaceAll('"','""');
+    db.execute('DROP TRIGGER IF EXISTS "'+escaped+'"');
+  }
 }
 
 void main() {
@@ -1058,7 +1063,7 @@ void main() {
 
     final raw=sqlite3.open(sourcePath);
     void dropColumnIfExists(String table,String column){
-      _dropSyncTriggersForSchemaFixture(raw,table);
+      _dropTriggersForSchemaFixture(raw,table);
       final columns=raw.select('PRAGMA table_info($table)')
           .map((r)=>r['name'].toString())
           .toSet();
@@ -1135,7 +1140,7 @@ void main() {
 
     final raw=sqlite3.open(path);
     void dropColumnIfExists(String table,String column){
-      _dropSyncTriggersForSchemaFixture(raw,table);
+      _dropTriggersForSchemaFixture(raw,table);
       final columns=raw.select('PRAGMA table_info($table)')
           .map((r)=>r['name'].toString())
           .toSet();
@@ -1194,7 +1199,7 @@ void main() {
 
     final raw=sqlite3.open(path);
     void dropColumnIfExists(String table,String column){
-      _dropSyncTriggersForSchemaFixture(raw,table);
+      _dropTriggersForSchemaFixture(raw,table);
       final columns=raw.select('PRAGMA table_info($table)')
           .map((r)=>r['name'].toString())
           .toSet();
@@ -1234,7 +1239,7 @@ void main() {
     raw.execute('ALTER TABLE balance_anchors DROP COLUMN source_type');
     raw.execute('ALTER TABLE balance_anchors DROP COLUMN correction_cents');
     raw.execute('ALTER TABLE balance_anchors DROP COLUMN source_account_id');
-    _dropSyncTriggersForSchemaFixture(raw,'balance_accounts');
+    _dropTriggersForSchemaFixture(raw,'balance_accounts');
     raw.execute('ALTER TABLE balance_accounts DROP COLUMN source_type');
     raw.execute('ALTER TABLE balance_accounts DROP COLUMN provider_key');
     raw.execute('ALTER TABLE balance_accounts DROP COLUMN provider_account_ref');
@@ -1333,7 +1338,7 @@ void main() {
     source.close();
 
     final raw=sqlite3.open(sourcePath);
-    _dropSyncTriggersForSchemaFixture(raw,'one_off_transactions');
+    _dropTriggersForSchemaFixture(raw,'one_off_transactions');
     raw.execute('ALTER TABLE one_off_transactions DROP COLUMN provider_status');
     expect(raw.select('PRAGMA user_version').single['user_version'],currentDatabaseSchemaVersion);
     raw.close();
@@ -2112,6 +2117,132 @@ void main() {
     expect(store.anchors(),hasLength(1));
     expect(store.anchors().single.date,originalDate);
     expect(store.anchors().single.totalCents,123400);
+  });
+
+
+  test('critical account and debt references reject orphan writes', () {
+    expect(
+      ()=>store.db.execute(
+        "INSERT INTO balance_accounts("
+        "name,account_type,account_kind,linked_debt_id"
+        ") VALUES('Broken','current','cash',999999)",
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+
+    final accountId=store.insertBalanceAccount(const FinanceAccount(
+      name:'Current',
+      accountType:'current',
+      accountKind:'cash',
+    ));
+
+    expect(
+      ()=>store.db.execute(
+        "INSERT INTO one_off_transactions("
+        "transaction_date,name,amount_cents,direction,account_id"
+        ") VALUES('2026-09-26','Broken',100,'in',999999)",
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+    expect(
+      ()=>store.db.execute(
+        "INSERT INTO balance_account_entries("
+        "account_id,anchor_date,account_type,account_name,account_kind,"
+        "amount_cents"
+        ") VALUES(999999,'2026-09-26','current','Broken','cash',100)",
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+
+    store.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,26),
+      name:'Valid',
+      amountCents:100,
+      direction:'in',
+      accountId:accountId,
+    ));
+    expect(
+      ()=>store.db.execute(
+        'DELETE FROM balance_accounts WHERE id=?',
+        [accountId],
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+
+    final debtId=store.insertDebt(
+      'Card',
+      50000,
+      5000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    store.insertBalanceAccount(FinanceAccount(
+      name:'Card',
+      accountType:'credit_card',
+      accountKind:'liability',
+      linkedDebtId:debtId,
+    ));
+    expect(
+      ()=>store.db.execute('DELETE FROM debts WHERE id=?',[debtId]),
+      throwsA(isA<SqliteException>()),
+    );
+  });
+
+  test('integrity check reports semantic reference corruption', () {
+    _dropTriggersForSchemaFixture(store.db,'one_off_transactions');
+    store.db.execute(
+      "INSERT INTO one_off_transactions("
+      "transaction_date,name,amount_cents,direction,account_id"
+      ") VALUES('2026-09-26','Orphan',100,'in',999999)",
+    );
+
+    expect(store.verifyIntegrity(),contains('Reference issues: 1'));
+  });
+
+  test('schema 8 migrates reference guards and supporting indexes', () async {
+    final path=store.path;
+    store.close();
+
+    final raw=sqlite3.open(path);
+    for(final table in const <String>[
+      'balance_accounts',
+      'one_off_transactions',
+      'balance_anchors',
+      'balance_account_entries',
+      'balance_reconciliations',
+      'bank_pending_transactions',
+      'debts',
+    ]){
+      _dropTriggersForSchemaFixture(raw,table);
+    }
+    raw.execute('DROP INDEX IF EXISTS idx_one_off_account_date');
+    raw.execute('DROP INDEX IF EXISTS idx_anchor_source_account_date');
+    raw.execute(
+      'DROP INDEX IF EXISTS idx_balance_reconciliation_account_date',
+    );
+    raw.execute('DROP INDEX IF EXISTS idx_balance_accounts_linked_debt_all');
+    raw.execute('PRAGMA user_version = 8');
+    raw.close();
+
+    store=await LocalDatabase.openAtPath(path);
+    expect(store.schemaVersion,currentDatabaseSchemaVersion);
+
+    final triggerNames=store.db.select(
+      "SELECT name FROM sqlite_master WHERE type='trigger' "
+      "AND name LIKE 'ref_%'",
+    ).map((row)=>row['name'].toString()).toSet();
+    expect(triggerNames,contains('ref_balance_accounts_linked_debt_id_insert'));
+    expect(triggerNames,contains('ref_balance_accounts_delete'));
+    expect(triggerNames,contains('ref_debts_delete'));
+
+    final indexNames=store.db.select(
+      "SELECT name FROM sqlite_master WHERE type='index'",
+    ).map((row)=>row['name'].toString()).toSet();
+    expect(indexNames,contains('idx_one_off_account_date'));
+    expect(indexNames,contains('idx_anchor_source_account_date'));
+    expect(
+      indexNames,
+      contains('idx_balance_reconciliation_account_date'),
+    );
   });
 
 }

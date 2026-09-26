@@ -91,16 +91,32 @@ class _DebtsTabState extends State<_DebtsTab>{
       ]
     ));
     if(ok==true){
-      widget.store.deleteDebt(d.id!);widget.onChanged();if(editingId==d.id)reset();setState((){});
+      final historyId=widget.store.deleteDebtReversibly(d.id!);
+      widget.onChanged();
+      if(editingId==d.id)reset();
+      if(mounted)setState((){});
+      if(!mounted)return;
       final messenger=ScaffoldMessenger.of(context);
       messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(content:const Text('Debt deleted'),action:SnackBarAction(label:'Undo',onPressed:(){
-        final newId=widget.store.insertDebt(d.name,d.originalBalanceCents,d.defaultPaymentCents,paymentFrequency:d.paymentFrequency,paymentStartDate:d.paymentStartDate,customEvery:d.customEvery,customUnit:d.customUnit);
-        for(final p in d.repayments)widget.store.insertRepayment(newId,p.date,p.amountCents,status:p.status);
-        for(final c in d.paymentChanges)widget.store.upsertDebtPaymentChange(newId,c.effectiveDate,c.paymentCents);
-        for(final a in d.balanceAnchors)widget.store.upsertDebtBalanceAnchor(newId,a.date,a.balanceCents,note:a.note);
-        widget.onChanged();if(mounted)setState((){});
-      })));
+      messenger.showSnackBar(SnackBar(
+        content:const Text('Debt deleted'),
+        action:SnackBarAction(label:'Undo',onPressed:(){
+          try{
+            final restored=widget.store.undoHistoryAction(historyId);
+            if(!restored)return;
+            widget.onChanged();
+            if(mounted)setState((){});
+          }catch(_){
+            if(mounted){
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content:Text(
+                  'Undo is no longer safe because related debt data changed.',
+                )),
+              );
+            }
+          }
+        }),
+      ));
     }
   }
 

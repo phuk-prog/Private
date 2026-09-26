@@ -59,6 +59,10 @@ DatabaseKeyResolution resolveDatabaseHexKey({
   return DatabaseKeyResolution(key:generated,shouldPersist:true);
 }
 
+bool securityChangeRequiresReauthentication({
+  required bool pinEnabled,
+}) => pinEnabled;
+
 class SecureAuth {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static final LocalAuthentication _auth = LocalAuthentication();
@@ -83,6 +87,17 @@ class SecureAuth {
     if(hash==null||salt==null||hash.isEmpty||salt.isEmpty)return null;
     final algorithm=await _storage.read(key:_algorithmKey);
     return {'hash':hash,'salt':salt,'algorithm':algorithm??'sha256-v0'};
+  }
+
+  static Future<bool> verifyCurrentPin(String pin) async {
+    final verifier=await readVerifier();
+    if(verifier==null)return false;
+    return PinSecurity.verify(
+      pin,
+      verifier['salt']!,
+      verifier['hash']!,
+      algorithm:verifier['algorithm']??PinSecurity.legacyAlgorithm,
+    );
   }
 
   static Future<SecureVerifierResolution> ensureVerifierForDatabase(

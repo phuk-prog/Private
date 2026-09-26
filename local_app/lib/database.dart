@@ -1057,29 +1057,48 @@ class LocalDatabase {
   String? get lastSyncDevice => db.select('SELECT last_sync_device FROM settings WHERE id=1').first['last_sync_device'] as String?;
   void setLastSync(DateTime value,String device){db.execute('UPDATE settings SET last_sync_at=?,last_sync_device=? WHERE id=1',[value.toIso8601String(),device]);_audit('update','sync',device);}
 
+  void _clearFinancialDataRows() {
+    db.execute('DELETE FROM debt_repayments');
+    db.execute('DELETE FROM debt_payment_changes');
+    db.execute('DELETE FROM debt_balance_anchors');
+    db.execute('DELETE FROM debts');
+    db.execute('DELETE FROM payment_occurrences');
+    db.execute('DELETE FROM bank_pending_transactions');
+    db.execute('DELETE FROM bank_sync_batches');
+    db.execute('DELETE FROM bank_connection_states');
+    db.execute('DELETE FROM balance_reconciliations');
+    db.execute('DELETE FROM balance_account_entries');
+    db.execute('DELETE FROM balance_accounts');
+    db.execute('DELETE FROM balance_anchors');
+    db.execute('DELETE FROM one_off_transactions');
+    db.execute('DELETE FROM recurring_payments');
+    db.execute('DELETE FROM bank_holidays');
+    db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
+  }
+
   void clearFinancialData() {
-    db.execute('BEGIN');
+    db.execute('BEGIN IMMEDIATE');
     try {
-      db.execute('DELETE FROM debt_repayments');
-      db.execute('DELETE FROM debt_payment_changes');
-      db.execute('DELETE FROM debt_balance_anchors');
-      db.execute('DELETE FROM debts');
-      db.execute('DELETE FROM payment_occurrences');
-      db.execute('DELETE FROM bank_pending_transactions');
-      db.execute('DELETE FROM bank_sync_batches');
-      db.execute('DELETE FROM bank_connection_states');
-      db.execute('DELETE FROM balance_reconciliations');
-      db.execute('DELETE FROM balance_account_entries');
-      db.execute('DELETE FROM balance_accounts');
-      db.execute('DELETE FROM balance_anchors');
-      db.execute('DELETE FROM one_off_transactions');
-      db.execute('DELETE FROM recurring_payments');
-      db.execute('DELETE FROM bank_holidays');
-      db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
+      _clearFinancialDataRows();
       db.execute('COMMIT');
       _invalidateFinancialSnapshot();
     } catch (_) {
       db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  T replaceFinancialDataAtomically<T>(T Function() writer) {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _clearFinancialDataRows();
+      final result=writer();
+      db.execute('COMMIT');
+      refreshFinancialSnapshot();
+      return result;
+    } catch (_) {
+      db.execute('ROLLBACK');
+      refreshFinancialSnapshot();
       rethrow;
     }
   }

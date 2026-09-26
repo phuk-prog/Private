@@ -408,7 +408,18 @@ List<MoneyEvent> generateEvents({
   }
   for (final occurrence in paymentOccurrences) {
     if (!occurrence.date.isBefore(day(start)) && !occurrence.date.isAfter(day(end))) {
-      out.add(MoneyEvent(day(occurrence.date), occurrence.name, occurrence.amountCents, 'actual_recurring',sourceId:occurrence.recurringPaymentId,category:occurrence.category,iconKey:occurrence.iconKey));
+      final matchKey =
+          '${occurrence.recurringPaymentId}|${_key(occurrence.date)}';
+      if(matchedRecurringKeys.contains(matchKey))continue;
+      out.add(MoneyEvent(
+        day(occurrence.date),
+        occurrence.name,
+        occurrence.amountCents,
+        'actual_recurring',
+        sourceId:occurrence.recurringPaymentId,
+        category:occurrence.category,
+        iconKey:occurrence.iconKey,
+      ));
     }
   }
   out.addAll(debtRepaymentEvents(debts, start, end));
@@ -477,6 +488,9 @@ List<MoneyEvent> activityEvents({
   for(final occurrence in paymentOccurrences){
     if(occurrence.date.isAfter(cutoff))continue;
     if(!occurrence.date.isBefore(from)&&!occurrence.date.isAfter(through)){
+      final matchKey =
+          '${occurrence.recurringPaymentId}|${_key(occurrence.date)}';
+      if(matchedRecurringKeys.contains(matchKey))continue;
       out.add(MoneyEvent(
         day(occurrence.date),
         occurrence.name,

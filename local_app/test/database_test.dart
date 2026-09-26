@@ -859,7 +859,7 @@ void main() {
 
   test('debt future changes and balance corrections persist', () {
     final id=store.insertDebt('Card',150000,20000,paymentStartDate:DateTime(2026,10,1));
-    store.upsertRepayment(id,DateTime(2026,9,20),30000,status:'recorded');
+    store.insertRepayment(id,DateTime(2026,9,20),30000,status:'recorded');
     store.upsertDebtPaymentChange(id,DateTime(2026,11,1),25000);
     store.upsertDebtBalanceAnchor(id,DateTime(2026,9,21),118000,note:'Statement balance');
 
@@ -872,7 +872,7 @@ void main() {
 
   test('deleting debt removes recorded payments changes and balance corrections', () {
     final id=store.insertDebt('Card',150000,20000,paymentStartDate:DateTime(2026,10,1));
-    store.upsertRepayment(id,DateTime(2026,9,20),30000,status:'extra');
+    store.insertRepayment(id,DateTime(2026,9,20),30000,status:'extra');
     store.upsertDebtPaymentChange(id,DateTime(2026,11,1),25000);
     store.upsertDebtBalanceAnchor(id,DateTime(2026,9,21),118000);
     store.deleteDebt(id);

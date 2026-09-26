@@ -423,6 +423,29 @@ class BankSyncBatch {
   });
 }
 
+class HistoryAction {
+  final int id;
+  final DateTime createdAt;
+  final String actionType;
+  final String entityType;
+  final String label;
+  final bool reversible;
+  final DateTime? undoneAt;
+
+  const HistoryAction({
+    required this.id,
+    required this.createdAt,
+    required this.actionType,
+    required this.entityType,
+    required this.label,
+    required this.reversible,
+    this.undoneAt,
+  });
+
+  bool get canUndo => reversible && undoneAt == null;
+  bool get wasUndone => undoneAt != null;
+}
+
 class DebtRepayment {
   final int? id;
   final DateTime date;

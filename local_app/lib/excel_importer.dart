@@ -66,37 +66,40 @@ class PreparedExcelImport {
       );
 
   ImportSummary apply(LocalDatabase store) {
-    store.clearFinancialData();
+    final result=store.runAtomicFinancialReplacement<ImportSummary>((){
+      store.clearFinancialData();
 
-    for (final payment in recurring) {
-      store.addRecurring(payment);
-    }
-    for (final holiday in holidays) {
-      store.insertHoliday(holiday.date, holiday.name);
-    }
-    for (final anchor in anchors) {
-      store.addAnchor(anchor);
-    }
-    for (final debt in debts) {
-      final debtId = store.insertDebt(
-        debt.name,
-        debt.originalBalanceCents,
-        debt.defaultPaymentCents,
-        paymentStartDate: debt.paymentStartDate,
-      );
-      for (final repayment in debt.repayments) {
-        store.insertRepayment(
-          debtId,
-          repayment.date,
-          repayment.amountCents,
-          status: repayment.status,
-        );
+      for (final payment in recurring) {
+        store.addRecurring(payment);
       }
-    }
+      for (final holiday in holidays) {
+        store.insertHoliday(holiday.date, holiday.name);
+      }
+      for (final anchor in anchors) {
+        store.addAnchor(anchor);
+      }
+      for (final debt in debts) {
+        final debtId = store.insertDebt(
+          debt.name,
+          debt.originalBalanceCents,
+          debt.defaultPaymentCents,
+          paymentStartDate: debt.paymentStartDate,
+        );
+        for (final repayment in debt.repayments) {
+          store.insertRepayment(
+            debtId,
+            repayment.date,
+            repayment.amountCents,
+            status: repayment.status,
+          );
+        }
+      }
 
-    store.setImportedExcel();
+      store.setImportedExcel();
+      return summary;
+    });
     store.refreshFinancialSnapshot();
-    return summary;
+    return result;
   }
 }
 

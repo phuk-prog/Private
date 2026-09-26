@@ -126,6 +126,12 @@ void main(){
   });
 
 
+  test('security changes require current authentication when PIN is enabled', () {
+    expect(securityChangeRequiresReauthentication(pinEnabled:true),true);
+    expect(securityChangeRequiresReauthentication(pinEnabled:false),false);
+  });
+
+
   test('database without PIN needs no verifier', ()async{
     final result=await SecureAuth.ensureVerifierForDatabase(store);
     expect(result.verifier,isNull);

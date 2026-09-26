@@ -123,20 +123,52 @@ class _RecurringTabState extends State<_RecurringTab> {
 
   Future<void> remove(RecurringPayment r) async {
     if(r.id==null)return;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:Text('Delete ${r.name}?'),
+        content:const Text(
+          'Past occurrences are preserved in history. The future recurring '
+          'schedule will be removed. You can undo this deletion from History & Undo.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if(ok!=true)return;
+
     freezeHistory(r);
-    widget.store.deleteRecurring(r.id!);
-    widget.onChanged(); setState((){});
+    final historyId=widget.store.deleteRecurringReversibly(r.id!);
+    widget.onChanged();
+    if(mounted)setState((){});
+    if(!mounted)return;
     final messenger=ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(
       content:const Text('Recurring payment deleted'),
       action:SnackBarAction(label:'Undo',onPressed:(){
-        widget.store.addRecurring(RecurringPayment(
-          name:r.name,amountCents:r.amountCents,direction:r.direction,category:r.category,iconKey:r.iconKey,
-          frequency:r.frequency,dueDay:r.dueDay,startDate:DateTime.now(),
-          endDate:r.endDate,workingDayRule:r.workingDayRule,customEvery:r.customEvery,customUnit:r.customUnit,active:r.active,
-        ));
-        widget.onChanged();if(mounted)setState((){});
+        try{
+          final restored=widget.store.undoHistoryAction(historyId);
+          if(!restored)return;
+          widget.onChanged();
+          if(mounted)setState((){});
+        }catch(_){
+          if(mounted){
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content:Text(
+                'Undo is no longer safe because related history changed.',
+              )),
+            );
+          }
+        }
       }),
     ));
   }

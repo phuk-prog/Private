@@ -1168,9 +1168,31 @@ class LocalDatabase {
   List<Debt> debts() => financialSnapshot.debts;
 
   void addAnchor(BalanceAnchor a) {
-    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id,effective_at,source_sync_batch_id) VALUES(?,?,?,?,?,?,?,?)',
-      [_date(a.date),a.totalCents,a.note,a.sourceType,a.correctionCents,a.sourceAccountId,_timestamp(a.effectiveAt),a.sourceSyncBatchId]);
-    _audit('insert', 'balance_anchor', _date(a.date));
+    db.execute(
+      'INSERT INTO balance_anchors('
+      'anchor_date,total_cents,note,source_type,correction_cents,'
+      'source_account_id,effective_at,source_sync_batch_id'
+      ') VALUES(?,?,?,?,?,?,?,?) '
+      'ON CONFLICT(anchor_date) DO UPDATE SET '
+      'total_cents=excluded.total_cents,'
+      'note=excluded.note,'
+      'source_type=excluded.source_type,'
+      'correction_cents=excluded.correction_cents,'
+      'source_account_id=excluded.source_account_id,'
+      'effective_at=excluded.effective_at,'
+      'source_sync_batch_id=excluded.source_sync_batch_id',
+      [
+        _date(a.date),
+        a.totalCents,
+        a.note,
+        a.sourceType,
+        a.correctionCents,
+        a.sourceAccountId,
+        _timestamp(a.effectiveAt),
+        a.sourceSyncBatchId,
+      ],
+    );
+    _audit('update','balance_anchor',_date(a.date));
   }
 
   void _deleteBalanceCheckRows(DateTime date) {
@@ -1186,8 +1208,30 @@ class LocalDatabase {
       for(final a in balanceAccounts(activeOnly:false))
         if(a.id!=null)a.id!:a
     };
-    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id,effective_at,source_sync_batch_id) VALUES(?,?,?,?,?,?,?,?)',
-      [_date(date),availableCash,sourceType=='bank'?'Bank balance correction':'Available cash balance',sourceType,correctionCents,sourceAccountId,_timestamp(effectiveAt),sourceSyncBatchId]);
+    db.execute(
+      'INSERT INTO balance_anchors('
+      'anchor_date,total_cents,note,source_type,correction_cents,'
+      'source_account_id,effective_at,source_sync_batch_id'
+      ') VALUES(?,?,?,?,?,?,?,?) '
+      'ON CONFLICT(anchor_date) DO UPDATE SET '
+      'total_cents=excluded.total_cents,'
+      'note=excluded.note,'
+      'source_type=excluded.source_type,'
+      'correction_cents=excluded.correction_cents,'
+      'source_account_id=excluded.source_account_id,'
+      'effective_at=excluded.effective_at,'
+      'source_sync_batch_id=excluded.source_sync_batch_id',
+      [
+        _date(date),
+        availableCash,
+        sourceType=='bank'?'Bank balance correction':'Available cash balance',
+        sourceType,
+        correctionCents,
+        sourceAccountId,
+        _timestamp(effectiveAt),
+        sourceSyncBatchId,
+      ],
+    );
     db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
     db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
     for(final e in entries) {
@@ -1197,8 +1241,19 @@ class LocalDatabase {
         [e.accountId,_date(date),e.accountType,e.accountName,e.accountKind,e.amountCents,entrySourceType,entrySyncBatchId]);
       final account=e.accountId==null?null:accountMap[e.accountId!];
       if(account?.isLiability==true&&account?.linkedDebtId!=null){
-        db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
-          [account!.linkedDebtId,_date(date),e.amountCents.abs(),'Linked account balance check']);
+        db.execute(
+          'INSERT INTO debt_balance_anchors('
+          'debt_id,anchor_date,balance_cents,note'
+          ') VALUES(?,?,?,?) '
+          'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
+          'balance_cents=excluded.balance_cents,note=excluded.note',
+          [
+            account!.linkedDebtId,
+            _date(date),
+            e.amountCents.abs(),
+            'Linked account balance check',
+          ],
+        );
       }
     }
   }

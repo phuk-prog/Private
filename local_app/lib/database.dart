@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'app/app_metadata.dart';
+import 'backup_crypto.dart';
 import 'data/financial_snapshot.dart';
 import 'models.dart';
 
@@ -287,7 +288,8 @@ class LocalDatabase {
     required String passphrase,
     required String encryptionHexKey,
   }) async {
-    if(passphrase.length<8){
+    if(passphrase.runes.length<
+        RecoveryBackupCrypto.minimumLegacyRestorePassphraseLength){
       throw const FormatException(
         'Recovery Backup passphrase must be at least 8 characters.',
       );
@@ -3241,8 +3243,22 @@ class LocalDatabase {
     if(passphrase!=null&&passphrase.isNotEmpty){
       try{
         source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
-        final escaped=passphrase.replaceAll("'","''");
-        source.execute("PRAGMA key='$escaped'");
+        RecoveryBackupCrypto.applyProfileAndKey(source,passphrase);
+        source.select('SELECT count(*) AS n FROM sqlite_master');
+        return source;
+      }catch(_){
+        try{source?.close();}catch(_){}
+        source=null;
+      }
+
+      // Backward compatibility for Recovery Backups created before the
+      // encryption profile was explicitly versioned.
+      try{
+        source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+        RecoveryBackupCrypto.applyUnversionedCompatibilityKey(
+          source,
+          passphrase,
+        );
         source.select('SELECT count(*) AS n FROM sqlite_master');
         return source;
       }catch(_){
@@ -3326,6 +3342,33 @@ class LocalDatabase {
         throw FormatException(
           'Backup is missing required table(s): ${missing.join(', ')}',
         );
+      }
+
+      if(passphrase!=null){
+        if(!tables.contains('money_calendar_backup_manifest')){
+          throw const FormatException(
+            'New Recovery Backup is missing its crypto profile manifest.',
+          );
+        }
+        final rows=source.select(
+          'SELECT backup_type,crypto_profile_version,cipher,kdf_iter '
+          'FROM money_calendar_backup_manifest WHERE id=1',
+        );
+        if(rows.length!=1){
+          throw const FormatException(
+            'Recovery Backup crypto profile manifest is incomplete.',
+          );
+        }
+        final row=rows.single;
+        if(row['backup_type']!='recovery'||
+            row['crypto_profile_version']!=
+                RecoveryBackupCrypto.profileVersion||
+            row['cipher']!=RecoveryBackupCrypto.cipher||
+            row['kdf_iter']!=RecoveryBackupCrypto.kdfIterations){
+          throw const FormatException(
+            'Recovery Backup crypto profile is unsupported.',
+          );
+        }
       }
 
       final settingsRows=source
@@ -3458,13 +3501,16 @@ class LocalDatabase {
   }
 
   Future<void> exportPortableCopy(String targetPath,String passphrase) async {
-    if(passphrase.length<8)throw const FormatException('Recovery Backup passphrase must be at least 8 characters.');
+    if(!RecoveryBackupCrypto.isValidNewPassphrase(passphrase)){
+      throw const FormatException(
+        'New Recovery Backup passphrases must be 15 to 256 characters.',
+      );
+    }
     final target=File(targetPath);
     if(await target.exists())await target.delete();
     final out=sqlite3.open(targetPath);
     try{
-      final escaped=passphrase.replaceAll("'","''");
-      out.execute("PRAGMA key='$escaped'");
+      RecoveryBackupCrypto.applyProfileAndKey(out,passphrase);
       await db.backup(out).drain();
       out.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL,pin_enabled=0 WHERE id=1');
 
@@ -3478,6 +3524,27 @@ class LocalDatabase {
         "UPDATE balance_accounts "
         "SET source_type='manual',connection_ref=NULL "
         "WHERE source_type='connected' OR connection_ref IS NOT NULL",
+      );
+
+      out.execute('''
+        CREATE TABLE money_calendar_backup_manifest (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          backup_type TEXT NOT NULL,
+          crypto_profile_version INTEGER NOT NULL,
+          cipher TEXT NOT NULL,
+          kdf_iter INTEGER NOT NULL
+        )
+      ''');
+      out.execute(
+        'INSERT INTO money_calendar_backup_manifest('
+        'id,backup_type,crypto_profile_version,cipher,kdf_iter'
+        ') VALUES(1,?,?,?,?)',
+        [
+          'recovery',
+          RecoveryBackupCrypto.profileVersion,
+          RecoveryBackupCrypto.cipher,
+          RecoveryBackupCrypto.kdfIterations,
+        ],
       );
 
       out.select('SELECT count(*) AS n FROM sqlite_master');

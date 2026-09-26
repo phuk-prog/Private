@@ -15,7 +15,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       title:Text(confirm?'Protect Recovery Backup':'Recovery Backup passphrase'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         Text(confirm
-          ? 'Use a passphrase of at least 8 characters. You will need the same passphrase on the reinstall or another device.'
+          ? 'Use a passphrase of at least 15 characters. Longer memorable passphrases are encouraged. You will need the same passphrase on the reinstall or another device.'
           : 'Enter the passphrase used when this transfer file was created.'),
         const SizedBox(height:12),
         TextField(controller:a,obscureText:true,decoration:const InputDecoration(labelText:'Passphrase')),
@@ -25,8 +25,13 @@ class _SettingsTabState extends State<_SettingsTab>{
         TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
         FilledButton(onPressed:(){
           final value=a.text;
-          if(value.length<8)return;
-          if(confirm&&value!=b.text)return;
+          if(confirm){
+            if(!RecoveryBackupCrypto.isValidNewPassphrase(value))return;
+            if(value!=b.text)return;
+          }else if(value.runes.length<
+              RecoveryBackupCrypto.minimumLegacyRestorePassphraseLength){
+            return;
+          }
           Navigator.pop(context,value);
         },child:Text(confirm?'Create':'Unlock'))
       ],

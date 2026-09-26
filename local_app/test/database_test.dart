@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/app/app_metadata.dart';
+import 'package:money_calendar/backup_crypto.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -2046,6 +2047,71 @@ void main() {
         'debt_balance_anchor',
       }),
     );
+  });
+
+
+  test('new Recovery Backup passphrase policy rejects short secrets', () async {
+    final path=
+        '${dir.path}${Platform.pathSeparator}short-passphrase.sqlite';
+    await expectLater(
+      store.exportPortableCopy(path,'12345678901234'),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  test('Recovery Backup records pinned crypto profile v1', () async {
+    const passphrase='correct horse battery staple';
+    final path=
+        '${dir.path}${Platform.pathSeparator}profile-v1.sqlite';
+    await store.exportPortableCopy(path,passphrase);
+
+    final backup=sqlite3.open(path,mode:OpenMode.readOnly);
+    try{
+      RecoveryBackupCrypto.applyProfileAndKey(backup,passphrase);
+      final row=backup.select(
+        'SELECT backup_type,crypto_profile_version,cipher,kdf_iter '
+        'FROM money_calendar_backup_manifest WHERE id=1',
+      ).single;
+      expect(row['backup_type'],'recovery');
+      expect(
+        row['crypto_profile_version'],
+        RecoveryBackupCrypto.profileVersion,
+      );
+      expect(row['cipher'],RecoveryBackupCrypto.cipher);
+      expect(row['kdf_iter'],RecoveryBackupCrypto.kdfIterations);
+    }finally{
+      backup.close();
+    }
+  });
+
+  test('unversioned eight-character Recovery Backup still restores', () async {
+    const legacyPassphrase='12345678';
+    final originalDate=DateTime(2026,9,1);
+    store.addAnchor(
+      BalanceAnchor(date:originalDate,totalCents:123400),
+    );
+
+    final path=
+        '${dir.path}${Platform.pathSeparator}legacy-portable.sqlite';
+    final legacy=sqlite3.open(path);
+    try{
+      RecoveryBackupCrypto.applyUnversionedCompatibilityKey(
+        legacy,
+        legacyPassphrase,
+      );
+      await store.db.backup(legacy).drain();
+    }finally{
+      legacy.close();
+    }
+
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,2),totalCents:999900),
+    );
+    store.restoreFromBackup(path,passphrase:legacyPassphrase);
+
+    expect(store.anchors(),hasLength(1));
+    expect(store.anchors().single.date,originalDate);
+    expect(store.anchors().single.totalCents,123400);
   });
 
 }

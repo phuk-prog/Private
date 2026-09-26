@@ -8,6 +8,7 @@ import 'app/balance_policies.dart';
 import 'app/calendar_policies.dart';
 import 'app/region_change_policy.dart';
 import 'app/app_metadata.dart';
+import 'backup_crypto.dart';
 import 'backup_service.dart';
 import 'database.dart';
 import 'engine.dart';

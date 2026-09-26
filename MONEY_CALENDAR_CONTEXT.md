@@ -147,6 +147,13 @@ These must not change silently.
 - Version labels must read from `appDisplayVersion` rather than hard-coded version strings.
 - The Settings Wi-Fi area should describe same-Wi-Fi sync as approved but not currently enabled, not as permanently prohibited.
 
+## Security and recovery current policy
+- New installs start with Android screen privacy enabled; users may explicitly opt out. Existing installations retain their stored choice.
+- Newly created or changed app-lock PINs are six digits. Existing four-digit PINs remain usable until successfully authenticated/changed; a successful legacy SHA-256 verifier authentication upgrades it to Argon2id.
+- Portable Recovery Backups use versioned crypto profile v1: sqlite3mc `chacha20`, legacy mode `0`, PBKDF2-SHA256 with `kdf_iter=64007`, plaintext header `0`, and authentication checking enabled.
+- New Recovery Backup passphrases require 15 to 256 characters without composition rules. Unversioned older backups using the former eight-character minimum remain restorable through the compatibility path.
+- The detailed compatibility contract is documented in `docs/RECOVERY_BACKUP_CRYPTO_PROFILE.md`.
+
 ## Build and release checks
 Before handing over an Android APK:
 - Re-check `main` head and current CI state.

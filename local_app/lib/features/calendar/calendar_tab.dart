@@ -44,6 +44,21 @@ class _CalendarTabState extends State<_CalendarTab> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant _CalendarTab oldWidget){
+    super.didUpdateWidget(oldWidget);
+    final monthChanged=
+        oldWidget.selectedMonth.year!=widget.selectedMonth.year ||
+        oldWidget.selectedMonth.month!=widget.selectedMonth.month;
+    final selected=selectedDayDate;
+    if(monthChanged &&
+        selected!=null &&
+        (selected.year!=widget.selectedMonth.year ||
+         selected.month!=widget.selectedMonth.month)){
+      selectedDayDate=null;
+    }
+  }
+
   void _setCalendarScale(double scale,{bool clearPan=true}){
     final next=scale.clamp(_calendarMinScale,_calendarMaxScale).toDouble();
     if(clearPan){
@@ -87,12 +102,11 @@ class _CalendarTabState extends State<_CalendarTab> {
     return widget.projection.days.isEmpty?null:widget.projection.days.first;
   }
 
-  DateTime _defaultAddDate(){
-    if(selectedDayDate!=null)return selectedDayDate!;
-    final now=day(DateTime.now());
-    if(now.year==widget.selectedMonth.year&&now.month==widget.selectedMonth.month)return now;
-    return widget.selectedMonth;
-  }
+  DateTime _defaultAddDate()=>calendarDefaultAddDate(
+    selectedDay:selectedDayDate,
+    visibleMonth:widget.selectedMonth,
+    today:DateTime.now(),
+  );
 
   int? _startingBalance(DayProjection d){
     final i=widget.projection.days.indexWhere((x)=>sameDay(x.date,d.date));
@@ -148,11 +162,60 @@ class _CalendarTabState extends State<_CalendarTab> {
     }
   }
 
+  Future<void> _showBankTransactionDetails(
+    OneOffTransaction transaction,
+  ) async {
+    await showDialog<void>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Bank transaction'),
+        content:Text(
+          '${transaction.name}\n'
+          '${_dateText(transaction.date)} • ${_money(transaction.amountCents)}\n\n'
+          'This transaction came from connected/imported bank data and is '
+          'kept read-only so provider timestamps, matching and sync history '
+          'cannot be rewritten as a manual transaction.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext),
+            child:const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showBankBalanceDetails(BalanceAnchor anchor) async {
+    await showDialog<void>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Bank balance correction'),
+        content:Text(
+          '${_dateText(anchor.date)} • ${_money(anchor.totalCents)}\n\n'
+          'This balance came from provider data and is kept read-only. '
+          'Create a separate manual balance check if you need to record a '
+          'different trusted balance without changing the original bank fact.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext),
+            child:const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<bool> _showOneOffEditor({
     required DateTime initialDate,
     String initialDirection='out',
     OneOffTransaction? existing,
   }) async {
+    if(existing!=null&&!canMutateCalendarTransaction(existing)){
+      await _showBankTransactionDetails(existing);
+      return false;
+    }
     final name=TextEditingController(text:existing?.name??'');
     final amount=TextEditingController(text:existing==null?'':formatFinancialAmount(existing.amountCents.abs()));
     var txDate=existing?.date??initialDate;
@@ -285,6 +348,10 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 
   Future<void> _deleteOneOff(OneOffTransaction tx) async {
+    if(!canMutateCalendarTransaction(tx)){
+      await _showBankTransactionDetails(tx);
+      return;
+    }
     final ok=await showDialog<bool>(
       context:context,
       builder:(dialogContext)=>AlertDialog(
@@ -686,6 +753,10 @@ class _CalendarTabState extends State<_CalendarTab> {
   }
 
   Future<void> _showBalanceCorrectionEditor(BalanceAnchor anchor) async {
+    if(!canMutateCalendarBalanceAnchor(anchor)){
+      await _showBankBalanceDetails(anchor);
+      return;
+    }
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
     final correctionRadius=layout.id==0?12.0:layout.radius.clamp(4.0,28.0).toDouble();

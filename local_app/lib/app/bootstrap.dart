@@ -221,7 +221,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       final previousValid=previousKey!=null &&
           RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(previousKey);
       final recoveryKey=previousValid
-          ?previousKey!
+          ?previousKey
           :SecureAuth.generateDatabaseHexKeyForRecovery();
 
       final staged=await LocalDatabase.stagePortableRecovery(

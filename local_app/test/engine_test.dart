@@ -517,4 +517,73 @@ void main() {
   });
 
 
+
+  test('matched bank transaction suppresses frozen recurring occurrence', () {
+    final date=DateTime(2026,9,1);
+    final events=generateEvents(
+      recurring:const[],
+      oneOffs:[
+        OneOffTransaction(
+          date:date,
+          name:'Booked rent',
+          amountCents:-10000,
+          sourceType:'bank',
+          matchState:'matched',
+          matchedRecurringPaymentId:42,
+          matchedScheduledDate:date,
+        ),
+      ],
+      debts:const[],
+      paymentOccurrences:[
+        PaymentOccurrence(
+          recurringPaymentId:42,
+          date:date,
+          name:'Rent',
+          amountCents:-10000,
+        ),
+      ],
+      holidays:<DateTime>{},
+      start:date,
+      end:date,
+    );
+
+    expect(events.where((event)=>event.kind=='actual_recurring'),isEmpty);
+    expect(events.where((event)=>event.kind=='one_off').length,1);
+  });
+
+  test('activity also suppresses matched frozen recurring occurrence', () {
+    final date=DateTime(2026,9,1);
+    final events=activityEvents(
+      start:date,
+      end:date,
+      asOf:DateTime(2026,9,2),
+      anchors:const[],
+      recurring:const[],
+      oneOffs:[
+        OneOffTransaction(
+          date:date,
+          name:'Booked rent',
+          amountCents:-10000,
+          sourceType:'bank',
+          matchState:'matched',
+          matchedRecurringPaymentId:42,
+          matchedScheduledDate:date,
+        ),
+      ],
+      debts:const[],
+      paymentOccurrences:[
+        PaymentOccurrence(
+          recurringPaymentId:42,
+          date:date,
+          name:'Rent',
+          amountCents:-10000,
+        ),
+      ],
+      holidays:<DateTime>{},
+    );
+
+    expect(events.where((event)=>event.kind=='actual_recurring'),isEmpty);
+    expect(events.where((event)=>event.kind=='one_off').length,1);
+  });
+
 }

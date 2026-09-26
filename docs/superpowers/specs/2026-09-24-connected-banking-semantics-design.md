@@ -155,10 +155,13 @@ Bank-origin anchors gain:
 The sync batch is the fallback ordering boundary when provider balance time precision is insufficient.
 
 Finance-engine rule for a bank anchor on date D:
-- all normal/date-only events on D retain the existing assumption that they are reflected before the anchor;
+- unmatched/unrecorded date-only recurring and debt-payment plans on D remain due after the bank snapshot, because they have no trustworthy intra-day timestamp proving that the reported balance already includes them;
+- matched recurring plans are suppressed by their canonical booked bank transaction, and recorded debt payments remain historical actuals rather than being projected again;
 - bank booked transactions imported in the same or an earlier sync batch are treated as already reflected in the reported balance;
 - bank booked transactions on D from a later completed sync batch are applied after the anchor and therefore affect end-of-day balance;
-- this prevents a later same-day booked transaction from being silently discarded by a date-only correction.
+- manual balance anchors keep the existing date-reset semantics.
+
+Automatic whole-cash correction additionally requires a complete snapshot of every active cash account. Every active cash account must be connected and represented exactly once in the same trusted snapshot; otherwise automatic correction fails closed.
 
 No timestamp behavior changes for manual anchors.
 

@@ -1031,14 +1031,10 @@ Future<int?> _customAutomaticBackupDays() async {
 String _regionLabel(String r)=>r=='scotland'?'Scotland':r=='northern_ireland'?'Northern Ireland':'England & Wales';
 String _timeText(DateTime d)=>'${d.hour.toString().padLeft(2,'0')}:${d.minute.toString().padLeft(2,'0')}';
 
-String _money(int? cents) {
-  if (cents == null) return '${_currencySymbol}0.00';
-  final sign = cents < 0 ? '-' : '';
-  final parts=formatFinancialAmount(cents.abs()).split('.');
-  final digits=parts[0];
-  final grouped=digits.replaceAllMapped(RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),(m)=>',');
-  return '$sign$_currencySymbol$grouped.${parts[1]}';
-}
+String _money(int? cents) => formatMoneyDisplay(
+  cents,
+  currencySymbol:_currencySymbol,
+);
 
 Color _moneyColor(
   int? cents, {

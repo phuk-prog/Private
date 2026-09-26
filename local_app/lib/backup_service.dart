@@ -201,6 +201,37 @@ class BackupService {
     }
   }
 
+  static Future<Uri?> exportStartupDiagnosticReport({
+    required String phase,
+    String? failureType,
+  }) async {
+    final now=DateTime.now();
+    final path=await LocalDatabase.defaultPath();
+    final database=File(path);
+    final exists=await database.exists();
+    final size=exists?await database.length():0;
+    final b=StringBuffer()
+      ..writeln('Money Calendar startup diagnostic report')
+      ..writeln('Generated: ${now.toIso8601String()}')
+      ..writeln('App: $appDisplayVersion')
+      ..writeln('Platform: ${Platform.operatingSystem}')
+      ..writeln('Startup phase: $phase')
+      ..writeln('Failure type: ${failureType ?? 'unknown'}')
+      ..writeln('Database file present: $exists')
+      ..writeln('Database size bytes: $size')
+      ..writeln()
+      ..writeln(
+        'This report deliberately excludes database contents, financial '
+        'values, account names, transaction names, PIN data, backup '
+        'passphrases and encryption keys.',
+      );
+    final bytes=Uint8List.fromList(utf8.encode(b.toString()));
+    return FilePicker.saveFile(
+      fileName:'money-calendar-startup-diagnostics.txt',
+      bytes:bytes,
+    );
+  }
+
   static Future<Uri?> exportDiagnosticReport(LocalDatabase store) async {
     final now = DateTime.now();
     final integrity = store.verifyIntegrity();

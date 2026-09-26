@@ -21,11 +21,22 @@ class LocalDatabase {
 
   LocalDatabase._(this.db, this.path, this.encryptionHexKey);
 
-  static Future<LocalDatabase> open({String? encryptionHexKey}) async {
+  static Future<String> defaultPath() async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
-    final path = '${dir.path}${Platform.pathSeparator}money_calendar.sqlite';
-    return openAtPath(path,encryptionHexKey:encryptionHexKey);
+    return '${dir.path}${Platform.pathSeparator}money_calendar.sqlite';
+  }
+
+  static Future<bool> defaultDatabaseExists() async {
+    final file=File(await defaultPath());
+    return await file.exists() && await file.length()>0;
+  }
+
+  static Future<LocalDatabase> open({String? encryptionHexKey}) async {
+    return openAtPath(
+      await defaultPath(),
+      encryptionHexKey:encryptionHexKey,
+    );
   }
 
 

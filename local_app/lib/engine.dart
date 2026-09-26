@@ -243,7 +243,8 @@ DebtBalanceAnchor? latestDebtBalanceAnchor(Debt debt, DateTime asOf) {
 }
 
 int debtOutstandingAt(Debt debt, DateTime asOf) {
-  final anchor=latestDebtBalanceAnchor(debt,asOf);
+  final effectiveAsOf=day(asOf);
+  final anchor=latestDebtBalanceAnchor(debt,effectiveAsOf);
   var outstanding=anchor?.balanceCents ?? debt.originalBalanceCents;
   final after=anchor?.date;
   for(final p in recordedDebtPayments(debt,effectiveAsOf)){
@@ -325,7 +326,8 @@ List<DebtPaymentProjection> allDebtPayments(Debt debt,{DateTime? asOf}) =>
     plannedDebtPayments(debt,asOf??DateTime.now());
 
 DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
-  final outstanding=debtOutstandingAt(debt,asOf);
+  final effectiveAsOf=day(asOf);
+  final outstanding=debtOutstandingAt(debt,effectiveAsOf);
   final future=plannedDebtPayments(debt,effectiveAsOf);
   return DebtPayoffProjection(
     outstandingCents:outstanding,

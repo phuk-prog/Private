@@ -28,7 +28,7 @@ void main() {
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
     expect(store.bankBalanceCorrectionThresholdCents,1);
-    expect(store.schemaVersion,4);
+    expect(store.schemaVersion,5);
 
     final tables=store.db
         .select("SELECT name FROM sqlite_master WHERE type='table'")
@@ -147,12 +147,18 @@ void main() {
     expect(store.hasAnchorOn(d),true);
   });
 
-  test('recorded repayment upsert prevents duplicate dates', () {
+  test('recorded repayments allow multiple payments on the same date', () {
     final id=store.insertDebt('Loan',100000,20000,paymentStartDate:DateTime(2026,10,1));
-    store.upsertRepayment(id,DateTime(2026,10,1),15000);
-    store.upsertRepayment(id,DateTime(2026,10,1),25000);
-    final debt=store.debts().single;
+    final first=store.insertRepayment(id,DateTime(2026,10,1),15000);
+    final second=store.insertRepayment(id,DateTime(2026,10,1),25000);
+    var debt=store.debts().single;
+    expect(debt.repayments.length,2);
+    expect(debt.repayments.map((p)=>p.amountCents),containsAll(<int>[15000,25000]));
+
+    store.deleteRepaymentById(first);
+    debt=store.debts().single;
     expect(debt.repayments.length,1);
+    expect(debt.repayments.single.id,second);
     expect(debt.repayments.single.amountCents,25000);
   });
 

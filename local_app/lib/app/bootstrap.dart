@@ -79,8 +79,12 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       final key=await SecureAuth.databaseHexKey(
         databaseExists:databaseExists,
       );
+      final actorId=await SecureAuth.syncActorId();
       phase='database_open';
-      final db = await LocalDatabase.open(encryptionHexKey: key);
+      final db=await LocalDatabase.open(
+        encryptionHexKey:key,
+        syncActorId:actorId,
+      );
       phase='security_verifier';
       final verifierResolution =
           await SecureAuth.ensureVerifierForDatabase(db);

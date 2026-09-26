@@ -619,8 +619,41 @@ class LocalDatabase {
           updated_at TEXT NOT NULL,
           revision INTEGER NOT NULL DEFAULT 1,
           deleted INTEGER NOT NULL DEFAULT 0,
+          last_actor_id TEXT,
+          last_actor_sequence INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY(entity_type,local_key)
         );
+
+        CREATE TABLE sync_entity_versions (
+          entity_uid TEXT NOT NULL,
+          actor_id TEXT NOT NULL,
+          actor_sequence INTEGER NOT NULL,
+          PRIMARY KEY(entity_uid,actor_id)
+        );
+
+        CREATE TABLE sync_change_journal (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          change_uid TEXT NOT NULL UNIQUE,
+          group_uid TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_uid TEXT NOT NULL,
+          local_key TEXT NOT NULL,
+          operation TEXT NOT NULL
+            CHECK(operation IN ('insert','update','delete')),
+          origin_actor_id TEXT NOT NULL,
+          actor_sequence INTEGER NOT NULL,
+          base_revision INTEGER NOT NULL,
+          entity_revision INTEGER NOT NULL,
+          payload_version INTEGER NOT NULL DEFAULT 1,
+          payload_json TEXT,
+          created_at TEXT NOT NULL,
+          UNIQUE(origin_actor_id,actor_sequence)
+        );
+
+        CREATE INDEX idx_sync_change_entity
+          ON sync_change_journal(entity_uid,id);
+        CREATE INDEX idx_sync_change_actor
+          ON sync_change_journal(origin_actor_id,actor_sequence);
 
         CREATE TABLE audit_log (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -687,7 +720,7 @@ class LocalDatabase {
     }
   }
 
-  void _createSyncTriggers(
+  void _createLegacySyncTriggers(
     String table,
     String entityType,
     String keyColumn,
@@ -728,6 +761,148 @@ class LocalDatabase {
     ''');
   }
 
+  void _createSyncTriggers(
+    String table,
+    String entityType,
+    String keyColumn,
+  ) {
+    final keyNew='CAST(NEW.$keyColumn AS TEXT)';
+    final keyOld='CAST(OLD.$keyColumn AS TEXT)';
+    final actor=syncActorId;
+
+    db.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+    db.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+    db.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
+
+    String nextSequenceSql() =>
+        "COALESCE((SELECT MAX(actor_sequence)+1 FROM sync_change_journal "
+        "WHERE origin_actor_id='$actor'),1)";
+
+    db.execute('''
+      CREATE TRIGGER sync_${table}_insert AFTER INSERT ON $table
+      BEGIN
+        INSERT INTO sync_metadata(
+          entity_type,local_key,uid,created_at,updated_at,revision,deleted,
+          last_actor_id,last_actor_sequence
+        ) VALUES(
+          '$entityType',$keyNew,lower(hex(randomblob(16))),
+          strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+          strftime('%Y-%m-%dT%H:%M:%fZ','now'),1,0,NULL,0
+        )
+        ON CONFLICT(entity_type,local_key) DO UPDATE SET
+          updated_at=excluded.updated_at,
+          revision=sync_metadata.revision+1,
+          deleted=0;
+
+        INSERT INTO sync_change_journal(
+          change_uid,group_uid,entity_type,entity_uid,local_key,operation,
+          origin_actor_id,actor_sequence,base_revision,entity_revision,
+          payload_version,payload_json,created_at
+        )
+        SELECT
+          lower(hex(randomblob(16))),lower(hex(randomblob(16))),
+          '$entityType',uid,$keyNew,'insert','$actor',
+          ${nextSequenceSql()},revision-1,revision,1,NULL,
+          strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        FROM sync_metadata
+        WHERE entity_type='$entityType' AND local_key=$keyNew;
+
+        UPDATE sync_metadata
+        SET last_actor_id='$actor',
+            last_actor_sequence=(
+              SELECT actor_sequence FROM sync_change_journal
+              WHERE id=last_insert_rowid()
+            )
+        WHERE entity_type='$entityType' AND local_key=$keyNew;
+
+        INSERT INTO sync_entity_versions(entity_uid,actor_id,actor_sequence)
+        SELECT uid,'$actor',last_actor_sequence
+        FROM sync_metadata
+        WHERE entity_type='$entityType' AND local_key=$keyNew
+        ON CONFLICT(entity_uid,actor_id) DO UPDATE SET
+          actor_sequence=excluded.actor_sequence;
+      END;
+    ''');
+
+    db.execute('''
+      CREATE TRIGGER sync_${table}_update AFTER UPDATE ON $table
+      BEGIN
+        UPDATE sync_metadata
+        SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+            revision=revision+1,
+            deleted=0
+        WHERE entity_type='$entityType' AND local_key=$keyNew;
+
+        INSERT INTO sync_change_journal(
+          change_uid,group_uid,entity_type,entity_uid,local_key,operation,
+          origin_actor_id,actor_sequence,base_revision,entity_revision,
+          payload_version,payload_json,created_at
+        )
+        SELECT
+          lower(hex(randomblob(16))),lower(hex(randomblob(16))),
+          '$entityType',uid,$keyNew,'update','$actor',
+          ${nextSequenceSql()},revision-1,revision,1,NULL,
+          strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        FROM sync_metadata
+        WHERE entity_type='$entityType' AND local_key=$keyNew;
+
+        UPDATE sync_metadata
+        SET last_actor_id='$actor',
+            last_actor_sequence=(
+              SELECT actor_sequence FROM sync_change_journal
+              WHERE id=last_insert_rowid()
+            )
+        WHERE entity_type='$entityType' AND local_key=$keyNew;
+
+        INSERT INTO sync_entity_versions(entity_uid,actor_id,actor_sequence)
+        SELECT uid,'$actor',last_actor_sequence
+        FROM sync_metadata
+        WHERE entity_type='$entityType' AND local_key=$keyNew
+        ON CONFLICT(entity_uid,actor_id) DO UPDATE SET
+          actor_sequence=excluded.actor_sequence;
+      END;
+    ''');
+
+    db.execute('''
+      CREATE TRIGGER sync_${table}_delete AFTER DELETE ON $table
+      BEGIN
+        UPDATE sync_metadata
+        SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+            revision=revision+1,
+            deleted=1
+        WHERE entity_type='$entityType' AND local_key=$keyOld;
+
+        INSERT INTO sync_change_journal(
+          change_uid,group_uid,entity_type,entity_uid,local_key,operation,
+          origin_actor_id,actor_sequence,base_revision,entity_revision,
+          payload_version,payload_json,created_at
+        )
+        SELECT
+          lower(hex(randomblob(16))),lower(hex(randomblob(16))),
+          '$entityType',uid,$keyOld,'delete','$actor',
+          ${nextSequenceSql()},revision-1,revision,1,NULL,
+          strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        FROM sync_metadata
+        WHERE entity_type='$entityType' AND local_key=$keyOld;
+
+        UPDATE sync_metadata
+        SET last_actor_id='$actor',
+            last_actor_sequence=(
+              SELECT actor_sequence FROM sync_change_journal
+              WHERE id=last_insert_rowid()
+            )
+        WHERE entity_type='$entityType' AND local_key=$keyOld;
+
+        INSERT INTO sync_entity_versions(entity_uid,actor_id,actor_sequence)
+        SELECT uid,'$actor',last_actor_sequence
+        FROM sync_metadata
+        WHERE entity_type='$entityType' AND local_key=$keyOld
+        ON CONFLICT(entity_uid,actor_id) DO UPDATE SET
+          actor_sequence=excluded.actor_sequence;
+      END;
+    ''');
+  }
+
   void _migrateV1ToV2() {
     db.execute('BEGIN IMMEDIATE');
     try {
@@ -760,7 +935,7 @@ class LocalDatabase {
       )''');
       db.execute("CREATE UNIQUE INDEX idx_bank_transaction_external ON one_off_transactions(account_id,external_reference) WHERE source_type='bank' AND external_reference IS NOT NULL");
       db.execute('CREATE INDEX idx_balance_reconciliation_date ON balance_reconciliations(reconciliation_date)');
-      _createSyncTriggers('balance_reconciliations','balance_reconciliation','id');
+      _createLegacySyncTriggers('balance_reconciliations','balance_reconciliation','id');
       db.execute('PRAGMA user_version = 2');
       db.execute('COMMIT');
     } catch (_) {
@@ -874,7 +1049,7 @@ class LocalDatabase {
       db.execute(
         'CREATE INDEX idx_debt_payment_date ON debt_repayments(payment_date)',
       );
-      _createSyncTriggers('debt_repayments','debt_repayment','id');
+      _createLegacySyncTriggers('debt_repayments','debt_repayment','id');
       db.execute('PRAGMA user_version = 5');
       db.execute('COMMIT');
     } catch (_) {

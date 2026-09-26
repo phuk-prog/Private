@@ -1716,4 +1716,127 @@ void main() {
     );
   });
 
+
+  test('pre-database recovery stages, verifies, and preserves failed live database', () async {
+    store.close();
+
+    final livePath='${dir.path}${Platform.pathSeparator}failed-live.sqlite';
+    final liveKey=List.filled(64,'7').join();
+    var live=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:liveKey,
+    );
+    live.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,1),totalCents:111100),
+    );
+    live.close();
+
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}recovery-source.sqlite';
+    final sourceKey=List.filled(64,'8').join();
+    final source=await LocalDatabase.openAtPath(
+      sourcePath,
+      encryptionHexKey:sourceKey,
+    );
+    source.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,2),totalCents:222200),
+    );
+    final recovery=
+        '${dir.path}${Platform.pathSeparator}recovery-portable.sqlite';
+    await source.exportPortableCopy(
+      recovery,
+      'correct horse battery staple',
+    );
+    source.close();
+
+    final staged=await LocalDatabase.stagePortableRecovery(
+      livePath:livePath,
+      backupPath:recovery,
+      passphrase:'correct horse battery staple',
+      encryptionHexKey:liveKey,
+    );
+
+    live=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:liveKey,
+    );
+    expect(live.anchors().single.totalCents,111100);
+    live.close();
+
+    final preserved=await LocalDatabase.commitStagedRecovery(
+      staged,
+      now:DateTime.utc(2026,9,26,12),
+    );
+    expect(preserved,isNotNull);
+    expect(File(preserved!).existsSync(),true);
+
+    final restored=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:liveKey,
+    );
+    expect(restored.anchors().single.totalCents,222200);
+    restored.close();
+
+    final old=await LocalDatabase.openAtPath(
+      preserved,
+      encryptionHexKey:liveKey,
+    );
+    expect(old.anchors().single.totalCents,111100);
+    old.close();
+
+    store=await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}test.sqlite',
+    );
+  });
+
+  test('failed pre-database recovery staging leaves live database untouched', () async {
+    store.close();
+
+    final livePath='${dir.path}${Platform.pathSeparator}failed-live-2.sqlite';
+    final liveKey=List.filled(64,'9').join();
+    var live=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:liveKey,
+    );
+    live.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,1),totalCents:333300),
+    );
+    live.close();
+
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}recovery-source-2.sqlite';
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    source.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,2),totalCents:444400),
+    );
+    final recovery=
+        '${dir.path}${Platform.pathSeparator}recovery-portable-2.sqlite';
+    await source.exportPortableCopy(
+      recovery,
+      'correct horse battery staple',
+    );
+    source.close();
+
+    await expectLater(
+      LocalDatabase.stagePortableRecovery(
+        livePath:livePath,
+        backupPath:recovery,
+        passphrase:'wrong passphrase',
+        encryptionHexKey:liveKey,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+
+    live=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:liveKey,
+    );
+    expect(live.anchors().single.totalCents,333300);
+    live.close();
+
+    store=await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}test.sqlite',
+    );
+  });
+
 }

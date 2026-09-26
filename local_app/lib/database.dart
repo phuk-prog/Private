@@ -312,8 +312,7 @@ class LocalDatabase {
           debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
           payment_date TEXT NOT NULL,
           amount_cents INTEGER NOT NULL,
-          status TEXT NOT NULL DEFAULT 'recorded',
-          UNIQUE(debt_id,payment_date)
+          status TEXT NOT NULL DEFAULT 'recorded'
         );
 
         CREATE TABLE debt_payment_changes (
@@ -574,6 +573,42 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV4ToV5() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('DROP TRIGGER IF EXISTS sync_debt_repayments_insert');
+      db.execute('DROP TRIGGER IF EXISTS sync_debt_repayments_update');
+      db.execute('DROP TRIGGER IF EXISTS sync_debt_repayments_delete');
+      db.execute('''
+        CREATE TABLE debt_repayments_v5 (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+          payment_date TEXT NOT NULL,
+          amount_cents INTEGER NOT NULL,
+          status TEXT NOT NULL DEFAULT 'recorded'
+        )
+      ''');
+      db.execute('''
+        INSERT INTO debt_repayments_v5(
+          id,debt_id,payment_date,amount_cents,status
+        )
+        SELECT id,debt_id,payment_date,amount_cents,status
+        FROM debt_repayments
+      ''');
+      db.execute('DROP TABLE debt_repayments');
+      db.execute('ALTER TABLE debt_repayments_v5 RENAME TO debt_repayments');
+      db.execute(
+        'CREATE INDEX idx_debt_payment_date ON debt_repayments(payment_date)',
+      );
+      _createSyncTriggers('debt_repayments','debt_repayment','id');
+      db.execute('PRAGMA user_version = 5');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -589,6 +624,10 @@ class LocalDatabase {
         case 3:
           _migrateV3ToV4();
           version = 4;
+          break;
+        case 4:
+          _migrateV4ToV5();
+          version = 5;
           break;
         default:
           throw StateError(
@@ -1418,15 +1457,37 @@ class LocalDatabase {
     _audit('update','debt',d.name);
   }
 
-  void upsertRepayment(int debtId, DateTime date, int amountCents, {String status='recorded'}) {
-    db.execute('DELETE FROM debt_repayments WHERE debt_id=? AND payment_date=?',[debtId,_date(date)]);
-    db.execute('INSERT INTO debt_repayments(debt_id,payment_date,amount_cents,status) VALUES(?,?,?,?)',[debtId,_date(date),amountCents,status]);
-    _audit('update','debt_repayment',debtId.toString());
+  int insertRepayment(
+    int debtId,
+    DateTime date,
+    int amountCents, {
+    String status='recorded',
+  }) {
+    db.execute(
+      'INSERT INTO debt_repayments(debt_id,payment_date,amount_cents,status) VALUES(?,?,?,?)',
+      [debtId,_date(date),amountCents,status],
+    );
+    final id=db.lastInsertRowId;
+    _audit('insert','debt_repayment',id.toString());
+    return id;
   }
-  void insertRepayment(int debtId, DateTime date, int amountCents, {String status='recorded'}) => upsertRepayment(debtId,date,amountCents,status:status);
-  void deleteRepayment(int debtId, DateTime date) {
-    db.execute('DELETE FROM debt_repayments WHERE debt_id=? AND payment_date=?',[debtId,_date(date)]);
-    _audit('delete','debt_repayment',debtId.toString());
+
+  void updateRepayment(
+    int repaymentId, {
+    required DateTime date,
+    required int amountCents,
+    required String status,
+  }) {
+    db.execute(
+      'UPDATE debt_repayments SET payment_date=?,amount_cents=?,status=? WHERE id=?',
+      [_date(date),amountCents,status,repaymentId],
+    );
+    _audit('update','debt_repayment',repaymentId.toString());
+  }
+
+  void deleteRepaymentById(int repaymentId) {
+    db.execute('DELETE FROM debt_repayments WHERE id=?',[repaymentId]);
+    _audit('delete','debt_repayment',repaymentId.toString());
   }
 
   void upsertDebtPaymentChange(int debtId, DateTime effectiveDate, int paymentCents) {

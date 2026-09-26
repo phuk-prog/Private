@@ -993,13 +993,33 @@ class LocalDatabase {
         [e.accountId,_date(date),e.accountType,e.accountName,e.accountKind,e.amountCents,entrySourceType,entrySyncBatchId]);
       final account=e.accountId==null?null:accountMap[e.accountId!];
       if(account?.isLiability==true&&account?.linkedDebtId!=null){
-        db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
-          [account!.linkedDebtId,_date(date),e.amountCents.abs(),'Linked account balance check']);
+        db.execute(
+          '''INSERT INTO debt_balance_anchors(
+            debt_id,anchor_date,balance_cents,note
+          ) VALUES(?,?,?,?)
+          ON CONFLICT(debt_id,anchor_date) DO UPDATE SET
+            balance_cents=excluded.balance_cents,
+            note=excluded.note''',
+          [account!.linkedDebtId,_date(date),e.amountCents.abs(),'Linked account balance check'],
+        );
       }
     }
   }
 
+  void _validateTrustedBalanceDate(DateTime date) {
+    final today=DateTime.now();
+    final normalized=DateTime(date.year,date.month,date.day);
+    final current=DateTime(today.year,today.month,today.day);
+    if(normalized.isAfter(current)){
+      throw ArgumentError(
+        'A real balance check cannot be dated in the future.',
+        'date',
+      );
+    }
+  }
+
   void saveBalanceCheck(DateTime date, List<BalanceAccountEntry> entries, {String sourceType='manual',int? correctionCents,int? sourceAccountId,int? sourceSyncBatchId,DateTime? effectiveAt}) {
+    _validateTrustedBalanceDate(date);
     db.execute('BEGIN');
     try {
       _writeBalanceCheckRows(date,entries,sourceType:sourceType,correctionCents:correctionCents,sourceAccountId:sourceAccountId,sourceSyncBatchId:sourceSyncBatchId,effectiveAt:effectiveAt);
@@ -1017,6 +1037,7 @@ class LocalDatabase {
     List<BalanceAccountEntry> entries, {
     int? legacyTotalCents,
   }) {
+    _validateTrustedBalanceDate(newDate);
     db.execute('BEGIN');
     try {
       _deleteBalanceCheckRows(oldDate);
@@ -1430,8 +1451,14 @@ class LocalDatabase {
   }
 
   void upsertDebtPaymentChange(int debtId, DateTime effectiveDate, int paymentCents) {
-    db.execute('INSERT OR REPLACE INTO debt_payment_changes(debt_id,effective_date,payment_cents) VALUES(?,?,?)',
-      [debtId,_date(effectiveDate),paymentCents]);
+    db.execute(
+      '''INSERT INTO debt_payment_changes(
+        debt_id,effective_date,payment_cents
+      ) VALUES(?,?,?)
+      ON CONFLICT(debt_id,effective_date) DO UPDATE SET
+        payment_cents=excluded.payment_cents''',
+      [debtId,_date(effectiveDate),paymentCents],
+    );
     _audit('update','debt_payment_change',debtId.toString());
   }
 
@@ -1441,10 +1468,28 @@ class LocalDatabase {
   }
 
   void upsertDebtBalanceAnchor(int debtId, DateTime date, int balanceCents, {String? note}) {
-    db.execute('INSERT OR REPLACE INTO debt_balance_anchors(debt_id,anchor_date,balance_cents,note) VALUES(?,?,?,?)',
-      [debtId,_date(date),balanceCents,note]);
-    db.execute("UPDATE balance_account_entries SET amount_cents=? WHERE anchor_date=? AND account_id IN (SELECT id FROM balance_accounts WHERE linked_debt_id=? AND active=1)",
-      [-balanceCents.abs(),_date(date),debtId]);
+    db.execute('BEGIN');
+    try {
+      db.execute(
+        '''INSERT INTO debt_balance_anchors(
+          debt_id,anchor_date,balance_cents,note
+        ) VALUES(?,?,?,?)
+        ON CONFLICT(debt_id,anchor_date) DO UPDATE SET
+          balance_cents=excluded.balance_cents,
+          note=excluded.note''',
+        [debtId,_date(date),balanceCents,note],
+      );
+      db.execute(
+        "UPDATE balance_account_entries SET amount_cents=? "
+        "WHERE anchor_date=? AND account_id IN "
+        "(SELECT id FROM balance_accounts WHERE linked_debt_id=? AND active=1)",
+        [-balanceCents.abs(),_date(date),debtId],
+      );
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
     _audit('update','debt_balance_anchor',debtId.toString());
   }
 
@@ -1469,6 +1514,87 @@ class LocalDatabase {
   }
 
 
+  void _validateCurrentBackupSchema(Database sourceDb) {
+    const requiredColumns=<String,Set<String>>{
+      'settings':{
+        'id','low_balance_threshold_cents','pin_enabled','currency_symbol',
+        'date_format','region','layout_style','theme_mode','onboarding_complete',
+      },
+      'recurring_payments':{
+        'id','name','amount_cents','direction','frequency','icon_key','active',
+      },
+      'payment_occurrences':{
+        'id','recurring_payment_id','occurrence_date','name','amount_cents',
+        'direction','category','icon_key',
+      },
+      'one_off_transactions':{
+        'id','transaction_date','name','amount_cents','direction','source_type',
+        'provider_status','provider_booked_at','sync_batch_id',
+      },
+      'balance_anchors':{
+        'id','anchor_date','total_cents','source_type','effective_at',
+        'source_sync_batch_id',
+      },
+      'balance_accounts':{
+        'id','name','account_type','account_kind','active','source_type',
+      },
+      'balance_account_entries':{
+        'id','anchor_date','account_type','account_name','account_kind',
+        'amount_cents','source_type',
+      },
+      'debts':{
+        'id','name','original_balance_cents','default_payment_cents',
+        'payment_frequency','payment_start_date','active',
+      },
+      'debt_repayments':{
+        'id','debt_id','payment_date','amount_cents','status',
+      },
+      'debt_payment_changes':{
+        'id','debt_id','effective_date','payment_cents',
+      },
+      'debt_balance_anchors':{
+        'id','debt_id','anchor_date','balance_cents',
+      },
+      'sync_metadata':{
+        'entity_type','local_key','uid','revision','deleted',
+      },
+    };
+
+    for(final entry in requiredColumns.entries){
+      final exists=sourceDb.select(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+        [entry.key],
+      ).isNotEmpty;
+      if(!exists){
+        throw FormatException(
+          'Current-version backup is missing required table ${entry.key}.',
+        );
+      }
+      final columns=sourceDb
+          .select('PRAGMA table_info(${entry.key})')
+          .map((row)=>row['name'].toString())
+          .toSet();
+      final missing=entry.value.difference(columns);
+      if(missing.isNotEmpty){
+        final ordered=missing.toList()..sort();
+        throw FormatException(
+          'Current-version backup table ${entry.key} is missing required '
+          'column(s): ${ordered.join(', ')}.',
+        );
+      }
+    }
+
+    final settingsCount=
+        (sourceDb.select('SELECT COUNT(*) AS n FROM settings WHERE id=1')
+                .single['n'] as int?) ??
+            0;
+    if(settingsCount!=1){
+      throw const FormatException(
+        'Current-version backup settings row is missing or duplicated.',
+      );
+    }
+  }
+
   void restoreFromBackup(String backupPath,{String? passphrase}) {
     final restoreDb=_openBackupDatabase(backupPath,passphrase:passphrase);
     try {
@@ -1477,6 +1603,9 @@ class LocalDatabase {
         throw const FormatException(
           'This backup is not from a supported Money Calendar database format.',
         );
+      }
+      if(version==currentDatabaseSchemaVersion){
+        _validateCurrentBackupSchema(restoreDb);
       }
 
       db.execute('BEGIN');

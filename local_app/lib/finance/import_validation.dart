@@ -14,6 +14,7 @@ int parseImportedMoney(
   required int row,
   required String field,
   bool allowZero=true,
+  bool allowNegative=true,
 }) {
   var value=raw.trim();
   if(value.contains('€')||value.contains(String.fromCharCode(36))){
@@ -24,7 +25,7 @@ int parseImportedMoney(
   value=value.replaceAll(',','').replaceAll('£','').trim();
   final parsed=parseFinancialAmount(
     value,
-    allowNegative:true,
+    allowNegative:allowNegative,
     allowZero:allowZero,
   );
   if(!parsed.isValid){

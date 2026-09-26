@@ -1609,4 +1609,111 @@ void main() {
     expect(second['total_cents'],125000);
   });
 
+
+  test('balance anchor upsert preserves row and sync identity', () {
+    final date=DateTime(2026,9,26);
+    store.addAnchor(BalanceAnchor(
+      date:date,
+      totalCents:100000,
+      note:'First',
+    ));
+    final first=store.db.select(
+      'SELECT id FROM balance_anchors WHERE anchor_date=?',
+      ['2026-09-26'],
+    ).single;
+    final id=first['id'] as int;
+    final uid=store.db.select(
+      "SELECT uid FROM sync_metadata "
+      "WHERE entity_type='balance_anchor' AND local_key=?",
+      ['$id'],
+    ).single['uid'];
+
+    store.addAnchor(BalanceAnchor(
+      date:date,
+      totalCents:125000,
+      note:'Updated',
+    ));
+
+    final second=store.db.select(
+      'SELECT id,total_cents,note FROM balance_anchors WHERE anchor_date=?',
+      ['2026-09-26'],
+    ).single;
+    expect(second['id'],id);
+    expect(second['total_cents'],125000);
+    expect(second['note'],'Updated');
+    expect(
+      store.db.select(
+        "SELECT uid,deleted FROM sync_metadata "
+        "WHERE entity_type='balance_anchor' AND local_key=?",
+        ['$id'],
+      ).single['uid'],
+      uid,
+    );
+  });
+
+  test('linked debt balance-check upsert preserves row and sync identity', () {
+    final debtId=store.insertDebt(
+      'Card',
+      50000,
+      5000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final accountId=store.insertBalanceAccount(FinanceAccount(
+      name:'Card',
+      accountType:'credit_card',
+      accountKind:'liability',
+      linkedDebtId:debtId,
+    ));
+    final date=DateTime(2026,9,26);
+
+    store.saveBalanceCheck(date,[
+      BalanceAccountEntry(
+        accountId:accountId,
+        date:date,
+        accountType:'credit_card',
+        accountName:'Card',
+        accountKind:'liability',
+        amountCents:-40000,
+      ),
+    ]);
+    final first=store.db.select(
+      'SELECT id FROM debt_balance_anchors '
+      'WHERE debt_id=? AND anchor_date=?',
+      [debtId,'2026-09-26'],
+    ).single;
+    final id=first['id'] as int;
+    final uid=store.db.select(
+      "SELECT uid FROM sync_metadata "
+      "WHERE entity_type='debt_balance_anchor' AND local_key=?",
+      ['$id'],
+    ).single['uid'];
+
+    store.saveBalanceCheck(date,[
+      BalanceAccountEntry(
+        accountId:accountId,
+        date:date,
+        accountType:'credit_card',
+        accountName:'Card',
+        accountKind:'liability',
+        amountCents:-35000,
+      ),
+    ]);
+
+    final second=store.db.select(
+      'SELECT id,balance_cents FROM debt_balance_anchors '
+      'WHERE debt_id=? AND anchor_date=?',
+      [debtId,'2026-09-26'],
+    ).single;
+    expect(second['id'],id);
+    expect(second['balance_cents'],35000);
+    expect(
+      store.db.select(
+        "SELECT uid FROM sync_metadata "
+        "WHERE entity_type='debt_balance_anchor' AND local_key=?",
+        ['$id'],
+      ).single['uid'],
+      uid,
+    );
+  });
+
 }

@@ -98,19 +98,19 @@ void main() {
     store.setSafetyBackupVerification(
       healthy:true,
       verifiedAt:safetyTime,
-      checksumSha256:'a' * 64,
+      checksumSha256:List.filled(64,'a').join(),
     );
     store.setRecoveryBackupVerification(
       healthy:false,
       verifiedAt:recoveryTime,
-      checksumSha256:'b' * 64,
+      checksumSha256:List.filled(64,'b').join(),
     );
 
     expect(store.safetyBackupHealth,'healthy');
     expect(store.recoveryBackupHealth,'needs_attention');
     expect(store.lastVerifiedSafetyBackupAt,safetyTime);
     expect(store.lastVerifiedRecoveryBackupAt,recoveryTime);
-    expect(store.lastVerifiedSafetyBackupSha256,'a' * 64);
+    expect(store.lastVerifiedSafetyBackupSha256,List.filled(64,'a').join());
     expect(store.lastVerifiedRecoveryBackupSha256,isNull);
   });
 

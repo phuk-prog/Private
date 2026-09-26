@@ -935,17 +935,17 @@ class LocalDatabase {
       db.execute('DELETE FROM history_actions');
       db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
       db.execute('COMMIT');
-      _recordHistoryAction(
-        actionType:'reset',
-        entityType:'database',
-        label:'Financial data reset',
-        reversible:false,
-      );
-      _audit('reset','database','');
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
     }
+    _recordHistoryAction(
+      actionType:'reset',
+      entityType:'database',
+      label:'Financial data reset',
+      reversible:false,
+    );
+    _audit('reset','database','');
   }
 
   List<RecurringPayment> recurringPayments() => financialSnapshot.recurring;
@@ -1572,9 +1572,10 @@ class LocalDatabase {
     final rows=_historyRows('one_off_transactions','id=?',[id]);
     if(rows.isEmpty)throw StateError('Transaction no longer exists.');
     final row=rows.single;
+    late int historyId;
     db.execute('BEGIN IMMEDIATE');
     try {
-      final historyId=_recordHistoryAction(
+      historyId=_recordHistoryAction(
         actionType:'delete',
         entityType:'one_off',
         label:(row['name'] as String?)??'Transaction',
@@ -1583,12 +1584,12 @@ class LocalDatabase {
       );
       db.execute('DELETE FROM one_off_transactions WHERE id=?',[id]);
       db.execute('COMMIT');
-      _audit('delete','one_off',id.toString());
-      return historyId;
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
     }
+    _audit('delete','one_off',id.toString());
+    return historyId;
   }
 
   int deleteRecurringReversibly(int id) {
@@ -1603,9 +1604,10 @@ class LocalDatabase {
         )
         .map((r)=>r['id'] as int)
         .toList(growable:false);
+    late int historyId;
     db.execute('BEGIN IMMEDIATE');
     try {
-      final historyId=_recordHistoryAction(
+      historyId=_recordHistoryAction(
         actionType:'delete',
         entityType:'recurring_payment',
         label:(row['name'] as String?)??'Recurring payment',
@@ -1622,12 +1624,12 @@ class LocalDatabase {
       );
       db.execute('DELETE FROM recurring_payments WHERE id=?',[id]);
       db.execute('COMMIT');
-      _audit('delete','recurring_payment',id.toString());
-      return historyId;
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
     }
+    _audit('delete','recurring_payment',id.toString());
+    return historyId;
   }
 
   int deleteDebtReversibly(int id) {
@@ -1645,9 +1647,10 @@ class LocalDatabase {
         .map((r)=>r['id'] as int)
         .toList(growable:false);
 
+    late int historyId;
     db.execute('BEGIN IMMEDIATE');
     try {
-      final historyId=_recordHistoryAction(
+      historyId=_recordHistoryAction(
         actionType:'delete',
         entityType:'debt',
         label:(debt['name'] as String?)??'Debt',
@@ -1670,12 +1673,12 @@ class LocalDatabase {
       db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=?',[id]);
       db.execute('DELETE FROM debts WHERE id=?',[id]);
       db.execute('COMMIT');
-      _audit('delete','debt',id.toString());
-      return historyId;
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
     }
+    _audit('delete','debt',id.toString());
+    return historyId;
   }
 
   List<HistoryAction> historyActions({int limit=200}) {
@@ -1845,12 +1848,12 @@ class LocalDatabase {
         [historyId],
       );
       db.execute('COMMIT');
-      _audit('undo',entityType,'');
-      return true;
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
     }
+    _audit('undo',entityType,'');
+    return true;
   }
 
 

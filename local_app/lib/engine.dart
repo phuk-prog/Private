@@ -554,10 +554,19 @@ int activityRecordedMoneyOutCents(List<MoneyEvent> events,DateTime asOf) =>
       .fold<int>(0,(sum,e)=>sum+e.amountCents.abs());
 
 bool _eventIsAfterBankAnchor(MoneyEvent event,BalanceAnchor anchor) {
-  if(!anchor.isBankCorrection||
-      event.kind!='one_off'||
-      event.sourceType!='bank'||
-      !sameDay(event.date,anchor.date)){
+  if(!anchor.isBankCorrection||!sameDay(event.date,anchor.date)){
+    return false;
+  }
+
+  // Recurring and debt-repayment events carry a date but no trustworthy
+  // intra-day timestamp. If they are still unmatched/unrecorded when a bank
+  // snapshot is applied, keep them due after that snapshot rather than
+  // silently erasing them from the day.
+  if(event.kind=='recurring'||event.kind=='debt_repayment'){
+    return true;
+  }
+
+  if(event.kind!='one_off'||event.sourceType!='bank'){
     return false;
   }
   if(anchor.effectiveAt!=null&&event.providerBookedAt!=null){

@@ -6,7 +6,6 @@ This file now contains only findings from the 16-section full app audit. Earlier
 
 ### Section 1 — Security & privacy
 
-- [ ] **P0 — Fail closed on database-key loss.** Split first-run database-key creation from existing-database unlock. If an encrypted database already exists and the secure-storage key is missing, invalid or reset, do not silently generate a replacement key; preserve the database and route the user to recovery/Recovery Backup guidance.
 - [ ] **P0 — Strengthen Recovery/Safety Backup verification.** Reopen every created backup independently, run SQLite integrity and foreign-key checks, validate supported schema and critical data semantics, calculate a checksum, and only then mark the backup successful.
 - [ ] **P1 — Upgrade legacy PIN verifiers after successful authentication.** When a `sha256-v0` verifier is successfully used, immediately replace it with a fresh Argon2id verifier and salt in secure storage.
 - [ ] **P1 — Strengthen new PIN policy.** Make six digits the normal minimum and consider a longer PIN/passphrase option while preserving a safe migration path for existing four-digit users.

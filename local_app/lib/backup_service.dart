@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -26,8 +27,49 @@ class BackupPreview {
   });
 }
 
+class BackupVerificationResult {
+  final DateTime verifiedAt;
+  final int schemaVersion;
+  final int sizeBytes;
+  final String checksumSha256;
+
+  const BackupVerificationResult({
+    required this.verifiedAt,
+    required this.schemaVersion,
+    required this.sizeBytes,
+    required this.checksumSha256,
+  });
+}
+
 class BackupService {
   static const int maxRestoreBytes = 250 * 1024 * 1024;
+  static const int maxSafetyBackups = 12;
+  static const int maxAutomaticSafetyBackups = 2;
+
+  static Future<BackupVerificationResult> verifyBackupFile(
+    LocalDatabase store,
+    File file, {
+    String? passphrase,
+  }) async {
+    if(!await file.exists()){
+      throw const FormatException('Backup file does not exist.');
+    }
+    final size=await file.length();
+    if(size<=0||size>maxRestoreBytes){
+      throw const FormatException('Backup file size is outside the safe range.');
+    }
+    final details=store.verifyBackupDatabase(
+      file.path,
+      passphrase:passphrase,
+    );
+    final digest=await sha256.bind(file.openRead()).first;
+    return BackupVerificationResult(
+      verifiedAt:DateTime.now(),
+      schemaVersion:details['schema_version'] as int,
+      sizeBytes:size,
+      checksumSha256:digest.toString(),
+    );
+  }
 
   static Future<File> _portableCopy(
     LocalDatabase store,
@@ -58,6 +100,17 @@ class BackupService {
           'Recovery Backup is too large to export safely in one file.',
         );
       }
+      BackupVerificationResult verification;
+      try{
+        verification=await verifyBackupFile(
+          store,
+          source,
+          passphrase:passphrase,
+        );
+      }catch(_){
+        store.setRecoveryBackupVerification(healthy:false);
+        rethrow;
+      }
       final bytes = await source.readAsBytes();
       final now = DateTime.now();
       final name =
@@ -66,7 +119,13 @@ class BackupService {
         fileName: name,
         bytes: Uint8List.fromList(bytes),
       );
-      if (uri != null) store.setLastBackupAt(now);
+      if (uri != null) {
+        store.setLastBackupAt(now);
+        store.setRecoveryBackupVerification(
+          healthy:true,
+          verifiedAt:verification.verifiedAt,
+        );
+      }
       return uri;
     } finally {
       try {
@@ -102,6 +161,7 @@ class BackupService {
     if (file.lengthSync() > maxRestoreBytes) {
       throw const FormatException('Backup file is too large to inspect safely.');
     }
+    store.verifyBackupDatabase(path,passphrase:passphrase);
     final counts = store.inspectBackupCounts(path, passphrase: passphrase);
     return BackupPreview(
       modified: file.lastModifiedSync(),
@@ -134,10 +194,29 @@ class BackupService {
       '${backupDir.path}${Platform.pathSeparator}money-calendar-${reason}-${stamp}.sqlite',
     );
     await store.exportEncryptedCopy(target.path);
+    BackupVerificationResult verification;
+    try{
+      verification=await verifyBackupFile(store,target);
+    }catch(_){
+      store.setSafetyBackupVerification(healthy:false);
+      try{
+        if(await target.exists())await target.delete();
+      }catch(_){}
+      rethrow;
+    }
     if (reason == 'auto') {
-      await _retainLatest(backupDir, 2, prefix: 'money-calendar-auto-');
+      await _retainLatest(
+        backupDir,
+        maxAutomaticSafetyBackups,
+        prefix: 'money-calendar-auto-',
+      );
       store.setLastAutomaticBackupAt(now);
     }
+    await _retainLatest(backupDir,maxSafetyBackups);
+    store.setSafetyBackupVerification(
+      healthy:true,
+      verifiedAt:verification.verifiedAt,
+    );
     return target;
   }
 

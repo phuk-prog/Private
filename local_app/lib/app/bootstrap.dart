@@ -13,6 +13,8 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
   bool loading = true;
   bool needsPreDatabaseUnlock = false;
   bool _databaseOpenedInitiallyUnlocked = false;
+  bool recoveryBusy = false;
+  String? recoveryMessage;
   String? secureHash;
   String? secureSalt;
   String? secureAlgorithm;
@@ -136,6 +138,138 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     }
   }
 
+  Future<String?> _requestRecoveryPassphrase(
+    BuildContext dialogContext,
+  ) async {
+    final controller=TextEditingController();
+    String? validation;
+    final result=await showDialog<String>(
+      context:dialogContext,
+      barrierDismissible:false,
+      builder:(context)=>StatefulBuilder(
+        builder:(context,setDialogState)=>AlertDialog(
+          title:const Text('Recovery Backup passphrase'),
+          content:TextField(
+            controller:controller,
+            autofocus:true,
+            obscureText:true,
+            decoration:InputDecoration(
+              labelText:'Passphrase',
+              errorText:validation,
+            ),
+            onSubmitted:(_){
+              final value=controller.text;
+              if(value.length<8){
+                setDialogState(() {
+                  validation='Passphrase must be at least 8 characters.';
+                });
+                return;
+              }
+              Navigator.pop(context,value);
+            },
+          ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(context),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:(){
+                final value=controller.text;
+                if(value.length<8){
+                  setDialogState(() {
+                    validation='Passphrase must be at least 8 characters.';
+                  });
+                  return;
+                }
+                Navigator.pop(context,value);
+              },
+              child:const Text('Continue'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  Future<void> _restoreRecoveryBackup(BuildContext errorContext) async {
+    if(recoveryBusy)return;
+    final path=await BackupService.chooseRestoreFile();
+    if(path==null)return;
+    if(!errorContext.mounted)return;
+
+    final passphrase=await _requestRecoveryPassphrase(errorContext);
+    if(passphrase==null)return;
+    if(!mounted)return;
+
+    setState(() {
+      recoveryBusy=true;
+      recoveryMessage='Verifying Recovery Backup…';
+    });
+
+    String? previousKey;
+    var changedKey=false;
+    try{
+      final livePath=await LocalDatabase.defaultPath();
+      previousKey=await SecureAuth.storedDatabaseHexKeyForRecovery();
+      final previousValid=previousKey!=null &&
+          RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(previousKey);
+      final recoveryKey=previousValid
+          ?previousKey!
+          :SecureAuth.generateDatabaseHexKeyForRecovery();
+
+      final staged=await LocalDatabase.stagePortableRecovery(
+        livePath:livePath,
+        backupPath:path,
+        passphrase:passphrase,
+        encryptionHexKey:recoveryKey,
+      );
+      if(!mounted)return;
+      setState(() {
+        recoveryMessage='Preserving the failed database and restoring…';
+      });
+
+      if(!previousValid){
+        await SecureAuth.persistDatabaseHexKeyForRecovery(recoveryKey);
+        changedKey=true;
+      }
+
+      try{
+        await LocalDatabase.commitStagedRecovery(staged);
+      }catch(_){
+        if(changedKey){
+          try{
+            await SecureAuth.persistDatabaseHexKeyForRecovery(previousKey);
+          }catch(restoreKeyError,restoreKeyStack){
+            await LocalDiagnostics.record(restoreKeyError,restoreKeyStack);
+          }
+        }
+        rethrow;
+      }
+
+      // Recovery Backups deliberately do not carry app-lock credentials.
+      await SecureAuth.clearVerifier();
+      if(!mounted)return;
+      setState(() {
+        recoveryMessage='Recovery Backup restored and verified.';
+        recoveryBusy=false;
+      });
+      await _prepare();
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      if(!mounted)return;
+      setState(() {
+        recoveryBusy=false;
+        recoveryMessage=e is FormatException
+            ?e.message.toString()
+            :'Recovery could not be completed safely. '
+             'The previous database was preserved.';
+      });
+    }
+  }
+
   @override
   void dispose() {
     store?.close();
@@ -192,59 +326,90 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
-        home: Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.lock_outline, size: 56),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Secure local storage could not be opened',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
+        home:Builder(
+          builder:(errorContext)=>Scaffold(
+            body: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 540),
+                  child: SingleChildScrollView(
+                    padding:const EdgeInsets.all(24),
+                    child:Card(
+                      child:Padding(
+                        padding:const EdgeInsets.all(24),
+                        child:Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.health_and_safety_outlined,size:56),
+                            const SizedBox(height:14),
+                            const Text(
+                              'Recovery Mode',
+                              textAlign:TextAlign.center,
+                              style:TextStyle(
+                                fontSize:22,
+                                fontWeight:FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height:8),
+                            Text(error!,textAlign:TextAlign.center),
+                            const SizedBox(height:10),
+                            const Text(
+                              'Money Calendar will not delete or replace the '
+                              'failed database unless a Recovery Backup is '
+                              'successfully decrypted, staged and verified first.',
+                              textAlign:TextAlign.center,
+                            ),
+                            if(recoveryMessage!=null)...[
+                              const SizedBox(height:12),
+                              Text(
+                                recoveryMessage!,
+                                textAlign:TextAlign.center,
+                                style:Theme.of(errorContext).textTheme.bodyMedium,
+                              ),
+                            ],
+                            const SizedBox(height:18),
+                            SizedBox(
+                              width:double.infinity,
+                              child:FilledButton.icon(
+                                onPressed:recoveryBusy?null:_prepare,
+                                icon:const Icon(Icons.refresh),
+                                label:const Text('Try again'),
+                              ),
+                            ),
+                            const SizedBox(height:8),
+                            SizedBox(
+                              width:double.infinity,
+                              child:OutlinedButton.icon(
+                                onPressed:recoveryBusy
+                                    ?null
+                                    :()=>_restoreRecoveryBackup(errorContext),
+                                icon:const Icon(Icons.restore_rounded),
+                                label:Text(
+                                  recoveryBusy
+                                      ?'Recovery in progress…'
+                                      :'Restore Recovery Backup',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height:8),
+                            TextButton.icon(
+                              onPressed:recoveryBusy
+                                  ?null
+                                  :()async{
+                                      try{
+                                        await LocalDiagnostics
+                                            .exportPrivacySafeReport();
+                                      }catch(e,stack){
+                                        await LocalDiagnostics.record(e,stack);
+                                      }
+                                    },
+                              icon:const Icon(Icons.description_outlined),
+                              label:const Text('Export privacy-safe diagnostics'),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(error!, textAlign: TextAlign.center),
-                      const SizedBox(height: 18),
-                      Wrap(
-                        alignment:WrapAlignment.center,
-                        spacing:10,
-                        runSpacing:10,
-                        children:[
-                          FilledButton.icon(
-                            onPressed:_prepare,
-                            icon:const Icon(Icons.refresh),
-                            label:const Text('Try again'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed:(){
-                              setState(()=>recoveryMode=true);
-                            },
-                            icon:const Icon(Icons.health_and_safety_outlined),
-                            label:const Text('Recovery options'),
-                          ),
-                          TextButton.icon(
-                            onPressed:() async {
-                              await BackupService.exportStartupDiagnosticReport(
-                                phase:failurePhase,
-                                failureType:failureType,
-                              );
-                            },
-                            icon:const Icon(Icons.description_outlined),
-                            label:const Text('Export diagnostics'),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

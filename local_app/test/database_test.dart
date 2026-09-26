@@ -20,6 +20,7 @@ void main() {
   });
 
   test('fresh database has settings defaults', () {
+    expect(store.currencyCode,'GBP');
     expect(store.currencySymbol,'£');
     expect(store.dateFormat,'DD/MM/YYYY');
     expect(store.region,'england_wales');
@@ -28,7 +29,7 @@ void main() {
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
     expect(store.bankBalanceCorrectionThresholdCents,1);
-    expect(store.schemaVersion,5);
+    expect(store.schemaVersion,6);
 
     final tables=store.db
         .select("SELECT name FROM sqlite_master WHERE type='table'")
@@ -39,6 +40,25 @@ void main() {
       'bank_connection_states',
       'bank_sync_batches',
     }));
+  });
+
+  test('currency can be chosen before money exists but cannot relabel stored money', () {
+    store.setCurrencyCode('EUR');
+    expect(store.currencyCode,'EUR');
+    expect(store.currencySymbol,'€');
+
+    store.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,26),
+      name:'Existing amount',
+      amountCents:-1000,
+    ));
+
+    expect(
+      ()=>store.setCurrencyCode('USD'),
+      throwsA(isA<StateError>()),
+    );
+    expect(store.currencyCode,'EUR');
+    expect(store.currencySymbol,'€');
   });
 
   test('backup reminder and automatic safety backup are independent', () {

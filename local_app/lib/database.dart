@@ -1351,7 +1351,7 @@ class LocalDatabase {
       ],
     );
     db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
-    db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
+    final linkedDebtIds=<int>{};
     for(final e in entries) {
       final entrySourceType=sourceType=='manual'?e.sourceType:sourceType;
       final entrySyncBatchId=sourceSyncBatchId ?? e.sourceSyncBatchId;
@@ -1359,6 +1359,8 @@ class LocalDatabase {
         [e.accountId,_date(date),e.accountType,e.accountName,e.accountKind,e.amountCents,entrySourceType,entrySyncBatchId]);
       final account=e.accountId==null?null:accountMap[e.accountId!];
       if(account?.isLiability==true&&account?.linkedDebtId!=null){
+        final debtId=account!.linkedDebtId!;
+        linkedDebtIds.add(debtId);
         db.execute(
           'INSERT INTO debt_balance_anchors('
           'debt_id,anchor_date,balance_cents,note'
@@ -1366,13 +1368,28 @@ class LocalDatabase {
           'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
           'balance_cents=excluded.balance_cents,note=excluded.note',
           [
-            account!.linkedDebtId,
+            debtId,
             _date(date),
             e.amountCents.abs(),
             'Linked account balance check',
           ],
         );
       }
+    }
+    if(linkedDebtIds.isEmpty){
+      db.execute(
+        "DELETE FROM debt_balance_anchors "
+        "WHERE anchor_date=? AND note='Linked account balance check'",
+        [_date(date)],
+      );
+    }else{
+      final marks=List.filled(linkedDebtIds.length,'?').join(',');
+      db.execute(
+        "DELETE FROM debt_balance_anchors "
+        "WHERE anchor_date=? AND note='Linked account balance check' "
+        "AND debt_id NOT IN ($marks)",
+        [_date(date),...linkedDebtIds],
+      );
     }
   }
 
@@ -1394,19 +1411,47 @@ class LocalDatabase {
     List<BalanceAccountEntry> entries, {
     int? legacyTotalCents,
   }) {
-    db.execute('BEGIN');
+    final oldKey=_date(oldDate);
+    final newKey=_date(newDate);
+    db.execute('BEGIN IMMEDIATE');
     try {
-      _deleteBalanceCheckRows(oldDate);
-      if(_date(oldDate)!=_date(newDate))_deleteBalanceCheckRows(newDate);
-      _writeBalanceCheckRows(newDate,entries,legacyTotalCents:legacyTotalCents);
+      if(oldKey!=newKey){
+        final destination=db.select(
+          'SELECT id FROM balance_anchors WHERE anchor_date=?',
+          [newKey],
+        );
+        if(destination.isNotEmpty){
+          throw StateError(
+            'A balance check already exists on the selected date.',
+          );
+        }
+        db.execute(
+          'UPDATE balance_anchors SET anchor_date=? WHERE anchor_date=?',
+          [newKey,oldKey],
+        );
+        db.execute(
+          'UPDATE balance_account_entries SET anchor_date=? '
+          'WHERE anchor_date=?',
+          [newKey,oldKey],
+        );
+        db.execute(
+          "UPDATE debt_balance_anchors SET anchor_date=? "
+          "WHERE anchor_date=? AND note='Linked account balance check'",
+          [newKey,oldKey],
+        );
+      }
+      _writeBalanceCheckRows(
+        newDate,
+        entries,
+        legacyTotalCents:legacyTotalCents,
+      );
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('update','balance_check','${_date(oldDate)} -> ${_date(newDate)}');
+    _audit('update','balance_check','$oldKey -> $newKey');
   }
-
   void deleteBalanceCheck(DateTime date) {
     db.execute('BEGIN');
     try {

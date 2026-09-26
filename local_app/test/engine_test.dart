@@ -586,4 +586,95 @@ void main() {
     expect(events.where((event)=>event.kind=='one_off').length,1);
   });
 
+
+  test('same-day recurring plan remains due after bank balance anchor', () {
+    final date=DateTime(2026,9,24);
+    final balance=balanceAtEndOfDay(
+      target:date,
+      anchors:[
+        BalanceAnchor(
+          date:date,
+          totalCents:100000,
+          sourceType:'bank',
+          effectiveAt:DateTime.utc(2026,9,24,10),
+          sourceSyncBatchId:10,
+        ),
+      ],
+      recurring:[
+        RecurringPayment(
+          id:1,
+          name:'Salary',
+          amountCents:20000,
+          direction:'in',
+          frequency:'monthly',
+          dueDay:24,
+          startDate:DateTime(2026,1,24),
+        ),
+      ],
+      oneOffs:const[],
+      debts:const[],
+      holidays:<DateTime>{},
+    );
+    expect(balance,120000);
+  });
+
+  test('same-day unpaid debt plan remains due after bank balance anchor', () {
+    final date=DateTime(2026,9,24);
+    final balance=balanceAtEndOfDay(
+      target:date,
+      anchors:[
+        BalanceAnchor(
+          date:date,
+          totalCents:100000,
+          sourceType:'bank',
+          effectiveAt:DateTime.utc(2026,9,24,10),
+          sourceSyncBatchId:10,
+        ),
+      ],
+      recurring:const[],
+      oneOffs:const[],
+      debts:[
+        Debt(
+          id:1,
+          name:'Loan',
+          originalBalanceCents:50000,
+          defaultPaymentCents:10000,
+          paymentStartDate:date,
+          paymentFrequency:'monthly',
+        ),
+      ],
+      holidays:<DateTime>{},
+    );
+    expect(balance,90000);
+  });
+
+  test('manual same-day anchor keeps reset semantics for date-only plans', () {
+    final date=DateTime(2026,9,24);
+    final balance=balanceAtEndOfDay(
+      target:date,
+      anchors:[
+        BalanceAnchor(
+          date:date,
+          totalCents:100000,
+          sourceType:'manual',
+        ),
+      ],
+      recurring:[
+        RecurringPayment(
+          id:1,
+          name:'Salary',
+          amountCents:20000,
+          direction:'in',
+          frequency:'monthly',
+          dueDay:24,
+          startDate:DateTime(2026,1,24),
+        ),
+      ],
+      oneOffs:const[],
+      debts:const[],
+      holidays:<DateTime>{},
+    );
+    expect(balance,100000);
+  });
+
 }

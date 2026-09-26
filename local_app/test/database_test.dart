@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_calendar/app/app_metadata.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -1221,7 +1222,7 @@ void main() {
     raw.close();
 
     store=await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion,5);
+    expect(store.schemaVersion,currentDatabaseSchemaVersion);
 
     final rollback=File(
       '${File(path).parent.path}${Platform.pathSeparator}'
@@ -1260,7 +1261,7 @@ void main() {
 
     final raw=sqlite3.open(sourcePath);
     raw.execute('ALTER TABLE one_off_transactions DROP COLUMN provider_status');
-    expect(raw.select('PRAGMA user_version').single['user_version'],5);
+    expect(raw.select('PRAGMA user_version').single['user_version'],currentDatabaseSchemaVersion);
     raw.close();
 
     expect(

@@ -45,6 +45,7 @@ void main() {
       ),
     ))!;
     db.setOnboardingComplete(true);
+    final startupSnapshot=db.financialSnapshot;
 
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -65,6 +66,11 @@ void main() {
     );
     expect(db.lastSuccessfulStartup,isNotNull);
     expect(db.automaticBackupDays,0);
+    expect(
+      identical(db.financialSnapshot,startupSnapshot),
+      true,
+      reason:'Home startup must reuse the snapshot already loaded by database open.',
+    );
     expect(tester.takeException(),isNull);
   });
 }

@@ -18,6 +18,7 @@ class LocalDatabase {
   final String path;
   final String? encryptionHexKey;
   FinancialSnapshot? _financialSnapshot;
+  int _savepointSerial=0;
 
   LocalDatabase._(this.db, this.path, this.encryptionHexKey);
 
@@ -926,9 +927,24 @@ class LocalDatabase {
   String? get lastSyncDevice => db.select('SELECT last_sync_device FROM settings WHERE id=1').first['last_sync_device'] as String?;
   void setLastSync(DateTime value,String device){db.execute('UPDATE settings SET last_sync_at=?,last_sync_device=? WHERE id=1',[value.toIso8601String(),device]);_audit('update','sync',device);}
 
+  T runAtomicFinancialReplacement<T>(T Function() operation) {
+    final name='financial_replacement_${_savepointSerial++}';
+    db.execute('SAVEPOINT $name');
+    try{
+      final result=operation();
+      db.execute('RELEASE SAVEPOINT $name');
+      _invalidateFinancialSnapshot();
+      return result;
+    }catch(_){
+      db.execute('ROLLBACK TO SAVEPOINT $name');
+      db.execute('RELEASE SAVEPOINT $name');
+      _invalidateFinancialSnapshot();
+      rethrow;
+    }
+  }
+
   void clearFinancialData() {
-    db.execute('BEGIN');
-    try {
+    runAtomicFinancialReplacement<void>((){
       db.execute('DELETE FROM debt_repayments');
       db.execute('DELETE FROM debt_payment_changes');
       db.execute('DELETE FROM debt_balance_anchors');
@@ -945,12 +961,7 @@ class LocalDatabase {
       db.execute('DELETE FROM recurring_payments');
       db.execute('DELETE FROM bank_holidays');
       db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
-      db.execute('COMMIT');
-      _invalidateFinancialSnapshot();
-    } catch (_) {
-      db.execute('ROLLBACK');
-      rethrow;
-    }
+    });
   }
 
   List<RecurringPayment> recurringPayments() => financialSnapshot.recurring;
@@ -1008,8 +1019,22 @@ class LocalDatabase {
   List<Debt> debts() => financialSnapshot.debts;
 
   void addAnchor(BalanceAnchor a) {
-    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id,effective_at,source_sync_batch_id) VALUES(?,?,?,?,?,?,?,?)',
-      [_date(a.date),a.totalCents,a.note,a.sourceType,a.correctionCents,a.sourceAccountId,_timestamp(a.effectiveAt),a.sourceSyncBatchId]);
+    db.execute(
+      '''INSERT INTO balance_anchors(
+        anchor_date,total_cents,note,source_type,correction_cents,
+        source_account_id,effective_at,source_sync_batch_id
+      ) VALUES(?,?,?,?,?,?,?,?)
+      ON CONFLICT(anchor_date) DO UPDATE SET
+        total_cents=excluded.total_cents,
+        note=excluded.note,
+        source_type=excluded.source_type,
+        correction_cents=excluded.correction_cents,
+        source_account_id=excluded.source_account_id,
+        effective_at=excluded.effective_at,
+        source_sync_batch_id=excluded.source_sync_batch_id''',
+      [_date(a.date),a.totalCents,a.note,a.sourceType,a.correctionCents,
+       a.sourceAccountId,_timestamp(a.effectiveAt),a.sourceSyncBatchId],
+    );
     _audit('insert', 'balance_anchor', _date(a.date));
   }
 
@@ -1026,8 +1051,24 @@ class LocalDatabase {
       for(final a in balanceAccounts(activeOnly:false))
         if(a.id!=null)a.id!:a
     };
-    db.execute('INSERT OR REPLACE INTO balance_anchors(anchor_date,total_cents,note,source_type,correction_cents,source_account_id,effective_at,source_sync_batch_id) VALUES(?,?,?,?,?,?,?,?)',
-      [_date(date),availableCash,sourceType=='bank'?'Bank balance correction':'Available cash balance',sourceType,correctionCents,sourceAccountId,_timestamp(effectiveAt),sourceSyncBatchId]);
+    db.execute(
+      '''INSERT INTO balance_anchors(
+        anchor_date,total_cents,note,source_type,correction_cents,
+        source_account_id,effective_at,source_sync_batch_id
+      ) VALUES(?,?,?,?,?,?,?,?)
+      ON CONFLICT(anchor_date) DO UPDATE SET
+        total_cents=excluded.total_cents,
+        note=excluded.note,
+        source_type=excluded.source_type,
+        correction_cents=excluded.correction_cents,
+        source_account_id=excluded.source_account_id,
+        effective_at=excluded.effective_at,
+        source_sync_batch_id=excluded.source_sync_batch_id''',
+      [_date(date),availableCash,
+       sourceType=='bank'?'Bank balance correction':'Available cash balance',
+       sourceType,correctionCents,sourceAccountId,_timestamp(effectiveAt),
+       sourceSyncBatchId],
+    );
     db.execute('DELETE FROM balance_account_entries WHERE anchor_date=?',[_date(date)]);
     db.execute("DELETE FROM debt_balance_anchors WHERE anchor_date=? AND note='Linked account balance check'",[_date(date)]);
     for(final e in entries) {
@@ -1468,7 +1509,14 @@ class LocalDatabase {
     _audit('freeze','recurring_payment',r.id.toString()+' through '+_date(through));
   }
 
-  void insertHoliday(DateTime d, String name) { db.execute('INSERT OR REPLACE INTO bank_holidays(holiday_date,name) VALUES(?,?)', [_date(d), name]); _invalidateFinancialSnapshot(); }
+  void insertHoliday(DateTime d, String name) {
+    db.execute(
+      '''INSERT INTO bank_holidays(holiday_date,name) VALUES(?,?)
+      ON CONFLICT(holiday_date) DO UPDATE SET name=excluded.name''',
+      [_date(d),name],
+    );
+    _invalidateFinancialSnapshot();
+  }
 
   int insertDebt(String name, int originalBalanceCents, int defaultPaymentCents, {String paymentFrequency='monthly', required DateTime paymentStartDate, int? customEvery, String? customUnit}) {
     db.execute('INSERT INTO debts(name,original_balance_cents,default_payment_cents,payment_frequency,payment_start_date,custom_every,custom_unit,active) VALUES(?,?,?,?,?,?,?,1)',

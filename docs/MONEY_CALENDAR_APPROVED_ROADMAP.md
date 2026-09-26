@@ -338,3 +338,19 @@ These are observed implementation risks or inconsistencies, not new product prom
 4. Data workflows: Import Centre, Review Inbox, rules/splits/tags/notes, reports/watchlists, scenarios and Net Worth.
 5. Recovery/integration: enhanced backups, update flow, Alerts Centre/local notifications and same-WiFi sync.
 6. Privacy-sensitive expansion: encrypted attachments, live connected banking and household sharing, each with explicit opt-in and security review.
+
+## Full app audit implementation backlog
+
+This section records concrete remediation work discovered during the section-by-section full app audit. Items remain unchecked until implemented and verified. Security/data-loss items take precedence over feature work.
+
+### Section 1 — Security & privacy
+
+- [ ] **P0 — Fail closed on database-key loss.** Split first-run database-key creation from existing-database unlock. If an encrypted database already exists and the secure-storage key is missing, invalid or reset, do not silently generate a replacement key; preserve the database and route the user to recovery/Recovery Backup guidance.
+- [ ] **P0 — Strengthen Recovery/Safety Backup verification.** Reopen every created backup independently, run SQLite integrity and foreign-key checks, validate supported schema and critical data semantics, calculate a checksum, and only then mark the backup successful.
+- [ ] **P1 — Upgrade legacy PIN verifiers after successful authentication.** When a `sha256-v0` verifier is successfully used, immediately replace it with a fresh Argon2id verifier and salt in secure storage.
+- [ ] **P1 — Strengthen new PIN policy.** Make six digits the normal minimum and consider a longer PIN/passphrase option while preserving a safe migration path for existing four-digit users.
+- [ ] **P1 — Make screen privacy enabled by default for new installs.** New installations should start with Android screenshot/screen-recording/Recents protection enabled, with an explicit user opt-out.
+- [ ] **P1 — Version the portable Recovery Backup encryption profile.** Pin and document cipher/KDF parameters, strengthen passphrase validation, retain backward restore compatibility, and add compatibility fixtures/tests before changing crypto defaults.
+- [ ] **P2 — Reassess `REQUEST_INSTALL_PACKAGES`.** Keep only while the verified manual/GitHub APK update model requires it; remove if a safer signed update/distribution path makes it unnecessary.
+- [ ] **P1 — Protect `main`.** Enable branch/ruleset protection so required CI must pass before merge, destructive history changes are blocked, and release-source changes cannot bypass review/verification. Current audit observed `main` as unprotected.
+

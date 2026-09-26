@@ -534,4 +534,76 @@ void main(){
     expect(record.balanceType,'closing_booked');
     expect(record.syncBatchId,7);
   });
+
+  test('cash correction rejects a partial connected-account snapshot', (){
+    final first=addConnectedCash();
+    store.insertBalanceAccount(const FinanceAccount(
+      name:'Savings',
+      accountType:'savings',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'test-provider',
+      providerAccountRef:'savings-1',
+      connectionRef:'secure-ref-1',
+    ));
+    final date=DateTime(2026,9,24);
+
+    expect(
+      ()=>banking.reconcileCashSnapshot(
+        date:date,
+        calculatedAvailableCashCents:100000,
+        balances:[
+          BankBalanceSnapshotEntry(
+            entry:BalanceAccountEntry(
+              accountId:first,
+              date:date,
+              accountType:'current',
+              accountName:'Current',
+              accountKind:'cash',
+              amountCents:100000,
+            ),
+            balanceType:'ClosingBooked',
+          ),
+        ],
+        syncBatchId:8,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(store.anchors(),isEmpty);
+  });
+
+  test('manual active cash account blocks whole-cash auto correction', (){
+    final connected=addConnectedCash();
+    store.insertBalanceAccount(const FinanceAccount(
+      name:'Cash wallet',
+      accountType:'cash',
+      accountKind:'cash',
+      sourceType:'manual',
+    ));
+    final date=DateTime(2026,9,24);
+
+    expect(
+      ()=>banking.reconcileCashSnapshot(
+        date:date,
+        calculatedAvailableCashCents:100000,
+        balances:[
+          BankBalanceSnapshotEntry(
+            entry:BalanceAccountEntry(
+              accountId:connected,
+              date:date,
+              accountType:'current',
+              accountName:'Current',
+              accountKind:'cash',
+              amountCents:100000,
+            ),
+            balanceType:'ClosingBooked',
+          ),
+        ],
+        syncBatchId:9,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(store.anchors(),isEmpty);
+  });
+
 }

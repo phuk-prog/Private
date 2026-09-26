@@ -188,21 +188,29 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       );
     } catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
-      if (safetyPath != null) {
-        try {
+      var stateVerified=widget.store.verifyIntegrity()=='ok';
+      var restoredFromSafety=false;
+
+      if(!stateVerified&&safetyPath!=null){
+        try{
           widget.store.restoreFromBackup(safetyPath);
           widget.store.refreshFinancialSnapshot();
-        } catch (restoreError, restoreStack) {
-          await LocalDiagnostics.record(restoreError, restoreStack);
+          restoredFromSafety=widget.store.verifyIntegrity()=='ok';
+          stateVerified=restoredFromSafety;
+        }catch(restoreError,restoreStack){
+          await LocalDiagnostics.record(restoreError,restoreStack);
         }
       }
-      if (mounted) {
+
+      if(mounted){
+        final message=restoredFromSafety
+          ?'Import failed. The verified Safety Backup was restored.'
+          :stateVerified
+            ?'Import failed. Existing financial data remains intact.'
+            :'Import failed and the live database could not be verified. '
+              'Do not reset or overwrite it; use Recovery Backup options.';
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Import failed. Existing financial data was left unchanged or restored from the Safety Backup.',
-            ),
-          ),
+          SnackBar(content:Text(message)),
         );
       }
     } finally {

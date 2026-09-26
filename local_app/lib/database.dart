@@ -954,7 +954,61 @@ class LocalDatabase {
   String get dateFormat => (db.select('SELECT date_format FROM settings WHERE id=1').first['date_format'] as String?) ?? 'DD/MM/YYYY';
   void setDateFormat(String value) { db.execute('UPDATE settings SET date_format=? WHERE id=1',[value]); _audit('update','setting','date_format=$value'); }
   String get region => (db.select('SELECT region FROM settings WHERE id=1').first['region'] as String?) ?? 'england_wales';
-  void setRegion(String value) { db.execute('UPDATE settings SET region=? WHERE id=1',[value]); _audit('update','setting','region=$value'); }
+
+  void setRegion(String value) {
+    const supported={'england_wales','scotland','northern_ireland'};
+    if(!supported.contains(value))throw ArgumentError('Unsupported region: '+value);
+    db.execute('UPDATE settings SET region=? WHERE id=1',[value]);
+    _audit('update','setting','region='+value);
+  }
+
+  void setRegionPreservingHistory(
+    String value, {
+    required DateTime through,
+    required Map<int,List<PaymentOccurrence>> frozenOccurrences,
+  }) {
+    const supported={'england_wales','scotland','northern_ireland'};
+    if(!supported.contains(value))throw ArgumentError('Unsupported region: '+value);
+    final cutoff=_date(through);
+    db.execute('BEGIN IMMEDIATE');
+    try{
+      for(final entry in frozenOccurrences.entries){
+        final recurringId=entry.key;
+        for(final occurrence in entry.value){
+          db.execute(
+            '''INSERT OR IGNORE INTO payment_occurrences(
+              recurring_payment_id,occurrence_date,name,amount_cents,
+              direction,category,icon_key
+            ) VALUES(?,?,?,?,?,?,?)''',
+            [
+              recurringId,
+              _date(occurrence.date),
+              occurrence.name,
+              occurrence.amountCents,
+              occurrence.direction,
+              occurrence.category,
+              occurrence.iconKey,
+            ],
+          );
+        }
+        db.execute(
+          '''UPDATE recurring_payments
+             SET frozen_through=?
+             WHERE id=? AND (
+               frozen_through IS NULL OR frozen_through<?
+             )''',
+          [cutoff,recurringId,cutoff],
+        );
+      }
+      db.execute('UPDATE settings SET region=? WHERE id=1',[value]);
+      db.execute('COMMIT');
+    }catch(_){
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _audit('update','setting','region='+value+' frozen_through='+cutoff);
+    refreshFinancialSnapshot();
+  }
   int get layoutStyle => (db.select('SELECT layout_style FROM settings WHERE id=1').first['layout_style'] as int?) ?? 0;
   void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _audit('update','setting','layout_style=$value'); }
   String get themeMode => (db.select('SELECT theme_mode FROM settings WHERE id=1').first['theme_mode'] as String?) ?? 'dark';

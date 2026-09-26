@@ -290,6 +290,63 @@ class MoneyThemeBackdrop extends StatelessWidget {
   }
 }
 
+double moneyContrastRatio(Color a,Color b){
+  final aLum=a.computeLuminance();
+  final bLum=b.computeLuminance();
+  final lighter=aLum>bLum?aLum:bLum;
+  final darker=aLum>bLum?bLum:aLum;
+  return (lighter+0.05)/(darker+0.05);
+}
+
+Color moneyReadableForeground(Color background){
+  const dark=Color(0xFF071820);
+  const light=Colors.white;
+  return moneyContrastRatio(dark,background)>=moneyContrastRatio(light,background)
+      ?dark
+      :light;
+}
+
+/// Keeps a preset's hue but forces highlights away from similarly bright
+/// surfaces. Light backgrounds receive darker accents; dark backgrounds
+/// receive lighter accents. This is deliberately shared by every preset so
+/// user-selected colours can never turn important controls into low-contrast
+/// decoration.
+Color moneyReadableHighlight(
+  Color requested,
+  Color background,{
+  Color? alternateBackground,
+  double minimumRatio=4.5,
+}){
+  bool passes(Color candidate)=>
+      moneyContrastRatio(candidate,background)>=minimumRatio &&
+      (alternateBackground==null ||
+       moneyContrastRatio(candidate,alternateBackground!)>=minimumRatio);
+  if(passes(requested))return requested;
+
+  final backgrounds=<Color>[background,if(alternateBackground!=null)alternateBackground];
+  final averageLuminance=
+      backgrounds.fold<double>(0,(sum,color)=>sum+color.computeLuminance())/backgrounds.length;
+  final lighten=averageLuminance<0.35;
+  final hsl=HSLColor.fromColor(requested);
+  final targetLightness=lighten?0.96:0.10;
+
+  for(var step=1;step<=32;step++){
+    final t=step/32.0;
+    final next=hsl.lightness+(targetLightness-hsl.lightness)*t;
+    final candidate=hsl.withLightness(next.clamp(0.0,1.0).toDouble()).toColor();
+    if(passes(candidate))return candidate;
+  }
+
+  const darkFallback=Color(0xFF071820);
+  const lightFallback=Colors.white;
+  if(passes(lightFallback))return lightFallback;
+  if(passes(darkFallback))return darkFallback;
+  return moneyContrastRatio(lightFallback,background)>=
+          moneyContrastRatio(darkFallback,background)
+      ?lightFallback
+      :darkFallback;
+}
+
 class MoneyLayoutColors {
   final Color canvas;
   final Color surface;
@@ -301,6 +358,7 @@ class MoneyLayoutColors {
   final Color negative;
   final Color muted;
   final Color dayTotal;
+  final Color onDayTotal;
   final Color onSurface;
 
   const MoneyLayoutColors({
@@ -314,29 +372,70 @@ class MoneyLayoutColors {
     required this.negative,
     required this.muted,
     required this.dayTotal,
+    required this.onDayTotal,
     required this.onSurface,
   });
 }
 
 /// Resolves a layout palette against the user's current light/dark preference.
-/// Native layout colors are preserved when possible; opposite-brightness modes
-/// use Material surface/text colors while retaining the layout's identity.
+/// Every semantic highlight is contrast-checked against the surfaces where it
+/// is used, rather than trusting the raw preset swatch.
 MoneyLayoutColors moneyLayoutColors(BuildContext context,MoneyLayoutSpec layout){
   final theme=Theme.of(context);
   final scheme=theme.colorScheme;
   final nativeBrightness=layout.dark==(theme.brightness==Brightness.dark);
+  final canvas=nativeBrightness?layout.canvas:theme.scaffoldBackgroundColor;
+  final surface=nativeBrightness?layout.surface:scheme.surface;
+  final surfaceAlt=nativeBrightness?layout.surfaceAlt:scheme.surfaceContainerHigh;
+  final primary=moneyReadableHighlight(
+    scheme.primary,
+    surface,
+    alternateBackground:canvas,
+  );
+  final secondary=moneyReadableHighlight(
+    nativeBrightness?layout.secondary:scheme.secondary,
+    surface,
+    alternateBackground:surfaceAlt,
+  );
+  final border=moneyReadableHighlight(
+    nativeBrightness?layout.border:theme.dividerColor,
+    surface,
+    alternateBackground:canvas,
+    minimumRatio:3,
+  );
+  final positive=moneyReadableHighlight(
+    scheme.tertiary,
+    surface,
+    alternateBackground:surfaceAlt,
+  );
+  final negative=moneyReadableHighlight(
+    scheme.error,
+    surface,
+    alternateBackground:surfaceAlt,
+  );
+  final muted=moneyReadableHighlight(
+    nativeBrightness?layout.muted:scheme.onSurfaceVariant,
+    surface,
+    alternateBackground:surfaceAlt,
+  );
+  final dayTotal=moneyReadableHighlight(
+    nativeBrightness?layout.dayTotal:primary,
+    surfaceAlt,
+    alternateBackground:surface,
+  );
   return MoneyLayoutColors(
-    canvas:nativeBrightness?layout.canvas:theme.scaffoldBackgroundColor,
-    surface:nativeBrightness?layout.surface:scheme.surface,
-    surfaceAlt:nativeBrightness?layout.surfaceAlt:scheme.surfaceContainerHigh,
-    primary:scheme.primary,
-    secondary:nativeBrightness?layout.secondary:scheme.secondary,
-    border:nativeBrightness?layout.border:scheme.outlineVariant,
-    positive:layout.positive,
-    negative:scheme.error,
-    muted:nativeBrightness?layout.muted:scheme.onSurfaceVariant,
-    dayTotal:nativeBrightness?layout.dayTotal:scheme.primary,
-    onSurface:scheme.onSurface,
+    canvas:canvas,
+    surface:surface,
+    surfaceAlt:surfaceAlt,
+    primary:primary,
+    secondary:secondary,
+    border:border,
+    positive:positive,
+    negative:negative,
+    muted:muted,
+    dayTotal:dayTotal,
+    onDayTotal:moneyReadableForeground(dayTotal),
+    onSurface:moneyReadableForeground(surface),
   );
 }
 
@@ -348,41 +447,79 @@ ThemeData moneyLayoutTheme({
   required bool highContrast,
   required int brightnessLevel,
 }) {
-  final isDark = brightness==Brightness.dark;
-  final nativeBrightness = layout.dark==isDark;
+  final isDark=brightness==Brightness.dark;
+  final nativeBrightness=layout.dark==isDark;
   final seeded=ColorScheme.fromSeed(seedColor:accent,brightness:brightness);
-  final primary = accent;
+
   Color tone(Color value){
     final amount=(brightnessLevel.clamp(1,3)-1)*0.045;
     return Color.lerp(value,Colors.white,amount)!;
   }
-  final canvas = tone(nativeBrightness
-      ? layout.canvas
-      : (isDark ? const Color(0xFF0B1520) : seeded.surfaceContainerLowest));
-  final surface = tone(nativeBrightness ? layout.surface : seeded.surface);
-  final surfaceAlt = tone(nativeBrightness
-      ? layout.surfaceAlt
-      : (isDark ? seeded.surfaceContainerHigh : seeded.surfaceContainerLow));
-  final secondary = nativeBrightness ? layout.secondary : seeded.secondary;
-  final baseBorder = nativeBrightness ? layout.border : seeded.outlineVariant;
-  final border = highContrast
-      ? (isDark ? Colors.white70 : const Color(0xFF40515B))
-      : baseBorder;
-  final onSurface = isDark ? Colors.white : const Color(0xFF14222B);
-  final onPrimary = ThemeData.estimateBrightnessForColor(primary)==Brightness.dark
-      ? Colors.white
-      : const Color(0xFF071820);
-  final scheme = isDark
-      ? ColorScheme.dark(
-          primary:primary,secondary:secondary,tertiary:layout.positive,surface:surface,
-          error:layout.negative,onPrimary:onPrimary,onSecondary:const Color(0xFF071820),
-          onSurface:onSurface,onError:Colors.white,
-        )
-      : ColorScheme.light(
-          primary:primary,secondary:secondary,tertiary:layout.positive,surface:surface,
-          error:layout.negative,onPrimary:onPrimary,onSecondary:Colors.white,
-          onSurface:onSurface,onError:Colors.white,
-        );
+
+  final canvas=tone(nativeBrightness
+      ?layout.canvas
+      :(isDark?const Color(0xFF0B1520):seeded.surfaceContainerLowest));
+  final surface=tone(nativeBrightness?layout.surface:seeded.surface);
+  final surfaceAlt=tone(nativeBrightness
+      ?layout.surfaceAlt
+      :(isDark?seeded.surfaceContainerHigh:seeded.surfaceContainerLow));
+
+  final primary=moneyReadableHighlight(
+    accent,
+    surface,
+    alternateBackground:canvas,
+  );
+  final secondary=moneyReadableHighlight(
+    nativeBrightness?layout.secondary:seeded.secondary,
+    surface,
+    alternateBackground:surfaceAlt,
+  );
+  final positive=moneyReadableHighlight(
+    nativeBrightness?layout.positive:seeded.tertiary,
+    surface,
+    alternateBackground:surfaceAlt,
+  );
+  final negative=moneyReadableHighlight(
+    nativeBrightness?layout.negative:seeded.error,
+    surface,
+    alternateBackground:surfaceAlt,
+  );
+  final muted=moneyReadableHighlight(
+    nativeBrightness?layout.muted:seeded.onSurfaceVariant,
+    surface,
+    alternateBackground:surfaceAlt,
+  );
+  final baseBorder=nativeBrightness?layout.border:seeded.outlineVariant;
+  final border=moneyReadableHighlight(
+    highContrast
+        ?(isDark?Colors.white70:const Color(0xFF40515B))
+        :baseBorder,
+    surface,
+    alternateBackground:canvas,
+    minimumRatio:highContrast?4.5:3,
+  );
+  final onSurface=moneyReadableForeground(surface);
+  final onPrimary=moneyReadableForeground(primary);
+  final onSecondary=moneyReadableForeground(secondary);
+  final onPositive=moneyReadableForeground(positive);
+  final onNegative=moneyReadableForeground(negative);
+
+  final scheme=seeded.copyWith(
+    primary:primary,
+    onPrimary:onPrimary,
+    secondary:secondary,
+    onSecondary:onSecondary,
+    tertiary:positive,
+    onTertiary:onPositive,
+    error:negative,
+    onError:onNegative,
+    surface:surface,
+    onSurface:onSurface,
+    onSurfaceVariant:muted,
+    outline:border,
+    outlineVariant:border,
+  );
+
   return ThemeData(
     colorScheme:scheme,
     brightness:brightness,
@@ -392,12 +529,16 @@ ThemeData moneyLayoutTheme({
     canvasColor:canvas,
     dividerColor:border,
     appBarTheme:AppBarTheme(
-      backgroundColor:layout.navigation==MoneyLayoutNav.top ? surface : canvas,
-      foregroundColor:onSurface,elevation:layout.cardElevation,scrolledUnderElevation:0,
+      backgroundColor:layout.navigation==MoneyLayoutNav.top?surface:canvas,
+      foregroundColor:onSurface,
+      elevation:layout.cardElevation,
+      scrolledUnderElevation:0,
       titleTextStyle:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:onSurface),
     ),
     cardTheme:CardThemeData(
-      color:surface,elevation:layout.cardElevation,margin:const EdgeInsets.symmetric(vertical:5),
+      color:surface,
+      elevation:layout.cardElevation,
+      margin:const EdgeInsets.symmetric(vertical:5),
       shape:RoundedRectangleBorder(
         borderRadius:BorderRadius.circular(layout.radius),
         side:BorderSide(color:border,width:highContrast?1.5:1),
@@ -405,49 +546,64 @@ ThemeData moneyLayoutTheme({
     ),
     navigationBarTheme:NavigationBarThemeData(
       backgroundColor:surface,
-      indicatorColor:primary.withValues(alpha:isDark?0.18:0.13),
+      indicatorColor:primary.withValues(alpha:isDark?0.24:0.18),
       iconTheme:WidgetStateProperty.resolveWith((states)=>IconThemeData(
-        color:states.contains(WidgetState.selected)?primary:layout.muted,
+        color:states.contains(WidgetState.selected)?primary:muted,
       )),
       labelTextStyle:WidgetStateProperty.resolveWith((states)=>TextStyle(
-        fontSize:11,fontWeight:states.contains(WidgetState.selected)?FontWeight.w900:FontWeight.w600,
-        color:states.contains(WidgetState.selected)?primary:layout.muted,
+        fontSize:11,
+        fontWeight:states.contains(WidgetState.selected)?FontWeight.w900:FontWeight.w600,
+        color:states.contains(WidgetState.selected)?primary:muted,
       )),
     ),
     navigationRailTheme:NavigationRailThemeData(
       backgroundColor:surface,
-      indicatorColor:primary.withValues(alpha:isDark?0.18:0.13),
+      indicatorColor:primary.withValues(alpha:isDark?0.24:0.18),
       selectedIconTheme:IconThemeData(color:primary),
-      unselectedIconTheme:IconThemeData(color:layout.muted),
+      unselectedIconTheme:IconThemeData(color:muted),
       selectedLabelTextStyle:TextStyle(color:primary,fontWeight:FontWeight.w900),
-      unselectedLabelTextStyle:TextStyle(color:layout.muted),
+      unselectedLabelTextStyle:TextStyle(color:muted,fontWeight:FontWeight.w600),
     ),
     drawerTheme:DrawerThemeData(backgroundColor:surface),
     inputDecorationTheme:InputDecorationTheme(
-      filled:true,fillColor:surfaceAlt,labelStyle:TextStyle(color:layout.muted),hintStyle:TextStyle(color:layout.muted),
+      filled:true,
+      fillColor:surfaceAlt,
+      labelStyle:TextStyle(color:muted),
+      hintStyle:TextStyle(color:muted),
       border:OutlineInputBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
-      enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(layout.buttonRadius),borderSide:BorderSide(color:border)),
-      focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(layout.buttonRadius),borderSide:BorderSide(color:primary,width:1.5)),
+      enabledBorder:OutlineInputBorder(
+        borderRadius:BorderRadius.circular(layout.buttonRadius),
+        borderSide:BorderSide(color:border),
+      ),
+      focusedBorder:OutlineInputBorder(
+        borderRadius:BorderRadius.circular(layout.buttonRadius),
+        borderSide:BorderSide(color:primary,width:2),
+      ),
     ),
     filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(
-      backgroundColor:primary,foregroundColor:onPrimary,
+      backgroundColor:primary,
+      foregroundColor:onPrimary,
       minimumSize:Size(0,layout.buttonHeight),
       padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     )),
     outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(
-      foregroundColor:primary,side:BorderSide(color:border),
+      foregroundColor:primary,
+      side:BorderSide(color:primary,width:1.2),
       minimumSize:Size(0,layout.buttonHeight),
       padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     )),
     floatingActionButtonTheme:FloatingActionButtonThemeData(
-      backgroundColor:primary,foregroundColor:onPrimary,
+      backgroundColor:primary,
+      foregroundColor:onPrimary,
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius+4)),
     ),
     chipTheme:ChipThemeData(
-      backgroundColor:surfaceAlt,selectedColor:primary.withValues(alpha:isDark?0.22:0.16),
-      labelStyle:TextStyle(color:onSurface),side:BorderSide(color:border),
+      backgroundColor:surfaceAlt,
+      selectedColor:primary.withValues(alpha:isDark?0.26:0.20),
+      labelStyle:TextStyle(color:onSurface),
+      side:BorderSide(color:border),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     ),
     listTileTheme:ListTileThemeData(iconColor:primary,textColor:onSurface),
@@ -456,8 +612,9 @@ ThemeData moneyLayoutTheme({
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.radius+2)),
     ),
     snackBarTheme:SnackBarThemeData(
-      backgroundColor:surfaceAlt,
-      contentTextStyle:TextStyle(color:onSurface),
+      backgroundColor:primary,
+      contentTextStyle:TextStyle(color:onPrimary,fontWeight:FontWeight.w700),
+      actionTextColor:onPrimary,
     ),
   );
 }
@@ -488,6 +645,28 @@ class _MoneyLayoutPickerState extends State<MoneyLayoutPicker> {
               ),
               itemBuilder:(context,index){
                 final layout=moneyLayouts[index],active=selected==index;
+                final primary=moneyReadableHighlight(
+                  layout.primary,
+                  layout.surface,
+                  alternateBackground:layout.canvas,
+                );
+                final secondary=moneyReadableHighlight(
+                  layout.secondary,
+                  layout.canvas,
+                  alternateBackground:layout.surface,
+                );
+                final muted=moneyReadableHighlight(
+                  layout.muted,
+                  layout.canvas,
+                  alternateBackground:layout.surface,
+                );
+                final border=moneyReadableHighlight(
+                  layout.border,
+                  layout.canvas,
+                  alternateBackground:layout.surface,
+                  minimumRatio:3,
+                );
+                final onCanvas=moneyReadableForeground(layout.canvas);
                 return InkWell(
                   borderRadius:BorderRadius.circular(16),
                   onTap:()=>setState(()=>selected=index),
@@ -495,21 +674,21 @@ class _MoneyLayoutPickerState extends State<MoneyLayoutPicker> {
                     padding:const EdgeInsets.all(8),
                     decoration:BoxDecoration(
                       color:layout.canvas,borderRadius:BorderRadius.circular(16),
-                      border:Border.all(color:active?layout.primary:layout.border,width:active?3:1),
+                      border:Border.all(color:active?primary:border,width:active?3:1),
                     ),
                     child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                       Expanded(child:_MiniCalendar(layout:layout)),
                       const SizedBox(height:7),
                       Row(children:[
                         Expanded(child:Text(layout.name,maxLines:1,overflow:TextOverflow.ellipsis,
-                          style:TextStyle(color:layout.dark?Colors.white:const Color(0xFF14222B),fontWeight:FontWeight.w900))),
+                          style:TextStyle(color:onCanvas,fontWeight:FontWeight.w900))),
                         if(layout.wideFocused)Container(
                           padding:const EdgeInsets.symmetric(horizontal:5,vertical:2),
-                          decoration:BoxDecoration(color:layout.secondary.withValues(alpha:0.18),borderRadius:BorderRadius.circular(8)),
-                          child:Text('WIDE',style:TextStyle(color:layout.secondary,fontSize:8,fontWeight:FontWeight.w900)),
+                          decoration:BoxDecoration(color:secondary.withValues(alpha:0.18),borderRadius:BorderRadius.circular(8)),
+                          child:Text('WIDE',style:TextStyle(color:secondary,fontSize:8,fontWeight:FontWeight.w900)),
                         ),
                       ]),
-                      Text(layout.description,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:layout.muted,fontSize:9)),
+                      Text(layout.description,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:9)),
                       Align(alignment:Alignment.centerRight,child:TextButton(
                         onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>MoneyLayoutPreview(layout:layout))),
                         child:const Text('Open preview'),
@@ -541,19 +720,19 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
   static const labels=['Calendar','Recurring','Balance','Debts','Settings'];
   static const icons=[Icons.calendar_month,Icons.repeat,Icons.account_balance_wallet,Icons.payments,Icons.settings];
 
-  Widget _topDestination(int i,MoneyLayoutSpec l){
+  Widget _topDestination(int i,MoneyLayoutSpec l,Color primary,Color muted){
     final selected=page==i;
     return InkWell(
       onTap:()=>setState(()=>page=i),
       child:Container(
         alignment:Alignment.center,
         decoration:BoxDecoration(
-          border:Border(bottom:BorderSide(color:selected?l.primary:Colors.transparent,width:3)),
+          border:Border(bottom:BorderSide(color:selected?primary:Colors.transparent,width:3)),
         ),
         child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-          Icon(icons[i],size:18,color:selected?l.primary:l.muted),
+          Icon(icons[i],size:18,color:selected?primary:muted),
           const SizedBox(height:2),
-          Text(labels[i],style:TextStyle(fontSize:9,fontWeight:selected?FontWeight.w900:FontWeight.w600,color:selected?l.primary:l.muted)),
+          Text(labels[i],style:TextStyle(fontSize:9,fontWeight:selected?FontWeight.w900:FontWeight.w600,color:selected?primary:muted)),
         ]),
       ),
     );
@@ -569,11 +748,16 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
       highContrast:false,
       brightnessLevel:1,
     );
+    final previewMuted=moneyReadableHighlight(
+      l.muted,
+      theme.colorScheme.surface,
+      alternateBackground:theme.scaffoldBackgroundColor,
+    );
     final topNav=l.navigation==MoneyLayoutNav.top
       ?PreferredSize(
           preferredSize:Size.fromHeight(l.navExtent.clamp(48.0,82.0).toDouble()),
           child:Row(children:[
-            for(var i=0;i<labels.length;i)Expanded(child:_topDestination(i,l)),
+            for(var i=0;i<labels.length;i)Expanded(child:_topDestination(i,l,theme.colorScheme.primary,previewMuted)),
           ]),
         )
       :null;
@@ -605,7 +789,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
         appBar:AppBar(
           title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(l.name),
-            Text('Demo preview • no real financial data',style:TextStyle(fontSize:10,color:l.muted)),
+            Text('Demo preview • no real financial data',style:TextStyle(fontSize:10,color:previewMuted)),
           ]),
           bottom:topNav,
         ),
@@ -650,13 +834,13 @@ class _MiniCalendar extends StatelessWidget {
   final MoneyLayoutSpec layout;
   const _MiniCalendar({required this.layout});
 
-  Widget _tinyNav(){
+  Widget _tinyNav(Color primary,Color muted){
     return Row(children:[
       for(var i=0;i<5;i)Expanded(child:Container(
         margin:const EdgeInsets.symmetric(horizontal:1),
         height:i==0?5:3,
         decoration:BoxDecoration(
-          color:i==0?layout.primary:layout.muted.withValues(alpha:0.45),
+          color:i==0?primary:muted.withValues(alpha:0.55),
           borderRadius:BorderRadius.circular(3),
         ),
       )),
@@ -664,6 +848,12 @@ class _MiniCalendar extends StatelessWidget {
   }
 
   @override Widget build(BuildContext context){
+    final primary=moneyReadableHighlight(layout.primary,layout.surface,alternateBackground:layout.canvas);
+    final secondary=moneyReadableHighlight(layout.secondary,layout.surface,alternateBackground:layout.canvas);
+    final muted=moneyReadableHighlight(layout.muted,layout.surface,alternateBackground:layout.canvas);
+    final border=moneyReadableHighlight(layout.border,layout.surface,alternateBackground:layout.canvas,minimumRatio:3);
+    final negative=moneyReadableHighlight(layout.negative,layout.surfaceAlt,alternateBackground:layout.surface);
+    final dayTotal=moneyReadableHighlight(layout.dayTotal,layout.surfaceAlt,alternateBackground:layout.surface);
     final sideNav=layout.navigation==MoneyLayoutNav.rail||layout.navigation==MoneyLayoutNav.drawer||layout.navigation==MoneyLayoutNav.side;
     final topNav=layout.navigation==MoneyLayoutNav.top;
     final bottomNav=layout.navigation==MoneyLayoutNav.bottom||layout.navigation==MoneyLayoutNav.floating;
@@ -674,9 +864,9 @@ class _MiniCalendar extends StatelessWidget {
         decoration:BoxDecoration(
           color:layout.surfaceAlt,
           borderRadius:BorderRadius.circular(layout.calendarStructure==MoneyCalendarStructure.ledger?1:3),
-          border:Border.all(color:layout.border,width:.5),
+          border:Border.all(color:border,width:.8),
         ),
-        child:Align(alignment:Alignment.bottomCenter,child:Container(height:4,color:i%8==0?layout.negative:layout.dayTotal)),
+        child:Align(alignment:Alignment.bottomCenter,child:Container(height:4,color:i%8==0?negative:dayTotal)),
       )],
     );
     return ClipRRect(
@@ -688,15 +878,15 @@ class _MiniCalendar extends StatelessWidget {
       padding:const EdgeInsets.all(6),
       child:Column(children:[
         Row(children:[
-          Container(width:28,height:7,decoration:BoxDecoration(color:layout.primary,borderRadius:BorderRadius.circular(4))),
+          Container(width:28,height:7,decoration:BoxDecoration(color:primary,borderRadius:BorderRadius.circular(4))),
           const Spacer(),
-          Container(width:18,height:7,decoration:BoxDecoration(color:layout.secondary,borderRadius:BorderRadius.circular(4))),
+          Container(width:18,height:7,decoration:BoxDecoration(color:secondary,borderRadius:BorderRadius.circular(4))),
         ]),
-        if(topNav)...[const SizedBox(height:4),_tinyNav()],
+        if(topNav)...[const SizedBox(height:4),_tinyNav(primary,muted)],
         const SizedBox(height:5),
         Expanded(child:Row(children:[
           if(sideNav)...[
-            Container(width:7,decoration:BoxDecoration(color:layout.primary.withValues(alpha:0.22),borderRadius:BorderRadius.circular(4))),
+            Container(width:7,decoration:BoxDecoration(color:primary.withValues(alpha:0.28),borderRadius:BorderRadius.circular(4))),
             const SizedBox(width:4),
           ],
           Expanded(child:grid),
@@ -709,10 +899,10 @@ class _MiniCalendar extends StatelessWidget {
               child:Container(
                 padding:const EdgeInsets.all(3),
                 decoration:BoxDecoration(color:layout.surfaceAlt,borderRadius:BorderRadius.circular(10)),
-                child:_tinyNav(),
+                child:_tinyNav(primary,muted),
               ),
             )
-          else _tinyNav(),
+          else _tinyNav(primary,muted),
         ],
       ]),
         ),
@@ -725,11 +915,12 @@ class _DemoCalendar extends StatelessWidget {
   final MoneyLayoutSpec layout;
   const _DemoCalendar({required this.layout});
   @override Widget build(BuildContext context){
+    final colors=moneyLayoutColors(context,layout);
     const balances=['£1,320','£1,268','£1,150','£2,040','£1,998','£1,912','£1,840'];
     return ListView(padding:const EdgeInsets.all(12),children:[
       Wrap(spacing:8,runSpacing:8,children:[
-        _demoMetric(layout,'Opening balance','£1,320.00',Icons.account_balance_wallet),
-        _demoMetric(layout,'Closing balance','£1,840.00',Icons.flag),
+        _demoMetric(context,layout,'Opening balance','£1,320.00',Icons.account_balance_wallet),
+        _demoMetric(context,layout,'Closing balance','£1,840.00',Icons.flag),
       ]),
       const SizedBox(height:10),
       Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(children:[
@@ -739,14 +930,14 @@ class _DemoCalendar extends StatelessWidget {
           shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:7,crossAxisSpacing:4,mainAxisSpacing:4,
           children:[for(var i=0;i<28;i)Container(
             padding:const EdgeInsets.fromLTRB(5,5,5,0),
-            decoration:BoxDecoration(color:layout.surfaceAlt,borderRadius:BorderRadius.circular(layout.radius.clamp(4,12).toDouble()),border:Border.all(color:i==17?layout.negative:layout.border)),
+            decoration:BoxDecoration(color:colors.surfaceAlt,borderRadius:BorderRadius.circular(layout.radius.clamp(4,12).toDouble()),border:Border.all(color:i==17?colors.negative:colors.border)),
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text('${i+1}',style:const TextStyle(fontSize:10,fontWeight:FontWeight.w800)),
               const Spacer(),
               Container(
                 width:double.infinity,padding:const EdgeInsets.symmetric(vertical:3),
-                color:i==17?layout.negative:layout.dayTotal,
-                child:Text('EOD ${balances[i%balances.length]}',textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:6.2,fontWeight:FontWeight.w900)),
+                color:i==17?colors.negative:colors.dayTotal,
+                child:Text('EOD ${balances[i%balances.length]}',textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:i==17?moneyReadableForeground(colors.negative):colors.onDayTotal,fontSize:6.2,fontWeight:FontWeight.w900)),
               ),
             ]),
           )],
@@ -755,13 +946,16 @@ class _DemoCalendar extends StatelessWidget {
     ]);
   }
 
-  Widget _demoMetric(MoneyLayoutSpec l,String label,String value,IconData icon)=>SizedBox(
+  Widget _demoMetric(BuildContext context,MoneyLayoutSpec l,String label,String value,IconData icon){
+    final colors=moneyLayoutColors(context,l);
+    return SizedBox(
     width:210,child:Card(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
-      Icon(icon,color:l.primary),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(label,style:TextStyle(fontSize:10,color:l.muted)),Text(value,style:const TextStyle(fontWeight:FontWeight.w900)),
+      Icon(icon,color:colors.primary),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(label,style:TextStyle(fontSize:10,color:colors.muted)),Text(value,style:const TextStyle(fontWeight:FontWeight.w900)),
       ])),
     ]))),
   );
+  }
 }
 
 class _DemoList extends StatelessWidget {

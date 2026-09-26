@@ -214,6 +214,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   @override
   Widget build(BuildContext context) {
     final layout = moneyLayout(widget.store.layoutStyle);
+    final colors = moneyLayoutColors(context, layout);
     // Keep rail navigation on genuinely wide layouts only. This uses the
     // same breakpoint as the Calendar detail-pane layout so phone and compact
     // surfaces always retain enough width for seven readable EOD day cells.
@@ -350,7 +351,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                             size: 19,
                             color: tab == i
                                 ? Theme.of(context).colorScheme.primary
-                                : layout.muted,
+                                : colors.muted,
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -362,7 +363,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                                   : FontWeight.w600,
                               color: tab == i
                                   ? Theme.of(context).colorScheme.primary
-                                  : layout.muted,
+                                  : colors.muted,
                             ),
                           ),
                         ],
@@ -460,18 +461,18 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
               borderRadius: BorderRadius.circular(
                 (layout.buttonRadius + 8).clamp(4.0, 34.0).toDouble(),
               ),
-              border: Border.all(color: layout.secondary, width: 1.2),
+              border: Border.all(color: colors.secondary, width: 1.2),
             ),
             child: Row(
               children: [
-                Icon(Icons.bolt_rounded, size: 15, color: layout.secondary),
+                Icon(Icons.bolt_rounded, size: 15, color: colors.secondary),
                 const SizedBox(width: 4),
                 Text(
                   'LOCAL',
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
-                    color: layout.secondary,
+                    color: colors.secondary,
                   ),
                 ),
               ],

@@ -47,4 +47,100 @@ void main() {
       expect(layout.backdropOpacity, inInclusiveRange(0,1));
     }
   });
+  test('all preset highlights stay distinct from their native surfaces', () {
+    for(final layout in moneyLayouts){
+      final primary=moneyReadableHighlight(
+        layout.primary,
+        layout.surface,
+        alternateBackground:layout.canvas,
+      );
+      final secondary=moneyReadableHighlight(
+        layout.secondary,
+        layout.surface,
+        alternateBackground:layout.surfaceAlt,
+      );
+      final muted=moneyReadableHighlight(
+        layout.muted,
+        layout.surface,
+        alternateBackground:layout.surfaceAlt,
+      );
+      final dayTotal=moneyReadableHighlight(
+        layout.dayTotal,
+        layout.surfaceAlt,
+        alternateBackground:layout.surface,
+      );
+      expect(
+        moneyContrastRatio(primary,layout.surface),
+        greaterThanOrEqualTo(4.5),
+        reason:'undefined primary highlight must stand out',
+      );
+      expect(
+        moneyContrastRatio(secondary,layout.surface),
+        greaterThanOrEqualTo(4.5),
+        reason:'undefined secondary highlight must stand out',
+      );
+      expect(
+        moneyContrastRatio(muted,layout.surface),
+        greaterThanOrEqualTo(4.5),
+        reason:'undefined supporting text must remain readable',
+      );
+      expect(
+        moneyContrastRatio(dayTotal,layout.surfaceAlt),
+        greaterThanOrEqualTo(4.5),
+        reason:'undefined day-total highlight must stand out',
+      );
+      expect(
+        moneyContrastRatio(moneyReadableForeground(dayTotal),dayTotal),
+        greaterThanOrEqualTo(4.5),
+        reason:'undefined day-total text must remain readable',
+      );
+    }
+  });
+
+  test('theme resolves user accent colours to readable highlights', () {
+    const accents=<Color>[
+      Color(0xFF2AA8FF),
+      Color(0xFF8B6CFF),
+      Color(0xFFFFA24A),
+      Color(0xFFFF6B73),
+      Color(0xFFF56BC0),
+      Color(0xFF20E6A1),
+    ];
+    for(final layout in moneyLayouts){
+      for(final brightness in Brightness.values){
+        for(final accent in accents){
+          final theme=moneyLayoutTheme(
+            layout:layout,
+            brightness:brightness,
+            accent:accent,
+            compact:false,
+            highContrast:false,
+            brightnessLevel:1,
+          );
+          final scheme=theme.colorScheme;
+          expect(
+            moneyContrastRatio(scheme.primary,scheme.surface),
+            greaterThanOrEqualTo(4.5),
+            reason:'undefined $brightness primary',
+          );
+          expect(
+            moneyContrastRatio(scheme.secondary,scheme.surface),
+            greaterThanOrEqualTo(4.5),
+            reason:'undefined $brightness secondary',
+          );
+          expect(
+            moneyContrastRatio(scheme.onPrimary,scheme.primary),
+            greaterThanOrEqualTo(4.5),
+            reason:'undefined $brightness button text',
+          );
+          expect(
+            moneyContrastRatio(theme.dividerColor,scheme.surface),
+            greaterThanOrEqualTo(3),
+            reason:'undefined $brightness borders',
+          );
+        }
+      }
+    }
+  });
+
 }

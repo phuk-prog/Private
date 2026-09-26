@@ -1668,7 +1668,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                   width:double.infinity,
                                   padding:EdgeInsets.symmetric(horizontal:wide?5:3,vertical:wide?4:2),
                                   decoration:BoxDecoration(
-                                    color:layout.dayTotal,
+                                    color:colors.dayTotal,
                                     borderRadius:BorderRadius.circular(totalRadius),
                                   ),
                                   child:Column(
@@ -1680,7 +1680,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                         style:TextStyle(
                                           fontSize:wide?7.5:6.5,
                                           height:1,
-                                          color:Colors.white.withValues(alpha:0.78),
+                                          color:colors.onDayTotal.withValues(alpha:0.82),
                                           fontWeight:FontWeight.w800,
                                         ),
                                       ),
@@ -1693,7 +1693,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                           fontSize:wide?10.5:8,
                                           height:1,
                                           fontWeight:FontWeight.w900,
-                                          color:Colors.white,
+                                          color:colors.onDayTotal,
                                         ),
                                       ),
                                     ],

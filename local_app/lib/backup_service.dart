@@ -168,6 +168,10 @@ class BackupService {
     final last = store.lastAutomaticBackupAt;
     final now = DateTime.now();
     if (last != null && now.difference(last).inDays < days) return;
+    final integrity = store.verifyIntegrity();
+    if (integrity != 'ok') {
+      throw StateError('Automatic Safety Backup skipped: database integrity failed ($integrity).');
+    }
     await createSafetyBackup(store, reason: 'auto');
   }
 

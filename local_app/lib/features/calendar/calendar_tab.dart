@@ -26,6 +26,7 @@ class _CalendarTabState extends State<_CalendarTab> {
   DateTime? selectedDayDate;
   bool showingForecast=false;
   bool showingActivity=false;
+  bool showAllForecastUpcoming=false;
   int forecastMonths=1;
   DateTime activityMonth=DateTime(DateTime.now().year,DateTime.now().month,1);
   String activitySearch='';
@@ -448,43 +449,44 @@ class _CalendarTabState extends State<_CalendarTab> {
           borderRadius:BorderRadius.circular(switchRadius),
           border:Border.all(color:colors.border),
         ),
-        child:Row(children:[
-          Expanded(child:!showingForecast&&!showingActivity
-            ?FilledButton.tonalIcon(
-              onPressed:()=>setState((){showingForecast=false;showingActivity=false;}),
-              icon:Icon(Icons.calendar_month_rounded),
-              label:Text('Calendar'),
-            )
-            :OutlinedButton.icon(
-              onPressed:()=>setState((){showingForecast=false;showingActivity=false;}),
-              icon:Icon(Icons.calendar_month_rounded),
-              label:Text('Calendar'),
-            )),
-          SizedBox(width:5),
-          Expanded(child:showingForecast
-            ?FilledButton.tonalIcon(
-              onPressed:()=>setState((){showingForecast=true;showingActivity=false;}),
-              icon:Icon(Icons.show_chart_rounded),
-              label:Text('Forecast'),
-            )
-            :OutlinedButton.icon(
-              onPressed:()=>setState((){showingForecast=true;showingActivity=false;}),
-              icon:Icon(Icons.show_chart_rounded),
-              label:Text('Forecast'),
-            )),
-          SizedBox(width:5),
-          Expanded(child:showingActivity
-            ?FilledButton.tonalIcon(
-              onPressed:()=>setState((){showingActivity=true;showingForecast=false;}),
-              icon:Icon(Icons.history_rounded),
-              label:Text('Activity'),
-            )
-            :OutlinedButton.icon(
-              onPressed:()=>setState((){showingActivity=true;showingForecast=false;}),
-              icon:Icon(Icons.history_rounded),
-              label:Text('Activity'),
-            )),
-        ]),
+        child:LayoutBuilder(
+          builder:(context,constraints)=>SingleChildScrollView(
+            scrollDirection:Axis.horizontal,
+            child:ConstrainedBox(
+              constraints:BoxConstraints(minWidth:constraints.maxWidth),
+              child:SegmentedButton<int>(
+                showSelectedIcon:false,
+                segments:const <ButtonSegment<int>>[
+                  ButtonSegment<int>(
+                    value:0,
+                    icon:Icon(Icons.calendar_month_rounded),
+                    label:Text('Calendar'),
+                  ),
+                  ButtonSegment<int>(
+                    value:1,
+                    icon:Icon(Icons.show_chart_rounded),
+                    label:Text('Forecast'),
+                  ),
+                  ButtonSegment<int>(
+                    value:2,
+                    icon:Icon(Icons.history_rounded),
+                    label:Text('Activity'),
+                  ),
+                ],
+                selected:<int>{
+                  showingActivity?2:showingForecast?1:0,
+                },
+                onSelectionChanged:(selection){
+                  final value=selection.first;
+                  setState((){
+                    showingForecast=value==1;
+                    showingActivity=value==2;
+                  });
+                },
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -495,7 +497,9 @@ class _CalendarTabState extends State<_CalendarTab> {
 
     final forecast=_forecastProjection();
     final upcoming=forecast.upcoming;
-    final visible=upcoming.take(80).toList();
+    final visible=showAllForecastUpcoming
+        ?upcoming
+        :upcoming.take(80).toList();
     final todayBalance=forecast.days.isEmpty?forecast.openingBalanceCents:forecast.days.first.closingBalanceCents;
     final firstLow=forecast.firstLowBalanceDate;
     final hasProjection=forecast.days.any((d)=>d.closingBalanceCents!=null);
@@ -517,9 +521,9 @@ class _CalendarTabState extends State<_CalendarTab> {
         Card(child:Padding(
           padding:EdgeInsets.all(14),
           child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text('Projected available cash',style:TextStyle(color:colors.muted,fontWeight:FontWeight.w700)),
+            Text('Projected end of today',style:TextStyle(color:colors.muted,fontWeight:FontWeight.w700)),
             SizedBox(height:4),
-            Text(_money(todayBalance),style:TextStyle(fontSize:28,fontWeight:FontWeight.w900,color:Colors.white)),
+            Text(_money(todayBalance),style:TextStyle(fontSize:28,fontWeight:FontWeight.w900,color:colors.onSurface)),
             SizedBox(height:5),
             Text(
               'Projected close ${_dateText(forecast.end)}: ${_money(forecast.closingBalanceCents)}',
@@ -637,6 +641,25 @@ class _CalendarTabState extends State<_CalendarTab> {
                     '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
                     style:TextStyle(color:e.amountCents>=0?colors.positive:colors.negative,fontWeight:FontWeight.w900),
                   ),
+              ),
+            if(upcoming.length>80)
+              Align(
+                alignment:Alignment.centerLeft,
+                child:TextButton.icon(
+                  onPressed:()=>setState(
+                    ()=>showAllForecastUpcoming=!showAllForecastUpcoming,
+                  ),
+                  icon:Icon(
+                    showAllForecastUpcoming
+                      ?Icons.unfold_less_rounded
+                      :Icons.unfold_more_rounded,
+                  ),
+                  label:Text(
+                    showAllForecastUpcoming
+                      ?'Show first 80'
+                      :'Show all ${upcoming.length}',
+                  ),
+                ),
               ),
             if(upcoming.length>visible.length)
               Padding(
@@ -1640,6 +1663,11 @@ class _CalendarTabState extends State<_CalendarTab> {
                         final semantics=StringBuffer()
                           ..write('${_dateText(d.date)}. End-of-day balance ${_money(d.closingBalanceCents)}.')
                           ..write(' ${events.length} ${events.length==1?'event':'events'}.');
+                        if(movement!=0){
+                          semantics.write(
+                            ' Net movement ${movement>=0?'plus ':''}${_money(movement)}.',
+                          );
+                        }
                         if(low)semantics.write(' Below low balance threshold.');
                         if(hasAnchor)semantics.write(' Balance check recorded.');
                         return Semantics(
@@ -1647,6 +1675,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                           button:true,
                           selected:selected,
                           label:semantics.toString(),
+                          hint:'Tap for day details. Long press for quick actions.',
                           child:InkWell(
                             key:ValueKey('calendar-day-${d.date.year}-${d.date.month}-${d.date.day}'),
                             borderRadius:BorderRadius.circular(cellRadius),
@@ -1694,7 +1723,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                       ),
                                       child:Text(
                                         '${events.length}',
-                                        style:TextStyle(fontSize:7,fontWeight:FontWeight.w900,color:colors.primary),
+                                        style:TextStyle(fontSize:10,fontWeight:FontWeight.w900,color:colors.primary),
                                       ),
                                     ),
                                   if(hasAnchor)...[
@@ -1705,12 +1734,12 @@ class _CalendarTabState extends State<_CalendarTab> {
                                 ]),
                                 if(shown.isEmpty)...[
                                   Spacer(),
-                                  Text('Change',style:TextStyle(fontSize:7,color:colors.muted,fontWeight:FontWeight.w700)),
+                                  Text('Change',style:TextStyle(fontSize:10,color:colors.muted,fontWeight:FontWeight.w700)),
                                   Text(
                                     '${movement>=0?'+':''}${_money(movement)}',
                                     maxLines:1,
                                     overflow:TextOverflow.ellipsis,
-                                    style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?colors.positive:colors.negative),
+                                    style:TextStyle(fontSize:wide?11:10,fontWeight:FontWeight.w900,color:movement>=0?colors.positive:colors.negative),
                                   ),
                                 ]else ...[
                                   SizedBox(height:3),
@@ -1721,14 +1750,14 @@ class _CalendarTabState extends State<_CalendarTab> {
                                         e.name,
                                         maxLines:1,
                                         overflow:TextOverflow.ellipsis,
-                                        style:TextStyle(fontSize:7.5,fontWeight:FontWeight.w800,color:colors.onSurface),
+                                        style:TextStyle(fontSize:10,fontWeight:FontWeight.w800,color:colors.onSurface),
                                       ),
                                       Text(
                                         '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
                                         maxLines:1,
                                         overflow:TextOverflow.ellipsis,
                                         style:TextStyle(
-                                          fontSize:7,
+                                          fontSize:10,
                                           fontWeight:FontWeight.w800,
                                           color:e.amountCents>=0?colors.positive:colors.negative,
                                         ),
@@ -1736,7 +1765,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                     ]),
                                   ),
                                   if(remaining>0)
-                                    Text('+$remaining more',style:TextStyle(fontSize:6.5,color:colors.muted,fontWeight:FontWeight.w700)),
+                                    Text('+$remaining more',style:TextStyle(fontSize:10,color:colors.muted,fontWeight:FontWeight.w700)),
                                   Spacer(),
                                 ],
                                 SizedBox(height:wide?4:2),
@@ -1754,7 +1783,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                       Text(
                                         'EOD',
                                         style:TextStyle(
-                                          fontSize:wide?7.5:6.5,
+                                          fontSize:10,
                                           height:1,
                                           color:colors.onDayTotal,
                                           fontWeight:FontWeight.w800,
@@ -1766,7 +1795,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                         maxLines:1,
                                         overflow:TextOverflow.ellipsis,
                                         style:TextStyle(
-                                          fontSize:wide?10.5:8,
+                                          fontSize:wide?11.5:10.5,
                                           height:1,
                                           fontWeight:FontWeight.w900,
                                           color:colors.onDayTotal,
@@ -1958,16 +1987,26 @@ class _ForecastBalanceChart extends StatelessWidget {
         style:TextStyle(color:scheme.onSurfaceVariant),
       ));
     }
-    return CustomPaint(
-      painter:_ForecastBalancePainter(
-        projection,
-        border:theme.dividerColor,
-        negative:scheme.error,
-        secondary:scheme.secondary,
-        positive:scheme.tertiary,
-        muted:scheme.onSurfaceVariant,
+    final lowest=projection.lowestBalanceCents;
+    final summary=
+        'Balance forecast from ${_dateText(projection.start)} to '
+        '${_dateText(projection.end)}. Low balance threshold '
+        '${_money(projection.thresholdCents)}. '
+        '${lowest==null?'No projected balance is available.':'Lowest projected balance ${_money(lowest)}.'}';
+    return Semantics(
+      label:summary,
+      image:true,
+      child:CustomPaint(
+        painter:_ForecastBalancePainter(
+          projection,
+          border:theme.dividerColor,
+          negative:scheme.error,
+          secondary:scheme.secondary,
+          positive:scheme.tertiary,
+          muted:scheme.onSurfaceVariant,
+        ),
+        child:SizedBox.expand(),
       ),
-      child:SizedBox.expand(),
     );
   }
 }

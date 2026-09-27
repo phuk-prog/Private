@@ -206,6 +206,14 @@ void main() {
   });
 
   test('legacy markerless Recovery Backup remains readable', () async {
+    store.close();
+    final encryptedPath=
+        '${dir.path}${Platform.pathSeparator}legacy-live.sqlite';
+    final key=List.filled(64,'9').join();
+    store=await LocalDatabase.openAtPath(
+      encryptedPath,
+      encryptionHexKey:key,
+    );
     store.addAnchor(
       BalanceAnchor(date:DateTime(2026,9,19),totalCents:777700),
     );

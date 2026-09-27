@@ -2020,12 +2020,91 @@ class LocalDatabase {
 
   List<Debt> debts() => financialSnapshot.debts;
 
+  int? _tombstonedIntegerLocalId({
+    required String entityType,
+    required String predicateSql,
+    required List<Object?> arguments,
+  }) {
+    final rows=db.select(
+      'SELECT CAST(m.local_key AS INTEGER) AS local_id '
+      'FROM sync_metadata m '
+      'JOIN sync_change_journal j '
+      'ON j.entity_uid=m.uid AND j.entity_revision=m.revision '
+      "WHERE m.entity_type=? AND m.deleted=1 AND j.operation='delete' "
+      'AND ('+predicateSql+') '
+      'ORDER BY j.id DESC LIMIT 1',
+      [entityType,...arguments],
+    );
+    if(rows.isEmpty)return null;
+    return rows.single['local_id'] as int?;
+  }
+
+  int? _resurrectionIdForBalanceAnchor(String dateKey) {
+    final current=db.select(
+      'SELECT id FROM balance_anchors WHERE anchor_date=?',
+      [dateKey],
+    );
+    if(current.isNotEmpty)return null;
+    return _tombstonedIntegerLocalId(
+      entityType:'balance_anchor',
+      predicateSql:"json_extract(j.payload_json,'$.anchor_date')=?",
+      arguments:[dateKey],
+    );
+  }
+
+  int? _resurrectionIdForDebtPaymentChange(int debtId,String dateKey) {
+    final current=db.select(
+      'SELECT id FROM debt_payment_changes WHERE debt_id=? AND effective_date=?',
+      [debtId,dateKey],
+    );
+    if(current.isNotEmpty)return null;
+    return _tombstonedIntegerLocalId(
+      entityType:'debt_payment_change',
+      predicateSql:"json_extract(j.payload_json,'$.debt_id')=? AND "
+          "json_extract(j.payload_json,'$.effective_date')=?",
+      arguments:[debtId,dateKey],
+    );
+  }
+
+  int? _resurrectionIdForDebtBalanceAnchor(int debtId,String dateKey) {
+    final current=db.select(
+      'SELECT id FROM debt_balance_anchors WHERE debt_id=? AND anchor_date=?',
+      [debtId,dateKey],
+    );
+    if(current.isNotEmpty)return null;
+    return _tombstonedIntegerLocalId(
+      entityType:'debt_balance_anchor',
+      predicateSql:"json_extract(j.payload_json,'$.debt_id')=? AND "
+          "json_extract(j.payload_json,'$.anchor_date')=?",
+      arguments:[debtId,dateKey],
+    );
+  }
+
+  void _upsertDebtBalanceAnchorRow(
+    int debtId,
+    DateTime date,
+    int balanceCents, {
+    String? note,
+  }) {
+    final dateKey=_date(date);
+    final resurrectionId=_resurrectionIdForDebtBalanceAnchor(debtId,dateKey);
+    db.execute(
+      'INSERT INTO debt_balance_anchors('
+      'id,debt_id,anchor_date,balance_cents,note'
+      ') VALUES(?,?,?,?,?) '
+      'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
+      'balance_cents=excluded.balance_cents,note=excluded.note',
+      [resurrectionId,debtId,dateKey,balanceCents,note],
+    );
+  }
   void addAnchor(BalanceAnchor a) {
+    final dateKey=_date(a.date);
+    final resurrectionId=_resurrectionIdForBalanceAnchor(dateKey);
     db.execute(
       'INSERT INTO balance_anchors('
-      'anchor_date,total_cents,note,source_type,correction_cents,'
+      'id,anchor_date,total_cents,note,source_type,correction_cents,'
       'source_account_id,effective_at,source_sync_batch_id'
-      ') VALUES(?,?,?,?,?,?,?,?) '
+      ') VALUES(?,?,?,?,?,?,?,?,?) '
       'ON CONFLICT(anchor_date) DO UPDATE SET '
       'total_cents=excluded.total_cents,'
       'note=excluded.note,'
@@ -2035,7 +2114,8 @@ class LocalDatabase {
       'effective_at=excluded.effective_at,'
       'source_sync_batch_id=excluded.source_sync_batch_id',
       [
-        _date(a.date),
+        resurrectionId,
+        dateKey,
         a.totalCents,
         a.note,
         a.sourceType,
@@ -2061,11 +2141,13 @@ class LocalDatabase {
       for(final a in balanceAccounts(activeOnly:false))
         if(a.id!=null)a.id!:a
     };
+    final dateKey=_date(date);
+    final anchorResurrectionId=_resurrectionIdForBalanceAnchor(dateKey);
     db.execute(
       'INSERT INTO balance_anchors('
-      'anchor_date,total_cents,note,source_type,correction_cents,'
+      'id,anchor_date,total_cents,note,source_type,correction_cents,'
       'source_account_id,effective_at,source_sync_batch_id'
-      ') VALUES(?,?,?,?,?,?,?,?) '
+      ') VALUES(?,?,?,?,?,?,?,?,?) '
       'ON CONFLICT(anchor_date) DO UPDATE SET '
       'total_cents=excluded.total_cents,'
       'note=excluded.note,'
@@ -2075,7 +2157,8 @@ class LocalDatabase {
       'effective_at=excluded.effective_at,'
       'source_sync_batch_id=excluded.source_sync_batch_id',
       [
-        _date(date),
+        anchorResurrectionId,
+        dateKey,
         availableCash,
         sourceType=='bank'?'Bank balance correction':'Available cash balance',
         sourceType,
@@ -2096,18 +2179,11 @@ class LocalDatabase {
       if(account?.isLiability==true&&account?.linkedDebtId!=null){
         final debtId=account!.linkedDebtId!;
         linkedDebtIds.add(debtId);
-        db.execute(
-          'INSERT INTO debt_balance_anchors('
-          'debt_id,anchor_date,balance_cents,note'
-          ') VALUES(?,?,?,?) '
-          'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
-          'balance_cents=excluded.balance_cents,note=excluded.note',
-          [
-            debtId,
-            _date(date),
-            e.amountCents.abs(),
-            'Linked account balance check',
-          ],
+        _upsertDebtBalanceAnchorRow(
+          debtId,
+          date,
+          e.amountCents.abs(),
+          note:'Linked account balance check',
         );
       }
     }
@@ -2731,18 +2807,11 @@ class LocalDatabase {
       for(final occurrenceId in occurrenceIds){
         db.execute(
           'UPDATE payment_occurrences SET recurring_payment_id=? WHERE id=? '
-          'AND (recurring_payment_id IS NULL OR recurring_payment_id=?)',
-          [id,occurrenceId,id],
+          'AND recurring_payment_id IS NULL',
+          [id,occurrenceId],
         );
       }
-      db.execute(
-        '''UPDATE sync_metadata
-           SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-               revision=revision+1,
-               deleted=0
-           WHERE entity_type='recurring_payment' AND local_key=?''',
-        [id.toString()],
-      );
+
       db.execute('COMMIT');
     }catch(_){
       db.execute('ROLLBACK');
@@ -2853,13 +2922,15 @@ class LocalDatabase {
     DateTime effectiveDate,
     int paymentCents,
   ) {
+    final dateKey=_date(effectiveDate);
+    final resurrectionId=_resurrectionIdForDebtPaymentChange(debtId,dateKey);
     db.execute(
       'INSERT INTO debt_payment_changes('
-      'debt_id,effective_date,payment_cents'
-      ') VALUES(?,?,?) '
+      'id,debt_id,effective_date,payment_cents'
+      ') VALUES(?,?,?,?) '
       'ON CONFLICT(debt_id,effective_date) DO UPDATE SET '
       'payment_cents=excluded.payment_cents',
-      [debtId,_date(effectiveDate),paymentCents],
+      [resurrectionId,debtId,dateKey,paymentCents],
     );
     _audit('update','debt_payment_change',debtId.toString());
   }
@@ -2882,13 +2953,11 @@ class LocalDatabase {
     db.execute('BEGIN IMMEDIATE');
     try {
       _beginSyncWriteGroup();
-      db.execute(
-        'INSERT INTO debt_balance_anchors('
-        'debt_id,anchor_date,balance_cents,note'
-        ') VALUES(?,?,?,?) '
-        'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
-        'balance_cents=excluded.balance_cents,note=excluded.note',
-        [debtId,_date(date),balanceCents,note],
+      _upsertDebtBalanceAnchorRow(
+        debtId,
+        date,
+        balanceCents,
+        note:note,
       );
       db.execute(
         'UPDATE balance_account_entries SET amount_cents=? '
@@ -2913,17 +2982,6 @@ class LocalDatabase {
       [debtId,_date(date)],
     );
     _audit('delete','debt_balance_anchor',debtId.toString());
-  }
-
-  void _reviveSyncMetadata(String entityType,int id) {
-    db.execute(
-      '''UPDATE sync_metadata
-         SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-             revision=revision+1,
-             deleted=0
-         WHERE entity_type=? AND local_key=?''',
-      [entityType,id.toString()],
-    );
   }
 
   DeletedDebtSnapshot deleteDebtForUndo(int id) {
@@ -3046,16 +3104,6 @@ class LocalDatabase {
         );
       }
 
-      _reviveSyncMetadata('debt',id);
-      for(final repayment in debt.repayments){
-        _reviveSyncMetadata('debt_repayment',repayment.id!);
-      }
-      for(final change in debt.paymentChanges){
-        _reviveSyncMetadata('debt_payment_change',change.id!);
-      }
-      for(final anchor in debt.balanceAnchors){
-        _reviveSyncMetadata('debt_balance_anchor',anchor.id!);
-      }
 
       db.execute('COMMIT');
     }catch(_){

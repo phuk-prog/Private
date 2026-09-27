@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -78,6 +80,10 @@ class StagedDatabaseRecovery {
 }
 
 class LocalDatabase {
+  static const int _backupManifestVersion=1;
+  static const int _safetyBackupCryptoProfileVersion=1;
+  static const String _safetyBackupCipher='sqlite3mc-hexkey';
+  static const String _backupChecksumAlgorithm='logical-payload-sha256-chain-v1';
   final Database db;
   final String path;
   final String? encryptionHexKey;
@@ -3598,6 +3604,252 @@ class LocalDatabase {
   }
 
 
+  String _backupPayloadChecksum(Database database) {
+    var state=List<int>.filled(32,0);
+
+    void absorb(String value) {
+      final bytes=utf8.encode(value);
+      final length=utf8.encode('${bytes.length}:');
+      state=sha256.convert(<int>[...state,...length,...bytes]).bytes;
+    }
+
+    String encodeValue(Object? value) {
+      if(value==null)return 'null';
+      if(value is int)return 'int:$value';
+      if(value is double)return 'double:${value.toString()}';
+      if(value is List<int>){
+        final encoded=base64.encode(value);
+        return 'blob:$encoded';
+      }
+      return 'text:${value.toString()}';
+    }
+
+    final tables=database.select(
+      "SELECT name,sql FROM sqlite_master "
+      "WHERE type='table' AND name NOT LIKE 'sqlite_%' "
+      "AND name<>'money_calendar_backup_manifest' ORDER BY name",
+    );
+    for(final tableRow in tables){
+      final table=tableRow['name'].toString();
+      final escaped=table.replaceAll('"','""');
+      absorb('table');
+      absorb(table);
+      absorb(tableRow['sql']?.toString()??'');
+
+      final info=database.select('PRAGMA table_info("$escaped")');
+      final columns=info.map((row)=>row['name'].toString()).toList();
+      for(final column in columns){
+        absorb('column');
+        absorb(column);
+      }
+
+      final primary=<({int order,String name})>[];
+      for(final row in info){
+        final order=(row['pk'] as int?)??0;
+        if(order>0)primary.add((order:order,name:row['name'].toString()));
+      }
+      primary.sort((a,b)=>a.order.compareTo(b.order));
+      final ordering=primary.isNotEmpty
+          ?primary.map((item)=>item.name).toList()
+          :columns;
+      final orderSql=ordering.isEmpty
+          ?''
+          :' ORDER BY '+ordering
+              .map((column)=>'"${column.replaceAll('"','""')}"')
+              .join(',');
+      final rows=database.select('SELECT * FROM "$escaped"$orderSql');
+      for(final row in rows){
+        absorb('row');
+        for(final column in columns){
+          absorb(encodeValue(row[column]));
+        }
+      }
+    }
+    return state.map((value)=>value.toRadixString(16).padLeft(2,'0')).join();
+  }
+
+  void _writeBackupManifest(
+    Database target, {
+    required String backupType,
+    required int cryptoProfileVersion,
+    required String cipher,
+    required int kdfIterations,
+  }) {
+    target.execute('DROP TABLE IF EXISTS money_calendar_backup_manifest');
+    final checksum=_backupPayloadChecksum(target);
+    target.execute('''
+      CREATE TABLE money_calendar_backup_manifest (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        manifest_version INTEGER NOT NULL,
+        backup_uid TEXT NOT NULL,
+        backup_type TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        app_version TEXT NOT NULL,
+        app_build INTEGER NOT NULL,
+        database_schema INTEGER NOT NULL,
+        crypto_profile_version INTEGER NOT NULL,
+        cipher TEXT NOT NULL,
+        kdf_iter INTEGER NOT NULL,
+        checksum_algorithm TEXT NOT NULL,
+        payload_checksum_sha256 TEXT NOT NULL,
+        verification_state TEXT NOT NULL,
+        verified_at TEXT
+      )
+    ''');
+    target.execute(
+      'INSERT INTO money_calendar_backup_manifest('
+      'id,manifest_version,backup_uid,backup_type,created_at,app_version,'
+      'app_build,database_schema,crypto_profile_version,cipher,kdf_iter,'
+      'checksum_algorithm,payload_checksum_sha256,verification_state,verified_at'
+      ') VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)',
+      [
+        _backupManifestVersion,
+        _newSyncActorId(),
+        backupType,
+        DateTime.now().toUtc().toIso8601String(),
+        appDisplayVersion,
+        androidBuildCode,
+        currentDatabaseSchemaVersion,
+        cryptoProfileVersion,
+        cipher,
+        kdfIterations,
+        _backupChecksumAlgorithm,
+        checksum,
+        'created',
+      ],
+    );
+  }
+
+  Map<String,Object?>? _readBackupManifest(Database source) {
+    final exists=source.select(
+      "SELECT 1 FROM sqlite_master WHERE type='table' "
+      "AND name='money_calendar_backup_manifest' LIMIT 1",
+    ).isNotEmpty;
+    if(!exists)return null;
+    final required=<String>{
+      'id','manifest_version','backup_uid','backup_type','created_at',
+      'app_version','app_build','database_schema','crypto_profile_version',
+      'cipher','kdf_iter','checksum_algorithm','payload_checksum_sha256',
+      'verification_state','verified_at',
+    };
+    final actual=_columnNames(source,'money_calendar_backup_manifest');
+    if(!actual.containsAll(required)){
+      throw const FormatException('Backup manifest is incomplete.');
+    }
+    final rows=source.select(
+      'SELECT * FROM money_calendar_backup_manifest WHERE id=1',
+    );
+    if(rows.length!=1){
+      throw const FormatException('Backup manifest row is incomplete.');
+    }
+    return Map<String,Object?>.from(rows.single);
+  }
+
+  void _verifyBackupManifest(
+    Database source, {
+    required String expectedType,
+    required bool allowCreatedState,
+  }) {
+    final manifest=_readBackupManifest(source);
+    if(manifest==null){
+      if(expectedType=='recovery'){
+        throw const FormatException(
+          'New Recovery Backup is missing its versioned manifest.',
+        );
+      }
+      return;
+    }
+
+    if(manifest['manifest_version']!=_backupManifestVersion||
+        manifest['backup_type']!=expectedType||
+        manifest['database_schema']!=currentDatabaseSchemaVersion||
+        manifest['checksum_algorithm']!=_backupChecksumAlgorithm){
+      throw const FormatException('Backup manifest version or type is unsupported.');
+    }
+    final uid=manifest['backup_uid']?.toString()??'';
+    if(!RegExp(r'^[0-9a-f]{32}').hasMatch(uid)||uid.length!=32){
+      throw const FormatException('Backup manifest identifier is invalid.');
+    }
+    final createdAt=DateTime.tryParse(manifest['created_at']?.toString()??'');
+    if(createdAt==null){
+      throw const FormatException('Backup manifest creation time is invalid.');
+    }
+    final checksum=manifest['payload_checksum_sha256']?.toString()??'';
+    final checksumMatch=RegExp(r'^[0-9a-f]+').firstMatch(checksum);
+    if(checksum.length!=64||checksumMatch?.group(0)!=checksum){
+      throw const FormatException('Backup manifest checksum is invalid.');
+    }
+    if(_backupPayloadChecksum(source)!=checksum){
+      throw const FormatException('Backup payload checksum does not match manifest.');
+    }
+
+    final state=manifest['verification_state']?.toString();
+    if(state!='verified'&&!(allowCreatedState&&state=='created')){
+      throw const FormatException('Backup manifest is not verified.');
+    }
+
+    if(expectedType=='recovery'){
+      if(manifest['crypto_profile_version']!=
+              RecoveryBackupCrypto.profileVersion||
+          manifest['cipher']!=RecoveryBackupCrypto.cipher||
+          manifest['kdf_iter']!=RecoveryBackupCrypto.kdfIterations){
+        throw const FormatException('Recovery Backup crypto profile is unsupported.');
+      }
+    }else{
+      if(manifest['crypto_profile_version']!=
+              _safetyBackupCryptoProfileVersion||
+          manifest['cipher']!=_safetyBackupCipher||
+          manifest['kdf_iter']!=0){
+        throw const FormatException('Safety Backup crypto profile is unsupported.');
+      }
+    }
+  }
+
+  Database _openCreatedBackupForUpdate(
+    String backupPath, {
+    String? passphrase,
+  }) {
+    final source=sqlite3.open(backupPath);
+    try{
+      if(passphrase!=null){
+        RecoveryBackupCrypto.applyProfileAndKey(source,passphrase);
+      }else{
+        final key=encryptionHexKey;
+        if(key==null){
+          throw StateError('Safety Backup verification requires the installation key.');
+        }
+        _applyDatabaseKey(source,key);
+      }
+      source.select('SELECT count(*) AS n FROM sqlite_master');
+      return source;
+    }catch(_){
+      source.close();
+      rethrow;
+    }
+  }
+
+  void markCreatedBackupVerified(
+    String backupPath, {
+    String? passphrase,
+  }) {
+    final source=_openCreatedBackupForUpdate(
+      backupPath,
+      passphrase:passphrase,
+    );
+    try{
+      final manifest=_readBackupManifest(source);
+      if(manifest==null){
+        throw const FormatException('Backup manifest is missing.');
+      }
+      source.execute(
+        'UPDATE money_calendar_backup_manifest '
+        'SET verification_state=?,verified_at=? WHERE id=1',
+        ['verified',DateTime.now().toUtc().toIso8601String()],
+      );
+    }finally{
+      source.close();
+    }
+  }
   Database _openBackupDatabase(String backupPath,{String? passphrase}) {
     final file=File(backupPath);
     if(!file.existsSync())throw const FormatException('Backup file does not exist.');
@@ -3661,6 +3913,7 @@ class LocalDatabase {
   void verifyCreatedBackup(
     String backupPath, {
     String? passphrase,
+    bool allowCreatedState=false,
   }) {
     final source=_openBackupDatabase(backupPath,passphrase:passphrase);
     try {
@@ -3720,33 +3973,11 @@ class LocalDatabase {
         );
       }
 
-      if(passphrase!=null){
-        if(!tables.contains('money_calendar_backup_manifest')){
-          throw const FormatException(
-            'New Recovery Backup is missing its crypto profile manifest.',
-          );
-        }
-        final rows=source.select(
-          'SELECT backup_type,crypto_profile_version,cipher,kdf_iter '
-          'FROM money_calendar_backup_manifest WHERE id=1',
-        );
-        if(rows.length!=1){
-          throw const FormatException(
-            'Recovery Backup crypto profile manifest is incomplete.',
-          );
-        }
-        final row=rows.single;
-        if(row['backup_type']!='recovery'||
-            row['crypto_profile_version']!=
-                RecoveryBackupCrypto.profileVersion||
-            row['cipher']!=RecoveryBackupCrypto.cipher||
-            row['kdf_iter']!=RecoveryBackupCrypto.kdfIterations){
-          throw const FormatException(
-            'Recovery Backup crypto profile is unsupported.',
-          );
-        }
-      }
-
+      _verifyBackupManifest(
+        source,
+        expectedType:passphrase==null?'safety':'recovery',
+        allowCreatedState:allowCreatedState,
+      );
       final settingsRows=source
           .select('SELECT COUNT(*) AS n FROM settings WHERE id=1')
           .single['n'] as int? ?? 0;
@@ -3789,6 +4020,7 @@ class LocalDatabase {
         );
       }
       _verifyReferenceSemantics(source);
+      _verifyFinancialAmountSemantics(source);
     } finally {
       source.close();
     }
@@ -3903,25 +4135,12 @@ class LocalDatabase {
         "WHERE source_type='connected' OR connection_ref IS NOT NULL",
       );
 
-      out.execute('''
-        CREATE TABLE money_calendar_backup_manifest (
-          id INTEGER PRIMARY KEY CHECK(id=1),
-          backup_type TEXT NOT NULL,
-          crypto_profile_version INTEGER NOT NULL,
-          cipher TEXT NOT NULL,
-          kdf_iter INTEGER NOT NULL
-        )
-      ''');
-      out.execute(
-        'INSERT INTO money_calendar_backup_manifest('
-        'id,backup_type,crypto_profile_version,cipher,kdf_iter'
-        ') VALUES(1,?,?,?,?)',
-        [
-          'recovery',
-          RecoveryBackupCrypto.profileVersion,
-          RecoveryBackupCrypto.cipher,
-          RecoveryBackupCrypto.kdfIterations,
-        ],
+      _writeBackupManifest(
+        out,
+        backupType:'recovery',
+        cryptoProfileVersion:RecoveryBackupCrypto.profileVersion,
+        cipher:RecoveryBackupCrypto.cipher,
+        kdfIterations:RecoveryBackupCrypto.kdfIterations,
       );
 
       out.select('SELECT count(*) AS n FROM sqlite_master');
@@ -3939,6 +4158,13 @@ class LocalDatabase {
     try{
       out.execute("PRAGMA hexkey='$key'");
       await db.backup(out).drain();
+      _writeBackupManifest(
+        out,
+        backupType:'safety',
+        cryptoProfileVersion:_safetyBackupCryptoProfileVersion,
+        cipher:_safetyBackupCipher,
+        kdfIterations:0,
+      );
       out.select('SELECT count(*) AS n FROM sqlite_master');
     }finally{
       out.close();

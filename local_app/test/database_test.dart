@@ -2354,6 +2354,107 @@ void main() {
     }
   });
 
+  test('Recovery Backup manifest records provenance checksum and verification', () async {
+    const passphrase='correct horse battery staple';
+    final path=
+        '${dir.path}${Platform.pathSeparator}manifest-metadata.sqlite';
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,26),totalCents:654321),
+    );
+    await store.exportPortableCopy(path,passphrase);
+
+    expect(
+      ()=>store.verifyCreatedBackup(
+        path,
+        passphrase:passphrase,
+        allowCreatedState:true,
+      ),
+      returnsNormally,
+    );
+    store.markCreatedBackupVerified(path,passphrase:passphrase);
+    expect(
+      ()=>store.verifyCreatedBackup(path,passphrase:passphrase),
+      returnsNormally,
+    );
+
+    final backup=sqlite3.open(path,mode:OpenMode.readOnly);
+    try{
+      RecoveryBackupCrypto.applyProfileAndKey(backup,passphrase);
+      final row=backup.select(
+        'SELECT manifest_version,backup_uid,backup_type,created_at,'
+        'app_version,app_build,database_schema,checksum_algorithm,'
+        'payload_checksum_sha256,verification_state,verified_at '
+        'FROM money_calendar_backup_manifest WHERE id=1',
+      ).single;
+      expect(row['manifest_version'],1);
+      expect(row['backup_type'],'recovery');
+      expect(row['app_version'],appDisplayVersion);
+      expect(row['app_build'],androidBuildCode);
+      expect(row['database_schema'],currentDatabaseSchemaVersion);
+      expect(row['backup_uid'].toString(),matches(RegExp(r'^[0-9a-f]{32}')));
+      expect(
+        row['checksum_algorithm'],
+        'logical-payload-sha256-chain-v1',
+      );
+      expect(
+        row['payload_checksum_sha256'].toString(),
+        matches(RegExp(r'^[0-9a-f]{64}')),
+      );
+      expect(DateTime.tryParse(row['created_at'].toString()),isNotNull);
+      expect(row['verification_state'],'verified');
+      expect(DateTime.tryParse(row['verified_at'].toString()),isNotNull);
+    }finally{
+      backup.close();
+    }
+  });
+
+  test('Safety Backup manifest uses installation-key crypto profile', () async {
+    final livePath=
+        '${dir.path}${Platform.pathSeparator}safety-live.sqlite';
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}safety-manifest.sqlite';
+    final key=List<String>.filled(64,'7').join();
+    final encrypted=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:key,
+    );
+    try{
+      encrypted.addAnchor(
+        BalanceAnchor(date:DateTime(2026,9,26),totalCents:111222),
+      );
+      await encrypted.exportEncryptedCopy(backupPath);
+      expect(
+        ()=>encrypted.verifyCreatedBackup(
+          backupPath,
+          allowCreatedState:true,
+        ),
+        returnsNormally,
+      );
+      encrypted.markCreatedBackupVerified(backupPath);
+      expect(
+        ()=>encrypted.verifyCreatedBackup(backupPath),
+        returnsNormally,
+      );
+    }finally{
+      encrypted.close();
+    }
+
+    final backup=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+    try{
+      backup.execute("PRAGMA hexkey='$key'");
+      final row=backup.select(
+        'SELECT backup_type,crypto_profile_version,cipher,kdf_iter,'
+        'verification_state FROM money_calendar_backup_manifest WHERE id=1',
+      ).single;
+      expect(row['backup_type'],'safety');
+      expect(row['crypto_profile_version'],1);
+      expect(row['cipher'],'sqlite3mc-hexkey');
+      expect(row['kdf_iter'],0);
+      expect(row['verification_state'],'verified');
+    }finally{
+      backup.close();
+    }
+  });
   test('unversioned eight-character Recovery Backup still restores', () async {
     const legacyPassphrase='12345678';
     final originalDate=DateTime(2026,9,1);

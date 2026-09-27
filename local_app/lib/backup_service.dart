@@ -58,6 +58,15 @@ class BackupService {
     File file, {
     String? passphrase,
   }) async {
+    store.verifyCreatedBackup(
+      file.path,
+      passphrase:passphrase,
+      allowCreatedState:true,
+    );
+    store.markCreatedBackupVerified(
+      file.path,
+      passphrase:passphrase,
+    );
     store.verifyCreatedBackup(file.path,passphrase:passphrase);
     final digest=await sha256.bind(file.openRead()).first;
     final checksum=digest.toString();

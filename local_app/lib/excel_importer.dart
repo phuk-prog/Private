@@ -461,7 +461,7 @@ class ExcelImporter {
     final raw = value.toString().trim();
     final iso = DateTime.tryParse(raw);
     if (iso != null) {
-      final explicitDate=RegExp(r'^(\\d{4})-(\\d{2})-(\\d{2})').firstMatch(raw);
+      final explicitDate=RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
       if(explicitDate!=null){
         final expectedYear=int.parse(explicitDate.group(1)!);
         final expectedMonth=int.parse(explicitDate.group(2)!);

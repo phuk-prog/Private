@@ -741,6 +741,251 @@ Future<int?> _customAutomaticBackupDays() async {
     }
   }
 
+  String _safetyBackupSize(int bytes) {
+    if(bytes<1024)return '$bytes B';
+    if(bytes<1024*1024)return '${(bytes/1024).toStringAsFixed(1)} KB';
+    return '${(bytes/(1024*1024)).toStringAsFixed(1)} MB';
+  }
+
+  String _safetyBackupReason(String reason) =>
+      reason.replaceAll('-', ' ');
+
+  Future<void> _restoreSafetyBackup(SafetyBackupEntry entry) async {
+    final checked=await BackupService.verifySafetyBackup(widget.store,entry);
+    if(!checked.verified){
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:Text('Safety Backup failed verification and cannot be restored.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    BackupPreview preview;
+    try{
+      preview=BackupService.inspectBackup(widget.store,checked.path);
+    }catch(e){
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content:Text('Safety Backup could not be previewed: $e')),
+        );
+      }
+      return;
+    }
+
+    if(!mounted)return;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Restore Safety Backup?'),
+        content:Text(
+          'Created: ${_dateText(checked.modified)} at ${_timeText(checked.modified)}\n'
+          'Reason: ${_safetyBackupReason(checked.reason)}\n'
+          'Size: ${_safetyBackupSize(checked.sizeBytes)}\n\n'
+          'Recurring payments: ${preview.recurring}\n'
+          'Balance checks: ${preview.balances}\n'
+          'Debts: ${preview.debts}\n'
+          'Repayments: ${preview.repayments}\n\n'
+          'A new verified Safety Backup of the current data will be created '
+          'before this restore starts.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    if(ok!=true)return;
+
+    final rollback=await BackupService.createSafetyBackup(
+      widget.store,
+      reason:'before-safety-restore',
+    );
+    try{
+      widget.store.restoreFromBackup(checked.path);
+      widget.store.refreshFinancialSnapshot();
+      final integrity=widget.store.verifyIntegrity();
+      if(integrity!='ok'){
+        throw StateError('Restored database failed verification: $integrity');
+      }
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      var recovered=false;
+      try{
+        widget.store.restoreFromBackup(rollback.path);
+        widget.store.refreshFinancialSnapshot();
+        recovered=widget.store.verifyIntegrity()=='ok';
+      }catch(rollbackError,rollbackStack){
+        await LocalDiagnostics.record(rollbackError,rollbackStack);
+      }
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content:Text(
+              recovered
+                ?'Safety Backup restore failed. The previous verified state was restored.'
+                :'Safety Backup restore failed and rollback could not be verified. '
+                 'Do not reset or overwrite the database.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    widget.onChanged();
+    widget.onAppSettingsChanged();
+    if(mounted){
+      setState((){});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('Safety Backup restored and verified.')),
+      );
+    }
+  }
+
+  Future<void> _deleteSafetyBackupEntry(SafetyBackupEntry entry) async {
+    if(!mounted)return;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Delete Safety Backup?'),
+        content:Text(
+          'Delete the ${_safetyBackupReason(entry.reason)} backup from '
+          '${_dateText(entry.modified)} at ${_timeText(entry.modified)}? '
+          'This cannot be undone.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if(ok!=true)return;
+    await BackupService.deleteSafetyBackup(entry);
+    if(mounted){
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('Safety Backup deleted.')),
+      );
+    }
+  }
+
+  Future<void> _showSafetyBackupManager() async {
+    final entries=await BackupService.listSafetyBackups(widget.store);
+    if(!mounted)return;
+    await showDialog<void>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Safety Backups'),
+        content:SizedBox(
+          width:620,
+          child:ConstrainedBox(
+            constraints:BoxConstraints(
+              maxHeight:MediaQuery.sizeOf(dialogContext).height*0.68,
+            ),
+            child:entries.isEmpty
+              ?const Center(
+                  child:Padding(
+                    padding:EdgeInsets.all(24),
+                    child:Text('No Safety Backups are stored yet.'),
+                  ),
+                )
+              :ListView.separated(
+                  shrinkWrap:true,
+                  itemCount:entries.length,
+                  separatorBuilder:(_,__)=>const Divider(height:18),
+                  itemBuilder:(itemContext,index){
+                    final entry=entries[index];
+                    return Column(
+                      crossAxisAlignment:CrossAxisAlignment.start,
+                      children:[
+                        Row(
+                          children:[
+                            Icon(
+                              entry.verified
+                                ?Icons.verified_user_outlined
+                                :Icons.warning_amber_rounded,
+                            ),
+                            const SizedBox(width:8),
+                            Expanded(
+                              child:Text(
+                                _safetyBackupReason(entry.reason),
+                                style:const TextStyle(fontWeight:FontWeight.w800),
+                              ),
+                            ),
+                            Text(entry.verified?'Verified':'Failed verification'),
+                          ],
+                        ),
+                        const SizedBox(height:4),
+                        Text(
+                          '${_dateText(entry.modified)} at ${_timeText(entry.modified)}'
+                          ' • ${_safetyBackupSize(entry.sizeBytes)}',
+                        ),
+                        if(!entry.verified)Padding(
+                          padding:const EdgeInsets.only(top:4),
+                          child:Text(
+                            entry.verificationError??'Verification failed.',
+                            style:TextStyle(
+                              color:Theme.of(itemContext).colorScheme.error,
+                              fontSize:11,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height:8),
+                        Wrap(
+                          spacing:8,
+                          runSpacing:8,
+                          children:[
+                            FilledButton.tonalIcon(
+                              onPressed:entry.verified
+                                ?(){
+                                    Navigator.pop(dialogContext);
+                                    _restoreSafetyBackup(entry);
+                                  }
+                                :null,
+                              icon:const Icon(Icons.preview_outlined),
+                              label:const Text('Preview & restore'),
+                            ),
+                            TextButton.icon(
+                              onPressed:()async{
+                                Navigator.pop(dialogContext);
+                                await _deleteSafetyBackupEntry(entry);
+                                if(mounted)await _showSafetyBackupManager();
+                              },
+                              icon:const Icon(Icons.delete_outline),
+                              label:const Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+          ),
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext),
+            child:const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showBackupSettings() async {
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
@@ -825,6 +1070,14 @@ Future<int?> _customAutomaticBackupDays() async {
           },
           icon:const Icon(Icons.shield_outlined),
           label:const Text('Create Safety Backup now'),
+        ),
+      ),
+      SizedBox(
+        width:double.infinity,
+        child:TextButton.icon(
+          onPressed:_showSafetyBackupManager,
+          icon:const Icon(Icons.history_rounded),
+          label:const Text('Manage Safety Backups'),
         ),
       ),
       const Divider(height:26),

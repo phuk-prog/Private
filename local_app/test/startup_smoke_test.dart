@@ -115,6 +115,42 @@ void main() {
     expect(find.text('Restore this verified backup'),findsNothing);
   });
 
+  testWidgets('persisted recovery-required marker opens Recovery Mode before database', (tester) async {
+    final markerDir=Directory.systemTemp.createTempSync(
+      'money_calendar_bootstrap_recovery_marker_',
+    );
+    addTearDown(() async {
+      LocalDiagnostics.clearRecoveryRequiredForTesting();
+      await tester.pumpWidget(const SizedBox.shrink());
+      if(markerDir.existsSync())markerDir.deleteSync(recursive:true);
+    });
+
+    await LocalDiagnostics.requireRecovery(
+      operation:'Excel import',
+      message:'The live database could not be verified.',
+      failureType:'SyntheticFailure',
+      directory:markerDir,
+    );
+    LocalDiagnostics.clearRecoveryRequiredForTesting();
+
+    await tester.pumpWidget(
+      MoneyCalendarBootstrap(recoveryMarkerDirectory:markerDir),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recovery Mode'),findsOneWidget);
+    expect(
+      find.text('Startup phase: Previous unverified rollback'),
+      findsOneWidget,
+    );
+    expect(find.text('Verify & preview'),findsOneWidget);
+    expect(find.text('Back'),findsNothing);
+    expect(
+      LocalDiagnostics.recoveryRequiredNotifier.value?.operation,
+      'Excel import',
+    );
+  });
+
   testWidgets('recovery-required state blocks normal financial UI', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390,844));
     final dir=Directory.systemTemp.createTempSync('money_calendar_recovery_required_');
@@ -140,9 +176,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Opening balance'),findsOneWidget);
 
-    LocalDiagnostics.requireRecovery(
+    await LocalDiagnostics.requireRecovery(
       operation:'Synthetic rollback failure',
       message:'The live database could not be verified.',
+      failureType:'SyntheticFailure',
+      directory:dir,
     );
     await tester.pumpAndSettle();
 

@@ -95,6 +95,17 @@ jobs:
           git diff --exit-code -- pubspec.lock
           dart pub outdated --no-dependency-overrides || true
 
+      - name: Verify dependency policy and generate SBOM
+        working-directory: local_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/diagnostics
+          python3 tool/dependency_gates.py pubspec.yaml pubspec.lock \
+            --policy tool/dependency_policy.json \
+            --sbom build/diagnostics/money-calendar.cdx.json |
+            tee build/diagnostics/dependency-summary.json
+
       - name: Dart format check
         shell: bash
         run: |
@@ -201,6 +212,7 @@ jobs:
             local_app/coverage/lcov.info
             local_app/build/diagnostics/*-summary.json
             local_app/build/diagnostics/*-size.json
+            local_app/build/diagnostics/money-calendar.cdx.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -239,6 +251,17 @@ jobs:
         working-directory: local_app
         run: flutter pub get --enforce-lockfile
 
+      - name: Verify release dependencies and generate SBOM
+        working-directory: local_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/diagnostics
+          python3 tool/dependency_gates.py pubspec.yaml pubspec.lock \
+            --policy tool/dependency_policy.json \
+            --sbom build/diagnostics/money-calendar.cdx.json |
+            tee build/diagnostics/dependency-summary.json
+
       - name: Build unsigned release artifacts
         working-directory: local_app
         shell: bash
@@ -257,6 +280,7 @@ jobs:
           cp "$APK" build/unsigned-release/app-release-unsigned.apk
           cp "$AAB" build/unsigned-release/app-release-unsigned.aab
           cp pubspec.lock build/unsigned-release/pubspec.lock
+          cp build/diagnostics/money-calendar.cdx.json build/unsigned-release/money-calendar.cdx.json
           {
             echo "Money Calendar 0.05"
             echo "Android build code: 5"
@@ -266,6 +290,8 @@ jobs:
             sha256sum build/unsigned-release/app-release-unsigned.apk
             echo "Unsigned AAB SHA-256:"
             sha256sum build/unsigned-release/app-release-unsigned.aab
+            echo "Dependency SBOM SHA-256:"
+            sha256sum build/unsigned-release/money-calendar.cdx.json
             echo
             flutter --version
           } > build/unsigned-release/build-info.txt
@@ -383,6 +409,7 @@ jobs:
 
           cp unsigned/build-info.txt signed/build-info.txt
           cp unsigned/pubspec.lock signed/pubspec.lock
+          cp unsigned/money-calendar.cdx.json signed/money-calendar.cdx.json
           {
             echo
             echo "Signing mode: protected-release-environment"
@@ -391,6 +418,8 @@ jobs:
             sha256sum signed/app-release.apk
             echo "Signed AAB SHA-256:"
             sha256sum signed/app-release.aab
+            echo "Release SBOM SHA-256:"
+            sha256sum signed/money-calendar.cdx.json
           } >> signed/build-info.txt
 
       - name: Remove temporary signing key

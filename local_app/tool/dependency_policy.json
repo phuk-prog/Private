@@ -1,0 +1,37 @@
+{
+  "direct_main": [
+    "archive",
+    "crypto",
+    "cryptography",
+    "excel_plus",
+    "file_picker",
+    "flutter",
+    "flutter_secure_storage",
+    "local_auth",
+    "open_filex",
+    "path_provider",
+    "sqlite3",
+    "url_launcher"
+  ],
+  "direct_dev": [
+    "flutter_lints",
+    "flutter_test"
+  ],
+  "sdk_packages": [
+    "flutter",
+    "flutter_test"
+  ],
+  "allowed_sources": [
+    "hosted",
+    "sdk"
+  ],
+  "native_sensitive": [
+    "file_picker",
+    "flutter_secure_storage",
+    "local_auth",
+    "open_filex",
+    "path_provider",
+    "sqlite3",
+    "url_launcher"
+  ]
+}

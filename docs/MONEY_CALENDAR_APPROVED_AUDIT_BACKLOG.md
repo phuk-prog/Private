@@ -78,6 +78,11 @@ Next three-item appearance consistency/performance batch uploads S09-19, S10-06 
 counter. Appearance controls now use deterministic live root refresh, approved
 group ordering, and a regression that prevents visual rebuilds from decoding finance again. Checks remain deferred.
 
+Next three-item dependency/provenance batch uploads S14-02, S15-07 and S16-07:
+**84 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. It adds a standard-library dependency policy gate, deterministic
+CycloneDX SBOM evidence and carries the SBOM into signed-release artifacts. Live vulnerability/license data and signed provenance remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -668,7 +673,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [pubspec.lock](../
   **S14-01 — Partial (implementation uploaded; checks pending):** pubspec now declares Dart >=3.12, matching the committed lockfile floor while retaining the existing <4.0 upper bound. No dependency versions changed. Keep open until deferred lockfile/pub-get/analyze/build checks pass.
 - [ ] **P1 — Add a vulnerability/license/SBOM gate.** Dependabot and `dart pub outdated` are useful but do not constitute a release security gate. Generate a dependency inventory/SBOM and fail or require review on known vulnerable, withdrawn, disallowed-license or unexpected native packages.
 
-  **S14-02 — Open / unverified:** No vulnerability/license/SBOM gate is implemented.
+  **S14-02 — Partial (implementation uploaded; checks pending):** CI now runs a deterministic local dependency policy gate and generates a CycloneDX 1.5 SBOM from the committed Dart lockfile. It fails on unexpected direct dependencies, non-exact direct hosted pins, pin/lock mismatches, unapproved package sources and missing hosted SHA-256 lock hashes, and reports native-sensitive direct packages. Current vulnerability/advisory and license-policy enforcement still needs a trusted live data source, so this item remains open.
 - [ ] **P1 — Review direct dependency updates one at a time with regression tests.** At audit time `crypto` 3.0.7 is newer than pinned 3.0.6 and `excel_plus` 2.23.0 is newer than 2.22.0. Do not bulk-upgrade; validate security, import fixtures, native permissions, build output and lockfile diffs for each change.
 
   **S14-03 — Partial:** Individual dependency PRs exist, but the requested reviewed/tested update sequence is not complete.
@@ -712,7 +717,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [test/page_smoke_t
   **S15-06 — Partial (implementation uploaded; checks pending):** Flutter CI now emits LCOV and enforces individual critical-file coverage floors for finance, database/migrations/sync metadata, backup/import, authentication and update verification. Missing/empty coverage fails; duplicate LCOV records cannot inflate line counts. JSON summaries and raw LCOV are retained. Targets are acceptance criteria, not measured current coverage; deferred Flutter CI may expose tests still needed.
 - [ ] **P1 — Add dependency/security review to PR CI.** Fail or require approval for unexpected dependency/native-permission changes, vulnerable packages, lockfile mutations and Android manifest permission expansion.
 
-  **S15-07 — Partial:** CI checks lockfile, secrets and permissions; dependency vulnerability/review gates are incomplete.
+  **S15-07 — Partial (implementation uploaded; checks pending):** PR CI now adds an explicit direct-dependency policy gate on top of lockfile/secret/permission checks: unreviewed direct dependency names or sources fail until the reviewed policy changes with them, exact pins must match the lockfile, and native-sensitive direct packages are surfaced in JSON evidence. Vulnerability/license advisory enforcement remains outstanding.
 - [ ] **P1 — Add deterministic format/lint checks.** Run `dart format --output=none --set-exit-if-changed` (or current equivalent) plus fatal analysis before tests/build to keep review noise and style drift out of functional changes.
 
   **S15-08 — Partial (implementation uploaded; checks pending):** CI now runs `dart format --output=none --set-exit-if-changed` across app/test Dart sources and fully fatal `flutter analyze` before tests/build. Keep open until the deferred PR checks execute successfully.
@@ -750,7 +755,7 @@ Evidence reviewed: [android/app/build.gradle.kts](../local_app/android/app/build
   **S16-06 — Partial:** Build-info includes checksums/signer identity; a versioned signed manifest consumed by the app is absent.
 - [ ] **P1 — Add build provenance and SBOM attestation where the GitHub plan supports private-repo attestations.** Otherwise publish equivalent signed provenance/SBOM alongside the private release artifact. Verification must be part of the release/consumer procedure, not merely generated.
 
-  **S16-07 — Partial:** Build-info records limited provenance; no SBOM/provenance attestation or consumer verification is implemented.
+  **S16-07 — Partial (implementation uploaded; checks pending):** Unsigned release preparation now generates a deterministic CycloneDX SBOM from the exact committed lockfile, records its SHA-256 in build info, and carries the SBOM through the signing-only job alongside signed APK/AAB artifacts. A GitHub/private-repo attestation or equivalent signed provenance plus consumer verification procedure is still outstanding.
 - [ ] **P1 — Move trusted releases out of ephemeral workflow artifacts.** Publish approved signed builds to a durable private release location/tag with release notes, checksums/provenance and clear distinction from CI/test artifacts; retain workflow artifacts only for review/testing.
 
   **S16-08 — Open / unverified:** Trusted outputs remain workflow artifacts rather than durable private releases.

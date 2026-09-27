@@ -72,14 +72,21 @@ class LocalDiagnostics {
     );
     recoveryRequiredNotifier.value=state;
 
-    final file=await _recoveryRequiredFile(directory:directory);
-    final payload=jsonEncode(<String,Object?>{
-      'version':1,
-      'operation':state.operation,
-      'failure_type':state.failureType,
-      'recorded_at':DateTime.now().toUtc().toIso8601String(),
-    });
-    await file.writeAsString('$payload\n',flush:true);
+    try{
+      final file=await _recoveryRequiredFile(directory:directory);
+      final payload=jsonEncode(<String,Object?>{
+        'version':1,
+        'operation':state.operation,
+        'failure_type':state.failureType,
+        'recorded_at':DateTime.now().toUtc().toIso8601String(),
+      });
+      await file.writeAsString('$payload\n',flush:true);
+    }catch(e,stack){
+      // The current run must remain blocked even if the marker cannot be
+      // persisted. Record the storage failure without replacing the original
+      // recovery-required state.
+      await record(e,stack);
+    }
   }
 
   static Future<RecoveryRequiredState?> readRecoveryRequired({

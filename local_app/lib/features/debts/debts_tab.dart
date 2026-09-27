@@ -18,6 +18,7 @@ class _DebtsTabState extends State<_DebtsTab>{
   final name=TextEditingController(), total=TextEditingController(), payment=TextEditingController();
   String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
   final Map<int,int> _futurePaymentVisibleCounts=<int,int>{};
+  final Set<int> _debtDeleteBusy=<int>{};
   final Map<Debt,DebtPayoffProjection> _projectionCache=
       <Debt,DebtPayoffProjection>{};
   DateTime? _projectionCacheDay;
@@ -94,48 +95,54 @@ class _DebtsTabState extends State<_DebtsTab>{
   }
 
   Future<void> deleteDebt(Debt d) async {
-    if(d.id==null)return;
-    final ok=await showDialog<bool>(
-      context:context,
-      builder:(context)=>AlertDialog(
-        title:Text('Delete ${d.name}?'),
-        content:const Text(
-          'This removes the debt and its recorded payments, future payment '
-          'changes and balance corrections. Linked accounts are preserved '
-          'and can be restored with Undo.',
+    final id=d.id;
+    if(id==null||_debtDeleteBusy.contains(id))return;
+    _debtDeleteBusy.add(id);
+    try{
+      final ok=await showDialog<bool>(
+        context:context,
+        builder:(dialogContext)=>AlertDialog(
+          title:Text('Delete ${d.name}?'),
+          content:const Text(
+            'This removes the debt and its recorded payments, future payment '
+            'changes and balance corrections. Linked accounts are preserved '
+            'and can be restored with Undo.',
+          ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext,false),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:()=>Navigator.pop(dialogContext,true),
+              child:const Text('Delete'),
+            ),
+          ],
         ),
-        actions:[
-          TextButton(
-            onPressed:()=>Navigator.pop(context,false),
-            child:const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed:()=>Navigator.pop(context,true),
-            child:const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if(ok!=true)return;
+      );
+      if(ok!=true)return;
 
-    final undo=widget.store.deleteDebtForUndo(d.id!);
-    widget.onChanged();
-    if(editingId==d.id)reset();
-    if(mounted)setState((){});
+      final undo=widget.store.deleteDebtForUndo(id);
+      widget.onChanged();
+      if(editingId==id)reset();
+      if(mounted)setState((){});
 
-    final messenger=ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
-      content:const Text('Debt deleted'),
-      action:SnackBarAction(
-        label:'Undo',
-        onPressed:(){
-          widget.store.restoreDeletedDebt(undo);
-          widget.onChanged();
-          if(mounted)setState((){});
-        },
-      ),
-    ));
+      final messenger=ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(
+        content:const Text('Debt deleted'),
+        action:SnackBarAction(
+          label:'Undo',
+          onPressed:(){
+            widget.store.restoreDeletedDebt(undo);
+            widget.onChanged();
+            if(mounted)setState((){});
+          },
+        ),
+      ));
+    }finally{
+      _debtDeleteBusy.remove(id);
+    }
   }
   Future<void> recordDebtPayment(Debt d,{bool extra=false}) async {
     if(d.id==null)return;

@@ -841,7 +841,7 @@ class LocalDatabase {
     final keyNew = 'CAST(NEW.$keyColumn AS TEXT)';
     final keyOld = 'CAST(OLD.$keyColumn AS TEXT)';
     db.execute('''
-      CREATE TRIGGER sync_${table}_insert AFTER INSERT ON $table$localWriteWhen
+      CREATE TRIGGER sync_${table}_insert AFTER INSERT ON $table
       BEGIN
         INSERT OR IGNORE INTO sync_metadata(
           entity_type,local_key,uid,created_at,updated_at,revision,deleted
@@ -853,7 +853,7 @@ class LocalDatabase {
       END;
     ''');
     db.execute('''
-      CREATE TRIGGER sync_${table}_update AFTER UPDATE ON $table$localWriteWhen
+      CREATE TRIGGER sync_${table}_update AFTER UPDATE ON $table
       BEGIN
         UPDATE sync_metadata
         SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
@@ -863,7 +863,7 @@ class LocalDatabase {
       END;
     ''');
     db.execute('''
-      CREATE TRIGGER sync_${table}_delete AFTER DELETE ON $table$localWriteWhen
+      CREATE TRIGGER sync_${table}_delete AFTER DELETE ON $table
       BEGIN
         UPDATE sync_metadata
         SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),

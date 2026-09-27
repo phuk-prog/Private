@@ -118,7 +118,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/dat
   **S02-10 — Open / unverified:** Connection, migration, restore and domain persistence still share database.dart.
 - [ ] **P2 — Define rollback-snapshot retention and cleanup.** Keep only the verified rollback state required for safe recovery and remove stale migration copies after a confirmed successful startup according to a documented retention rule.
 
-  **S02-11 — Open / unverified:** The pre-migration snapshot remains on disk; no documented verified-startup retention/cleanup policy is implemented.
+  **S02-11 — Partial (implementation uploaded; checks pending):** Pre-destructive Safety Backups whose reason starts `before-` now retain only the latest 10 rollback copies (with checksum sidecars removed alongside pruned backups), while manual Safety Backups and Recovery Backups are excluded from this cleanup. The separate `money_calendar.pre_migration.sqlite` snapshot still needs verified-startup cleanup policy/implementation.
 
 ### Section 3 — Financial calculations, balances, recurring payments & debts
 

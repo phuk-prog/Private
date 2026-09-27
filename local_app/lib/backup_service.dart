@@ -158,6 +158,16 @@ class BackupService {
     if (reason == 'auto') {
       await _retainLatest(backupDir, 2, prefix: 'money-calendar-auto-');
       store.setLastAutomaticBackupAt(now);
+    } else if (reason.startsWith('before-')) {
+      // Pre-destructive rollback points are intentionally separate from
+      // user-created/manual Safety Backups and passphrase Recovery Backups.
+      // Keep a deeper local rollback window without allowing stale copies to
+      // grow without bound.
+      await _retainLatest(
+        backupDir,
+        10,
+        prefix: 'money-calendar-before-',
+      );
     }
     return target;
   }

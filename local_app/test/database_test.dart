@@ -1508,6 +1508,44 @@ void main() {
     snapshot.close();
   });
 
+  for(final invalidMoney in [false,true]) {
+    test('restore rejects invalid financial data and preserves live data (money=$invalidMoney)', () async {
+      store.addAnchor(BalanceAnchor(date:DateTime(2026,9,20),totalCents:111100));
+      final before=store.financialSnapshot;
+      final sourcePath='${dir.path}${Platform.pathSeparator}orphan-restore.sqlite';
+      final source=await LocalDatabase.openAtPath(sourcePath);
+      if(invalidMoney){
+        source.db.execute(
+          'INSERT INTO balance_anchors(anchor_date,total_cents) VALUES(?,?)',
+          ['2026-09-27','invalid money'],
+        );
+      }else{
+        source.db.execute(
+        'INSERT INTO balance_account_entries('
+        'account_id,anchor_date,account_type,account_name,amount_cents) '
+        'VALUES(999999,?,?,?,?)',
+        ['2026-09-27','current','Synthetic account',100],
+      );
+      }
+      source.close();
+      final triggersBefore=store.db.select(
+        "SELECT name,sql FROM sqlite_master WHERE type='trigger' ORDER BY name",
+      ).map((row)=>Map<String,Object?>.from(row)).toList();
+
+      expect(()=>store.restoreFromBackup(sourcePath),throwsA(isA<FormatException>()));
+      expect(store.anchors().single.totalCents,111100);
+      expect(store.verifyIntegrity(),'ok');
+      expect(identical(store.financialSnapshot,before),true);
+      expect(store.db.select(
+        "SELECT name,sql FROM sqlite_master WHERE type='trigger' ORDER BY name",
+      ).map((row)=>Map<String,Object?>.from(row)).toList(),triggersBefore);
+      store.addAnchor(BalanceAnchor(date:DateTime(2026,9,21),totalCents:222200));
+      expect(store.db.select(
+        "SELECT * FROM sync_change_journal WHERE entity_type='balance_anchor'",
+      ).length,2);
+    });
+  }
+
   test('current-schema restore rejects a structurally incomplete backup before replacement', () async {
     store.addAnchor(
       BalanceAnchor(date:DateTime(2026,9,20),totalCents:111100),

@@ -7,9 +7,9 @@ All findings below came from the completed 16-section full app audit and were ap
 
 ## Reconciled progress — 27 September 2026
 
-Reviewed development branch: `audit-implementation-source-only`, source commit [`37baef9`](https://github.com/phuk-prog/Private/commit/37baef929e696b988960b88923d197b34f71c66c).
+Reviewed development branch: `audit-implementation-source-only`, source commit [`eb7d289`](https://github.com/phuk-prog/Private/commit/eb7d28979ce41086789a6f5444e2ff6de68a3d44).
 
-**200 audit items: 31 complete, 86 partial, 83 open/unverified. Remaining: 169.**
+**200 audit items: 33 complete, 84 partial, 83 open/unverified. Remaining: 167.**
 
 - Complete means the requested implementation is present with focused test evidence or direct structural inspection and passing CI. It does not mean merged, released, or Android-device acceptance-tested.
 - Partial means relevant work exists but the original requirement or explicitly required verification is incomplete.
@@ -17,20 +17,20 @@ Reviewed development branch: `audit-implementation-source-only`, source commit [
 - Partial and open/unverified items retain unchecked boxes. Count remaining as all unchecked items.
 - These are the original 200 audit entries, including overlapping requirements; they are not 200 equally sized or independent features.
 - All 16 sections still contain remaining work.
-- The reviewed source passed [CI run 36334145064](https://github.com/phuk-prog/Private/actions/runs/36334145064): 195 unit/widget tests, analysis, and the Android debug verification build. Signing/release jobs were skipped on this PR run.
-- The earlier test-only run failed on the deliberately introduced orphan-entry regression; the reviewed source fixes that regression and passes the full suite.
+- The reviewed source passed [CI run 36337395557](https://github.com/phuk-prog/Private/actions/runs/36337395557): 198 unit/widget tests, analysis, and the Android debug verification build. Signing/release jobs were skipped on this PR run.
+- Test-only run 36337110875 reproduced both linked-debt partial-write cases and the root-dialog privacy gap (195 existing tests passed). The reviewed source fixes all three regressions.
 - GitHub checks at reconciliation time: `main` at `c88b7b8f771bd06cca366537322ee83a1e59fffa` is unprotected; the repository ruleset list is empty; [PR #22](https://github.com/phuk-prog/Private/pull/22) is open and draft.
 - This reconciliation does not replace the final 16-section re-audit or device/release acceptance checks.
 
 | Section | Total | Complete | Partial | Open / unverified | Remaining |
 |---|---:|---:|---:|---:|---:|
 | 1 | 8 | 5 | 2 | 1 | 3 |
-| 2 | 11 | 2 | 5 | 4 | 9 |
+| 2 | 11 | 3 | 4 | 4 | 8 |
 | 3 | 10 | 4 | 5 | 1 | 6 |
 | 4 | 13 | 0 | 9 | 4 | 13 |
 | 5 | 17 | 0 | 6 | 11 | 17 |
 | 6 | 17 | 1 | 8 | 8 | 16 |
-| 7 | 17 | 1 | 7 | 9 | 16 |
+| 7 | 17 | 2 | 6 | 9 | 15 |
 | 8 | 19 | 4 | 8 | 7 | 15 |
 | 9 | 22 | 9 | 6 | 7 | 13 |
 | 10 | 9 | 0 | 5 | 4 | 9 |
@@ -40,9 +40,9 @@ Reviewed development branch: `audit-implementation-source-only`, source commit [
 | 14 | 8 | 0 | 4 | 4 | 8 |
 | 15 | 11 | 1 | 3 | 7 | 10 |
 | 16 | 12 | 2 | 6 | 4 | 10 |
-| **Total** | **200** | **31** | **86** | **83** | **169** |
+| **Total** | **200** | **33** | **84** | **83** | **167** |
 
-Priority for continuation: unresolved P0 data-loss/security items, including transaction coverage for linked debt balance updates, restore/domain validation, whole-Navigator lock protection, sensitive async re-authentication and protected release controls. Do not reopen completed items without new evidence.
+Priority for continuation: unresolved P0 data-loss/security items, including restore/domain validation, sensitive async re-authentication and protected release controls. Do not reopen completed items without new evidence.
 
 ## Completion rule
 
@@ -85,9 +85,9 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/dat
 - [x] **P0 — Replace raw pre-migration file copies with a verified SQLite backup snapshot.** Do not rely on `File.copy` for migration rollback because future WAL/concurrent access can leave committed data outside the main database file. Create the rollback snapshot through SQLite's backup API, verify it, and restore from that verified snapshot on migration failure.
 
   **S02-01 — Complete:** Migration rollback uses SQLite backup(), independently verifies the snapshot and verifies restoration; snapshot regression test passes.
-- [ ] **P0 — Make financial upserts atomic and identity-preserving.** Replace delete-then-insert and `INSERT OR REPLACE` patterns for financial records with transactions and `ON CONFLICT ... DO UPDATE`/targeted `UPDATE` paths that preserve row IDs and sync UIDs. Cover repayment, balance-anchor, debt-change and debt-balance-anchor paths.
+- [x] **P0 — Make financial upserts atomic and identity-preserving.** Replace delete-then-insert and `INSERT OR REPLACE` patterns for financial records with transactions and `ON CONFLICT ... DO UPDATE`/targeted `UPDATE` paths that preserve row IDs and sync UIDs. Cover repayment, balance-anchor, debt-change and debt-balance-anchor paths.
 
-  **S02-02 — Partial:** Identity-preserving upserts and ID-based repayments exist; upsertDebtBalanceAnchor still updates the anchor and linked balance entries without one transaction.
+  **S02-02 — Complete:** Financial upserts preserve row/sync identity. Linked debt corrections now commit debt, linked entries, audit and sync metadata in one transaction/change group. New and existing-anchor failure injection proves rollback and successful retry; existing identity tests cover repayment, balance-anchor and debt-payment-change paths.
 - [ ] **P0 — Make restore validation version-specific and strict.** Do not let a database claiming the current schema silently restore via generic common-column copying when required columns/constraints are missing. Validate exact expected schema for current backups, use explicit adapters for supported old schemas, run integrity/foreign-key/semantic checks, and fail without partial replacement on mismatch.
 
   **S02-03 — Partial:** Current-schema signatures and version-specific required columns are checked; generic common-column restore and incomplete domain validation remain.
@@ -311,9 +311,9 @@ Evidence reviewed: [lib/app/bootstrap.dart](../local_app/lib/app/bootstrap.dart)
 
 Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart), [lib/app/home.dart](../local_app/lib/app/home.dart), [lib/features/settings/settings_tab.dart](../local_app/lib/features/settings/settings_tab.dart), [lib/features/recurring/recurring_tab.dart](../local_app/lib/features/recurring/recurring_tab.dart), [test/app_lock_controller_test.dart](../local_app/test/app_lock_controller_test.dart), [test/startup_smoke_test.dart](../local_app/test/startup_smoke_test.dart), [test/page_smoke_test.dart](../local_app/test/page_smoke_test.dart).
 
-- [ ] **P0 — Make app lock/privacy protection cover the entire Navigator stack.** The current `_PinGate` only replaces the Home child while dialogs, bottom sheets and other pageless routes live above it on the root Navigator. When the app backgrounds/locks, sensitive dialogs can remain visible/interactive above the lock surface. Move authentication/privacy gating above all app routes (for example a root overlay/guard) and ensure no financial/recovery/settings route can be used while locked.
+- [x] **P0 — Make app lock/privacy protection cover the entire Navigator stack.** The current `_PinGate` only replaces the Home child while dialogs, bottom sheets and other pageless routes live above it on the root Navigator. When the app backgrounds/locks, sensitive dialogs can remain visible/interactive above the lock surface. Move authentication/privacy gating above all app routes (for example a root overlay/guard) and ensure no financial/recovery/settings route can be used while locked.
 
-  **S07-01 — Partial:** The content navigator is covered by an overlay, but dialogs default to the root navigator above that gate; whole-stack modal protection is not complete.
+  **S07-01 — Complete:** The app lock now wraps the root navigator in MaterialApp.builder, covering pages and pageless modal routes. Covered content excludes pointer interaction, keyboard focus and semantics. A root-dialog lifecycle regression proves its action is inaccessible while hidden and available after resume; navigation-state preservation also passes.
 - [ ] **P0 — Re-authenticate sensitive async workflows after returning from external activities.** File pickers, APK installer handoff, biometric prompts and other external activities can background the app and trigger locking while an async callback is still in flight. Before any destructive/sensitive continuation, verify the app is still unlocked and the originating route is valid; otherwise pause/cancel and resume only after authentication.
 
   **S07-02 — Open / unverified:** Sensitive file-picker/import/restore/update continuations lack a shared current-authentication guard.

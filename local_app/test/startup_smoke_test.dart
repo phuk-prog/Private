@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/main.dart';
+import 'package:money_calendar/services/local_diagnostics.dart';
 
 void main() {
   testWidgets('fresh database starts with onboarding', (tester) async {
@@ -111,6 +112,10 @@ void main() {
     expect(find.text('Private action').hitTestable(),findsOneWidget);
     await tester.tap(find.text('Private action'));
     expect(taps,1);
+    LocalDiagnostics.requestUiRecovery();
+    await tester.pumpAndSettle();
+    expect(find.text('Private financial dialog'),findsNothing);
+    expect(find.text('Opening balance'),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
 

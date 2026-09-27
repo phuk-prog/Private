@@ -10,6 +10,24 @@ class _SettingsTab extends StatefulWidget {
 }
 class _SettingsTabState extends State<_SettingsTab>{
   String? _pendingLayoutApplyName;
+  final Set<String> _runningActions=<String>{};
+
+  bool _actionRunning(String key)=>_runningActions.contains(key);
+
+  Future<void> _runOnceVoid(
+    String key,
+    Future<void> Function() action,
+  ) async {
+    if(_runningActions.contains(key))return;
+    _runningActions.add(key);
+    if(mounted)setState((){});
+    try{
+      await action();
+    }finally{
+      _runningActions.remove(key);
+      if(mounted)setState((){});
+    }
+  }
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     String? passphraseError;
@@ -152,7 +170,37 @@ class _SettingsTabState extends State<_SettingsTab>{
     await SecureAuth.setBiometricEnabled(biometricEnabled);
   }
 
-  Future<void> setPin() async {
+  Future<void> setPin() =>
+      _runOnceVoid('security-pin',_setPinImpl);
+
+  Future<void> disablePin() =>
+      _runOnceVoid('security-disable-pin',_disablePinImpl);
+
+  Future<void> restore({bool asSync=false}) =>
+      _runOnceVoid(
+        asSync?'sync-restore':'recovery-restore',
+        ()=>_restoreImpl(asSync:asSync),
+      );
+
+  Future<void> resetData() =>
+      _runOnceVoid('reset-data',_resetDataImpl);
+
+  Future<void> _createRecoveryBackup() =>
+      _runOnceVoid('recovery-export',_createRecoveryBackupImpl);
+
+  Future<void> _restoreSafetyBackup(SafetyBackupEntry entry) =>
+      _runOnceVoid(
+        'safety-restore',
+        ()=>_restoreSafetyBackupImpl(entry),
+      );
+
+  Future<void> _deleteSafetyBackupEntry(SafetyBackupEntry entry) =>
+      _runOnceVoid(
+        'safety-delete',
+        ()=>_deleteSafetyBackupEntryImpl(entry),
+      );
+
+  Future<void> _setPinImpl() async {
     if(widget.store.pinEnabled&&!await _reauthenticateSecurityChange())return;
     final previousVerifier=await SecureAuth.readVerifier();
     final previousBiometric=await SecureAuth.biometricEnabled();
@@ -239,7 +287,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     }
   }
 
-  Future<void> disablePin() async {
+  Future<void> _disablePinImpl() async {
     if(!await _reauthenticateSecurityChange())return;
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Turn PIN off?'),content:const Text('The app will open without asking for a PIN.'),
@@ -313,7 +361,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         'App-lock PIN/biometric secrets, screen-privacy settings and onboarding state are not restored.\n\n'
         'Banking\n$banking';
   }
-  Future<void> restore({bool asSync=false}) async {
+  Future<void> _restoreImpl({bool asSync=false}) async {
     final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
     BackupPreview preview;
@@ -430,7 +478,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     }
   }
 
-  Future<void> resetData() async {
+  Future<void> _resetDataImpl() async {
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Reset financial data?'),
       content:const Text('Recurring payments, balances, debts and imported holidays will be cleared. A Safety Backup will be created first. Create a Recovery Backup separately if you need a copy that survives reinstall.'),
@@ -1017,7 +1065,7 @@ Future<int?> _customAutomaticBackupDays() async {
     return result;
   }
 
-  Future<void> _createRecoveryBackup() async {
+  Future<void> _createRecoveryBackupImpl() async {
     final passphrase=await _transferPassphrase(confirm:true);
     if(passphrase==null)return;
     final uri=await BackupService.exportRecoveryBackup(widget.store,passphrase);
@@ -1038,7 +1086,7 @@ Future<int?> _customAutomaticBackupDays() async {
   String _safetyBackupReason(String reason) =>
       reason.replaceAll('-', ' ');
 
-  Future<void> _restoreSafetyBackup(SafetyBackupEntry entry) async {
+  Future<void> _restoreSafetyBackupImpl(SafetyBackupEntry entry) async {
     final checked=await BackupService.verifySafetyBackup(widget.store,entry);
     if(!checked.verified){
       if(mounted){
@@ -1140,7 +1188,7 @@ Future<int?> _customAutomaticBackupDays() async {
     }
   }
 
-  Future<void> _deleteSafetyBackupEntry(SafetyBackupEntry entry) async {
+  Future<void> _deleteSafetyBackupEntryImpl(SafetyBackupEntry entry) async {
     if(!mounted)return;
     final ok=await showDialog<bool>(
       context:context,
@@ -1499,35 +1547,8 @@ Future<int?> _customAutomaticBackupDays() async {
     ]));
   }
 
-  Future<void> _showUpdates() async {
-    await _showSettingsSection('Updates',Column(mainAxisSize:MainAxisSize.min,children:[
-      ListTile(
-        leading:const Icon(Icons.verified_outlined),
-        title:Text('Money Calendar $appDisplayVersion'),
-        subtitle:const Text('Private Android development build.'),
-      ),
-      DropdownButtonFormField<String>(
-        value:widget.store.updateChannel,
-        decoration:const InputDecoration(labelText:'Update channel'),
-        items:const[
-          DropdownMenuItem(value:'stable',child:Text('Stable')),
-          DropdownMenuItem(value:'test',child:Text('Test / review builds')),
-        ],
-        onChanged:(v){if(v!=null){widget.store.setUpdateChannel(v);if(mounted)setState((){});}},
-      ),
-      const SizedBox(height:8),
-      ListTile(
-        leading:const Icon(Icons.travel_explore),
-        title:const Text('Check GitHub for a newer version'),
-        subtitle:const Text('Opens the private GitHub build page in your browser.'),
-        trailing:const Icon(Icons.open_in_new),
-        onTap:openGithubUpdates,
-      ),
-      ListTile(
-        leading:const Icon(Icons.install_mobile),
-        title:const Text('Install downloaded Android update'),
-        subtitle:const Text('Verifies Money Calendar package, signer and version before opening the APK.'),
-        onTap:()async{
+  Future<void> _installDownloadedUpdate() =>
+      _runOnceVoid('install-update',()async {
           final file=await FilePicker.pickFile(
             type:FileType.custom,
             allowedExtensions:const ['apk'],
@@ -1589,7 +1610,38 @@ Future<int?> _customAutomaticBackupDays() async {
               );
             }
           }
-        },
+        
+      });
+
+  Future<void> _showUpdates() async {
+    await _showSettingsSection('Updates',Column(mainAxisSize:MainAxisSize.min,children:[
+      ListTile(
+        leading:const Icon(Icons.verified_outlined),
+        title:Text('Money Calendar $appDisplayVersion'),
+        subtitle:const Text('Private Android development build.'),
+      ),
+      DropdownButtonFormField<String>(
+        value:widget.store.updateChannel,
+        decoration:const InputDecoration(labelText:'Update channel'),
+        items:const[
+          DropdownMenuItem(value:'stable',child:Text('Stable')),
+          DropdownMenuItem(value:'test',child:Text('Test / review builds')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setUpdateChannel(v);if(mounted)setState((){});}},
+      ),
+      const SizedBox(height:8),
+      ListTile(
+        leading:const Icon(Icons.travel_explore),
+        title:const Text('Check GitHub for a newer version'),
+        subtitle:const Text('Opens the private GitHub build page in your browser.'),
+        trailing:const Icon(Icons.open_in_new),
+        onTap:openGithubUpdates,
+      ),
+      ListTile(
+        leading:const Icon(Icons.install_mobile),
+        title:const Text('Install downloaded Android update'),
+        subtitle:const Text('Verifies Money Calendar package, signer and version before opening the APK.'),
+        onTap:_actionRunning('install-update')?null:_installDownloadedUpdate,
       ),
     ]));
   }

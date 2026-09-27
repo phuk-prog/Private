@@ -842,6 +842,17 @@ void main() {
     expect(rollback.existsSync(),false);
   });
 
+  test('non-financial audit writes do not invalidate finance snapshot', () {
+    final before=store.financialSnapshot;
+
+    store.setThemeMode('light');
+    store.setLayoutStyle(3);
+    store.setLockTimeoutSeconds(60);
+
+    final after=store.financialSnapshot;
+    expect(identical(before,after),true);
+  });
+
   test('financial snapshot is refreshed after audited writes', () {
     final before=store.financialSnapshot;
     expect(before.anchors,isEmpty);

@@ -80,4 +80,68 @@ void main() {
     );
     expect(controller.unlocked,true);
   });
+
+  test('sensitive continuation waits for resume and re-authentication', () async {
+    final controller=AppLockController(
+      pinEnabled:true,
+      lockTimeoutSeconds:0,
+      screenPrivacyEnabled:true,
+      initiallyUnlocked:true,
+    );
+    final guard=SensitiveActionContinuationGuard(controller);
+    addTearDown(guard.dispose);
+    addTearDown(controller.dispose);
+
+    controller.handleLifecycleState(
+      AppLifecycleState.inactive,
+      DateTime(2026,9,27,18),
+    );
+
+    var completed=false;
+    final continuation=guard.waitUntilAvailable(
+      originStillValid:()=>true,
+    )..then((_)=>completed=true);
+    await Future<void>.delayed(Duration.zero);
+    expect(completed,false);
+
+    controller.handleLifecycleState(
+      AppLifecycleState.resumed,
+      DateTime(2026,9,27,18,0,1),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(completed,false);
+
+    controller.unlock();
+    expect(await continuation,true);
+  });
+
+  test('sensitive continuation cancels when its origin is no longer valid', () async {
+    final controller=AppLockController(
+      pinEnabled:true,
+      lockTimeoutSeconds:0,
+      screenPrivacyEnabled:true,
+      initiallyUnlocked:true,
+    );
+    final guard=SensitiveActionContinuationGuard(controller);
+    addTearDown(guard.dispose);
+    addTearDown(controller.dispose);
+
+    controller.handleLifecycleState(
+      AppLifecycleState.hidden,
+      DateTime(2026,9,27,18),
+    );
+
+    var originValid=true;
+    final continuation=guard.waitUntilAvailable(
+      originStillValid:()=>originValid,
+    );
+    originValid=false;
+    controller.handleLifecycleState(
+      AppLifecycleState.resumed,
+      DateTime(2026,9,27,18,0,1),
+    );
+    controller.unlock();
+
+    expect(await continuation,false);
+  });
 }

@@ -119,6 +119,8 @@ class _ReconcileTabState extends State<_ReconcileTab>{
     var type=existing?.accountType??'current';
     var kind=existing?.accountKind??_kindForType(type);
     var debtChoice=existing?.linkedDebtId?.toString()??'none';
+    String? nameError;
+    final connected=existing?.isConnected??false;
     final debts=widget.store.debts();
 
     final saved=await showDialog<bool>(
@@ -126,7 +128,17 @@ class _ReconcileTabState extends State<_ReconcileTab>{
       builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
         title:Text(existing==null?'Add account':'Edit account'),
         content:SizedBox(width:460,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-          TextField(controller:name,decoration:const InputDecoration(labelText:'Account name'),autofocus:existing==null),
+          TextField(
+            controller:name,
+            autofocus:existing==null,
+            decoration:InputDecoration(
+              labelText:connected?'Account name / alias':'Account name',
+              errorText:nameError,
+              helperText:connected
+                ?'Provider identity and account classification stay read-only.'
+                :null,
+            ),
+          ),
           const SizedBox(height:10),
           DropdownButtonFormField<String>(
             value:type,
@@ -140,7 +152,7 @@ class _ReconcileTabState extends State<_ReconcileTab>{
               DropdownMenuItem(value:'other_asset',child:Text('Other cash / asset')),
               DropdownMenuItem(value:'other_liability',child:Text('Other liability')),
             ],
-            onChanged:(v){
+            onChanged:connected?null:(v){
               if(v==null)return;
               setD((){
                 type=v;
@@ -174,7 +186,11 @@ class _ReconcileTabState extends State<_ReconcileTab>{
           FilledButton(
             onPressed:(){
               final trimmed=name.text.trim();
-              if(trimmed.isEmpty)return;
+              if(trimmed.isEmpty){
+                setD(()=>nameError='Enter an account name.');
+                return;
+              }
+              if(nameError!=null)setD(()=>nameError=null);
               final linked=debtChoice=='none'?null:int.tryParse(debtChoice);
               if(linked!=null&&widget.store.balanceAccounts().any((a)=>a.id!=existing?.id&&a.linkedDebtId==linked)){
                 ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content:Text('That debt is already linked to another account.')));

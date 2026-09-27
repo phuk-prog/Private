@@ -198,6 +198,26 @@ void main() {
 
 
 
+  test('live health check rejects impossible recurring schedule semantics', () {
+    store.addRecurring(
+      RecurringPayment(
+        name:'Invalid schedule',
+        amountCents:-1000,
+        frequency:'monthly',
+        dueDay:1,
+        startDate:DateTime(2026,1,1),
+      ),
+    );
+    final id=store.recurringPayments().single.id!;
+    store.db.execute(
+      'UPDATE recurring_payments SET due_day=0 WHERE id=?',
+      [id],
+    );
+
+    expect(store.verifyIntegrity(),contains('Financial domain'));
+    expect(store.verifyIntegrity(),contains('invalid monthly due day'));
+  });
+
   test('live health check rejects an orphaned balance account entry', () {
     store.db.execute(
       'INSERT INTO balance_account_entries('
@@ -1505,6 +1525,31 @@ void main() {
   });
 
 
+  test('created backup verification rejects invalid financial semantics', () async {
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}invalid-domain-backup.sqlite';
+    final backup=await LocalDatabase.openAtPath(backupPath);
+    backup.addRecurring(
+      RecurringPayment(
+        name:'Bad rule',
+        amountCents:-1000,
+        frequency:'monthly',
+        dueDay:1,
+        startDate:DateTime(2026,1,1),
+      ),
+    );
+    backup.db.execute(
+      "UPDATE recurring_payments SET working_day_rule='sideways'",
+    );
+    backup.close();
+
+    expect(
+      ()=>store.verifyCreatedBackup(backupPath),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+
   test('migration rollback snapshot is a verified SQLite snapshot', () async {
     final path=store.path;
     store.addAnchor(
@@ -1578,6 +1623,33 @@ void main() {
       ).length,2);
     });
   }
+
+  test('current-schema restore rejects invalid financial semantics before replacement', () async {
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,20),totalCents:111100),
+    );
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}invalid-domain-restore.sqlite';
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    final debtId=source.insertDebt(
+      'Invalid loan',
+      100000,
+      10000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    source.db.execute(
+      'UPDATE debts SET default_payment_cents=0 WHERE id=?',
+      [debtId],
+    );
+    source.close();
+
+    expect(
+      ()=>store.restoreFromBackup(sourcePath),
+      throwsA(isA<FormatException>()),
+    );
+    expect(store.anchors().single.totalCents,111100);
+    expect(store.verifyIntegrity(),'ok');
+  });
 
   test('current-schema restore rejects a structurally incomplete backup before replacement', () async {
     store.addAnchor(

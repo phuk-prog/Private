@@ -15,6 +15,7 @@ class _SettingsTabState extends State<_SettingsTab>{
   bool _resetBusy=false;
   bool _updateInstallBusy=false;
   bool _safetyBackupBusy=false;
+  bool _pinChangeBusy=false;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
@@ -186,7 +187,10 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> setPin() async {
-    if(widget.store.pinEnabled&&!await _reauthenticateSecurityChange())return;
+    if(_pinChangeBusy)return;
+    _pinChangeBusy=true;
+    try{
+      if(widget.store.pinEnabled&&!await _reauthenticateSecurityChange())return;
     if(!await _guardSensitiveContinuation(context))return;
 
     final previousPinEnabled=widget.store.pinEnabled;
@@ -316,11 +320,14 @@ class _SettingsTabState extends State<_SettingsTab>{
       return;
     }
 
-    if(mounted){
-      setState((){});
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content:Text('PIN saved securely')),
-      );
+      if(mounted){
+        setState((){});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text('PIN saved securely')),
+        );
+      }
+    }finally{
+      _pinChangeBusy=false;
     }
   }
 

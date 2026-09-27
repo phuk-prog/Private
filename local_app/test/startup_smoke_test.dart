@@ -156,4 +156,17 @@ void main() {
   });
 
 
+  test('named startup and layout regression scenarios stay documented', () {
+    final source=File(
+      '../docs/STARTUP_LAYOUT_REGRESSION_SCENARIOS.md',
+    ).readAsStringSync();
+    expect(source,contains('MC-STARTUP-001'));
+    expect(source,contains('MC-LAYOUT-001'));
+    expect(source,contains('MC-STARTUP-002'));
+    expect(source,contains('eager five-tab startup'));
+    expect(source,contains('layout-picker rebuild freeze'));
+    expect(source,contains('startup test frame-settling timeout'));
+  });
+
+
 }

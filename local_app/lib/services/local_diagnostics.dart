@@ -28,6 +28,17 @@ class LocalDiagnostics {
   static const int _maxEntries = 100;
   static const String _recoveryRequiredFileName =
       'money_calendar_recovery_required.json';
+  static const String _startupPhaseFileName =
+      'money_calendar_startup_phase.json';
+  static const Set<String> _startupPhases=<String>{
+    'secure_storage',
+    'recovery_required',
+    'database_key',
+    'database_open',
+    'security_verifier',
+    'recovery_finalize',
+    'ready',
+  };
 
   static void install() {
     final previousFlutterHandler = FlutterError.onError;
@@ -47,6 +58,51 @@ class LocalDiagnostics {
   static void requestUiRecovery() {
     if(recoveryRequiredNotifier.value!=null)return;
     recoveryNotifier.value++;
+  }
+
+  static Future<File> _startupPhaseFile({
+    Directory? directory,
+  }) async {
+    final root=directory??await getApplicationSupportDirectory();
+    await root.create(recursive:true);
+    return File(
+      '${root.path}${Platform.pathSeparator}$_startupPhaseFileName',
+    );
+  }
+
+  static Future<void> recordStartupPhase(
+    String phase, {
+    Directory? directory,
+  }) async {
+    if(!_startupPhases.contains(phase)){
+      throw ArgumentError.value(phase,'phase','Unknown startup phase');
+    }
+    try{
+      final file=await _startupPhaseFile(directory:directory);
+      final payload=jsonEncode(<String,Object?>{
+        'version':1,
+        'phase':phase,
+        'recorded_at':DateTime.now().toUtc().toIso8601String(),
+      });
+      await file.writeAsString('$payload\n',flush:true);
+    }catch(_){
+      // Startup breadcrumbs are diagnostic only and must never block startup.
+    }
+  }
+
+  static Future<String?> readStartupPhase({
+    Directory? directory,
+  }) async {
+    try{
+      final file=await _startupPhaseFile(directory:directory);
+      if(!await file.exists())return null;
+      final decoded=jsonDecode(await file.readAsString());
+      if(decoded is! Map<String,dynamic>||decoded['version']!=1)return null;
+      final phase=decoded['phase']?.toString();
+      return phase!=null&&_startupPhases.contains(phase)?phase:null;
+    }catch(_){
+      return null;
+    }
   }
 
   static Future<File> _recoveryRequiredFile({
@@ -158,6 +214,7 @@ class LocalDiagnostics {
         'names, PIN data, passphrases and database encryption keys.',
       )
       ..writeln()
+      ..writeln('Last startup phase: ${await readStartupPhase()??'unknown'}')
       ..writeln('Recorded local error entries: ${entries.length}');
     for(final entry in entries){
       report.writeln(entry);

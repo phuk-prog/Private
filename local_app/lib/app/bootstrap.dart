@@ -44,10 +44,18 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       });
     }
     try {
+      await LocalDiagnostics.recordStartupPhase(
+        'secure_storage',
+        directory:widget.recoveryMarkerDirectory,
+      );
       final recoveryRequired=await LocalDiagnostics.readRecoveryRequired(
         directory:widget.recoveryMarkerDirectory,
       );
       if(recoveryRequired!=null){
+        await LocalDiagnostics.recordStartupPhase(
+          'recovery_required',
+          directory:widget.recoveryMarkerDirectory,
+        );
         if(!mounted)return;
         setState(() {
           failurePhase='recovery_required';
@@ -95,17 +103,29 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     }
     var phase='database_key';
     try {
+      await LocalDiagnostics.recordStartupPhase(
+        'database_key',
+        directory:widget.recoveryMarkerDirectory,
+      );
       final databaseExists=await LocalDatabase.defaultDatabaseExists();
       final key=await SecureAuth.databaseHexKey(
         databaseExists:databaseExists,
       );
       final actorId=await SecureAuth.syncActorId();
       phase='database_open';
+      await LocalDiagnostics.recordStartupPhase(
+        phase,
+        directory:widget.recoveryMarkerDirectory,
+      );
       final db=await LocalDatabase.open(
         encryptionHexKey:key,
         syncActorId:actorId,
       );
       phase='security_verifier';
+      await LocalDiagnostics.recordStartupPhase(
+        phase,
+        directory:widget.recoveryMarkerDirectory,
+      );
       final verifierResolution =
           await SecureAuth.ensureVerifierForDatabase(db);
 
@@ -127,6 +147,10 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
 
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
       phase='recovery_finalize';
+      await LocalDiagnostics.recordStartupPhase(
+        phase,
+        directory:widget.recoveryMarkerDirectory,
+      );
       await LocalDiagnostics.clearRecoveryRequired(
         directory:widget.recoveryMarkerDirectory,
       );
@@ -139,6 +163,10 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         _databaseOpenedInitiallyUnlocked = initiallyUnlocked;
         loading = false;
       });
+      await LocalDiagnostics.recordStartupPhase(
+        'ready',
+        directory:widget.recoveryMarkerDirectory,
+      );
     } on DatabaseKeyUnavailableException catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
       if (!mounted) return;

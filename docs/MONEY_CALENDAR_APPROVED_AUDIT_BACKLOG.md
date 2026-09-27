@@ -291,7 +291,7 @@ Evidence reviewed: [lib/app/bootstrap.dart](../local_app/lib/app/bootstrap.dart)
   **S06-10 — Partial:** A recoverable ErrorWidget exists; PlatformDispatcher async errors still only log and return true.
 - [ ] **P1 — Add local crash-loop/startup-phase breadcrumbs without telemetry.** Persist only privacy-safe phase markers such as secure-storage read, database unlock, migration, snapshot load, shell build and first usable frame. Detect repeated failure before successful startup and offer Recovery Mode instead of an endless open/crash/retry loop. Never log financial values/names or secrets.
 
-  **S06-11 — Partial:** Runtime failure phase and privacy-safe error records exist; persisted phase breadcrumbs and crash-loop detection are incomplete.
+  **S06-11 — Partial (implementation uploaded; checks pending):** Bootstrap now persists an allowlisted privacy-safe last-phase breadcrumb across secure-storage, recovery-required, database-key/open, verifier, recovery-finalization and ready phases; exported local diagnostics include that phase, with a no-financial-details regression test. Crash-loop counting/detection remains deferred.
 - [ ] **P1 — Add end-to-end bootstrap tests rather than only constructing `MoneyCalendarApp` with an already-open database.** Cover fresh install, PIN-enabled secure verifier, legacy verifier migration, missing verifier, wrong/missing database key, v1/v2/v3 migration, corrupt database, failed migration rollback and successful first usable frame through the real `MoneyCalendarBootstrap` path.
 
   **S06-12 — Partial:** Tests cover app shell/startup and database recovery components; the requested real-bootstrap failure matrix is absent.

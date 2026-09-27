@@ -60,6 +60,27 @@ void main() {
     );
   });
 
+  test('startup phase breadcrumb is privacy-safe and replaceable', () async {
+    await LocalDiagnostics.recordStartupPhase(
+      'database_open',
+      directory:dir,
+    );
+    expect(await LocalDiagnostics.readStartupPhase(directory:dir),'database_open');
+
+    await LocalDiagnostics.recordStartupPhase(
+      'ready',
+      directory:dir,
+    );
+    expect(await LocalDiagnostics.readStartupPhase(directory:dir),'ready');
+
+    final phaseFile=dir.listSync().whereType<File>().single;
+    final text=phaseFile.readAsStringSync();
+    expect(text,contains('"phase":"ready"'));
+    expect(text,isNot(contains('account')));
+    expect(text,isNot(contains('amount')));
+    expect(text,isNot(contains('passphrase')));
+  });
+
   test('verified recovery clears persistent and in-memory marker', () async {
     await LocalDiagnostics.requireRecovery(
       operation:'Recovery Backup restore',

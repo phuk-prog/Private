@@ -477,7 +477,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/fea
   **S09-14 — Partial:** History freezes through yesterday; explicit effective-today/next-occurrence policy and tests remain.
 - [ ] **P1 — Preserve connected-account identity/type fields from accidental manual reclassification.** For connected accounts, provider account identity and provider-derived classification should not be freely rewritten through the generic account editor. Allow a user alias and deliberate local categorisation where safe, while keeping provider provenance immutable.
 
-  **S09-15 — Open / unverified:** The generic account editor still permits connected-account classification changes.
+  **S09-15 — Partial (implementation uploaded; checks pending):** Connected accounts now expose provider-controlled account type as read-only in the manual editor, and save logic independently preserves the existing connected account type/kind plus provider/source identity fields. Keep open until deferred widget/database checks verify connected-account editing.
 - [ ] **P1 — Add a non-destructive debt close/archive workflow.** The model supports `active`, but the UI offers only delete or paid-off-by-balance. Users need to stop future projections while retaining the debt and its history, with an explicit reopen path and no loss of recorded payments.
 
   **S09-16 — Open / unverified:** Debt UI has no explicit reversible close/archive/reopen flow.

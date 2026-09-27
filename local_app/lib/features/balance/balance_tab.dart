@@ -119,6 +119,7 @@ class _ReconcileTabState extends State<_ReconcileTab>{
     var type=existing?.accountType??'current';
     var kind=existing?.accountKind??_kindForType(type);
     var debtChoice=existing?.linkedDebtId?.toString()??'none';
+    final connectedExisting=existing?.isConnected??false;
     final debts=widget.store.debts();
 
     final saved=await showDialog<bool>(
@@ -140,15 +141,28 @@ class _ReconcileTabState extends State<_ReconcileTab>{
               DropdownMenuItem(value:'other_asset',child:Text('Other cash / asset')),
               DropdownMenuItem(value:'other_liability',child:Text('Other liability')),
             ],
-            onChanged:(v){
-              if(v==null)return;
-              setD((){
-                type=v;
-                kind=_kindForType(v);
-                if(kind=='cash')debtChoice='none';
-              });
-            },
+            onChanged:connectedExisting
+              ?null
+              :(v){
+                  if(v==null)return;
+                  setD((){
+                    type=v;
+                    kind=_kindForType(v);
+                    if(kind=='cash')debtChoice='none';
+                  });
+                },
           ),
+          if(connectedExisting)
+            const Padding(
+              padding:EdgeInsets.only(top:6),
+              child:Align(
+                alignment:Alignment.centerLeft,
+                child:Text(
+                  'Account type is supplied by the connected provider and '
+                  'cannot be reclassified here.',
+                ),
+              ),
+            ),
           const SizedBox(height:10),
           ListTile(
             contentPadding:EdgeInsets.zero,
@@ -180,12 +194,18 @@ class _ReconcileTabState extends State<_ReconcileTab>{
                 ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content:Text('That debt is already linked to another account.')));
                 return;
               }
+              final savedType=connectedExisting
+                  ?existing!.accountType
+                  :type;
+              final savedKind=connectedExisting
+                  ?existing!.accountKind
+                  :kind;
               final account=FinanceAccount(
                 id:existing?.id,
                 name:trimmed,
-                accountType:type,
-                accountKind:kind,
-                linkedDebtId:kind=='liability'?linked:null,
+                accountType:savedType,
+                accountKind:savedKind,
+                linkedDebtId:savedKind=='liability'?linked:null,
                 active:true,
                 sourceType:existing?.sourceType??'manual',
                 providerKey:existing?.providerKey,

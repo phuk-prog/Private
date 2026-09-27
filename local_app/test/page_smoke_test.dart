@@ -158,6 +158,26 @@ void main() {
     expect(textFieldLabel('Default payment £'), findsOneWidget);
   });
 
+  testWidgets('rapid settings-section taps do not stack dialogs', (tester) async {
+    await launch(tester);
+
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+
+    final appearance=find.text('Appearance & display').last;
+    await tester.tap(appearance);
+    await tester.tap(appearance);
+    await tester.pump();
+
+    expect(find.byType(AlertDialog),findsOneWidget);
+    expect(find.text('Appearance & display'),findsWidgets);
+    expect(tester.takeException(),isNull);
+
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog),findsNothing);
+  });
+
   testWidgets('settings page exposes core settings groups', (tester) async {
     await launch(tester);
 

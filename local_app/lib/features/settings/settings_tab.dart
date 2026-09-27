@@ -9,6 +9,7 @@ class _SettingsTab extends StatefulWidget {
   @override State<_SettingsTab> createState()=>_SettingsTabState();
 }
 class _SettingsTabState extends State<_SettingsTab>{
+  bool _settingsSectionOpen=false;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
@@ -516,21 +517,34 @@ class _SettingsTabState extends State<_SettingsTab>{
 
 
   Future<void> _showSettingsSection(String title,Widget child) async {
-    await showDialog<void>(
-      context:context,
-      builder:(dialogContext)=>AlertDialog(
-        title:Text(title),
-        content:SizedBox(
-          width:560,
-          child:ConstrainedBox(
-            constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(dialogContext).height*0.68),
-            child:SingleChildScrollView(child:child),
+    if(_settingsSectionOpen)return;
+    _settingsSectionOpen=true;
+    try{
+      await showDialog<void>(
+        context:context,
+        builder:(dialogContext)=>AlertDialog(
+          title:Text(title),
+          content:SizedBox(
+            width:560,
+            child:ConstrainedBox(
+              constraints:BoxConstraints(
+                maxHeight:MediaQuery.sizeOf(dialogContext).height*0.68,
+              ),
+              child:SingleChildScrollView(child:child),
+            ),
           ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Close'),
+            ),
+          ],
         ),
-        actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Close'))],
-      ),
-    );
-    if(mounted)setState((){});
+      );
+    }finally{
+      _settingsSectionOpen=false;
+      if(mounted)setState((){});
+    }
   }
 
   Widget _settingsButton(IconData icon,String title,String subtitle,VoidCallback onTap,{Color? iconBackground,Widget? trailing}){

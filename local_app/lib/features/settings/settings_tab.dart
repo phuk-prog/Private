@@ -744,8 +744,32 @@ class _SettingsTabState extends State<_SettingsTab>{
         subtitle:const Text('On by default for new installs. Turn this off only if you want to allow Android screenshots/screen recording where supported and unmask financial details in app previews.'),
         value:widget.store.screenPrivacyEnabled,
         onChanged:(value)async{
-          widget.store.setScreenPrivacyEnabled(value);
-          await ScreenPrivacy.setSecure(value);
+          final previous=widget.store.screenPrivacyEnabled;
+          final applied=await ScreenPrivacy.setSecure(value);
+          if(!mounted)return;
+          if(!applied){
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content:Text('Screen privacy could not be changed on this device. The saved setting was not changed.')),
+            );
+            setState((){});
+            return;
+          }
+          try{
+            widget.store.setScreenPrivacyEnabled(value);
+          }catch(e,stack){
+            await LocalDiagnostics.record(e,stack);
+            final restored=await ScreenPrivacy.setSecure(previous);
+            if(!mounted)return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content:Text(
+                restored
+                  ?'Screen privacy setting could not be saved. The previous protection state was restored.'
+                  :'Screen privacy setting could not be saved and the previous protection state could not be restored. Restart Money Calendar before relying on screenshot protection.',
+              )),
+            );
+            setState((){});
+            return;
+          }
           if(mounted)setState((){});
         },
       ),

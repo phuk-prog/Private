@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:excel_plus/excel_plus.dart';
 
 import 'database.dart';
@@ -101,11 +102,103 @@ class PreparedExcelImport {
 }
 
 class ExcelImporter {
+  static const int maxWorkbookBytes=25*1024*1024;
+  static const int maxExpandedWorkbookBytes=128*1024*1024;
+  static const int maxZipEntries=4096;
+  static const int maxWorksheets=32;
+  static const int maxRowsPerSheet=20000;
+  static const int maxColumnsPerSheet=128;
+  static const int maxWorkbookCells=500000;
+
   static Future<PreparedExcelImport> prepareMoneyCalendar(
     Uint8List bytes,
   ) async {
+    _preflightContainer(bytes);
     final excel = await Excel.decodeBytesAsync(bytes);
+    _validateWorkbookShape(excel);
     return _prepare(excel);
+  }
+
+  static void _preflightContainer(Uint8List bytes) {
+    if(bytes.isEmpty||bytes.length>maxWorkbookBytes){
+      throw const FormatException(
+        'Workbook exceeds the safe compressed-size limit.',
+      );
+    }
+
+    Archive archive;
+    try{
+      archive=ZipDecoder().decodeBytes(bytes);
+    }catch(_){
+      throw const FormatException(
+        'Workbook is not a readable XLSX container.',
+      );
+    }
+
+    try{
+      if(archive.length>maxZipEntries){
+        throw const FormatException(
+          'Workbook contains too many internal files to import safely.',
+        );
+      }
+
+      var expanded=0;
+      final names=<String>{};
+      for(final entry in archive){
+        names.add(entry.name);
+        if(!entry.isFile)continue;
+        if(entry.size<0||entry.size>maxExpandedWorkbookBytes){
+          throw const FormatException(
+            'Workbook contains an oversized internal file.',
+          );
+        }
+        expanded+=entry.size;
+        if(expanded>maxExpandedWorkbookBytes){
+          throw const FormatException(
+            'Workbook expands beyond the safe import limit.',
+          );
+        }
+      }
+
+      if(!names.contains('[Content_Types].xml')||
+          !names.contains('xl/workbook.xml')){
+        throw const FormatException(
+          'Workbook is missing required XLSX structure.',
+        );
+      }
+    }finally{
+      archive.clearSync();
+    }
+  }
+
+  static void _validateWorkbookShape(Excel excel) {
+    if(excel.tables.length>maxWorksheets){
+      throw const FormatException(
+        'Workbook contains too many worksheets to import safely.',
+      );
+    }
+
+    var totalCells=0;
+    for(final entry in excel.tables.entries){
+      final rows=entry.value.maxRows;
+      final columns=entry.value.maxColumns;
+      if(rows>maxRowsPerSheet){
+        throw FormatException(
+          'Worksheet "${entry.key}" contains too many rows.',
+        );
+      }
+      if(columns>maxColumnsPerSheet){
+        throw FormatException(
+          'Worksheet "${entry.key}" contains too many columns.',
+        );
+      }
+      totalCells+=rows*columns;
+      if(totalCells>maxWorkbookCells){
+        throw const FormatException(
+          'Workbook contains too many populated cells to import safely.',
+        );
+      }
+    }
   }
 
   static PreparedExcelImport _prepare(Excel excel) {

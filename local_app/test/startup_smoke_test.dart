@@ -47,6 +47,11 @@ void main() {
     ))!;
     db.setOnboardingComplete(true);
     final startupSnapshot=db.financialSnapshot;
+    expect(
+      db.financialSnapshotLoadCountForTesting,
+      1,
+      reason:'Database open must perform exactly one full snapshot load.',
+    );
 
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -71,6 +76,11 @@ void main() {
       identical(db.financialSnapshot,startupSnapshot),
       true,
       reason:'Home startup must reuse the snapshot already loaded by database open.',
+    );
+    expect(
+      db.financialSnapshotLoadCountForTesting,
+      1,
+      reason:'The first usable Calendar frame must not decode a second full snapshot.',
     );
     expect(tester.takeException(),isNull);
   });

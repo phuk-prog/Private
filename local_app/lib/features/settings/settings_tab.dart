@@ -312,7 +312,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         await LocalDiagnostics.record(restoreError,restoreStack);
       }
       if(!recovered){
-        LocalDiagnostics.requireRecovery(
+        await LocalDiagnostics.requireRecovery(
           operation:'Recovery Backup restore',
           message:'Restore failed and the Safety Backup rollback could not '
               'be verified.',

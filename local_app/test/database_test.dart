@@ -122,6 +122,20 @@ void main() {
     if(dir.existsSync())dir.deleteSync(recursive:true);
   });
 
+  test('stable layout preset id maps to the legacy numeric API', () {
+    store.setLayoutStyle(15);
+    expect(store.layoutPresetId,'slate_executive');
+    expect(store.layoutStyle,15);
+
+    store.setLayoutPresetId('sun_glow');
+    expect(store.layoutPresetId,'sun_glow');
+    expect(store.layoutStyle,1);
+
+    store.setLayoutPresetId('unknown');
+    expect(store.layoutPresetId,'ocean_tide');
+    expect(store.layoutStyle,0);
+  });
+
   test('startup worker migrates and returns reusable financial snapshot', () async {
     final path=store.path;
     final actorId=store.syncActorId;
@@ -206,6 +220,7 @@ void main() {
     expect(store.dateFormat,'DD/MM/YYYY');
     expect(store.region,'england_wales');
     expect(store.layoutStyle,0);
+    expect(store.layoutPresetId,'ocean_tide');
     expect(store.backupReminderDays,30);
     expect(store.automaticBackupDays,0);
     expect(store.onboardingComplete,false);
@@ -870,6 +885,7 @@ void main() {
     expect(updated.highContrast,true);
     expect(store.themeMode,'light');
     expect(store.layoutStyle,4);
+    expect(store.layoutPresetId,'sakura_pastel');
   });
 
   test('financial snapshot is refreshed after audited writes', () {

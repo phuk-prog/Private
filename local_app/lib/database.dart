@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'app/app_metadata.dart';
+import 'app/layout_preset_ids.dart';
 import 'backup_crypto.dart';
 import 'data/financial_snapshot.dart';
 import 'database_runtime_profile.dart';
@@ -69,6 +70,7 @@ class AppPreferences {
   final String dateFormat;
   final String region;
   final int layoutStyle;
+  final String layoutPresetId;
   final String themeMode;
   final int brightnessLevel;
   final String textSize;
@@ -91,7 +93,8 @@ class AppPreferences {
     required this.dateFormat,
     required this.region,
     required this.layoutStyle,
-    required this.themeMode,
+    required this.layoutPresetId,
+    required this.themeMode;
     required this.brightnessLevel,
     required this.textSize,
     required this.layoutDensity,
@@ -513,6 +516,7 @@ class LocalDatabase {
           date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
           region TEXT NOT NULL DEFAULT 'england_wales',
           layout_style INTEGER NOT NULL DEFAULT 0,
+          layout_preset_id TEXT NOT NULL DEFAULT 'ocean_tide',
           theme_mode TEXT NOT NULL DEFAULT 'dark',
           brightness_level INTEGER NOT NULL DEFAULT 1,
           text_size TEXT NOT NULL DEFAULT 'normal',
@@ -1753,6 +1757,46 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV10ToV11() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final columns=_columnNames(db,'settings');
+      if(!columns.contains('layout_preset_id')){
+        db.execute(
+          "ALTER TABLE settings ADD COLUMN layout_preset_id "
+          "TEXT NOT NULL DEFAULT 'ocean_tide'",
+        );
+      }
+      db.execute('''
+        UPDATE settings
+        SET layout_preset_id=CASE layout_style
+          WHEN 1 THEN 'sun_glow'
+          WHEN 2 THEN 'forest_cabin'
+          WHEN 3 THEN 'desert_ledger'
+          WHEN 4 THEN 'sakura_pastel'
+          WHEN 5 THEN 'tropical_bento'
+          WHEN 6 THEN 'aurora_glass'
+          WHEN 7 THEN 'mountain_scenic'
+          WHEN 8 THEN 'midnight_neon'
+          WHEN 9 THEN 'coastal_breeze'
+          WHEN 10 THEN 'sunset_copper'
+          WHEN 11 THEN 'garden_mint'
+          WHEN 12 THEN 'arctic_blue'
+          WHEN 13 THEN 'vintage_ledger'
+          WHEN 14 THEN 'lavender_mist'
+          WHEN 15 THEN 'slate_executive'
+          ELSE 'ocean_tide'
+        END
+      ''');
+      db.execute('PRAGMA user_version = 11');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+
   void _validateMigrationState(
     int expectedVersion, {
     required String phase,
@@ -1810,6 +1854,10 @@ class LocalDatabase {
         case 9:
           _migrateV9ToV10();
           version = 10;
+          break;
+        case 10:
+          _migrateV10ToV11();
+          version = 11;
           break;
         default:
           throw StateError(
@@ -2045,6 +2093,7 @@ class LocalDatabase {
         date_format,
         region,
         layout_style,
+        layout_preset_id,
         theme_mode,
         brightness_level,
         text_size,
@@ -2070,7 +2119,12 @@ class LocalDatabase {
       currencyCode:(row['currency_code'] as String?)??'GBP',
       dateFormat:(row['date_format'] as String?)??'DD/MM/YYYY',
       region:(row['region'] as String?)??'england_wales',
-      layoutStyle:(row['layout_style'] as int?)??0,
+      layoutPresetId:normalizeMoneyLayoutPresetId(
+        row['layout_preset_id'] as String?,
+      ),
+      layoutStyle:moneyLayoutIndexForPresetId(
+        row['layout_preset_id'] as String?,
+      ),
       themeMode:(row['theme_mode'] as String?)??'dark',
       brightnessLevel:
           ((row['brightness_level'] as int?)??1).clamp(1,3).toInt(),
@@ -2223,7 +2277,20 @@ class LocalDatabase {
     refreshFinancialSnapshot();
   }
   int get layoutStyle=>appPreferences.layoutStyle;
-  void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','layout_style=$value'); }
+  String get layoutPresetId=>appPreferences.layoutPresetId;
+  void setLayoutStyle(int value) {
+    final index=value.clamp(0,moneyLayoutPresetIds.length-1).toInt();
+    final presetId=moneyLayoutPresetIdForIndex(index);
+    db.execute(
+      'UPDATE settings SET layout_style=?,layout_preset_id=? WHERE id=1',
+      [index,presetId],
+    );
+    _refreshAppPreferences();
+    _audit('update','setting','layout_preset_id='+presetId);
+  }
+  void setLayoutPresetId(String value) {
+    setLayoutStyle(moneyLayoutIndexForPresetId(value));
+  }
   String get themeMode=>appPreferences.themeMode;
   void setThemeMode(String value) { db.execute('UPDATE settings SET theme_mode=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','theme_mode=$value'); }
   int get brightnessLevel=>appPreferences.brightnessLevel;
@@ -3691,6 +3758,13 @@ class LocalDatabase {
       });
     }
 
+    if(version>=11){
+      _requireColumns(source,'settings',{
+        ...baseRequired['settings']!,
+        'layout_preset_id',
+      });
+    }
+
     if(version==currentDatabaseSchemaVersion){
       const exactTables=<String>[
         'settings',
@@ -3832,6 +3906,7 @@ class LocalDatabase {
         const optionalPreferenceRestorable=<String>[
           'date_format',
           'layout_style',
+          'layout_preset_id',
           'theme_mode',
           'brightness_level',
           'text_size',

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'app/layout_preset_ids.dart';
+
 enum MoneyLayoutNav { bottom, top, drawer, floating, rail, side }
 enum MoneyCalendarStructure { classic, summaryFirst, calendarFirst, ledger, dashboard, wide, bento, planner, glass, minimal, insights }
 enum MoneyAddPlacement { floatingRight, floatingCenter, openingCard, monthBar, closingCard }
 
 class MoneyLayoutSpec {
   final int id;
+  final String presetId;
   final String name;
   final String description;
   final bool dark;
@@ -36,6 +39,7 @@ class MoneyLayoutSpec {
 
   const MoneyLayoutSpec({
     required this.id,
+    required this.presetId,
     required this.name,
     required this.description,
     required this.dark,
@@ -68,7 +72,7 @@ class MoneyLayoutSpec {
 
 const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
-    id:0,name:'Ocean Tide',
+    id:0,presetId:'ocean_tide',name:'Ocean Tide',
     description:'Airy coastal glass with a permanent side rail and wave-inspired surfaces.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.glass,
     canvas:Color(0xFFEAF7FC),surface:Color(0xFFF7FCFF),surfaceAlt:Color(0xFFDDF3FA),
@@ -79,7 +83,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:44,navExtent:72,addPlacement:MoneyAddPlacement.monthBar,glassSurface:true,
   ),
   MoneyLayoutSpec(
-    id:1,name:'Sun Glow',
+    id:1,presetId:'sun_glow',name:'Sun Glow',
     description:'Warm sunrise dashboard with generous cards and a large centre add action.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.bottom,calendarStructure:MoneyCalendarStructure.dashboard,
     canvas:Color(0xFFFFF3DA),surface:Color(0xFFFFFBF1),surfaceAlt:Color(0xFFFFE8B9),
@@ -90,7 +94,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:48,navExtent:72,addPlacement:MoneyAddPlacement.floatingCenter,
   ),
   MoneyLayoutSpec(
-    id:2,name:'Forest Cabin',
+    id:2,presetId:'forest_cabin',name:'Forest Cabin',
     description:'Deep woodland planner with sturdy side controls and natural card textures.',
     dark:true,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.planner,
     canvas:Color(0xFF102419),surface:Color(0xFF183524),surfaceAlt:Color(0xFF244A33),
@@ -101,7 +105,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:42,navExtent:78,addPlacement:MoneyAddPlacement.openingCard,
   ),
   MoneyLayoutSpec(
-    id:3,name:'Desert Ledger',
+    id:3,presetId:'desert_ledger',name:'Desert Ledger',
     description:'Structured finance-book layout with square controls and desert warmth.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.ledger,
     canvas:Color(0xFFF6E5C7),surface:Color(0xFFFFF5E3),surfaceAlt:Color(0xFFF2D5A7),
@@ -112,7 +116,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:38,navExtent:54,addPlacement:MoneyAddPlacement.closingCard,
   ),
   MoneyLayoutSpec(
-    id:4,name:'Sakura Pastel',
+    id:4,presetId:'sakura_pastel',name:'Sakura Pastel',
     description:'Notebook-like cherry blossom theme with soft side navigation and rounded controls.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.planner,
     canvas:Color(0xFFFFF2F7),surface:Color(0xFFFFFBFD),surfaceAlt:Color(0xFFFFE2EE),
@@ -123,7 +127,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:44,navExtent:70,addPlacement:MoneyAddPlacement.monthBar,
   ),
   MoneyLayoutSpec(
-    id:5,name:'Tropical Bento',
+    id:5,presetId:'tropical_bento',name:'Tropical Bento',
     description:'Bright modular finance tiles, strong colour blocks and large top-level actions.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.bento,
     canvas:Color(0xFFEAF9EF),surface:Color(0xFFFBFFFC),surfaceAlt:Color(0xFFDDF5E4),
@@ -134,7 +138,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:50,navExtent:76,addPlacement:MoneyAddPlacement.openingCard,
   ),
   MoneyLayoutSpec(
-    id:6,name:'Aurora Glass',
+    id:6,presetId:'aurora_glass',name:'Aurora Glass',
     description:'Translucent violet-blue panels over an aurora-inspired midnight background.',
     dark:true,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.glass,
     canvas:Color(0xFF10152E),surface:Color(0xFF1C2444),surfaceAlt:Color(0xFF28345F),
@@ -145,7 +149,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:46,navExtent:74,addPlacement:MoneyAddPlacement.floatingRight,glassSurface:true,
   ),
   MoneyLayoutSpec(
-    id:7,name:'Mountain Scenic',
+    id:7,presetId:'mountain_scenic',name:'Mountain Scenic',
     description:'Quiet alpine layout with restrained monochrome controls and scenic breathing room.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.minimal,
     canvas:Color(0xFFF2F6F8),surface:Color(0xFFFFFFFF),surfaceAlt:Color(0xFFE8EFF3),
@@ -156,7 +160,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:38,navExtent:48,addPlacement:MoneyAddPlacement.monthBar,
   ),
   MoneyLayoutSpec(
-    id:8,name:'Midnight Neon',
+    id:8,presetId:'midnight_neon',name:'Midnight Neon',
     description:'High-energy city-night dashboard with glowing dock controls and a centre action.',
     dark:true,wideFocused:false,navigation:MoneyLayoutNav.floating,calendarStructure:MoneyCalendarStructure.dashboard,
     canvas:Color(0xFF070817),surface:Color(0xFF11142B),surfaceAlt:Color(0xFF1B2042),
@@ -167,7 +171,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:50,navExtent:78,addPlacement:MoneyAddPlacement.floatingCenter,glassSurface:true,
   ),
   MoneyLayoutSpec(
-    id:9,name:'Coastal Breeze',
+    id:9,presetId:'coastal_breeze',name:'Coastal Breeze',
     description:'Landscape-first coastal workspace with permanent navigation and day details.',
     dark:false,wideFocused:true,navigation:MoneyLayoutNav.rail,calendarStructure:MoneyCalendarStructure.wide,
     canvas:Color(0xFFEAF5FA),surface:Color(0xFFFAFDFF),surfaceAlt:Color(0xFFDCEEF6),
@@ -178,7 +182,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:42,navExtent:68,addPlacement:MoneyAddPlacement.openingCard,
   ),
   MoneyLayoutSpec(
-    id:10,name:'Sunset Copper',
+    id:10,presetId:'sunset_copper',name:'Sunset Copper',
     description:'Copper sunset finance dashboard with a strong side menu and insight-heavy cards.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.drawer,calendarStructure:MoneyCalendarStructure.insights,
     canvas:Color(0xFFF8E1C5),surface:Color(0xFFFFF3E4),surfaceAlt:Color(0xFFF1C89E),
@@ -189,7 +193,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:44,navExtent:66,addPlacement:MoneyAddPlacement.closingCard,
   ),
   MoneyLayoutSpec(
-    id:11,name:'Garden Mint',
+    id:11,presetId:'garden_mint',name:'Garden Mint',
     description:'Fresh botanical layout with oversized round controls and soft mint cards.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.floating,calendarStructure:MoneyCalendarStructure.bento,
     canvas:Color(0xFFEEF8EC),surface:Color(0xFFFCFFFA),surfaceAlt:Color(0xFFDFF1DC),
@@ -200,7 +204,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:52,navExtent:82,addPlacement:MoneyAddPlacement.floatingCenter,
   ),
   MoneyLayoutSpec(
-    id:12,name:'Arctic Blue',
+    id:12,presetId:'arctic_blue',name:'Arctic Blue',
     description:'Icy sidebar card stack with crisp blue totals and compact planning controls.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.side,calendarStructure:MoneyCalendarStructure.calendarFirst,
     canvas:Color(0xFFEAF4FB),surface:Color(0xFFF9FCFF),surfaceAlt:Color(0xFFDDEBF7),
@@ -211,7 +215,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:42,navExtent:74,addPlacement:MoneyAddPlacement.openingCard,
   ),
   MoneyLayoutSpec(
-    id:13,name:'Vintage Ledger',
+    id:13,presetId:'vintage_ledger',name:'Vintage Ledger',
     description:'Retro finance-book styling with compact rectangular controls and paper warmth.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.drawer,calendarStructure:MoneyCalendarStructure.ledger,
     canvas:Color(0xFFF0DFC1),surface:Color(0xFFFFF3D7),surfaceAlt:Color(0xFFE8D0A8),
@@ -222,7 +226,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:38,navExtent:60,addPlacement:MoneyAddPlacement.openingCard,
   ),
   MoneyLayoutSpec(
-    id:14,name:'Lavender Mist',
+    id:14,presetId:'lavender_mist',name:'Lavender Mist',
     description:'Soft lavender interface with pill controls, airy spacing and calm rounded panels.',
     dark:false,wideFocused:false,navigation:MoneyLayoutNav.top,calendarStructure:MoneyCalendarStructure.summaryFirst,
     canvas:Color(0xFFF6F0FC),surface:Color(0xFFFFFBFF),surfaceAlt:Color(0xFFEDE0F7),
@@ -233,7 +237,7 @@ const moneyLayouts = <MoneyLayoutSpec>[
     buttonHeight:46,navExtent:62,addPlacement:MoneyAddPlacement.monthBar,
   ),
   MoneyLayoutSpec(
-    id:15,name:'Slate Executive',
+    id:15,presetId:'slate_executive',name:'Slate Executive',
     description:'Dark landscape executive workspace with restrained gold accents and strong panels.',
     dark:true,wideFocused:true,navigation:MoneyLayoutNav.rail,calendarStructure:MoneyCalendarStructure.wide,
     canvas:Color(0xFF11171D),surface:Color(0xFF1A222A),surfaceAlt:Color(0xFF242E38),
@@ -247,6 +251,9 @@ const moneyLayouts = <MoneyLayoutSpec>[
 
 MoneyLayoutSpec moneyLayout(int index) =>
     moneyLayouts[index.clamp(0,moneyLayouts.length-1).toInt()];
+
+MoneyLayoutSpec moneyLayoutByPresetId(String? presetId) =>
+    moneyLayout(moneyLayoutIndexForPresetId(presetId));
 
 class MoneyThemeBackdrop extends StatelessWidget {
   final MoneyLayoutSpec layout;

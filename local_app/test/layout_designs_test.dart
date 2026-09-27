@@ -7,6 +7,8 @@ void main() {
     expect(moneyLayouts, hasLength(16));
     expect(moneyLayouts.map((x)=>x.id).toList(), List<int>.generate(16,(i)=>i));
     expect(moneyLayouts.map((x)=>x.name).toSet(), hasLength(16));
+    expect(moneyLayouts.map((x)=>x.presetId).toList(),moneyLayoutPresetIds);
+    expect(moneyLayouts.map((x)=>x.presetId).toSet(),hasLength(16));
     expect(moneyLayouts.map((x)=>x.motifIcon).toSet().length, greaterThanOrEqualTo(12));
   });
 
@@ -36,6 +38,8 @@ void main() {
   test('layout lookup safely clamps invalid stored values', () {
     expect(moneyLayout(-100).id, 0);
     expect(moneyLayout(100).id, moneyLayouts.last.id);
+    expect(moneyLayoutByPresetId('slate_executive').id,15);
+    expect(moneyLayoutByPresetId('unknown').id,0);
   });
 
   test('every layout has safe non-negative theme metrics', () {

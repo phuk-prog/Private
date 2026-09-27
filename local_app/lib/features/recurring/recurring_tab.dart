@@ -23,6 +23,7 @@ class _RecurringTabState extends State<_RecurringTab> {
   DateTime? startDate, endDate;
   int? editingId;
   bool editingActive=true;
+  String editEffective='next';
   static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom','other':'Other'};
   static const categories=_paymentCategories;
   static const icons=_paymentIconLabels;
@@ -31,7 +32,20 @@ class _RecurringTabState extends State<_RecurringTab> {
 
   void edit(RecurringPayment r){
     name.text=r.name; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;direction=r.direction;category=r.category;iconKey=r.iconKey;});
+    setState((){
+      editingId=r.id;
+      editingActive=r.active;
+      editEffective='next';
+      dueDay=r.dueDay??1;
+      frequency=r.frequency;
+      rule=r.workingDayRule;
+      customUnit=r.customUnit??'days';
+      startDate=r.startDate;
+      endDate=r.endDate;
+      direction=r.direction;
+      category=r.category;
+      iconKey=r.iconKey;
+    });
   }
 
   void duplicate(RecurringPayment r){
@@ -39,6 +53,7 @@ class _RecurringTabState extends State<_RecurringTab> {
     setState((){
       editingId=null;
       editingActive=r.active;
+      editEffective='next';
       dueDay=r.dueDay??1;
       frequency=r.frequency;
       direction=r.direction;
@@ -58,7 +73,7 @@ class _RecurringTabState extends State<_RecurringTab> {
     );
   }
 
-  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}
+  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;editEffective='next';dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}
   Future<void> cancelEdit() async {
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Discard unsaved changes?'),
@@ -100,24 +115,27 @@ class _RecurringTabState extends State<_RecurringTab> {
   }
 
   ({DateTime through,List<PaymentOccurrence> occurrences})
-      historySnapshot(RecurringPayment r){
-    final through=day(DateTime.now()).subtract(const Duration(days:1));
+      historySnapshot(
+        RecurringPayment r, {
+        DateTime? through,
+      }){
+    final cutoff=through??day(DateTime.now()).subtract(const Duration(days:1));
     final start=
         r.frozenThrough?.add(const Duration(days:1)) ??
         r.startDate ??
         DateTime(2000,1,1);
-    if(start.isAfter(through)){
-      return (through:through,occurrences:<PaymentOccurrence>[]);
+    if(start.isAfter(cutoff)){
+      return (through:cutoff,occurrences:<PaymentOccurrence>[]);
     }
     final holidays=holidaysForRange(
       start,
-      through,
+      cutoff,
       widget.store.region,
       widget.store.holidays(),
     );
-    final events=recurringOccurrences(r,start,through,holidays);
+    final events=recurringOccurrences(r,start,cutoff,holidays);
     return (
-      through:through,
+      through:cutoff,
       occurrences:[
         for(final e in events)
           PaymentOccurrence(
@@ -159,7 +177,13 @@ class _RecurringTabState extends State<_RecurringTab> {
     }else{
       final old=
           widget.store.recurringPayments().firstWhere((r)=>r.id==editingId);
-      final history=historySnapshot(old);
+      final today=day(DateTime.now());
+      final history=historySnapshot(
+        old,
+        through:editEffective=='next'
+          ?today
+          :today.subtract(const Duration(days:1)),
+      );
       widget.store.updateRecurringWithFrozenHistory(
         old,
         item.copyWith(frozenThrough:history.through),
@@ -169,6 +193,53 @@ class _RecurringTabState extends State<_RecurringTab> {
     }
     widget.onChanged(); reset();
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved')));
+  }
+
+  Future<void> toggleActive(RecurringPayment r) async {
+    if(r.id==null)return;
+    final nextActive=!r.active;
+    final choice=await showDialog<String>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:Text(nextActive?'Resume recurring payment?':'Pause recurring payment?'),
+        content:Text(
+          nextActive
+            ?'Choose whether the recurring payment can appear today, if today matches its schedule.'
+            :'Choose whether an unrecorded occurrence scheduled for today stays in today’s plan.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext),
+            child:const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,'today'),
+            child:Text(nextActive?'Resume today':'Effective today'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,'next'),
+            child:Text(nextActive?'Resume after today':'After today’s occurrence'),
+          ),
+        ],
+      ),
+    );
+    if(choice==null)return;
+    final today=day(DateTime.now());
+    final cutoff=choice=='next'
+        ?today
+        :today.subtract(const Duration(days:1));
+    final history=historySnapshot(r,through:cutoff);
+    widget.store.updateRecurringWithFrozenHistory(
+      r,
+      r.copyWith(
+        active:nextActive,
+        frozenThrough:history.through,
+      ),
+      history.occurrences,
+      history.through,
+    );
+    widget.onChanged();
+    if(mounted)setState((){});
   }
 
   Future<void> remove(RecurringPayment r) async {
@@ -315,6 +386,29 @@ class _RecurringTabState extends State<_RecurringTab> {
         OutlinedButton.icon(onPressed:pickEnd,icon:Icon(Icons.event_busy),label:Text(endDate==null?'Optional end date':'Ends: ${_dateText(endDate!)}')),
         if(endDate!=null)TextButton(onPressed:()=>setState(()=>endDate=null),child:Text('Remove end date')),
         if(preview.isNotEmpty)Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Next dates: ${preview.map(_dateText).join(' • ')}')),
+        if(editingId!=null)...[
+          const SizedBox(height:8),
+          DropdownButtonFormField<String>(
+            value:editEffective,
+            decoration:const InputDecoration(
+              labelText:'Existing schedule change',
+              helperText:'Choose what happens to an unrecorded occurrence scheduled for today.',
+            ),
+            items:const[
+              DropdownMenuItem(
+                value:'next',
+                child:Text('After today’s occurrence'),
+              ),
+              DropdownMenuItem(
+                value:'today',
+                child:Text('Effective today'),
+              ),
+            ],
+            onChanged:(value){
+              if(value!=null)setState(()=>editEffective=value);
+            },
+          ),
+        ],
         SizedBox(height:8),FilledButton(onPressed:save,child:Text(editingId==null?'Add payment':'Save changes')),if(editingId!=null)TextButton(onPressed:cancelEdit,child:Text('Cancel'))
       ]))),
       Row(children:[
@@ -338,20 +432,7 @@ class _RecurringTabState extends State<_RecurringTab> {
         isThreeLine:true,
         trailing:PopupMenuButton<String>(
           onSelected:(v){
-            if(v=='toggle'){
-              final history=historySnapshot(r);
-              widget.store.updateRecurringWithFrozenHistory(
-                r,
-                r.copyWith(
-                  active:!r.active,
-                  frozenThrough:history.through,
-                ),
-                history.occurrences,
-                history.through,
-              );
-              widget.onChanged();
-              setState((){});
-            }
+            if(v=='toggle')toggleActive(r);
             if(v=='edit')edit(r);if(v=='duplicate')duplicate(r);if(v=='delete')remove(r);
           },
           itemBuilder:(context)=>[

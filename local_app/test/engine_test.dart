@@ -853,6 +853,43 @@ void main() {
     );
   });
 
+  test('recurring frozen-through date makes same-day edit timing explicit', () {
+    final today=DateTime(2026,9,15);
+    final holidays=<DateTime>{};
+    final base=RecurringPayment(
+      id:42,
+      name:'Bill',
+      amountCents:-1000,
+      direction:'out',
+      frequency:'monthly',
+      dueDay:15,
+      startDate:DateTime(2026,1,15),
+      workingDayRule:'exact',
+    );
+
+    final effectiveToday=recurringOccurrences(
+      base.copyWith(
+        name:'Updated bill',
+        frozenThrough:today.subtract(const Duration(days:1)),
+      ),
+      today,
+      today,
+      holidays,
+    );
+    expect(effectiveToday.single.name,'Updated bill');
+
+    final afterToday=recurringOccurrences(
+      base.copyWith(
+        name:'Updated bill',
+        frozenThrough:today,
+      ),
+      today,
+      today,
+      holidays,
+    );
+    expect(afterToday,isEmpty);
+  });
+
   test('month schedules stay monotonic and preserve anchors 28 through 31', () {
     for(final anchorDay in const <int>[28,29,30,31]){
       var cursor=DateTime(2024,1,anchorDay);

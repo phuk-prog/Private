@@ -949,8 +949,14 @@ class _SettingsTabState extends State<_SettingsTab>{
         title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
         subtitle:const Text('New PINs use 6 digits. Existing 4 digit PINs keep working until changed. Biometrics are available on supported devices.'),
         trailing:FilledButton.tonal(
-          onPressed:()async{await setPin();if(mounted)setState((){});},
-          child:Text(widget.store.pinEnabled?'Change':'Set PIN'),
+          onPressed:_actionRunning('security-pin')
+            ?null
+            :()async{await setPin();if(mounted)setState((){});},
+          child:Text(
+            _actionRunning('security-pin')
+              ?'Working…'
+              :(widget.store.pinEnabled?'Change':'Set PIN'),
+          ),
         ),
       ),
       SwitchListTile(
@@ -1022,7 +1028,12 @@ class _SettingsTabState extends State<_SettingsTab>{
         ],
         onChanged:(v){if(v!=null){widget.store.setLockTimeoutSeconds(v);if(mounted)setState((){});}},
       ),
-      if(widget.store.pinEnabled)TextButton(onPressed:disablePin,child:const Text('Turn PIN off')),
+      if(widget.store.pinEnabled)TextButton(
+        onPressed:_actionRunning('security-disable-pin')?null:disablePin,
+        child:Text(
+          _actionRunning('security-disable-pin')?'Working…':'Turn PIN off',
+        ),
+      ),
     ]));
   }
 
@@ -1032,33 +1043,42 @@ Future<int?> _customAutomaticBackupDays() async {
         ?widget.store.automaticBackupDays.toString()
         :'30',
     );
+    String? errorText;
     final result=await showDialog<int>(
       context:context,
-      builder:(dialogContext)=>AlertDialog(
-        title:const Text('Custom automatic backup frequency'),
-        content:TextField(
-          controller:controller,
-          keyboardType:TextInputType.number,
-          decoration:const InputDecoration(
-            labelText:'Days',
-            helperText:'Choose between 1 and 3650 days.',
+      builder:(dialogContext)=>StatefulBuilder(
+        builder:(dialogContext,setDialogState)=>AlertDialog(
+          title:const Text('Custom automatic backup frequency'),
+          content:TextField(
+            controller:controller,
+            autofocus:true,
+            keyboardType:TextInputType.number,
+            decoration:InputDecoration(
+              labelText:'Days',
+              helperText:'Choose between 1 and 3650 days.',
+              errorText:errorText,
+            ),
           ),
-        ),
-        actions:[
-          TextButton(
-            onPressed:()=>Navigator.pop(dialogContext),
-            child:const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed:(){
-              final days=int.tryParse(controller.text.trim());
-              if(days!=null&&days>=1&&days<=3650){
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:(){
+                final days=int.tryParse(controller.text.trim());
+                if(days==null||days<1||days>3650){
+                  setDialogState(
+                    ()=>errorText='Enter a whole number from 1 to 3650.',
+                  );
+                  return;
+                }
                 Navigator.pop(dialogContext,days);
-              }
-            },
-            child:const Text('Save'),
-          ),
-        ],
+              },
+              child:const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
     controller.dispose();
@@ -1525,16 +1545,22 @@ Future<int?> _customAutomaticBackupDays() async {
         title:const Text('Recovery Backup'),
         subtitle:Text(
           lastRecovery==null
-            ?'Passphrase protected. Use this after uninstall/reinstall or on anreinstall or another device.'
+            ?'Passphrase protected. Use this after uninstall/reinstall or on another device.'
             :'Last Recovery Backup ${_dateText(lastRecovery)} at ${_timeText(lastRecovery)}',
         ),
       )),
       SizedBox(
         width:double.infinity,
         child:FilledButton.icon(
-          onPressed:_createRecoveryBackup,
+          onPressed:_actionRunning('recovery-export')
+            ?null
+            :_createRecoveryBackup,
           icon:const Icon(Icons.save_alt),
-          label:const Text('Create Recovery Backup'),
+          label:Text(
+            _actionRunning('recovery-export')
+              ?'Creating Recovery Backup…'
+              :'Create Recovery Backup',
+          ),
         ),
       ),
       ListTile(
@@ -1542,7 +1568,7 @@ Future<int?> _customAutomaticBackupDays() async {
         title:const Text('Restore Recovery Backup'),
         subtitle:const Text('Inspect the encrypted backup before replacing current financial data.'),
         trailing:const Icon(Icons.chevron_right),
-        onTap:restore,
+        onTap:_actionRunning('recovery-restore')?null:restore,
       ),
     ]));
   }
@@ -1639,7 +1665,11 @@ Future<int?> _customAutomaticBackupDays() async {
       ),
       ListTile(
         leading:const Icon(Icons.install_mobile),
-        title:const Text('Install downloaded Android update'),
+        title:Text(
+          _actionRunning('install-update')
+            ?'Verifying update…'
+            :'Install downloaded Android update',
+        ),
         subtitle:const Text('Verifies Money Calendar package, signer and version before opening the APK.'),
         onTap:_actionRunning('install-update')?null:_installDownloadedUpdate,
       ),

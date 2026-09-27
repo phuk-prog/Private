@@ -602,7 +602,7 @@ Evidence reviewed: [lib/features/recurring/recurring_tab.dart](../local_app/lib/
 
 - [ ] **P1 — Cache/batch Recurring next-occurrence calculations.** The Recurring page repeatedly generates holidays and up to ~1100 days of occurrences per rule during sort and row rendering, and calls the same calculation multiple times per item. Compute one bounded next-occurrence result per rule/change and reuse it.
 
-  **S13-01 — Open / unverified:** Recurring previewDates is repeatedly calculated during sorting/rendering without a per-rule cache.
+  **S13-01 — Partial (implementation uploaded; checks pending):** Recurring now builds one shared bounded holiday preview window per screen build and computes each displayed rule's next occurrence once for sorting/rendering; the draft preview reuses the same window. Keep open until the deferred analysis/widget checks pass.
 - [ ] **P1 — Stop reloading the complete financial snapshot after every small mutation.** `MoneyCalendarHome._refresh` performs a full snapshot reload and month reprojection after each financial change. Move to domain/range-scoped invalidation and incremental repository updates while keeping correctness tests.
 
   **S13-02 — Open / unverified:** Home._refresh still reloads the full snapshot after mutations.

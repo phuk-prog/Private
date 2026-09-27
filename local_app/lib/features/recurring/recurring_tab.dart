@@ -73,13 +73,6 @@ class _RecurringTabState extends State<_RecurringTab> {
     );
   }
 
-  List<DateTime> previewDates(RecurringPayment r,{int count=3}){
-    final now=day(DateTime.now());
-    final holidays=holidaysForRange(now,now.add(const Duration(days:1100)),widget.store.region,widget.store.holidays());
-    final events=recurringOccurrences(r,now,now.add(const Duration(days:1100)),holidays);
-    return events.take(count).map((e)=>e.date).toList();
-  }
-
   ({DateTime through,List<PaymentOccurrence> occurrences})
       historySnapshot(RecurringPayment r){
     final through=day(DateTime.now()).subtract(const Duration(days:1));
@@ -173,7 +166,31 @@ class _RecurringTabState extends State<_RecurringTab> {
     final itemRadius=layout.id==0?12.0:(layout.buttonRadius*0.72).clamp(2.0,18.0).toDouble();
 
     var rows=widget.store.recurringPayments().where((r)=>r.name.toLowerCase().contains(search.text.trim().toLowerCase())).toList();
-    DateTime? nextDate(RecurringPayment r){final p=previewDates(r,count:1);return p.isEmpty?null:p.first;}
+    final previewStart=day(DateTime.now());
+    final previewEnd=previewStart.add(const Duration(days:1100));
+    final previewHolidays=holidaysForRange(
+      previewStart,
+      previewEnd,
+      widget.store.region,
+      widget.store.holidays(),
+    );
+    List<DateTime> previewFor(RecurringPayment r,{int count=3}){
+      final events=recurringOccurrences(
+        r,
+        previewStart,
+        previewEnd,
+        previewHolidays,
+      );
+      return events.take(count).map((e)=>e.date).toList();
+    }
+    final nextDates=<RecurringPayment,DateTime?>{
+      for(final r in rows)
+        r:(() {
+          final dates=previewFor(r,count:1);
+          return dates.isEmpty?null:dates.first;
+        })(),
+    };
+    DateTime? nextDate(RecurringPayment r)=>nextDates[r];
     rows.sort((a,b){
       if(sortBy=='name') return a.name.toLowerCase().compareTo(b.name.toLowerCase());
       if(sortBy=='amount') return a.amountCents.abs().compareTo(b.amountCents.abs());
@@ -182,7 +199,7 @@ class _RecurringTabState extends State<_RecurringTab> {
       if(ad==null)return 1;if(bd==null)return -1;return ad.compareTo(bd);
     });
     final draft=draftRule();
-    final preview=draft==null?<DateTime>[]:previewDates(draft);
+    final preview=draft==null?<DateTime>[]:previewFor(draft);
     return ListView(padding:EdgeInsets.all(12),children:[
       Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(editingId==null?'Add recurring payment':'Edit recurring payment',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),

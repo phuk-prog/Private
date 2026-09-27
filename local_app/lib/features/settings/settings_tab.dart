@@ -741,9 +741,10 @@ class _SettingsTabState extends State<_SettingsTab>{
 
     void saved(){
       if(!mounted)return;
+      widget.onAppSettingsChanged();
       setState((){});
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content:Text('Appearance saved. It will be fully applied next time Money Calendar opens.')),
+        const SnackBar(content:Text('Appearance applied.')),
       );
     }
     final activeLayout=moneyLayout(widget.store.layoutStyle);
@@ -767,7 +768,6 @@ class _SettingsTabState extends State<_SettingsTab>{
           child:Text('16 themed layouts • miniature previews use demo data only.',style:TextStyle(fontSize:11)),
         ),
       ),
-      groupTitle('Colour & Brightness'),
       ListTile(
         contentPadding:EdgeInsets.zero,
         leading:const Icon(Icons.restore),
@@ -775,6 +775,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         subtitle:const Text('Reset accent and spacing; keep accessibility preferences.'),
         onTap:_restorePresetDefaults,
       ),
+      groupTitle('Colour & Brightness'),
       DropdownButtonFormField<String>(
         value:widget.store.themeMode,
         decoration:const InputDecoration(labelText:'Theme mode'),
@@ -797,18 +798,30 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){if(v!=null){widget.store.setBrightnessLevel(v);saved();}},
       ),
       const SizedBox(height:10),
-      groupTitle('Accessibility'),
       DropdownButtonFormField<String>(
-        value:widget.store.textSize,
-        decoration:const InputDecoration(labelText:'Text size'),
+        value:widget.store.accentColor,
+        decoration:const InputDecoration(labelText:'Accent colour'),
         items:const[
-          DropdownMenuItem(value:'small',child:Text('Small')),
-          DropdownMenuItem(value:'normal',child:Text('Normal')),
-          DropdownMenuItem(value:'large',child:Text('Large')),
+          DropdownMenuItem(value:'teal',child:Text('Preset accent')),
+          DropdownMenuItem(value:'blue',child:Text('Blue')),
+          DropdownMenuItem(value:'purple',child:Text('Purple')),
+          DropdownMenuItem(value:'orange',child:Text('Orange')),
+          DropdownMenuItem(value:'coral',child:Text('Coral')),
+          DropdownMenuItem(value:'pink',child:Text('Pink')),
         ],
-        onChanged:(v){if(v!=null){widget.store.setTextSize(v);saved();}},
+        onChanged:(v){if(v!=null){widget.store.setAccentColor(v);saved();}},
       ),
-      const SizedBox(height:10),
+      groupTitle('Surfaces & Borders'),
+      const Align(
+        alignment:Alignment.centerLeft,
+        child:Padding(
+          padding:EdgeInsets.only(bottom:8),
+          child:Text(
+            'Surface depth, borders and component geometry come from the '
+            'selected preset. Preset accent restores its native emphasis colour.',
+          ),
+        ),
+      ),
       groupTitle('Layout & Navigation'),
       DropdownButtonFormField<String>(
         value:widget.store.layoutDensity,
@@ -819,32 +832,6 @@ class _SettingsTabState extends State<_SettingsTab>{
         ],
         onChanged:(v){if(v!=null){widget.store.setLayoutDensity(v);saved();}},
       ),
-      const SizedBox(height:10),
-      groupTitle('Surfaces & Borders'),
-      const Align(
-        alignment:Alignment.centerLeft,
-        child:Padding(
-          padding:EdgeInsets.only(bottom:8),
-          child:Text(
-            'Surface depth, borders and component geometry come from the '
-            'selected preset; Accent colour customises its emphasis colour.',
-          ),
-        ),
-      ),
-      DropdownButtonFormField<String>(
-        value:widget.store.accentColor,
-        decoration:const InputDecoration(labelText:'Accent colour'),
-        items:const[
-          DropdownMenuItem(value:'teal',child:Text('Teal')),
-          DropdownMenuItem(value:'blue',child:Text('Blue')),
-          DropdownMenuItem(value:'purple',child:Text('Purple')),
-          DropdownMenuItem(value:'orange',child:Text('Orange')),
-          DropdownMenuItem(value:'coral',child:Text('Coral')),
-          DropdownMenuItem(value:'pink',child:Text('Pink')),
-        ],
-        onChanged:(v){if(v!=null){widget.store.setAccentColor(v);saved();}},
-      ),
-      const SizedBox(height:10),
       groupTitle('Calendar Display'),
       DropdownButtonFormField<String>(
         value:widget.store.currencyCode,
@@ -882,6 +869,18 @@ class _SettingsTabState extends State<_SettingsTab>{
         ],
         onChanged:(v){if(v!=null){widget.store.setDateFormat(v);saved();}},
       ),
+      groupTitle('Accessibility'),
+      DropdownButtonFormField<String>(
+        value:widget.store.textSize,
+        decoration:const InputDecoration(labelText:'Text size'),
+        items:const[
+          DropdownMenuItem(value:'small',child:Text('Small')),
+          DropdownMenuItem(value:'normal',child:Text('Normal')),
+          DropdownMenuItem(value:'large',child:Text('Large')),
+        ],
+        onChanged:(v){if(v!=null){widget.store.setTextSize(v);saved();}},
+      ),
+      const SizedBox(height:10),
       SwitchListTile(
         contentPadding:EdgeInsets.zero,
         secondary:const Icon(Icons.contrast),

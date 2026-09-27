@@ -211,6 +211,32 @@ void main() {
     expect(find.byType(AlertDialog),findsNothing);
   });
 
+  testWidgets('appearance-only rebuild keeps the loaded finance snapshot', (tester) async {
+    await launch(tester);
+
+    final beforeSnapshot=store.financialSnapshot;
+    final beforeLoads=store.financialSnapshotLoadCountForTesting;
+    store.setThemeMode('light');
+    store.setAccentColor('blue');
+    store.setLayoutDensity('compact');
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(
+        store:store,
+        initiallyUnlocked:true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(store.financialSnapshot,same(beforeSnapshot));
+    expect(store.financialSnapshotLoadCountForTesting,beforeLoads);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
+    );
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('settings page exposes core settings groups', (tester) async {
     await launch(tester);
 

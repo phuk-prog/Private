@@ -73,6 +73,11 @@ Next three-item custom-control accessibility batch uploads S11-01, S11-05 and S1
 counter. It adds explicit 48×48 custom hit bounds, selected/button semantics and
 deterministic picker focus order. No finance/data/security behavior changes; checks remain deferred.
 
+Next three-item appearance consistency/performance batch uploads S09-19, S10-06 and S13-08:
+**87 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Appearance controls now use deterministic live root refresh, approved
+group ordering, and a regression that prevents visual rebuilds from decoding finance again. Checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -518,7 +523,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/fea
   **S09-18 — Partial (implementation uploaded; checks pending):** Debt card now describes opening-balance minus current-outstanding as a balance reduction, not a recorded repayment, so balance corrections are not misrepresented as payments. Keep open until deferred UI checks pass.
 - [ ] **P1 — Apply appearance/settings changes through an explicit live-preview/apply model.** Most Appearance controls currently save immediately but tell the user they are “fully applied next time Money Calendar opens”, while layout selection rebuilds immediately. Use the approved miniature-preview + Apply workflow, make refresh deterministic, and preserve optional overrides rather than mixing immediate and next-launch semantics.
 
-  **S09-19 — Partial:** Preset selection has previews; other controls still mix immediate saves and next-open wording.
+  **S09-19 — Partial (implementation uploaded; checks pending):** Non-structural Appearance controls now apply immediately through the shared root settings refresh instead of saving with misleading next-launch wording. Preset changes keep the explicit preview plus Save & apply flow. A widget regression proves appearance-only root rebuilds retain the loaded financial snapshot. A single staged Apply transaction for every optional override remains deferred.
 - [ ] **P1 — Add full widget/integration coverage for Recurring, Balance, Debts and Settings workflows.** Current page tests are mainly smoke-level presence checks. Add form validation, create/edit/cancel/delete/Undo, history preservation, connected-account restrictions, balance-check replacement, multiple same-day debt payments, debt corrections, PIN re-auth/failure paths, currency/region safeguards, large text, Back/dirty-state and all 16 layout families.
 
   **S09-20 — Partial:** Page smoke and selected policy tests exist; full edit/cancel/Undo/security/Back/layout integration coverage is absent.
@@ -550,7 +555,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S10-05 — Partial (implementation uploaded; checks pending):** Applying a layout now changes only the layout preset and preserves the user’s independent Theme mode instead of silently forcing the preset’s native light/dark value. Keep open until deferred widget/analyze checks verify Appearance behavior.
 - [ ] **P1 — Rebuild Appearance around the approved control groups.** Use explicit sections: Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility. Provide live preview where safe, then one Apply action for structural changes instead of mixing immediate-save and next-launch behavior.
 
-  **S10-06 — Partial (implementation uploaded; checks pending):** Appearance is now explicitly organised into the six approved groups: Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility. Existing controls retain their current persistence/apply semantics; consistent Apply/preview behaviour across every control still needs the deferred UI pass.
+  **S10-06 — Partial (implementation uploaded; checks pending):** Appearance now follows the approved group order exactly: Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility. Non-structural controls apply live through one root refresh path; structural preset selection keeps miniature preview plus explicit Save & apply. Full staged override preview/commit remains deferred.
 - [ ] **P1 — Give the two wide-focused presets a deliberate landscape-first composition without hard-locking orientation by default.** Their previews and applied UI should clearly differ on wide screens, while retaining a safe portrait fallback for accessibility and device rotation.
 
   **S10-07 — Partial:** Two wide presets exist; deliberate wide compositions and safe portrait verification are incomplete.
@@ -652,7 +657,7 @@ Evidence reviewed: [lib/features/recurring/recurring_tab.dart](../local_app/lib/
   **S13-07 — Partial (implementation uploaded; checks pending):** Offline CI gates now enforce separate debug APK/release APK/AAB archive ceilings and uncompressed native-library totals per ABI, retaining JSON size inventories. Synthetic gate tests cover ABI separation, bundle paths, oversize archives and native growth. Initial ceilings are explicitly uncalibrated until a real build runs; see docs/QUALITY_GATES.md.
 - [ ] **P2 — Profile theme/layout rebuild cost.** Applying appearance changes should not rebuild/reload finance state unnecessarily; verify that purely visual changes stay below frame/jank budgets.
 
-  **S13-08 — Open / unverified:** No theme/layout rebuild profiling or frame-cost regression evidence is present.
+  **S13-08 — Partial (implementation uploaded; checks pending):** Added a root-rebuild regression proving theme/accent/density changes reuse the already-loaded immutable financial snapshot and do not trigger another full snapshot decode. Real Android profile-mode frame/jank measurements and explicit timing budgets remain deferred.
 
 ### Section 14 — Dependencies, libraries & supply chain
 

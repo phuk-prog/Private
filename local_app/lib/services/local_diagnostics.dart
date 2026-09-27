@@ -12,10 +12,12 @@ import 'package:path_provider/path_provider.dart';
 class RecoveryRequiredState {
   final String operation;
   final String message;
+  final String? failureType;
 
   const RecoveryRequiredState({
     required this.operation,
     required this.message,
+    this.failureType,
   });
 }
 
@@ -24,6 +26,8 @@ class LocalDiagnostics {
   static final ValueNotifier<RecoveryRequiredState?> recoveryRequiredNotifier =
       ValueNotifier<RecoveryRequiredState?>(null);
   static const int _maxEntries = 100;
+  static const String _recoveryRequiredFileName =
+      'money_calendar_recovery_required.json';
 
   static void install() {
     final previousFlutterHandler = FlutterError.onError;
@@ -45,14 +49,83 @@ class LocalDiagnostics {
     recoveryNotifier.value++;
   }
 
-  static void requireRecovery({
+  static Future<File> _recoveryRequiredFile({
+    Directory? directory,
+  }) async {
+    final root=directory??await getApplicationSupportDirectory();
+    await root.create(recursive:true);
+    return File(
+      '${root.path}${Platform.pathSeparator}$_recoveryRequiredFileName',
+    );
+  }
+
+  static Future<void> requireRecovery({
     required String operation,
     required String message,
-  }) {
-    recoveryRequiredNotifier.value ??= RecoveryRequiredState(
+    String? failureType,
+    Directory? directory,
+  }) async {
+    final state=recoveryRequiredNotifier.value??RecoveryRequiredState(
       operation:operation,
       message:message,
+      failureType:failureType,
     );
+    recoveryRequiredNotifier.value=state;
+
+    final file=await _recoveryRequiredFile(directory:directory);
+    final payload=jsonEncode(<String,Object?>{
+      'version':1,
+      'operation':state.operation,
+      'failure_type':state.failureType,
+      'recorded_at':DateTime.now().toUtc().toIso8601String(),
+    });
+    await file.writeAsString('$payload\n',flush:true);
+  }
+
+  static Future<RecoveryRequiredState?> readRecoveryRequired({
+    Directory? directory,
+  }) async {
+    final file=await _recoveryRequiredFile(directory:directory);
+    if(!await file.exists())return null;
+    try{
+      final raw=await file.readAsString();
+      final decoded=jsonDecode(raw);
+      if(decoded is! Map<String,dynamic>||decoded['version']!=1){
+        throw const FormatException('Unsupported recovery marker.');
+      }
+      final operation=decoded['operation']?.toString().trim();
+      if(operation==null||operation.isEmpty){
+        throw const FormatException('Missing recovery operation.');
+      }
+      final failureType=decoded['failure_type']?.toString().trim();
+      final state=RecoveryRequiredState(
+        operation:operation,
+        message:'A previous financial operation could not verify its rollback. '
+            'Recovery is required before normal use can continue.',
+        failureType:failureType==null||failureType.isEmpty?null:failureType,
+      );
+      recoveryRequiredNotifier.value=state;
+      return state;
+    }catch(e,stack){
+      await record(e,stack);
+      final state=RecoveryRequiredState(
+        operation:'Previous recovery failure',
+        message:'Money Calendar found a recovery-required marker that could '
+            'not be read safely. Normal use stays blocked until a verified '
+            'Recovery Backup succeeds.',
+        failureType:e.runtimeType.toString(),
+      );
+      recoveryRequiredNotifier.value=state;
+      return state;
+    }
+  }
+
+  static Future<void> clearRecoveryRequired({
+    Directory? directory,
+  }) async {
+    final file=await _recoveryRequiredFile(directory:directory);
+    if(await file.exists())await file.delete();
+    recoveryRequiredNotifier.value=null;
   }
 
   @visibleForTesting

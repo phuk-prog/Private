@@ -355,6 +355,14 @@ class BackupService {
     final last = store.lastAutomaticBackupAt;
     final now = DateTime.now();
     if (last != null && now.difference(last).inDays < days) return;
+
+    final health=store.verifyIntegrity();
+    if(health!='ok'){
+      throw StateError(
+        'Automatic Safety Backup skipped because the live database failed '
+        'health verification: $health',
+      );
+    }
     await createSafetyBackup(store, reason: 'auto');
   }
 

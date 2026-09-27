@@ -684,7 +684,13 @@ class _MoneyLayoutPickerState extends State<MoneyLayoutPicker> {
                   minimumRatio:3,
                 );
                 final onCanvas=moneyReadableForeground(layout.canvas);
-                return InkWell(
+                return Semantics(
+                  container:true,
+                  button:true,
+                  selected:active,
+                  label:'${layout.name} layout. ${layout.description}',
+                  hint:'Activate to select this layout.',
+                  child:InkWell(
                   borderRadius:BorderRadius.circular(16),
                   onTap:()=>setState(()=>selected=index),
                   child:Container(
@@ -711,6 +717,7 @@ class _MoneyLayoutPickerState extends State<MoneyLayoutPicker> {
                         child:const Text('Open preview'),
                       )),
                     ]),
+                  ),
                   ),
                 );
               },
@@ -739,7 +746,11 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
 
   Widget _topDestination(int i,Color primary,Color muted){
     final selected=page==i;
-    return InkWell(
+    return Semantics(
+      button:true,
+      selected:selected,
+      label:labels[i],
+      child:InkWell(
       onTap:()=>setState(()=>page=i),
       child:Container(
         alignment:Alignment.center,
@@ -751,6 +762,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
           const SizedBox(height:2),
           Text(labels[i],style:TextStyle(fontSize:9,fontWeight:selected?FontWeight.w900:FontWeight.w600,color:selected?primary:muted)),
         ]),
+      ),
       ),
     );
   }

@@ -853,6 +853,25 @@ void main() {
     expect(identical(before,after),true);
   });
 
+  test('app preferences are loaded as one cached settings object and refreshed after writes', () {
+    final first=store.appPreferences;
+    final second=store.appPreferences;
+    expect(identical(first,second),true);
+    expect(first.themeMode,'dark');
+
+    store.setThemeMode('light');
+    store.setLayoutStyle(4);
+    store.setHighContrast(true);
+
+    final updated=store.appPreferences;
+    expect(identical(first,updated),false);
+    expect(updated.themeMode,'light');
+    expect(updated.layoutStyle,4);
+    expect(updated.highContrast,true);
+    expect(store.themeMode,'light');
+    expect(store.layoutStyle,4);
+  });
+
   test('financial snapshot is refreshed after audited writes', () {
     final before=store.financialSnapshot;
     expect(before.anchors,isEmpty);

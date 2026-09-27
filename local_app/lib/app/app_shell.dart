@@ -53,18 +53,19 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
 
   @override
   Widget build(BuildContext context) {
-    _currencySymbol = widget.store.currencySymbol;
-    _displayDateFormat = widget.store.dateFormat;
-    final mode = widget.store.themeMode == 'light'
-        ? ThemeMode.light
-        : widget.store.themeMode == 'system'
-            ? ThemeMode.system
-            : ThemeMode.dark;
-    final layout = moneyLayout(widget.store.layoutStyle);
-    final accent = widget.store.accentColor == 'teal'
-        ? layout.primary
-        : _accentFor(widget.store.accentColor);
-    final compact = widget.store.layoutDensity == 'compact';
+    final preferences=widget.store.appPreferences;
+    _currencySymbol=preferences.currencySymbol;
+    _displayDateFormat=preferences.dateFormat;
+    final mode=preferences.themeMode=='light'
+        ?ThemeMode.light
+        :preferences.themeMode=='system'
+            ?ThemeMode.system
+            :ThemeMode.dark;
+    final layout=moneyLayout(preferences.layoutStyle);
+    final accent=preferences.accentColor=='teal'
+        ?layout.primary
+        :_accentFor(preferences.accentColor);
+    final compact=preferences.layoutDensity=='compact';
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Money Calendar',
@@ -73,16 +74,16 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         brightness: Brightness.light,
         accent: accent,
         compact: compact,
-        highContrast: widget.store.highContrast,
-        brightnessLevel: widget.store.brightnessLevel,
+        highContrast: preferences.highContrast,
+        brightnessLevel: preferences.brightnessLevel,
       ),
       darkTheme: moneyLayoutTheme(
         layout: layout,
         brightness: Brightness.dark,
         accent: accent,
         compact: compact,
-        highContrast: widget.store.highContrast,
-        brightnessLevel: widget.store.brightnessLevel,
+        highContrast: preferences.highContrast,
+        brightnessLevel: preferences.brightnessLevel,
       ),
       themeMode: mode,
       themeAnimationDuration: Duration.zero,
@@ -92,11 +93,11 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
           data: media.copyWith(
             textScaler: moneyTextScaler(
               media.textScaler,
-              widget.store.textSize,
+              preferences.textSize,
             ),
             disableAnimations: effectiveDisableAnimations(
               systemDisableAnimations:media.disableAnimations,
-              appReduceAnimation:widget.store.reduceAnimation,
+              appReduceAnimation:preferences.reduceAnimation,
             ),
           ),
           child: child ?? const SizedBox.shrink(),

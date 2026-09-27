@@ -59,6 +59,58 @@ class StagedDatabaseRecovery {
   });
 }
 
+class AppPreferences {
+  final int lowBalanceThresholdCents;
+  final int bankBalanceCorrectionThresholdCents;
+  final bool pinEnabled;
+  final int lockTimeoutSeconds;
+  final bool screenPrivacyEnabled;
+  final String currencyCode;
+  final String dateFormat;
+  final String region;
+  final int layoutStyle;
+  final String themeMode;
+  final int brightnessLevel;
+  final String textSize;
+  final String layoutDensity;
+  final String accentColor;
+  final bool highContrast;
+  final bool reduceAnimation;
+  final String updateChannel;
+  final int backupReminderDays;
+  final int automaticBackupDays;
+  final bool onboardingComplete;
+
+  const AppPreferences({
+    required this.lowBalanceThresholdCents,
+    required this.bankBalanceCorrectionThresholdCents,
+    required this.pinEnabled,
+    required this.lockTimeoutSeconds,
+    required this.screenPrivacyEnabled,
+    required this.currencyCode,
+    required this.dateFormat,
+    required this.region,
+    required this.layoutStyle,
+    required this.themeMode,
+    required this.brightnessLevel,
+    required this.textSize,
+    required this.layoutDensity,
+    required this.accentColor,
+    required this.highContrast,
+    required this.reduceAnimation,
+    required this.updateChannel,
+    required this.backupReminderDays,
+    required this.automaticBackupDays,
+    required this.onboardingComplete,
+  });
+
+  String get currencySymbol=>switch(currencyCode){
+    'EUR'=>'€',
+    'USD'=>String.fromCharCode(36),
+    _=>'£',
+  };
+}
+
 class LocalDatabase {
   static const int _backupManifestVersion=1;
   static const int _safetyBackupCryptoProfileVersion=1;
@@ -69,6 +121,7 @@ class LocalDatabase {
   final String? encryptionHexKey;
   final String syncActorId;
   FinancialSnapshot? _financialSnapshot;
+  AppPreferences? _appPreferences;
 
   LocalDatabase._(
     this.db,
@@ -112,6 +165,7 @@ class LocalDatabase {
       encryptionHexKey:encryptionHexKey,
       syncActorId:syncActorId,
       initialFinancialSnapshot:initialFinancialSnapshot,
+      loadFinancialSnapshot:loadFinancialSnapshot,
     );
   }
 
@@ -1979,32 +2033,85 @@ class LocalDatabase {
     );
   }
 
+  AppPreferences _loadAppPreferences() {
+    final row=db.select('''
+      SELECT
+        low_balance_threshold_cents,
+        bank_balance_correction_threshold_cents,
+        pin_enabled,
+        lock_timeout_seconds,
+        screen_privacy_enabled,
+        currency_code,
+        date_format,
+        region,
+        layout_style,
+        theme_mode,
+        brightness_level,
+        text_size,
+        layout_density,
+        accent_color,
+        high_contrast,
+        reduce_animation,
+        update_channel,
+        backup_reminder_days,
+        automatic_backup_days,
+        onboarding_complete
+      FROM settings WHERE id=1
+    ''').single;
+    return AppPreferences(
+      lowBalanceThresholdCents:
+          (row['low_balance_threshold_cents'] as int?)??10000,
+      bankBalanceCorrectionThresholdCents:
+          (row['bank_balance_correction_threshold_cents'] as int?)??1,
+      pinEnabled:((row['pin_enabled'] as int?)??0)==1,
+      lockTimeoutSeconds:(row['lock_timeout_seconds'] as int?)??0,
+      screenPrivacyEnabled:
+          ((row['screen_privacy_enabled'] as int?)??0)==1,
+      currencyCode:(row['currency_code'] as String?)??'GBP',
+      dateFormat:(row['date_format'] as String?)??'DD/MM/YYYY',
+      region:(row['region'] as String?)??'england_wales',
+      layoutStyle:(row['layout_style'] as int?)??0,
+      themeMode:(row['theme_mode'] as String?)??'dark',
+      brightnessLevel:
+          ((row['brightness_level'] as int?)??1).clamp(1,3).toInt(),
+      textSize:(row['text_size'] as String?)??'normal',
+      layoutDensity:(row['layout_density'] as String?)??'comfortable',
+      accentColor:(row['accent_color'] as String?)??'teal',
+      highContrast:((row['high_contrast'] as int?)??0)==1,
+      reduceAnimation:((row['reduce_animation'] as int?)??0)==1,
+      updateChannel:(row['update_channel'] as String?)??'stable',
+      backupReminderDays:(row['backup_reminder_days'] as int?)??30,
+      automaticBackupDays:(row['automatic_backup_days'] as int?)??0,
+      onboardingComplete:((row['onboarding_complete'] as int?)??0)==1,
+    );
+  }
+
+  AppPreferences get appPreferences=>
+      _appPreferences??=_loadAppPreferences();
+
+  void _refreshAppPreferences(){
+    _appPreferences=_loadAppPreferences();
+  }
+
   bool get hasImportedExcel => (db.select('SELECT imported_from_excel FROM settings WHERE id=1').first['imported_from_excel'] as int) == 1;
-  int get lowBalanceThresholdCents => db.select('SELECT low_balance_threshold_cents FROM settings WHERE id=1').first['low_balance_threshold_cents'] as int;
-  int get bankBalanceCorrectionThresholdCents => (db.select('SELECT bank_balance_correction_threshold_cents FROM settings WHERE id=1').first['bank_balance_correction_threshold_cents'] as int?) ?? 1;
+  int get lowBalanceThresholdCents=>appPreferences.lowBalanceThresholdCents;
+  int get bankBalanceCorrectionThresholdCents=>appPreferences.bankBalanceCorrectionThresholdCents;
   void setImportedExcel() => db.execute('UPDATE settings SET imported_from_excel=1 WHERE id=1');
-  void setLowBalanceThresholdCents(int cents) { db.execute('UPDATE settings SET low_balance_threshold_cents=? WHERE id=1', [cents]); _audit('update','setting','low_balance_threshold=$cents'); }
-  void setBankBalanceCorrectionThresholdCents(int cents) { final value=cents.clamp(0,1<<31).toInt(); db.execute('UPDATE settings SET bank_balance_correction_threshold_cents=? WHERE id=1',[value]); _audit('update','setting','bank_balance_correction_threshold=$value'); }
-  bool get pinEnabled => ((db.select('SELECT pin_enabled FROM settings WHERE id=1').first['pin_enabled'] as int?) ?? 0) == 1;
+  void setLowBalanceThresholdCents(int cents) { db.execute('UPDATE settings SET low_balance_threshold_cents=? WHERE id=1', [cents]); _refreshAppPreferences(); _audit('update','setting','low_balance_threshold=$cents'); }
+  void setBankBalanceCorrectionThresholdCents(int cents) { final value=cents.clamp(0,1<<31).toInt(); db.execute('UPDATE settings SET bank_balance_correction_threshold_cents=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','bank_balance_correction_threshold=$value'); }
+  bool get pinEnabled=>appPreferences.pinEnabled;
   String? get pinHash => db.select('SELECT pin_hash FROM settings WHERE id=1').first['pin_hash'] as String?;
   String? get pinSalt => db.select('SELECT pin_salt FROM settings WHERE id=1').first['pin_salt'] as String?;
-  int get lockTimeoutSeconds => (db.select('SELECT lock_timeout_seconds FROM settings WHERE id=1').first['lock_timeout_seconds'] as int?) ?? 0;
-  void setPinEnabled() { db.execute('UPDATE settings SET pin_enabled=1,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _audit('update','security','pin_enabled'); }
-  void migrateLegacyPinToSecureStorage() { db.execute('UPDATE settings SET pin_enabled=1,pin_hash=NULL,pin_salt=NULL WHERE id=1'); }
-  void clearPin() { db.execute('UPDATE settings SET pin_enabled=0,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _audit('update','security','pin_disabled'); }
-  void setLockTimeoutSeconds(int seconds) { db.execute('UPDATE settings SET lock_timeout_seconds=? WHERE id=1',[seconds]); _audit('update','setting','lock_timeout_seconds=$seconds'); }
-  bool get screenPrivacyEnabled => ((db.select('SELECT screen_privacy_enabled FROM settings WHERE id=1').first['screen_privacy_enabled'] as int?) ?? 0) == 1;
-  void setScreenPrivacyEnabled(bool enabled) { db.execute('UPDATE settings SET screen_privacy_enabled=? WHERE id=1',[enabled?1:0]); _audit('update','setting','screen_privacy_enabled=${enabled?1:0}'); }
-  String get currencyCode =>
-      (db.select('SELECT currency_code FROM settings WHERE id=1').first['currency_code'] as String?) ?? 'GBP';
+  int get lockTimeoutSeconds=>appPreferences.lockTimeoutSeconds;
+  void setPinEnabled() { db.execute('UPDATE settings SET pin_enabled=1,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _refreshAppPreferences(); _audit('update','security','pin_enabled'); }
+  void migrateLegacyPinToSecureStorage() { db.execute('UPDATE settings SET pin_enabled=1,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _refreshAppPreferences(); }
+  void clearPin() { db.execute('UPDATE settings SET pin_enabled=0,pin_hash=NULL,pin_salt=NULL WHERE id=1'); _refreshAppPreferences(); _audit('update','security','pin_disabled'); }
+  void setLockTimeoutSeconds(int seconds) { db.execute('UPDATE settings SET lock_timeout_seconds=? WHERE id=1',[seconds]); _refreshAppPreferences(); _audit('update','setting','lock_timeout_seconds=$seconds'); }
+  bool get screenPrivacyEnabled=>appPreferences.screenPrivacyEnabled;
+  void setScreenPrivacyEnabled(bool enabled) { db.execute('UPDATE settings SET screen_privacy_enabled=? WHERE id=1',[enabled?1:0]); _refreshAppPreferences(); _audit('update','setting','screen_privacy_enabled=${enabled?1:0}'); }
+  String get currencyCode=>appPreferences.currencyCode;
 
-  String get currencySymbol {
-    switch(currencyCode){
-      case 'EUR': return '€';
-      case 'USD': return String.fromCharCode(36);
-      default: return '£';
-    }
-  }
+  String get currencySymbol=>appPreferences.currencySymbol;
 
   bool get hasFinancialData {
     final row=db.select('''
@@ -2043,6 +2150,7 @@ class LocalDatabase {
       'UPDATE settings SET currency_code=?,currency_symbol=? WHERE id=1',
       [value,symbol],
     );
+    _refreshAppPreferences();
     _audit('update','setting','currency_code='+value);
   }
 
@@ -2054,14 +2162,15 @@ class LocalDatabase {
     };
     setCurrencyCode(code);
   }
-  String get dateFormat => (db.select('SELECT date_format FROM settings WHERE id=1').first['date_format'] as String?) ?? 'DD/MM/YYYY';
-  void setDateFormat(String value) { db.execute('UPDATE settings SET date_format=? WHERE id=1',[value]); _audit('update','setting','date_format=$value'); }
-  String get region => (db.select('SELECT region FROM settings WHERE id=1').first['region'] as String?) ?? 'england_wales';
+  String get dateFormat=>appPreferences.dateFormat;
+  void setDateFormat(String value) { db.execute('UPDATE settings SET date_format=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','date_format=$value'); }
+  String get region=>appPreferences.region;
 
   void setRegion(String value) {
     const supported={'england_wales','scotland','northern_ireland'};
     if(!supported.contains(value))throw ArgumentError('Unsupported region: '+value);
     db.execute('UPDATE settings SET region=? WHERE id=1',[value]);
+    _refreshAppPreferences();
     _audit('update','setting','region='+value);
   }
 
@@ -2109,37 +2218,38 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     }
+    _refreshAppPreferences();
     _audit('update','setting','region='+value+' frozen_through='+cutoff);
     refreshFinancialSnapshot();
   }
-  int get layoutStyle => (db.select('SELECT layout_style FROM settings WHERE id=1').first['layout_style'] as int?) ?? 0;
-  void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _audit('update','setting','layout_style=$value'); }
-  String get themeMode => (db.select('SELECT theme_mode FROM settings WHERE id=1').first['theme_mode'] as String?) ?? 'dark';
-  void setThemeMode(String value) { db.execute('UPDATE settings SET theme_mode=? WHERE id=1',[value]); _audit('update','setting','theme_mode=$value'); }
-  int get brightnessLevel => ((db.select('SELECT brightness_level FROM settings WHERE id=1').first['brightness_level'] as int?) ?? 1).clamp(1,3).toInt();
-  void setBrightnessLevel(int value) { final v=value.clamp(1,3).toInt(); db.execute('UPDATE settings SET brightness_level=? WHERE id=1',[v]); _audit('update','setting','brightness_level=$v'); }
-  String get textSize => (db.select('SELECT text_size FROM settings WHERE id=1').first['text_size'] as String?) ?? 'normal';
-  void setTextSize(String value) { db.execute('UPDATE settings SET text_size=? WHERE id=1',[value]); _audit('update','setting','text_size=$value'); }
-  String get layoutDensity => (db.select('SELECT layout_density FROM settings WHERE id=1').first['layout_density'] as String?) ?? 'comfortable';
-  void setLayoutDensity(String value) { db.execute('UPDATE settings SET layout_density=? WHERE id=1',[value]); _audit('update','setting','layout_density=$value'); }
-  String get accentColor => (db.select('SELECT accent_color FROM settings WHERE id=1').first['accent_color'] as String?) ?? 'teal';
-  void setAccentColor(String value) { db.execute('UPDATE settings SET accent_color=? WHERE id=1',[value]); _audit('update','setting','accent_color=$value'); }
-  bool get highContrast => ((db.select('SELECT high_contrast FROM settings WHERE id=1').first['high_contrast'] as int?) ?? 0) == 1;
-  void setHighContrast(bool value) { db.execute('UPDATE settings SET high_contrast=? WHERE id=1',[value?1:0]); _audit('update','setting','high_contrast=${value?1:0}'); }
-  bool get reduceAnimation => ((db.select('SELECT reduce_animation FROM settings WHERE id=1').first['reduce_animation'] as int?) ?? 0) == 1;
-  void setReduceAnimation(bool value) { db.execute('UPDATE settings SET reduce_animation=? WHERE id=1',[value?1:0]); _audit('update','setting','reduce_animation=${value?1:0}'); }
-  String get updateChannel => (db.select('SELECT update_channel FROM settings WHERE id=1').first['update_channel'] as String?) ?? 'stable';
-  void setUpdateChannel(String value) { db.execute('UPDATE settings SET update_channel=? WHERE id=1',[value]); _audit('update','setting','update_channel=$value'); }
-  int get backupReminderDays => (db.select('SELECT backup_reminder_days FROM settings WHERE id=1').first['backup_reminder_days'] as int?) ?? 30;
-  void setBackupReminderDays(int days) { db.execute('UPDATE settings SET backup_reminder_days=? WHERE id=1',[days]); _audit('update','setting','backup_reminder_days=$days'); }
-  int get automaticBackupDays => (db.select('SELECT automatic_backup_days FROM settings WHERE id=1').first['automatic_backup_days'] as int?) ?? 0;
-  void setAutomaticBackupDays(int days) { final value=days.clamp(0,3650).toInt(); db.execute('UPDATE settings SET automatic_backup_days=? WHERE id=1',[value]); _audit('update','setting','automatic_backup_days=$value'); }
+  int get layoutStyle=>appPreferences.layoutStyle;
+  void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','layout_style=$value'); }
+  String get themeMode=>appPreferences.themeMode;
+  void setThemeMode(String value) { db.execute('UPDATE settings SET theme_mode=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','theme_mode=$value'); }
+  int get brightnessLevel=>appPreferences.brightnessLevel;
+  void setBrightnessLevel(int value) { final v=value.clamp(1,3).toInt(); db.execute('UPDATE settings SET brightness_level=? WHERE id=1',[v]); _refreshAppPreferences(); _audit('update','setting','brightness_level=$v'); }
+  String get textSize=>appPreferences.textSize;
+  void setTextSize(String value) { db.execute('UPDATE settings SET text_size=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','text_size=$value'); }
+  String get layoutDensity=>appPreferences.layoutDensity;
+  void setLayoutDensity(String value) { db.execute('UPDATE settings SET layout_density=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','layout_density=$value'); }
+  String get accentColor=>appPreferences.accentColor;
+  void setAccentColor(String value) { db.execute('UPDATE settings SET accent_color=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','accent_color=$value'); }
+  bool get highContrast=>appPreferences.highContrast;
+  void setHighContrast(bool value) { db.execute('UPDATE settings SET high_contrast=? WHERE id=1',[value?1:0]); _refreshAppPreferences(); _audit('update','setting','high_contrast=${value?1:0}'); }
+  bool get reduceAnimation=>appPreferences.reduceAnimation;
+  void setReduceAnimation(bool value) { db.execute('UPDATE settings SET reduce_animation=? WHERE id=1',[value?1:0]); _refreshAppPreferences(); _audit('update','setting','reduce_animation=${value?1:0}'); }
+  String get updateChannel=>appPreferences.updateChannel;
+  void setUpdateChannel(String value) { db.execute('UPDATE settings SET update_channel=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','update_channel=$value'); }
+  int get backupReminderDays=>appPreferences.backupReminderDays;
+  void setBackupReminderDays(int days) { db.execute('UPDATE settings SET backup_reminder_days=? WHERE id=1',[days]); _refreshAppPreferences(); _audit('update','setting','backup_reminder_days=$days'); }
+  int get automaticBackupDays=>appPreferences.automaticBackupDays;
+  void setAutomaticBackupDays(int days) { final value=days.clamp(0,3650).toInt(); db.execute('UPDATE settings SET automatic_backup_days=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','automatic_backup_days=$value'); }
   DateTime? get lastBackupAt { final v=db.select('SELECT last_backup_at FROM settings WHERE id=1').first['last_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   void setLastBackupAt(DateTime value) => db.execute('UPDATE settings SET last_backup_at=? WHERE id=1',[value.toIso8601String()]);
   DateTime? get lastAutomaticBackupAt { final v=db.select('SELECT last_automatic_backup_at FROM settings WHERE id=1').first['last_automatic_backup_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   void setLastAutomaticBackupAt(DateTime value) => db.execute('UPDATE settings SET last_automatic_backup_at=? WHERE id=1',[value.toIso8601String()]);
-  bool get onboardingComplete => ((db.select('SELECT onboarding_complete FROM settings WHERE id=1').first['onboarding_complete'] as int?) ?? 0) == 1;
-  void setOnboardingComplete(bool value) { db.execute('UPDATE settings SET onboarding_complete=? WHERE id=1',[value?1:0]); _audit('update','setting','onboarding_complete=${value?1:0}'); }
+  bool get onboardingComplete=>appPreferences.onboardingComplete;
+  void setOnboardingComplete(bool value) { db.execute('UPDATE settings SET onboarding_complete=? WHERE id=1',[value?1:0]); _refreshAppPreferences(); _audit('update','setting','onboarding_complete=${value?1:0}'); }
   DateTime? get lastSuccessfulStartup { final v=db.select('SELECT last_successful_startup FROM settings WHERE id=1').first['last_successful_startup'] as String?; return v==null?null:DateTime.tryParse(v); }
   void markSuccessfulStartup(DateTime value) => db.execute('UPDATE settings SET last_successful_startup=? WHERE id=1',[value.toIso8601String()]);
 
@@ -2194,7 +2304,7 @@ class LocalDatabase {
   }
   DateTime? get lastSyncAt { final v=db.select('SELECT last_sync_at FROM settings WHERE id=1').first['last_sync_at'] as String?; return v==null?null:DateTime.tryParse(v); }
   String? get lastSyncDevice => db.select('SELECT last_sync_device FROM settings WHERE id=1').first['last_sync_device'] as String?;
-  void setLastSync(DateTime value,String device){db.execute('UPDATE settings SET last_sync_at=?,last_sync_device=? WHERE id=1',[value.toIso8601String(),device]);_audit('update','sync',device);}
+  void setLastSync(DateTime value,String device){db.execute('UPDATE settings SET last_sync_at=?,last_sync_device=? WHERE id=1',[value.toIso8601String(),device]);_refreshAppPreferences(); _audit('update','sync',device);}
 
   void _clearFinancialDataRows() {
     db.execute('DELETE FROM payment_occurrences');
@@ -3785,6 +3895,7 @@ class LocalDatabase {
     } finally {
       restoreDb.close();
     }
+    _refreshAppPreferences();
     _audit('restore','database','current-schema recovery');
     refreshFinancialSnapshot();
   }

@@ -588,4 +588,179 @@ void main(){
   });
 
 
+  test('lost acknowledgement causes safe duplicate replay without duplicate finance', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      store.addRecurring(RecurringPayment(
+        name:'Salary',
+        amountCents:250000,
+        direction:'in',
+        frequency:'monthly',
+        dueDay:28,
+      ));
+
+      final first=pair.localEngine.createBatchForPeer(actorB);
+      expect(first.changes,hasLength(1));
+      await pair.peerEngine.applyBatch(
+        first,
+        createSafetyBackup:(_) async {},
+      );
+      expect(peer.recurringPayments(),hasLength(1));
+
+      final replay=pair.localEngine.createBatchForPeer(actorB);
+      expect(replay.changes,hasLength(1));
+      expect(replay.changes.single.changeUid,first.changes.single.changeUid);
+
+      var backupCount=0;
+      final replayResult=await pair.peerEngine.applyBatch(
+        replay,
+        createSafetyBackup:(_) async =>backupCount++,
+      );
+      expect(replayResult.appliedChanges,0);
+      expect(replayResult.duplicateChanges,1);
+      expect(replayResult.backupCreated,false);
+      expect(backupCount,0);
+      expect(peer.recurringPayments(),hasLength(1));
+
+      final acknowledgement=pair.peerEngine.createBatchForPeer(actorA);
+      await pair.localEngine.applyBatch(
+        acknowledgement,
+        createSafetyBackup:(_) async {
+          fail('Acknowledgement-only retry must not create a Safety Backup.');
+        },
+      );
+      expect(pair.localEngine.pendingChangeCountForPeer(actorB),0);
+    }finally{
+      peer.close();
+    }
+  });
+
+  test('delete then recreate uses a new UID and never resurrects tombstone identity', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      store.addRecurring(RecurringPayment(
+        name:'Gym',
+        amountCents:-3000,
+        direction:'out',
+        frequency:'monthly',
+        dueDay:5,
+      ));
+      final original=store.recurringPayments().single;
+      final oldUid=store.db.select(
+        "SELECT uid FROM sync_metadata "
+        "WHERE entity_type='recurring_payment' AND local_key=?",
+        [original.id.toString()],
+      ).single['uid'] as String;
+
+      await pair.peerEngine.applyBatch(
+        pair.localEngine.createBatchForPeer(actorB),
+        createSafetyBackup:(_) async {},
+      );
+      await pair.localEngine.applyBatch(
+        pair.peerEngine.createBatchForPeer(actorA),
+        createSafetyBackup:(_) async {
+          fail('Acknowledgement-only batch must not create a Safety Backup.');
+        },
+      );
+
+      store.deleteRecurringWithFrozenHistory(
+        original,
+        const <PaymentOccurrence>[],
+        DateTime(2026,9,27),
+      );
+      await pair.peerEngine.applyBatch(
+        pair.localEngine.createBatchForPeer(actorB),
+        createSafetyBackup:(_) async {},
+      );
+      expect(peer.recurringPayments(),isEmpty);
+      await pair.localEngine.applyBatch(
+        pair.peerEngine.createBatchForPeer(actorA),
+        createSafetyBackup:(_) async {
+          fail('Acknowledgement-only batch must not create a Safety Backup.');
+        },
+      );
+
+      store.addRecurring(RecurringPayment(
+        name:'Gym',
+        amountCents:-3000,
+        direction:'out',
+        frequency:'monthly',
+        dueDay:5,
+      ));
+      final recreated=store.recurringPayments().single;
+      final newUid=store.db.select(
+        "SELECT uid FROM sync_metadata "
+        "WHERE entity_type='recurring_payment' AND local_key=?",
+        [recreated.id.toString()],
+      ).single['uid'] as String;
+      expect(newUid,isNot(oldUid));
+
+      await pair.peerEngine.applyBatch(
+        pair.localEngine.createBatchForPeer(actorB),
+        createSafetyBackup:(_) async {},
+      );
+      expect(peer.recurringPayments(),hasLength(1));
+      expect(peer.recurringPayments().single.name,'Gym');
+
+      final oldState=peer.db.select(
+        'SELECT deleted FROM sync_metadata WHERE uid=?',
+        [oldUid],
+      ).single;
+      final newState=peer.db.select(
+        'SELECT deleted FROM sync_metadata WHERE uid=?',
+        [newUid],
+      ).single;
+      expect(oldState['deleted'],1);
+      expect(newState['deleted'],0);
+    }finally{
+      peer.close();
+    }
+  });
+
+  test('schema mismatch is rejected before Safety Backup or finance mutation', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      store.addRecurring(RecurringPayment(
+        name:'Rent',
+        amountCents:-100000,
+        direction:'out',
+        frequency:'monthly',
+        dueDay:1,
+      ));
+      final valid=pair.localEngine.createBatchForPeer(actorB);
+      final incompatible=SyncBatch(
+        capabilities:SyncCapabilities(
+          protocolVersion:valid.capabilities.protocolVersion,
+          policyVersion:valid.capabilities.policyVersion,
+          databaseSchemaVersion:valid.capabilities.databaseSchemaVersion+1,
+          features:valid.capabilities.features,
+        ),
+        senderActorId:valid.senderActorId,
+        acknowledgedSequences:valid.acknowledgedSequences,
+        changes:valid.changes,
+      );
+
+      var backupCount=0;
+      await expectLater(
+        pair.peerEngine.applyBatch(
+          incompatible,
+          createSafetyBackup:(_) async =>backupCount++,
+        ),
+        throwsA(isA<SyncCompatibilityException>()),
+      );
+      expect(backupCount,0);
+      expect(peer.recurringPayments(),isEmpty);
+      expect(
+        pair.peerEngine.peers().single.lastError,
+        contains('schema mismatch'),
+      );
+    }finally{
+      peer.close();
+    }
+  });
+
+
 }

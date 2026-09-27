@@ -161,6 +161,36 @@ void main() {
     expect(source,contains('WidgetsBinding.instance.endOfFrame'));
   });
 
+  testWidgets('cold start keeps heavy tabs lazy and repeated navigation stays stable', (tester) async {
+    await launch(tester);
+
+    expect(find.text('Add recurring payment'),findsNothing);
+    expect(find.text('Accounts & Balance'),findsNothing);
+    expect(find.text('Add a debt'),findsNothing);
+    expect(find.text('Appearance & display'),findsNothing);
+
+    const destinations=<String,int>{
+      'Recurring':1,
+      'Balance':2,
+      'Debts':3,
+      'Settings':4,
+      'Calendar':0,
+    };
+    for(var cycle=0;cycle<3;cycle++){
+      for(final entry in destinations.entries){
+        await tester.tap(find.text(entry.key).last);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<NavigationBar>(
+            find.byType(NavigationBar),
+          ).selectedIndex,
+          entry.value,
+        );
+        expect(tester.takeException(),isNull);
+      }
+    }
+  });
+
   testWidgets('settings page exposes core settings groups', (tester) async {
     await launch(tester);
 

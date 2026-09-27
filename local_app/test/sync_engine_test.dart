@@ -134,6 +134,33 @@ void main(){
     );
   });
 
+  test('forgotten unacknowledged peer still blocks tombstone purge', (){
+    store.addRecurring(RecurringPayment(
+      name:'Old bill',
+      amountCents:-1000,
+      direction:'out',
+      frequency:'monthly',
+      dueDay:3,
+    ));
+    final recurring=store.recurringPayments().single;
+    store.deleteRecurringWithFrozenHistory(
+      recurring,
+      const <PaymentOccurrence>[],
+      DateTime(2026,9,27),
+    );
+    final engine=pairedEngine();
+    engine.forgetPeer(actorB,now:DateTime.utc(2026,9,28));
+
+    expect(engine.purgeAcknowledgedTombstones(),0);
+    expect(
+      store.db.select(
+        "SELECT deleted FROM sync_metadata "
+        "WHERE entity_type='recurring_payment'",
+      ).single['deleted'],
+      1,
+    );
+  });
+
   test('capability negotiation fails closed on schema or feature mismatch', (){
     final engine=SyncEngine(store);
     final compatible=engine.capabilities;

@@ -867,16 +867,20 @@ class SyncEngine {
       )
       WHERE m.deleted=1 AND j.operation='delete'
     ''');
-    final trusted=store.db.select(
-      'SELECT peer_actor_id FROM sync_peers WHERE trusted=1',
+    final peers=store.db.select(
+      'SELECT peer_actor_id FROM sync_peers',
     ).map((row)=>row['peer_actor_id'] as String).toList(growable:false);
+    // Without a full-snapshot re-pair protocol, retain tombstones when this
+    // installation has no peer history. Forgotten peers also block deletion
+    // until their acknowledgement exists.
+    if(peers.isEmpty)return 0;
     final purge=<String>[];
     for(final row in tombstones){
       final uid=row['uid'] as String;
       final origin=row['origin_actor_id'] as String;
       final sequence=row['actor_sequence'] as int;
       var acknowledged=true;
-      for(final peer in trusted){
+      for(final peer in peers){
         if(peer==origin)continue;
         final ack=store.db.select(
           'SELECT actor_sequence FROM sync_peer_acknowledgements '

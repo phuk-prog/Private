@@ -47,10 +47,22 @@ void _dropPostVersion8Artifacts(Database db) {
 }
 
 void _downgradeCurrentFixture(Database db,int version) {
-  if(version<5||version>8){
-    throw ArgumentError.value(version,'version','Expected schema 5 through 8');
+  if(version<5||version>9){
+    throw ArgumentError.value(version,'version','Expected schema 5 through 9');
   }
-  _dropPostVersion8Artifacts(db);
+
+  if(version<=9){
+    _dropTriggersWithPrefix(db,'sync_');
+    db.execute('DROP INDEX IF EXISTS idx_sync_conflicts_open');
+    db.execute('DROP TABLE IF EXISTS sync_peer_acknowledgements');
+    db.execute('DROP TABLE IF EXISTS sync_peers');
+    db.execute('DROP TABLE IF EXISTS sync_conflicts');
+    db.execute('DROP TABLE IF EXISTS sync_received_changes');
+    db.execute('DROP TABLE IF EXISTS sync_apply_context');
+  }
+  if(version<=8){
+    _dropPostVersion8Artifacts(db);
+  }
 
   if(version<=7){
     _dropTriggersWithPrefix(db,'sync_');
@@ -3294,6 +3306,41 @@ void main() {
       0,
     );
   });
+
+  test('schema 9 migrates sync apply state without losing finance data', () async {
+    final path=
+        '${dir.path}${Platform.pathSeparator}schema-9-to-current.sqlite';
+    final fixture=await LocalDatabase.openAtPath(path);
+    fixture.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,27),totalCents:909090),
+    );
+    fixture.close();
+
+    final raw=sqlite3.open(path);
+    _downgradeCurrentFixture(raw,9);
+    raw.close();
+
+    final migrated=await LocalDatabase.openAtPath(path);
+    try{
+      expect(migrated.schemaVersion,currentDatabaseSchemaVersion);
+      expect(migrated.anchors().single.totalCents,909090);
+      final tables=migrated.db
+          .select("SELECT name FROM sqlite_master WHERE type='table'")
+          .map((row)=>row['name'].toString())
+          .toSet();
+      expect(tables,containsAll(<String>[
+        'sync_apply_context',
+        'sync_received_changes',
+        'sync_conflicts',
+        'sync_peers',
+        'sync_peer_acknowledgements',
+      ]));
+      expect(migrated.verifyIntegrity(),'ok');
+    }finally{
+      migrated.close();
+    }
+  });
+
 
   test('schema 8 migrates reference guards and supporting indexes', () async {
     final path=store.path;

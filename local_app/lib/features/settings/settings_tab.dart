@@ -316,6 +316,7 @@ class _SettingsTabState extends State<_SettingsTab>{
           operation:'Recovery Backup restore',
           message:'Restore failed and the Safety Backup rollback could not '
               'be verified.',
+          failureType:e.runtimeType.toString(),
         );
       }
       if(mounted){

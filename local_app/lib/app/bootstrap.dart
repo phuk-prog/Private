@@ -26,10 +26,48 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
   @override
   void initState() {
     super.initState();
-    _prepare();
+    _prepare(checkCrashLoop:true);
   }
 
-  Future<void> _prepare() async {
+  Future<void> _markStartupPhase(String phase) async {
+    failurePhase=phase;
+    try{
+      await StartupBreadcrumbs.markPhase(phase);
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+    }
+  }
+
+  Future<void> _recordStartupFailure(String phase) async {
+    try{
+      await StartupBreadcrumbs.recordFailure(phase);
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+    }
+  }
+
+  Future<void> _prepare({bool checkCrashLoop=false}) async {
+    try{
+      final state=await StartupBreadcrumbs.beginAttempt();
+      if(checkCrashLoop&&state.recoveryRecommended){
+        await StartupBreadcrumbs.suspendAttempt();
+        if(!mounted)return;
+        setState(() {
+          loading=false;
+          failurePhase=state.lastFailurePhase??'startup';
+          failureType='RepeatedStartupFailure';
+          error=
+              'Money Calendar detected repeated incomplete or failed startup '
+              'attempts. The existing local database has been preserved. '
+              'You can try again once, inspect privacy-safe diagnostics, or '
+              'restore a verified Recovery Backup.';
+        });
+        return;
+      }
+      await _markStartupPhase('secure_storage');
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+    }
     if (mounted) {
       setState(() {
         loading = true;
@@ -43,8 +81,16 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     try {
       final verifier = await SecureAuth.readVerifier();
       if (verifier == null) {
-        await _openDatabase(initiallyUnlocked: false);
+        await _openDatabase(
+          initiallyUnlocked:false,
+          attemptAlreadyStarted:true,
+        );
         return;
+      }
+      try{
+        await StartupBreadcrumbs.suspendAttempt();
+      }catch(e,stack){
+        await LocalDiagnostics.record(e,stack);
       }
       if (!mounted) return;
       setState(() {
@@ -57,6 +103,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       });
     } catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
+      await _recordStartupFailure('secure_storage');
       if (!mounted) return;
       setState(() {
         failurePhase = 'secure_storage';
@@ -67,7 +114,18 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     }
   }
 
-  Future<void> _openDatabase({required bool initiallyUnlocked}) async {
+  Future<void> _openDatabase({
+    required bool initiallyUnlocked,
+    bool attemptAlreadyStarted=false,
+  }) async {
+    if(!attemptAlreadyStarted){
+      try{
+        await StartupBreadcrumbs.beginAttempt();
+      }catch(e,stack){
+        await LocalDiagnostics.record(e,stack);
+      }
+    }
+    await _markStartupPhase('database_key');
     if (mounted) {
       setState(() {
         loading = true;
@@ -86,6 +144,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       final path=await LocalDatabase.defaultPath();
 
       phase='database_worker';
+      await _markStartupPhase(phase);
       if(mounted){
         setState(() {
           loadingMessage='Checking and preparing database…';
@@ -104,6 +163,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       }
 
       phase='database_open';
+      await _markStartupPhase(phase);
       if(mounted){
         setState(() {
           loadingMessage='Finalizing secure database…';
@@ -116,12 +176,18 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         initialFinancialSnapshot:prepared.financialSnapshot,
       );
       phase='security_verifier';
+      await _markStartupPhase(phase);
       final verifierResolution =
           await SecureAuth.ensureVerifierForDatabase(db);
 
       if (!initiallyUnlocked && verifierResolution.verifier != null) {
         final verifier = verifierResolution.verifier!;
         db.close();
+        try{
+          await StartupBreadcrumbs.suspendAttempt();
+        }catch(e,stack){
+          await LocalDiagnostics.record(e,stack);
+        }
         if (!mounted) return;
         setState(() {
           secureHash = verifier['hash'];
@@ -140,6 +206,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         db.close();
         return;
       }
+      await _markStartupPhase('shell_build');
       setState(() {
         store = db;
         _databaseOpenedInitiallyUnlocked = initiallyUnlocked;
@@ -147,6 +214,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       });
     } on DatabaseKeyUnavailableException catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
+      await _recordStartupFailure('database_key');
       if (!mounted) return;
       setState(() {
         failurePhase = 'database_key';
@@ -161,6 +229,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       });
     } catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
+      await _recordStartupFailure(phase);
       if (!mounted) return;
       setState(() {
         failurePhase = phase;

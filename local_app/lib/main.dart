@@ -26,6 +26,7 @@ import 'services/app_lock_controller.dart';
 import 'services/banking_lifecycle.dart';
 import 'services/local_diagnostics.dart';
 import 'services/screen_privacy.dart';
+import 'services/startup_breadcrumbs.dart';
 import 'sync/sync_engine.dart';
 
 part 'app/bootstrap.dart';

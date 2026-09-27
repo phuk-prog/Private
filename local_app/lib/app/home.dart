@@ -67,7 +67,13 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   Future<void> _afterUsableFrame() async {
     if (_startupReported || !mounted) return;
     _startupReported = true;
-    widget.store.markSuccessfulStartup(DateTime.now());
+    final startupCompletedAt=DateTime.now();
+    widget.store.markSuccessfulStartup(startupCompletedAt);
+    try {
+      await StartupBreadcrumbs.markSuccess(now:startupCompletedAt);
+    } catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+    }
     try {
       await widget.store.cleanupMigrationRollbackAfterSuccessfulStartup();
     } catch (e, stack) {

@@ -131,6 +131,28 @@ void main() {
   });
 
 
+
+  test('live health check rejects an orphaned balance account entry', () {
+    store.db.execute(
+      'INSERT INTO balance_account_entries('
+      'account_id,anchor_date,account_type,account_name,amount_cents) '
+      'VALUES(999999,?,?,?,?)',
+      ['2026-09-27','current','Synthetic account',100],
+    );
+    expect(store.db.select('PRAGMA foreign_key_check'),isEmpty);
+    expect(store.verifyIntegrity(),contains('orphaned balance entry'));
+  });
+
+  test('live health check accepts legacy balance entries without account IDs', () {
+    store.db.execute(
+      'INSERT INTO balance_account_entries('
+      'account_id,anchor_date,account_type,account_name,amount_cents) '
+      'VALUES(NULL,?,?,?,?)',
+      ['2026-09-27','current','Synthetic legacy account',100],
+    );
+    expect(store.verifyIntegrity(),'ok');
+  });
+
   test('reset financial data clears all banking operational state', () {
     final accountId=store.insertBalanceAccount(const FinanceAccount(
       name:'Current',

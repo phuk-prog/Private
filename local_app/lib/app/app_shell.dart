@@ -50,16 +50,23 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
     super.initState();
     _onboardingComplete = widget.store.onboardingComplete;
     LocalDiagnostics.recoveryNotifier.addListener(_recoverUi);
+    LocalDiagnostics.recoveryRequiredNotifier.addListener(_recoveryRequiredChanged);
   }
 
   @override
   void dispose() {
     LocalDiagnostics.recoveryNotifier.removeListener(_recoverUi);
+    LocalDiagnostics.recoveryRequiredNotifier.removeListener(_recoveryRequiredChanged);
     super.dispose();
   }
 
   void _recoverUi() {
-    if (!mounted) return;
+    if (!mounted || LocalDiagnostics.recoveryRequiredNotifier.value!=null) return;
+    setState(() => _rootNavigatorKey=GlobalKey<NavigatorState>());
+  }
+
+  void _recoveryRequiredChanged() {
+    if(!mounted)return;
     setState(() => _rootNavigatorKey=GlobalKey<NavigatorState>());
   }
 
@@ -111,6 +118,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
       themeAnimationDuration: Duration.zero,
       builder: (context, child) {
         final media = MediaQuery.of(context);
+        final recoveryRequired=LocalDiagnostics.recoveryRequiredNotifier.value;
         return MediaQuery(
           data: media.copyWith(
             textScaler: moneyTextScaler(
@@ -122,15 +130,17 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
               appReduceAnimation:widget.store.reduceAnimation,
             ),
           ),
-          // Guard the root navigator, including dialogs and modal routes.
-          child: !_onboardingComplete
-              ? child ?? const SizedBox.shrink()
-              : _PinGate(
-                  store: widget.store,
-                  initiallyUnlocked: widget.initiallyUnlocked ||
-                      _completedOnboardingThisSession,
-                  child: child ?? const SizedBox.shrink(),
-                ),
+          child: recoveryRequired!=null
+              ?RecoveryRequiredPanel(state:recoveryRequired)
+              // Guard the root navigator, including dialogs and modal routes.
+              :!_onboardingComplete
+                  ? child ?? const SizedBox.shrink()
+                  : _PinGate(
+                      store: widget.store,
+                      initiallyUnlocked: widget.initiallyUnlocked ||
+                          _completedOnboardingThisSession,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
         );
       },
       home: !_onboardingComplete

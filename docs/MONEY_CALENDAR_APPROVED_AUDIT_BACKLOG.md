@@ -495,7 +495,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/fea
   **S09-20 — Partial:** Page smoke and selected policy tests exist; full edit/cancel/Undo/security/Back/layout integration coverage is absent.
 - [ ] **P2 — Make Recurring Duplicate predictable.** Duplicate currently changes the start date to today and resets the working-day rule to the direction default while copying other fields. Define which fields are intentionally copied/reset, show them before save, and avoid silently changing schedule semantics.
 
-  **S09-21 — Open / unverified:** Duplicate still resets start date to now and working-day rule to the direction default.
+  **S09-21 — Partial (implementation uploaded; checks pending):** Duplicate now preserves the original recurring payment’s start date and working-day rule instead of silently resetting them to today/direction defaults. Keep open until deferred recurring-form/widget checks pass.
 - [ ] **P2 — Remove the arbitrary first-24-payment limit from “Change future payment”.** For long-running small-payment debts, users cannot choose an effective payment beyond the first 24 projected installments. Support a date/payment picker or paged schedule without forcing users to edit the debt’s base rule.
 
   **S09-22 — Open / unverified:** Future payment selection still uses take(24).

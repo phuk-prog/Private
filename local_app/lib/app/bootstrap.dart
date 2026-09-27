@@ -490,11 +490,11 @@ class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
     }
     setState(() => checking = true);
     try {
-      final ok = await PinSecurity.verify(
-        pin.text.trim(),
-        widget.salt,
-        widget.hash,
-        algorithm: widget.algorithm,
+      final ok = await SecureAuth.verifyPinAndUpgrade(
+        pin:pin.text.trim(),
+        salt:widget.salt,
+        hash:widget.hash,
+        algorithm:widget.algorithm,
       );
       if (!ok) {
         retryAfter = await SecureAuth.recordFailedPinAttempt();

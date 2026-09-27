@@ -287,13 +287,22 @@ class _PinGateState extends State<_PinGate> {
       return;
     }
 
-    final ok = await PinSecurity.verify(
-      pin.text.trim(),
-      salt,
-      hash,
-      algorithm: secureAlgorithm ?? PinSecurity.currentAlgorithm,
+    final algorithm =
+        secureAlgorithm ?? PinSecurity.currentAlgorithm;
+    final ok = await SecureAuth.verifyPinAndUpgrade(
+      pin:pin.text.trim(),
+      salt:salt,
+      hash:hash,
+      algorithm:algorithm,
     );
     if (ok) {
+      if(algorithm==PinSecurity.legacyAlgorithm){
+        final upgraded=await SecureAuth.readVerifier();
+        secureHash=upgraded?['hash'];
+        secureSalt=upgraded?['salt'];
+        secureAlgorithm=
+            upgraded?['algorithm'] ?? PinSecurity.currentAlgorithm;
+      }
       await SecureAuth.clearPinFailures();
       retryAfter = null;
       _lock.unlock();

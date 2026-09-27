@@ -10,6 +10,7 @@ class _SettingsTab extends StatefulWidget {
 }
 class _SettingsTabState extends State<_SettingsTab>{
   bool _settingsSectionOpen=false;
+  bool _recoveryBackupBusy=false;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
@@ -1019,14 +1020,28 @@ Future<int?> _customAutomaticBackupDays() async {
   }
 
   Future<void> _createRecoveryBackup() async {
-    final passphrase=await _transferPassphrase(confirm:true);
-    if(passphrase==null)return;
-    final uri=await BackupService.exportRecoveryBackup(widget.store,passphrase);
-    if(context.mounted&&uri!=null){
-      setState((){});
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content:Text('Recovery Backup created. Keep its passphrase somewhere safe.')),
+    if(_recoveryBackupBusy)return;
+    _recoveryBackupBusy=true;
+    try{
+      final passphrase=await _transferPassphrase(confirm:true);
+      if(passphrase==null)return;
+      if(!await _guardSensitiveContinuation(context))return;
+      final uri=await BackupService.exportRecoveryBackup(
+        widget.store,
+        passphrase,
       );
+      if(context.mounted&&uri!=null){
+        setState((){});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:Text(
+              'Recovery Backup created. Keep its passphrase somewhere safe.',
+            ),
+          ),
+        );
+      }
+    }finally{
+      _recoveryBackupBusy=false;
     }
   }
 

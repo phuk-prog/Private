@@ -267,7 +267,28 @@ class _RecurringTabState extends State<_RecurringTab> {
           ]);
         }),
         SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:InputDecoration(labelText:'Repeat'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
-        if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
+        if(frequency=='monthly'&&
+           rule!='first_working_day'&&
+           rule!='last_working_day')
+          DropdownButtonFormField<int>(
+            value:dueDay,
+            decoration:const InputDecoration(labelText:'Due day'),
+            items:[
+              for(var i=1;i<=31;i++)
+                DropdownMenuItem(value:i,child:Text('Day $i')),
+            ],
+            onChanged:(v)=>setState(()=>dueDay=v!),
+          ),
+        if(frequency=='monthly'&&
+           (rule=='first_working_day'||rule=='last_working_day'))
+          Padding(
+            padding:const EdgeInsets.only(top:6,bottom:4),
+            child:Text(
+              rule=='first_working_day'
+                ?'This payment uses the first working day of each month; a separate due-day number is not used.'
+                :'This payment uses the last working day of each month; a separate due-day number is not used.',
+            ),
+          ),
         OutlinedButton.icon(
           onPressed:pickStart,
           icon:Icon(Icons.calendar_today),
@@ -284,6 +305,13 @@ class _RecurringTabState extends State<_RecurringTab> {
         SizedBox(height:8),DropdownButtonFormField<String>(value:rule,isExpanded:true,decoration:InputDecoration(labelText:'Working-day rule',helperText:direction=='in'?'Default: previous working day':'Default: next working day'),items:const[
           DropdownMenuItem(value:'exact',child:Text('Exact date')),DropdownMenuItem(value:'next_working_day',child:Text('Next working day')),DropdownMenuItem(value:'previous_working_day',child:Text('Previous working day')),DropdownMenuItem(value:'first_working_day',child:Text('First working day')),DropdownMenuItem(value:'last_working_day',child:Text('Last working day'))
         ],onChanged:(v)=>setState(()=>rule=v!)),
+        if(startDate!=null)Padding(
+          padding:const EdgeInsets.only(top:6),
+          child:Text(
+            'The first/effective date controls when this rule begins; it does not rewrite earlier history.',
+            style:Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
         OutlinedButton.icon(onPressed:pickEnd,icon:Icon(Icons.event_busy),label:Text(endDate==null?'Optional end date':'Ends: ${_dateText(endDate!)}')),
         if(endDate!=null)TextButton(onPressed:()=>setState(()=>endDate=null),child:Text('Remove end date')),
         if(preview.isNotEmpty)Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Next dates: ${preview.map(_dateText).join(' • ')}')),

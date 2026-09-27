@@ -51,6 +51,7 @@ class StagedDatabaseRecovery {
 
 class LocalDatabase {
   static const int recoveryBackupProfileVersion=1;
+  static const int recoveryBackupManifestVersion=1;
   static const int recoveryBackupMinimumPassphraseCharacters=15;
   static const String recoveryBackupCipher='chacha20';
   static const int recoveryBackupKdfIterations=64007;
@@ -3545,6 +3546,46 @@ class LocalDatabase {
     }
   }
 
+  static void _validateCreatedRecoveryBackupManifest(Database source) {
+    final columns=source
+        .select('PRAGMA table_info(recovery_backup_metadata)')
+        .map((row)=>row['name'].toString())
+        .toSet();
+    const requiredColumns=<String>{
+      'manifest_version',
+      'app_version',
+      'build_code',
+      'package_id',
+      'schema_version',
+      'excludes_pin_verifier',
+      'excludes_live_banking',
+    };
+    if(!columns.containsAll(requiredColumns)){
+      throw const FormatException(
+        'New Recovery Backup manifest metadata is incomplete.',
+      );
+    }
+
+    final row=source.select(
+      'SELECT manifest_version,app_version,build_code,package_id,'
+      'schema_version,excludes_pin_verifier,excludes_live_banking '
+      'FROM recovery_backup_metadata WHERE id=1',
+    ).single;
+    final valid=
+        row['manifest_version']==recoveryBackupManifestVersion &&
+        row['app_version']==appDisplayVersion &&
+        row['build_code']==androidBuildCode &&
+        row['package_id']==androidPackageId &&
+        row['schema_version']==currentDatabaseSchemaVersion &&
+        row['excludes_pin_verifier']==1 &&
+        row['excludes_live_banking']==1;
+    if(!valid){
+      throw const FormatException(
+        'New Recovery Backup manifest does not match this build.',
+      );
+    }
+  }
+
   Database _openBackupDatabase(String backupPath,{String? passphrase}) {
     final file=File(backupPath);
     if(!file.existsSync()){
@@ -3629,6 +3670,9 @@ class LocalDatabase {
       // Reuse the same strict current-schema contract as restore rather than
       // maintaining a weaker, drifting list of backup tables.
       _validateRestoreSource(source,version);
+      if(passphrase!=null&&passphrase.isNotEmpty){
+        _validateCreatedRecoveryBackupManifest(source);
+      }
 
       final referenceIssues=_financialReferenceIssues(source);
       if(referenceIssues.isNotEmpty){
@@ -3793,20 +3837,36 @@ class LocalDatabase {
           kdf_iter INTEGER NOT NULL,
           legacy_mode INTEGER NOT NULL,
           plaintext_header_size INTEGER NOT NULL,
+          manifest_version INTEGER NOT NULL,
+          app_version TEXT NOT NULL,
+          build_code INTEGER NOT NULL,
+          package_id TEXT NOT NULL,
+          schema_version INTEGER NOT NULL,
+          excludes_pin_verifier INTEGER NOT NULL,
+          excludes_live_banking INTEGER NOT NULL,
           created_at TEXT NOT NULL
         )
       ''');
       out.execute(
         'INSERT INTO recovery_backup_metadata('
         'id,profile_version,cipher,kdf_iter,legacy_mode,'
-        'plaintext_header_size,created_at'
-        ') VALUES(1,?,?,?,?,?,?)',
+        'plaintext_header_size,manifest_version,app_version,build_code,'
+        'package_id,schema_version,excludes_pin_verifier,'
+        'excludes_live_banking,created_at'
+        ') VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [
           recoveryBackupProfileVersion,
           recoveryBackupCipher,
           recoveryBackupKdfIterations,
           recoveryBackupLegacyMode,
           recoveryBackupPlaintextHeaderSize,
+          recoveryBackupManifestVersion,
+          appDisplayVersion,
+          androidBuildCode,
+          androidPackageId,
+          currentDatabaseSchemaVersion,
+          1,
+          1,
           DateTime.now().toUtc().toIso8601String(),
         ],
       );

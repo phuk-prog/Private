@@ -57,6 +57,12 @@ It also fixes non-advancing counter loops encountered in the touched layout
 previews, which could otherwise hang preview construction. No validation ran
 for this batch, as explicitly requested; all changes remain unverified.
 
+Next three-item source batch uploads S06-15, S04-10 and S10-04:
+**96 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Preferences are batched per root rebuild; persistent caching and
+streamed/device-calibrated backup export remain explicitly outstanding.
+Restore preset defaults preserves accessibility. No checks ran.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -201,7 +207,7 @@ Evidence reviewed: [lib/backup_service.dart](../local_app/lib/backup_service.dar
   **S04-09 — Partial (implementation uploaded; checks pending):** Restore inspection now runs the schema-aware restore validator, reports current/compatible schema status plus current app version, shows counts for recurring/preserved occurrences/one-offs/balance accounts+entries+reconciliations/debts+repayments+future changes+balance corrections/holidays, and states which settings restore versus PIN/biometrics/live bank consent. Keep open until deferred restore-preview/widget compatibility checks pass.
 - [ ] **P1 — Avoid whole-file memory duplication during large Recovery Backup export.** The current path permits up to 250 MiB, reads the entire encrypted backup into memory and then copies it into another `Uint8List`. Use the most memory-efficient supported save path, remove redundant copies, and set a tested device-safe limit. Current file_picker documentation recommends streaming reads for large files.
 
-  **S04-10 — Open / unverified:** Recovery export still reads the complete file and duplicates it with Uint8List.fromList under a 250 MiB limit.
+  **S04-10 — Partial (implementation uploaded; checks pending):** Recovery export now passes the Uint8List returned by File.readAsBytes directly to the file picker, eliminating the second complete backup buffer. The existing export/restore size limit remains unchanged. Streaming/native save support and device-memory calibration remain outstanding; no memory or device checks ran.
 - [ ] **P1 — Warn explicitly that CSV export is plaintext financial data.** The CSV report contains balances, recurring-payment names/amounts and debt information. Add a privacy warning/confirmation and make clear that CSV is a readable report, not an encrypted backup.
 
   **S04-11 — Partial (implementation uploaded; checks pending):** CSV export now requires an explicit warning/confirmation that the report is unencrypted plaintext containing readable financial information before the save action starts. Keep open until deferred widget/device export checks pass.
@@ -316,7 +322,7 @@ Evidence reviewed: [lib/app/bootstrap.dart](../local_app/lib/app/bootstrap.dart)
   **S06-14 — Open / unverified:** No large-history memory-pressure/process-recreation regression suite is present.
 - [ ] **P2 — Load app preferences as one cached settings object instead of many synchronous SQLite queries during MaterialApp builds.** Currency, date format, theme, layout, accent, density, text size, contrast, brightness and animation settings are currently fetched through separate synchronous SELECTs. Read/cache them together and update the cache transactionally when a preference changes.
 
-  **S06-15 — Open / unverified:** MaterialApp still reads separate synchronous settings getters.
+  **S06-15 — Partial (implementation uploaded; checks pending):** MaterialApp now reads its ten presentation preferences in one SELECT into an immutable AppPreferences snapshot, reused by both themes and the MediaQuery builder. The next root rebuild reads current committed settings; no persistent database cache can outlive restore/rollback. Security getters remain live. Cross-build caching and measured query/frame-cost validation remain deferred.
 - [ ] **P2 — Keep and expand the lazy-tab startup architecture that fixed the historical Android main-shell crash.** Preserve Calendar-first lazy construction of Recurring/Balance/Debts/Settings, and add a regression test that repeatedly opens/closes all primary destinations after cold start so future layout/navigation refactors cannot accidentally reintroduce eager heavy-tab construction.
 
   **S06-16 — Partial (implementation uploaded; checks pending):** The lazy Calendar-first shell now has a deterministic widget regression that opens all five primary tabs twice with bounded pumps and asserts navigation state/no exceptions, in addition to the existing per-page smoke tests. Repeated real cold-start/device coverage remains deferred.
@@ -528,7 +534,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S10-03 — Partial:** Preferences are stored separately in places, but deterministic preset defaults/override inheritance are incomplete.
 - [ ] **P1 — Add “Restore preset defaults”.** Reset only the current preset’s optional appearance overrides while preserving financial data and accessibility overrides that must take precedence over decoration.
 
-  **S10-04 — Open / unverified:** No Restore preset defaults action is implemented.
+  **S10-04 — Partial (implementation uploaded; checks pending):** Appearance now offers a guarded, confirmed Restore preset defaults action. A single SQL UPDATE restores the preset accent and comfortable density; preset selection, Theme mode, brightness, text scaling, high contrast, Reduce animation, currency/date and financial data are preserved. Apply waits for the Appearance route’s completed frame. Validation remains deferred.
 - [ ] **P1 — Do not silently overwrite Theme mode when applying a layout.** `_chooseAppLayout` currently changes `themeMode` to the preset’s native light/dark value. Let the preview show the preset’s native recommendation, but preserve System/Light/Dark unless the user explicitly chooses to change it.
 
   **S10-05 — Partial (implementation uploaded; checks pending):** Applying a layout now changes only the layout preset and preserves the user’s independent Theme mode instead of silently forcing the preset’s native light/dark value. Keep open until deferred widget/analyze checks verify Appearance behavior.

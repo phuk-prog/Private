@@ -98,7 +98,9 @@ class BackupService {
           'money-calendar-recovery-${now.year}-${now.month.toString().padLeft(2,'0')}-${now.day.toString().padLeft(2,'0')}.sqlite';
       final uri = await FilePicker.saveFile(
         fileName: name,
-        bytes: Uint8List.fromList(bytes),
+        // File.readAsBytes already returns Uint8List. Reuse it rather than
+        // allocating a second full encrypted-backup buffer.
+        bytes: bytes,
       );
       if (uri != null) store.setLastBackupAt(now);
       return uri;

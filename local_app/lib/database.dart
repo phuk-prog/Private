@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'app/app_metadata.dart';
+import 'data/app_preferences.dart';
 import 'data/financial_snapshot.dart';
 import 'models.dart';
 
@@ -1585,6 +1586,15 @@ class LocalDatabase {
     );
   }
 
+  AppPreferences readAppPreferences() => AppPreferences.fromRow(
+        db.select('''
+          SELECT currency_code,date_format,theme_mode,layout_style,
+                 accent_color,layout_density,high_contrast,brightness_level,
+                 reduce_animation,text_size
+          FROM settings WHERE id=1
+        ''').single,
+      );
+
   bool get hasImportedExcel => (db.select('SELECT imported_from_excel FROM settings WHERE id=1').first['imported_from_excel'] as int) == 1;
   int get lowBalanceThresholdCents => db.select('SELECT low_balance_threshold_cents FROM settings WHERE id=1').first['low_balance_threshold_cents'] as int;
   int get bankBalanceCorrectionThresholdCents => (db.select('SELECT bank_balance_correction_threshold_cents FROM settings WHERE id=1').first['bank_balance_correction_threshold_cents'] as int?) ?? 1;
@@ -1718,6 +1728,17 @@ class LocalDatabase {
     _auditFinancialMutation('update','setting','region='+value+' frozen_through='+cutoff);
     refreshFinancialSnapshot();
   }
+  void resetAppearanceOverrides() {
+    // One statement makes the cosmetic reset atomic. Keep preset selection,
+    // theme mode, accessibility preferences and financial settings intact.
+    db.execute("""
+      UPDATE settings
+      SET accent_color='teal',layout_density='comfortable'
+      WHERE id=1
+    """);
+    _audit('update', 'setting', 'appearance_overrides=defaults');
+  }
+
   int get layoutStyle => (db.select('SELECT layout_style FROM settings WHERE id=1').first['layout_style'] as int?) ?? 0;
   void setLayoutStyle(int value) { db.execute('UPDATE settings SET layout_style=? WHERE id=1',[value]); _audit('update','setting','layout_style=$value'); }
   String get themeMode => (db.select('SELECT theme_mode FROM settings WHERE id=1').first['theme_mode'] as String?) ?? 'dark';

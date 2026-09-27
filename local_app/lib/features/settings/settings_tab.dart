@@ -10,6 +10,7 @@ class _SettingsTab extends StatefulWidget {
 }
 class _SettingsTabState extends State<_SettingsTab>{
   bool _settingsSectionOpen=false;
+  bool _appearanceDefaultsBusy=false;
   bool _recoveryBackupBusy=false;
   bool _restoreBusy=false;
   bool _resetBusy=false;
@@ -684,6 +685,46 @@ class _SettingsTabState extends State<_SettingsTab>{
     );
   }
 
+  Future<void> _restorePresetDefaults() async {
+    if (_appearanceDefaultsBusy) return;
+    _appearanceDefaultsBusy=true;
+    try {
+      final confirmed=await showDialog<bool>(
+        context:context,
+        builder:(dialogContext)=>AlertDialog(
+          title:const Text('Restore preset defaults?'),
+          content:const Text(
+            'Restore this preset’s accent colour and comfortable spacing. '
+            'Keep your selected layout, theme mode, brightness, text size, '
+            'high contrast and Reduce animation preferences. '
+            'Your financial data, currency and date format stay unchanged.',
+          ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext,false),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:()=>Navigator.pop(dialogContext,true),
+              child:const Text('Restore defaults'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed!=true || !mounted) return;
+      widget.store.resetAppearanceOverrides();
+      Navigator.of(context).pop();
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      widget.onAppSettingsChanged();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('Preset defaults restored.')),
+      );
+    } finally {
+      _appearanceDefaultsBusy=false;
+    }
+  }
+
   Future<void> _showAppearance() async {
     Widget groupTitle(String label)=>Align(
       alignment:Alignment.centerLeft,
@@ -727,6 +768,13 @@ class _SettingsTabState extends State<_SettingsTab>{
         ),
       ),
       groupTitle('Colour & Brightness'),
+      ListTile(
+        contentPadding:EdgeInsets.zero,
+        leading:const Icon(Icons.restore),
+        title:const Text('Restore preset defaults'),
+        subtitle:const Text('Reset accent and spacing; keep accessibility preferences.'),
+        onTap:_restorePresetDefaults,
+      ),
       DropdownButtonFormField<String>(
         value:widget.store.themeMode,
         decoration:const InputDecoration(labelText:'Theme mode'),

@@ -137,18 +137,22 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
 
   @override
   Widget build(BuildContext context) {
-    _currencySymbol = widget.store.currencySymbol;
-    _displayDateFormat = widget.store.dateFormat;
-    final mode = widget.store.themeMode == 'light'
+    // One SQLite read per root rebuild; both themes and the builder reuse this
+    // immutable snapshot. Read again on the next rebuild rather than retaining
+    // a database cache that could survive a rolled-back preference transaction.
+    final preferences = widget.store.readAppPreferences();
+    _currencySymbol = preferences.currencySymbol;
+    _displayDateFormat = preferences.dateFormat;
+    final mode = preferences.themeMode == 'light'
         ? ThemeMode.light
-        : widget.store.themeMode == 'system'
+        : preferences.themeMode == 'system'
             ? ThemeMode.system
             : ThemeMode.dark;
-    final layout = moneyLayout(widget.store.layoutStyle);
-    final accent = widget.store.accentColor == 'teal'
+    final layout = moneyLayout(preferences.layoutStyle);
+    final accent = preferences.accentColor == 'teal'
         ? layout.primary
-        : _accentFor(widget.store.accentColor);
-    final compact = widget.store.layoutDensity == 'compact';
+        : _accentFor(preferences.accentColor);
+    final compact = preferences.layoutDensity == 'compact';
     return MaterialApp(
       navigatorKey:_rootNavigatorKey,
       debugShowCheckedModeBanner: false,
@@ -158,18 +162,18 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         brightness: Brightness.light,
         accent: accent,
         compact: compact,
-        highContrast: widget.store.highContrast,
-        brightnessLevel: widget.store.brightnessLevel,
-        reduceAnimation: widget.store.reduceAnimation,
+        highContrast: preferences.highContrast,
+        brightnessLevel: preferences.brightnessLevel,
+        reduceAnimation: preferences.reduceAnimation,
       ),
       darkTheme: moneyLayoutTheme(
         layout: layout,
         brightness: Brightness.dark,
         accent: accent,
         compact: compact,
-        highContrast: widget.store.highContrast,
-        brightnessLevel: widget.store.brightnessLevel,
-        reduceAnimation: widget.store.reduceAnimation,
+        highContrast: preferences.highContrast,
+        brightnessLevel: preferences.brightnessLevel,
+        reduceAnimation: preferences.reduceAnimation,
       ),
       themeMode: mode,
       themeAnimationDuration: Duration.zero,
@@ -180,11 +184,11 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
           data: media.copyWith(
             textScaler: moneyTextScaler(
               media.textScaler,
-              widget.store.textSize,
+              preferences.textSize,
             ),
             disableAnimations: effectiveDisableAnimations(
               systemDisableAnimations:media.disableAnimations,
-              appReduceAnimation:widget.store.reduceAnimation,
+              appReduceAnimation:preferences.reduceAnimation,
             ),
           ),
           child: recoveryRequired!=null
@@ -603,3 +607,4 @@ class _PinGateState extends State<_PinGate> {
     );
   }
 }
+

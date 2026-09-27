@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'app/accessibility_preferences.dart';
 import 'app/balance_policies.dart';
 import 'app/calendar_policies.dart';
+import 'app/navigation_model.dart';
 import 'app/region_change_policy.dart';
 import 'app/app_metadata.dart';
 import 'backup_crypto.dart';

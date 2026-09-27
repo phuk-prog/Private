@@ -20,7 +20,8 @@
         android:icon="@drawable/money_calendar_icon"
         android:allowBackup="false"
         android:fullBackupContent="false"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:enableOnBackInvokedCallback="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

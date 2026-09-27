@@ -187,6 +187,7 @@ class _SettingsTabState extends State<_SettingsTab>{
   Future<void> restore({bool asSync=false}) async {
     final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
+    if(!await _guardSensitiveContinuation(context))return;
     BackupPreview preview;
     String? passphrase;
     try{
@@ -212,7 +213,9 @@ class _SettingsTabState extends State<_SettingsTab>{
       actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Restore'))],
     ));
     if(ok!=true)return;
+    if(!await _guardSensitiveContinuation(context))return;
     final safety=await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
+    if(!await _guardSensitiveContinuation(context))return;
     try{
       widget.store.restoreFromBackup(path,passphrase:passphrase);
     }catch(e,stack){
@@ -888,6 +891,7 @@ Future<int?> _customAutomaticBackupDays() async {
           );
           final path=file?.path;
           if(path==null)return;
+          if(!await _guardSensitiveContinuation(context))return;
           try{
             final verified=await ApkUpdateVerifier.verify(path);
             if(!context.mounted)return;
@@ -906,7 +910,9 @@ Future<int?> _customAutomaticBackupDays() async {
               ),
             );
             if(ok!=true)return;
+            if(!await _guardSensitiveContinuation(context))return;
             await BackupService.createSafetyBackup(widget.store,reason:'before-update');
+            if(!await _guardSensitiveContinuation(context))return;
             final result=await OpenFilex.open(path);
             if(context.mounted&&result.type!=ResultType.done){
               ScaffoldMessenger.of(context).showSnackBar(

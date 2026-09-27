@@ -17,6 +17,23 @@ class _RecurringTabState extends State<_RecurringTab> {
   }
 
   final name=TextEditingController(), amount=TextEditingController(), customEvery=TextEditingController(text:'1'), search=TextEditingController();
+  final nameFocus=FocusNode(),amountFocus=FocusNode(),startDateFocus=FocusNode(),customEveryFocus=FocusNode();
+  String? nameError,amountError,startDateError,customEveryError;
+
+  String? get _validationSummary {
+    final errors=<String?>[nameError,amountError,startDateError,customEveryError]
+        .whereType<String>()
+        .toList();
+    return errors.isEmpty?null:'Form needs attention. ${errors.first}';
+  }
+
+  void _clearValidation(){
+    nameError=null;
+    amountError=null;
+    startDateError=null;
+    customEveryError=null;
+  }
+
   int dueDay=1;
   String frequency='monthly', rule='next_working_day', customUnit='days', sortBy='next';
   String direction='out', category='Other', iconKey='repeat';
@@ -27,19 +44,29 @@ class _RecurringTabState extends State<_RecurringTab> {
   static const categories=_paymentCategories;
   static const icons=_paymentIconLabels;
 
-  @override void dispose(){name.dispose();amount.dispose();customEvery.dispose();search.dispose();super.dispose();}
+  @override void dispose(){
+    name.dispose();
+    amount.dispose();
+    customEvery.dispose();
+    search.dispose();
+    nameFocus.dispose();
+    amountFocus.dispose();
+    startDateFocus.dispose();
+    customEveryFocus.dispose();
+    super.dispose();
+  }
 
   void edit(RecurringPayment r){
     name.text=r.name; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;direction=r.direction;category=r.category;iconKey=r.iconKey;});
+    setState((){_clearValidation();editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;direction=r.direction;category=r.category;iconKey=r.iconKey;});
   }
 
   void duplicate(RecurringPayment r){
     name.text='${r.name} copy'; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
+    setState((){_clearValidation();editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
   }
 
-  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}
+  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){_clearValidation();editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}
   Future<void> cancelEdit() async {
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Discard unsaved changes?'),
@@ -51,7 +78,10 @@ class _RecurringTabState extends State<_RecurringTab> {
 
   Future<void> pickStart() async {
     final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:startDate??DateTime.now());
-    if(x!=null)setState(()=>startDate=x);
+    if(x!=null)setState((){
+      startDate=x;
+      startDateError=null;
+    });
   }
 
   Future<void> pickEnd() async {
@@ -109,23 +139,32 @@ class _RecurringTabState extends State<_RecurringTab> {
 
   void save(){
     final amountResult=parseFinancialAmount(amount.text);
-    if(!amountResult.isValid){
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
-        financialInputErrorText(amountResult.error,fieldName:'Amount'),
-      )));
-      return;
-    }
-    if(startDate==null){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content:Text('Choose an effective / first payment date.'),
-      ));
-      return;
-    }
+    final custom=int.tryParse(customEvery.text.trim());
+    final nextNameError=name.text.trim().isEmpty?'Enter a payment name.':null;
+    final nextAmountError=amountResult.isValid
+        ?null
+        :financialInputErrorText(amountResult.error,fieldName:'Amount');
+    final nextStartError=startDate==null
+        ?'Choose an effective / first payment date.'
+        :null;
+    final nextCustomError=(frequency=='custom'||frequency=='other')&&
+            (custom==null||custom<=0)
+        ?'Enter a whole number greater than zero.'
+        :null;
+
+    setState((){
+      nameError=nextNameError;
+      amountError=nextAmountError;
+      startDateError=nextStartError;
+      customEveryError=nextCustomError;
+    });
+    if(nextNameError!=null){nameFocus.requestFocus();return;}
+    if(nextAmountError!=null){amountFocus.requestFocus();return;}
+    if(nextStartError!=null){startDateFocus.requestFocus();return;}
+    if(nextCustomError!=null){customEveryFocus.requestFocus();return;}
+
     final item=draftRule();
-    if(item==null){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Check the payment name and schedule.')));
-      return;
-    }
+    if(item==null)return;
     if(editingId==null){
       widget.store.addRecurring(item);
     }else{
@@ -139,7 +178,8 @@ class _RecurringTabState extends State<_RecurringTab> {
         history.through,
       );
     }
-    widget.onChanged(); reset();
+    widget.onChanged();
+    reset();
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved')));
   }
 
@@ -209,7 +249,27 @@ class _RecurringTabState extends State<_RecurringTab> {
     return ListView(padding:EdgeInsets.all(12),children:[
       Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(editingId==null?'Add recurring payment':'Edit recurring payment',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-        SizedBox(height:8),TextField(controller:name,decoration:InputDecoration(labelText:'Payment name'),onChanged:(_)=>setState((){})),
+        if(_validationSummary!=null)...[
+          const SizedBox(height:8),
+          Semantics(
+            container:true,
+            liveRegion:true,
+            label:_validationSummary,
+            child:Text(
+              _validationSummary!,
+              style:TextStyle(
+                color:Theme.of(context).colorScheme.error,
+                fontWeight:FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+        SizedBox(height:8),TextField(
+          controller:name,
+          focusNode:nameFocus,
+          decoration:InputDecoration(labelText:'Payment name',errorText:nameError),
+          onChanged:(_)=>setState(()=>nameError=null),
+        ),
         SizedBox(height:8),
         DropdownButtonFormField<String>(
           value:direction,
@@ -225,7 +285,17 @@ class _RecurringTabState extends State<_RecurringTab> {
           }),
         ),
         SizedBox(height:8),
-        TextField(controller:amount,keyboardType:TextInputType.numberWithOptions(decimal:true,signed:false),decoration:InputDecoration(labelText:'Amount $_currencySymbol',helperText:'Enter a positive amount. Money Calendar applies ${direction=='in'?'+':'−'} automatically.'),onChanged:(_)=>setState((){})),
+        TextField(
+          controller:amount,
+          focusNode:amountFocus,
+          keyboardType:TextInputType.numberWithOptions(decimal:true,signed:false),
+          decoration:InputDecoration(
+            labelText:'Amount $_currencySymbol',
+            helperText:'Enter a positive amount. Money Calendar applies ${direction=='in'?'+':'−'} automatically.',
+            errorText:amountError,
+          ),
+          onChanged:(_)=>setState(()=>amountError=null),
+        ),
         SizedBox(height:8),
         LayoutBuilder(builder:(context,constraints){
           Widget categoryField()=>DropdownButtonFormField<String>(
@@ -258,6 +328,7 @@ class _RecurringTabState extends State<_RecurringTab> {
         SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:InputDecoration(labelText:'Repeat'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
         if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
         OutlinedButton.icon(
+          focusNode:startDateFocus,
           onPressed:pickStart,
           icon:Icon(Icons.calendar_today),
           label:Text(
@@ -270,9 +341,43 @@ class _RecurringTabState extends State<_RecurringTab> {
                 :'First payment: ${_dateText(startDate!)}'),
           ),
         ),
+        if(startDateError!=null)
+          Padding(
+            padding:const EdgeInsets.only(top:4,left:12),
+            child:Semantics(
+              liveRegion:true,
+              label:startDateError,
+              child:Text(
+                startDateError!,
+                style:TextStyle(
+                  color:Theme.of(context).colorScheme.error,
+                  fontSize:12,
+                ),
+              ),
+            ),
+          ),
         if(frequency=='custom'||frequency=='other')...[
           SizedBox(height:8),
-          Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'Every'),onChanged:(_)=>setState((){}))),SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])
+          Row(children:[
+            Expanded(child:TextField(
+              controller:customEvery,
+              focusNode:customEveryFocus,
+              keyboardType:TextInputType.number,
+              decoration:InputDecoration(labelText:'Every',errorText:customEveryError),
+              onChanged:(_)=>setState(()=>customEveryError=null),
+            )),
+            SizedBox(width:8),
+            Expanded(child:DropdownButtonFormField<String>(
+              value:customUnit,
+              decoration:InputDecoration(labelText:'Unit'),
+              items:const[
+                DropdownMenuItem(value:'days',child:Text('Days')),
+                DropdownMenuItem(value:'weeks',child:Text('Weeks')),
+                DropdownMenuItem(value:'months',child:Text('Months')),
+              ],
+              onChanged:(v)=>setState(()=>customUnit=v!),
+            )),
+          ])
         ],
         SizedBox(height:8),DropdownButtonFormField<String>(value:rule,isExpanded:true,decoration:InputDecoration(labelText:'Working-day rule',helperText:direction=='in'?'Default: previous working day':'Default: next working day'),items:const[
           DropdownMenuItem(value:'exact',child:Text('Exact date')),DropdownMenuItem(value:'next_working_day',child:Text('Next working day')),DropdownMenuItem(value:'previous_working_day',child:Text('Previous working day')),DropdownMenuItem(value:'first_working_day',child:Text('First working day')),DropdownMenuItem(value:'last_working_day',child:Text('Last working day'))

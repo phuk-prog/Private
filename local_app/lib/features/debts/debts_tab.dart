@@ -16,12 +16,39 @@ class _DebtsTabState extends State<_DebtsTab>{
   }
 
   final name=TextEditingController(), total=TextEditingController(), payment=TextEditingController();
+  final nameFocus=FocusNode(),totalFocus=FocusNode(),paymentFocus=FocusNode();
+  String? nameError,totalError,paymentError;
+
+  String? get _validationSummary {
+    final errors=<String?>[nameError,totalError,paymentError]
+        .whereType<String>()
+        .toList();
+    return errors.isEmpty?null:'Form needs attention. ${errors.first}';
+  }
+
+  void _clearValidation(){
+    nameError=null;
+    totalError=null;
+    paymentError=null;
+  }
+
   String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
   final Map<int,int> _futurePaymentVisibleCounts=<int,int>{};
   final Set<int> _debtDeleteBusy=<int>{};
   final Map<Debt,DebtPayoffProjection> _projectionCache=
       <Debt,DebtPayoffProjection>{};
   DateTime? _projectionCacheDay;
+
+  @override
+  void dispose(){
+    name.dispose();
+    total.dispose();
+    payment.dispose();
+    nameFocus.dispose();
+    totalFocus.dispose();
+    paymentFocus.dispose();
+    super.dispose();
+  }
 
   DebtPayoffProjection _projectionFor(Debt debt,DateTime now){
     final today=day(now);
@@ -34,7 +61,7 @@ class _DebtsTabState extends State<_DebtsTab>{
 
   void reset(){
     name.clear(); total.clear(); payment.clear();
-    setState((){frequency='monthly';first=DateTime.now();editingId=null;});
+    setState((){_clearValidation();frequency='monthly';first=DateTime.now();editingId=null;});
   }
   Future<void> cancelDebtEdit() async {
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
@@ -48,28 +75,29 @@ class _DebtsTabState extends State<_DebtsTab>{
     name.text=d.name;
     total.text=formatFinancialAmount(d.originalBalanceCents);
     payment.text=formatFinancialAmount(d.defaultPaymentCents);
-    setState((){frequency=d.paymentFrequency;first=d.paymentStartDate;editingId=d.id;});
+    setState((){_clearValidation();frequency=d.paymentFrequency;first=d.paymentStartDate;editingId=d.id;});
   }
 
   void saveDebt(){
-    if(name.text.trim().isEmpty){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter a debt name.')));
-      return;
-    }
+    final nextNameError=name.text.trim().isEmpty?'Enter a debt name.':null;
     final totalResult=parseFinancialAmount(total.text,allowZero:false);
-    if(!totalResult.isValid){
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
-        financialInputErrorText(totalResult.error,fieldName:'Total owed'),
-      )));
-      return;
-    }
+    final nextTotalError=totalResult.isValid
+        ?null
+        :financialInputErrorText(totalResult.error,fieldName:'Total owed');
     final paymentResult=parseFinancialAmount(payment.text,allowZero:false);
-    if(!paymentResult.isValid){
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
-        financialInputErrorText(paymentResult.error,fieldName:'Default payment'),
-      )));
-      return;
-    }
+    final nextPaymentError=paymentResult.isValid
+        ?null
+        :financialInputErrorText(paymentResult.error,fieldName:'Default payment');
+
+    setState((){
+      nameError=nextNameError;
+      totalError=nextTotalError;
+      paymentError=nextPaymentError;
+    });
+    if(nextNameError!=null){nameFocus.requestFocus();return;}
+    if(nextTotalError!=null){totalFocus.requestFocus();return;}
+    if(nextPaymentError!=null){paymentFocus.requestFocus();return;}
+
     final t=totalResult.minorUnits!,p=paymentResult.minorUnits!;
     if(editingId==null){
       widget.store.insertDebt(name.text.trim(),t,p,paymentFrequency:frequency,paymentStartDate:first);
@@ -90,7 +118,8 @@ class _DebtsTabState extends State<_DebtsTab>{
         balanceAnchors:old.balanceAnchors,
       ));
     }
-    widget.onChanged(); reset();
+    widget.onChanged();
+    reset();
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved')));
   }
 
@@ -778,23 +807,55 @@ class _DebtsTabState extends State<_DebtsTab>{
     return ListView(padding:const EdgeInsets.all(12),children:[
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(editingId==null?'Add a debt':'Edit debt',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+        if(_validationSummary!=null)...[
+          const SizedBox(height:8),
+          Semantics(
+            container:true,
+            liveRegion:true,
+            label:_validationSummary,
+            child:Text(
+              _validationSummary!,
+              style:TextStyle(
+                color:Theme.of(context).colorScheme.error,
+                fontWeight:FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height:8),
-        TextField(controller:name,decoration:const InputDecoration(labelText:'Debt name')),
+        TextField(
+          controller:name,
+          focusNode:nameFocus,
+          decoration:InputDecoration(labelText:'Debt name',errorText:nameError),
+          onChanged:(_)=>setState(()=>nameError=null),
+        ),
         const SizedBox(height:8),
         TextField(
           controller:total,
+          focusNode:totalFocus,
           readOnly:openingBalanceLocked,
           keyboardType:const TextInputType.numberWithOptions(decimal:true),
           decoration:InputDecoration(
             labelText:'Opening balance $_currencySymbol',
+            errorText:totalError,
             helperText:openingBalanceLocked
                 ?'Opening balance is fixed once payment or balance history exists. '
                  'Use “Update current balance” for a lender statement balance.'
                 :'The amount owed when this debt starts in Money Calendar.',
           ),
+          onChanged:(_)=>setState(()=>totalError=null),
         ),
         const SizedBox(height:8),
-        TextField(controller:payment,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:'Default payment $_currencySymbol')),
+        TextField(
+          controller:payment,
+          focusNode:paymentFocus,
+          keyboardType:const TextInputType.numberWithOptions(decimal:true),
+          decoration:InputDecoration(
+            labelText:'Default payment $_currencySymbol',
+            errorText:paymentError,
+          ),
+          onChanged:(_)=>setState(()=>paymentError=null),
+        ),
         const SizedBox(height:8),
         DropdownButtonFormField<String>(value:frequency,decoration:const InputDecoration(labelText:'Default payment frequency'),items:const[
           DropdownMenuItem(value:'weekly',child:Text('Weekly')),

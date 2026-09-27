@@ -93,6 +93,11 @@ Next three-item device/layout stress batch uploads S12-05, S15-04 and S15-10:
 counter. It adds all-preset large-text/wide source coverage, repeated lifecycle/
 zoom/layout stress and an explicit Android API/form-factor acceptance matrix. Device execution remains deferred.
 
+Next three-item form/accessibility batch uploads S09-20, S11-04 and S12-09:
+**76 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Recurring/Debt forms now use inline focused validation with semantic live
+regions, and widget coverage includes a persisted Recurring create/delete/Undo flow. Checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -541,7 +546,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/fea
   **S09-19 — Partial (implementation uploaded; checks pending):** Non-structural Appearance controls now apply immediately through the shared root settings refresh instead of saving with misleading next-launch wording. Preset changes keep the explicit preview plus Save & apply flow. A widget regression proves appearance-only root rebuilds retain the loaded financial snapshot. A single staged Apply transaction for every optional override remains deferred.
 - [ ] **P1 — Add full widget/integration coverage for Recurring, Balance, Debts and Settings workflows.** Current page tests are mainly smoke-level presence checks. Add form validation, create/edit/cancel/delete/Undo, history preservation, connected-account restrictions, balance-check replacement, multiple same-day debt payments, debt corrections, PIN re-auth/failure paths, currency/region safeguards, large text, Back/dirty-state and all 16 layout families.
 
-  **S09-20 — Partial:** Page smoke and selected policy tests exist; full edit/cancel/Undo/security/Back/layout integration coverage is absent.
+  **S09-20 — Partial (implementation uploaded; checks pending):** Widget workflow coverage now includes Recurring inline validation plus create/delete/Undo with real persistence, Debt inline validation/focus, the existing navigation/draft preservation matrix, rapid debt actions, large-text/all-layout coverage and selected Settings workflows. Edit/cancel/history/connected-account/PIN/Back and Android integration coverage still remain.
 - [ ] **P2 — Make Recurring Duplicate predictable.** Duplicate currently changes the start date to today and resets the working-day rule to the direction default while copying other fields. Define which fields are intentionally copied/reset, show them before save, and avoid silently changing schedule semantics.
 
   **S09-21 — Partial (implementation uploaded; checks pending):** Duplicate now preserves the original recurring payment’s start date and working-day rule instead of silently resetting them to today/direction defaults. Keep open until deferred recurring-form/widget checks pass.
@@ -596,7 +601,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-03 — Partial (implementation uploaded; checks pending):** Destructive debt deletion and financial reset now use explicit error-colour danger actions and clearer irreversible labels while retaining confirmation, debt Undo, and pre-reset Safety Backup protections. Other destructive surfaces and end-to-end restoration verification still need the same consistency checks.
 - [ ] **P1 — Replace silent form rejection with visible inline validation.** PIN mismatch/length, Recovery passphrase mismatch/length, empty account names, invalid custom-backup frequency and similar cases currently leave Save doing nothing. Show field-level errors, focus the failing field and announce errors accessibly.
 
-  **S11-04 — Partial (implementation uploaded; checks pending):** The balance-account editor, custom automatic-backup frequency, Recovery Backup passphrase, and PIN setup/change dialogs now show inline validation, clear errors as the user types and refocus invalid fields instead of silently ignoring actions. Other forms still need the same pattern.
+  **S11-04 — Partial (implementation uploaded; checks pending):** Balance-account, custom backup frequency, Recovery passphrase and PIN dialogs now share the inline/focus pattern with Recurring and Debt add/edit forms. Recurring validates name, exact amount, effective/first date and custom interval; Debt validates name, opening balance and default payment, clears errors on edit and focuses the first invalid control. Other secondary dialogs still need the same treatment.
 - [ ] **P1 — Give custom navigation/control surfaces full selected/focus semantics.** The custom top navigation and layout-picker cards use `InkWell` rather than semantic navigation widgets. Expose role, selected state, label, keyboard focus and activation consistently.
 
   **S11-05 — Partial (implementation uploaded; checks pending):** Custom production top navigation plus layout-picker selection cards and preview top tabs now expose explicit button/tab labels and selected state. Picker preview actions are separate focusable controls instead of being nested inside the selectable card surface. Other custom-control semantic coverage remains.
@@ -643,7 +648,7 @@ Evidence reviewed: [lib/app/accessibility_preferences.dart](../local_app/lib/app
   **S12-08 — Partial (implementation uploaded; checks pending):** Custom top navigation and layout-picker selection surfaces now explicitly support keyboard/switch focus with visible focus feedback. The 16-preset picker uses `OrderedTraversalPolicy` plus stable numeric ordering for each select/preview action, while native bars/rails retain Flutter focus behavior. Rail/drawer hardware-keyboard and real switch-access verification remain deferred.
 - [ ] **P2 — Announce important dynamic changes accessibly.** Save failures, backup completion, sync/update status, validation errors and financial recalculation results should be surfaced through semantic/live-region-friendly UI rather than transient visual-only snackbars where critical.
 
-  **S12-09 — Partial:** Snackbars expose some feedback; critical live-region/validation/recalculation announcements are not comprehensively implemented.
+  **S12-09 — Partial (implementation uploaded; checks pending):** Recurring and Debt validation now surface a visible semantic live-region summary in addition to field-level errors and focus movement, so failed saves are not transient visual-only snackbars. The existing unexpected-error banner is also a live region. Backup completion, sync/update status and financial recalculation announcements still need broader coverage.
 
 ### Section 13 — Performance
 

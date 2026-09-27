@@ -313,7 +313,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
-        home: _PreDatabaseRecoveryPanel(
+        home: PreDatabaseRecoveryPanel(
           phase:failurePhase,
           failureType:failureType,
           failureMessage:error!,
@@ -598,14 +598,14 @@ class _RecoveryBackupPreview {
   });
 }
 
-class _PreDatabaseRecoveryPanel extends StatefulWidget {
+class PreDatabaseRecoveryPanel extends StatefulWidget {
   final String phase;
   final String? failureType;
   final String failureMessage;
   final VoidCallback onCancel;
   final Future<void> Function() onRecovered;
 
-  const _PreDatabaseRecoveryPanel({
+  const PreDatabaseRecoveryPanel({
     required this.phase,
     required this.failureType,
     required this.failureMessage,
@@ -614,12 +614,12 @@ class _PreDatabaseRecoveryPanel extends StatefulWidget {
   });
 
   @override
-  State<_PreDatabaseRecoveryPanel> createState() =>
+  State<PreDatabaseRecoveryPanel> createState() =>
       _PreDatabaseRecoveryPanelState();
 }
 
 class _PreDatabaseRecoveryPanelState
-    extends State<_PreDatabaseRecoveryPanel> {
+    extends State<PreDatabaseRecoveryPanel> {
   final passphrase=TextEditingController();
   String? backupPath;
   String? message;

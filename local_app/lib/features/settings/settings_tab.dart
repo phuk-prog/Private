@@ -11,6 +11,7 @@ class _SettingsTab extends StatefulWidget {
 class _SettingsTabState extends State<_SettingsTab>{
   bool _settingsSectionOpen=false;
   bool _recoveryBackupBusy=false;
+  bool _restoreBusy=false;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
@@ -376,7 +377,10 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> restore({bool asSync=false}) async {
-    final path=await BackupService.chooseRestoreFile();
+    if(_restoreBusy)return;
+    _restoreBusy=true;
+    try{
+      final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
     if(!await _guardSensitiveContinuation(context))return;
     BackupPreview preview;
@@ -476,9 +480,18 @@ class _SettingsTabState extends State<_SettingsTab>{
       }
       return;
     }
-    if(asSync)widget.store.setLastSync(DateTime.now(),'Imported transfer file');
-    widget.onChanged();widget.onAppSettingsChanged();
-    if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Recovery Backup restored.')));}
+      if(asSync)widget.store.setLastSync(DateTime.now(),'Imported transfer file');
+      widget.onChanged();
+      widget.onAppSettingsChanged();
+      if(mounted){
+        setState((){});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text('Recovery Backup restored.')),
+        );
+      }
+    }finally{
+      _restoreBusy=false;
+    }
   }
 
   Future<void> resetData() async {

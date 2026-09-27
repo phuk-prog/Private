@@ -68,6 +68,63 @@ class MoneyLayoutSpec {
   });
 }
 
+class MoneyLayoutTokens {
+  final double pagePadding;
+  final double sectionGap;
+  final double titleSize;
+  final double bodySize;
+  final double iconSize;
+  final double borderWidth;
+  final double controlHorizontalPadding;
+
+  const MoneyLayoutTokens({
+    required this.pagePadding,
+    required this.sectionGap,
+    required this.titleSize,
+    required this.bodySize,
+    required this.iconSize,
+    required this.borderWidth,
+    required this.controlHorizontalPadding,
+  });
+}
+
+extension MoneyLayoutDesignTokens on MoneyLayoutSpec {
+  MoneyLayoutTokens get tokens => switch(calendarStructure) {
+    MoneyCalendarStructure.ledger => const MoneyLayoutTokens(
+        pagePadding:10,sectionGap:6,titleSize:19,bodySize:13,
+        iconSize:20,borderWidth:1.2,controlHorizontalPadding:12,
+      ),
+    MoneyCalendarStructure.minimal => const MoneyLayoutTokens(
+        pagePadding:12,sectionGap:8,titleSize:20,bodySize:13.5,
+        iconSize:20,borderWidth:1,controlHorizontalPadding:14,
+      ),
+    MoneyCalendarStructure.dashboard ||
+    MoneyCalendarStructure.bento ||
+    MoneyCalendarStructure.insights => const MoneyLayoutTokens(
+        pagePadding:16,sectionGap:12,titleSize:22,bodySize:14,
+        iconSize:22,borderWidth:1,controlHorizontalPadding:18,
+      ),
+    MoneyCalendarStructure.wide => const MoneyLayoutTokens(
+        pagePadding:18,sectionGap:12,titleSize:22,bodySize:14,
+        iconSize:22,borderWidth:1,controlHorizontalPadding:18,
+      ),
+    MoneyCalendarStructure.planner ||
+    MoneyCalendarStructure.summaryFirst => const MoneyLayoutTokens(
+        pagePadding:14,sectionGap:10,titleSize:21,bodySize:13.5,
+        iconSize:21,borderWidth:1,controlHorizontalPadding:16,
+      ),
+    MoneyCalendarStructure.glass => const MoneyLayoutTokens(
+        pagePadding:14,sectionGap:10,titleSize:21,bodySize:13.5,
+        iconSize:21,borderWidth:0.9,controlHorizontalPadding:16,
+      ),
+    MoneyCalendarStructure.calendarFirst ||
+    MoneyCalendarStructure.classic => const MoneyLayoutTokens(
+        pagePadding:12,sectionGap:8,titleSize:20,bodySize:13.5,
+        iconSize:20,borderWidth:1,controlHorizontalPadding:14,
+      ),
+  };
+}
+
 const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id:0,name:'Ocean Tide',
@@ -519,6 +576,22 @@ ThemeData moneyLayoutTheme({
   final onSecondary=moneyReadableForeground(secondary);
   final onPositive=moneyReadableForeground(positive);
   final onNegative=moneyReadableForeground(negative);
+  final tokens=layout.tokens;
+  final baseTextTheme=ThemeData(
+    brightness:brightness,
+    useMaterial3:true,
+  ).textTheme;
+  final presetTextTheme=baseTextTheme.copyWith(
+    bodyMedium:baseTextTheme.bodyMedium?.copyWith(fontSize:tokens.bodySize),
+    titleMedium:baseTextTheme.titleMedium?.copyWith(
+      fontSize:tokens.titleSize-2,
+      fontWeight:FontWeight.w800,
+    ),
+    titleLarge:baseTextTheme.titleLarge?.copyWith(
+      fontSize:tokens.titleSize,
+      fontWeight:FontWeight.w900,
+    ),
+  );
 
   final scheme=seeded.copyWith(
     primary:primary,
@@ -557,6 +630,8 @@ ThemeData moneyLayoutTheme({
     pageTransitionsTheme:transitionTheme,
     materialTapTargetSize:MaterialTapTargetSize.padded,
     visualDensity:compact?VisualDensity.compact:VisualDensity.comfortable,
+    textTheme:presetTextTheme,
+    iconTheme:IconThemeData(size:tokens.iconSize,color:onSurface),
     scaffoldBackgroundColor:canvas,
     canvasColor:canvas,
     dividerColor:border,
@@ -565,15 +640,18 @@ ThemeData moneyLayoutTheme({
       foregroundColor:onSurface,
       elevation:layout.cardElevation,
       scrolledUnderElevation:0,
-      titleTextStyle:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:onSurface),
+      titleTextStyle:TextStyle(fontSize:tokens.titleSize,fontWeight:FontWeight.w900,color:onSurface),
     ),
     cardTheme:CardThemeData(
       color:surface,
       elevation:layout.cardElevation,
-      margin:const EdgeInsets.symmetric(vertical:5),
+      margin:EdgeInsets.symmetric(vertical:tokens.sectionGap/2),
       shape:RoundedRectangleBorder(
         borderRadius:BorderRadius.circular(layout.radius),
-        side:BorderSide(color:border,width:highContrast?1.5:1),
+        side:BorderSide(
+          color:border,
+          width:highContrast?tokens.borderWidth+0.5:tokens.borderWidth,
+        ),
       ),
     ),
     navigationBarTheme:NavigationBarThemeData(
@@ -616,14 +694,14 @@ ThemeData moneyLayoutTheme({
       backgroundColor:primary,
       foregroundColor:onPrimary,
       minimumSize:Size(0,layout.buttonHeight),
-      padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
+      padding:EdgeInsets.symmetric(horizontal:tokens.controlHorizontalPadding),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     )),
     outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(
       foregroundColor:primary,
       side:BorderSide(color:primary,width:1.2),
       minimumSize:Size(0,layout.buttonHeight),
-      padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
+      padding:EdgeInsets.symmetric(horizontal:tokens.controlHorizontalPadding),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     )),
     textButtonTheme:TextButtonThemeData(style:TextButton.styleFrom(
@@ -712,7 +790,11 @@ ThemeData moneyLayoutTheme({
       side:BorderSide(color:border),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     ),
-    listTileTheme:ListTileThemeData(iconColor:primary,textColor:onSurface),
+    listTileTheme:ListTileThemeData(
+      iconColor:primary,
+      textColor:onSurface,
+      contentPadding:EdgeInsets.symmetric(horizontal:tokens.pagePadding),
+    ),
     dialogTheme:DialogThemeData(
       backgroundColor:surface,
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.radius+2)),

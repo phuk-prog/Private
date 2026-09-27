@@ -11,12 +11,30 @@ class _SettingsTab extends StatefulWidget {
 class _SettingsTabState extends State<_SettingsTab>{
   bool _settingsSectionOpen=false;
   bool _appearanceDefaultsBusy=false;
-  bool _recoveryBackupBusy=false;
-  bool _restoreBusy=false;
+  final AsyncActionGuard _asyncActions=AsyncActionGuard();
+  static const _recoveryBackupAction='recovery-backup';
+  static const _restoreAction='restore-backup';
+  static const _safetyBackupAction='safety-backup';
+  static const _updateInstallAction='update-install';
   bool _resetBusy=false;
-  bool _updateInstallBusy=false;
-  bool _safetyBackupBusy=false;
   bool _pinChangeBusy=false;
+  @override
+  void initState(){
+    super.initState();
+    _asyncActions.addListener(_asyncActionChanged);
+  }
+
+  void _asyncActionChanged(){
+    if(mounted)setState((){});
+  }
+
+  @override
+  void dispose(){
+    _asyncActions.removeListener(_asyncActionChanged);
+    _asyncActions.dispose();
+    super.dispose();
+  }
+
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
@@ -394,9 +412,7 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> restore({bool asSync=false}) async {
-    if(_restoreBusy)return;
-    _restoreBusy=true;
-    try{
+    await _asyncActions.run<void>(_restoreAction,()async{
       final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
     if(!await _guardSensitiveContinuation(context))return;
@@ -506,9 +522,7 @@ class _SettingsTabState extends State<_SettingsTab>{
           const SnackBar(content:Text('Recovery Backup restored.')),
         );
       }
-    }finally{
-      _restoreBusy=false;
-    }
+    });
   }
 
   Future<void> resetData() async {
@@ -1161,9 +1175,7 @@ Future<int?> _customAutomaticBackupDays() async {
   }
 
   Future<void> _createRecoveryBackup() async {
-    if(_recoveryBackupBusy)return;
-    _recoveryBackupBusy=true;
-    try{
+    await _asyncActions.run<void>(_recoveryBackupAction,()async{
       final passphrase=await _transferPassphrase(confirm:true);
       if(passphrase==null)return;
       if(!await _guardSensitiveContinuation(context))return;
@@ -1181,9 +1193,7 @@ Future<int?> _customAutomaticBackupDays() async {
           ),
         );
       }
-    }finally{
-      _recoveryBackupBusy=false;
-    }
+    });
   }
 
   Future<void> _showBackupSettings() async {
@@ -1259,30 +1269,31 @@ Future<int?> _customAutomaticBackupDays() async {
       SizedBox(
         width:double.infinity,
         child:OutlinedButton.icon(
-          onPressed:()async{
-            if(_safetyBackupBusy)return;
-            _safetyBackupBusy=true;
-            try{
-              await BackupService.createSafetyBackup(
-                widget.store,
-                reason:'manual-safety',
-              );
-              if(mounted){
-                setState((){});
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content:Text(
-                      'Safety Backup created inside this installation.',
-                    ),
-                  ),
-                );
-              }
-            }finally{
-              _safetyBackupBusy=false;
-            }
-          },
+          onPressed:_asyncActions.isRunning(_safetyBackupAction)
+              ?null
+              :()async{
+                  await _asyncActions.run<void>(_safetyBackupAction,()async{
+                    await BackupService.createSafetyBackup(
+                      widget.store,
+                      reason:'manual-safety',
+                    );
+                    if(mounted){
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content:Text(
+                            'Safety Backup created inside this installation.',
+                          ),
+                        ),
+                      );
+                    }
+                  });
+                },
           icon:const Icon(Icons.shield_outlined),
-          label:const Text('Create Safety Backup now'),
+          label:Text(
+            _asyncActions.isRunning(_safetyBackupAction)
+                ?'Creating Safety Backup…'
+                :'Create Safety Backup now',
+          ),
         ),
       ),
       const Divider(height:26),
@@ -1298,17 +1309,32 @@ Future<int?> _customAutomaticBackupDays() async {
       SizedBox(
         width:double.infinity,
         child:FilledButton.icon(
-          onPressed:_createRecoveryBackup,
+          onPressed:_asyncActions.isRunning(_recoveryBackupAction)
+              ?null
+              :_createRecoveryBackup,
           icon:const Icon(Icons.save_alt),
-          label:const Text('Create Recovery Backup'),
+          label:Text(
+            _asyncActions.isRunning(_recoveryBackupAction)
+                ?'Creating Recovery Backup…'
+                :'Create Recovery Backup',
+          ),
         ),
       ),
       ListTile(
         leading:const Icon(Icons.restore_page_outlined),
         title:const Text('Restore Recovery Backup'),
-        subtitle:const Text('Inspect the encrypted backup before replacing current financial data.'),
-        trailing:const Icon(Icons.chevron_right),
-        onTap:restore,
+        subtitle:Text(
+          _asyncActions.isRunning(_restoreAction)
+              ?'Restore in progress…'
+              :'Inspect the encrypted backup before replacing current financial data.',
+        ),
+        trailing:_asyncActions.isRunning(_restoreAction)
+            ?const SizedBox.square(
+                dimension:24,
+                child:CircularProgressIndicator(strokeWidth:2),
+              )
+            :const Icon(Icons.chevron_right),
+        onTap:_asyncActions.isRunning(_restoreAction)?null:restore,
       ),
     ]));
   }
@@ -1341,10 +1367,10 @@ Future<int?> _customAutomaticBackupDays() async {
         leading:const Icon(Icons.install_mobile),
         title:const Text('Install downloaded Android update'),
         subtitle:const Text('Verifies Money Calendar package, signer and version before opening the APK.'),
-        onTap:()async{
-          if(_updateInstallBusy)return;
-          _updateInstallBusy=true;
-          try{
+        onTap:_asyncActions.isRunning(_updateInstallAction)
+          ?null
+          :()async{
+          await _asyncActions.run<void>(_updateInstallAction,()async{
             final file=await FilePicker.pickFile(
               type:FileType.custom,
               allowedExtensions:const ['apk'],
@@ -1422,9 +1448,7 @@ Future<int?> _customAutomaticBackupDays() async {
                 );
               }
             }
-          }finally{
-            _updateInstallBusy=false;
-          }
+          });
         },
       ),
     ]));

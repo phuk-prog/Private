@@ -54,6 +54,83 @@ void main() {
     }
   });
 
+  testWidgets('wide rail collapses to phone navigation without losing destination or draft',
+      (tester) async {
+    final directory=await Directory.systemTemp.createTemp('navigation_resize_');
+    final store=await LocalDatabase.openAtPath('${directory.path}/test.sqlite');
+    store.setOnboardingComplete(true);
+    store.setLayoutStyle(9);
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(1100,1000);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.close();
+      await directory.delete(recursive:true);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:store,initiallyUnlocked:true),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of:find.byType(NavigationRail),
+      matching:find.text('Recurring'),
+    ));
+    await tester.pumpAndSettle();
+
+    final paymentName=find.byWidgetPredicate(
+      (widget)=>widget is TextField&&
+          widget.decoration?.labelText=='Payment name',
+    );
+    await tester.enterText(paymentName,'Resize draft');
+
+    tester.view.physicalSize=const Size(390,844);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationRail),findsNothing);
+    expect(find.byType(NavigationBar),findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      1,
+    );
+    expect(tester.widget<TextField>(paymentName).controller?.text,'Resize draft');
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('drawer Back closes navigation before leaving app content',
+      (tester) async {
+    final directory=await Directory.systemTemp.createTemp('navigation_back_');
+    final store=await LocalDatabase.openAtPath('${directory.path}/test.sqlite');
+    store.setOnboardingComplete(true);
+    store.setLayoutStyle(10);
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(390,844);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.close();
+      await directory.delete(recursive:true);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:store,initiallyUnlocked:true),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationDrawer),findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationDrawer),findsNothing);
+    expect(find.text('Opening balance'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
   for (final scenario in <({int layout, double width, String family})>[
     (layout: 1, width: 390, family: 'bottom'),
     (layout: 3, width: 390, family: 'top'),

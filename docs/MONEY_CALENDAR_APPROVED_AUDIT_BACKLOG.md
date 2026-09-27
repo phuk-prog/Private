@@ -108,6 +108,11 @@ Next three-item Calendar interaction/matrix batch uploads S08-05, S08-07 and S08
 counter. Production pinch/page-scroll ownership is explicit and the synthetic
 Calendar matrix now spans all presets, core balance states, month shapes and zoom ownership. Checks remain deferred.
 
+Next three-item navigation/design/async batch uploads S07-14, S10-09 and S11-02:
+**67 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Navigation resize/Back regressions, structural design tokens and a shared
+keyed async-action guard are now source-implemented. Checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -420,7 +425,7 @@ Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart)
   **S07-13 — Partial:** Lock overlays cover the nested content navigator; root dialogs and pending callbacks remain outside a complete lock-aware policy.
 - [ ] **P1 — Add navigation regression tests for every structural navigation family.** Exercise bottom, floating, top, drawer, side and wide-rail layouts; verify destination selection, state retention, narrow/wide transitions, contextual source jumps, Back behavior and no duplicate destinations. Current tests mainly cover the default bottom NavigationBar and static layout metadata.
 
-  **S07-14 — Partial:** Default navigation/page smoke coverage exists; the full navigation-family/Back matrix is absent.
+  **S07-14 — Partial (implementation uploaded; checks pending):** Navigation-family widget coverage now exercises bottom, floating, top, drawer, side and wide-rail destinations with draft retention, plus a wide-rail→phone transition that preserves selected destination/draft and a drawer Back case that closes navigation before app content. Contextual source-jump history/system Back and Android gesture acceptance remain.
 - [ ] **P1 — Add lock/navigation integration tests.** Open a sensitive dialog/editor, background the app, trigger immediate and timed locks, resume, unlock and confirm that the modal cannot bypass authentication and that the prior navigation/editor context is safely preserved or deliberately cancelled according to policy.
 
   **S07-15 — Partial:** Controller lifecycle and privacy-preservation tests exist; sensitive-modal and timed-lock navigation integration tests are absent.
@@ -594,7 +599,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S10-08 — Open / unverified:** Persistent layout_style still addresses the ordered preset list by integer/index.
 - [ ] **P2 — Add preset design tokens for typography, spacing, icon treatment, surface depth and component geometry.** Reduce per-screen hard-coded dimensions and make each preset internally coherent rather than applying only colours/radii around otherwise shared widgets.
 
-  **S10-09 — Partial:** Palette/radius/button geometry tokens exist; the full typography/spacing/icon/surface/component system remains.
+  **S10-09 — Partial (implementation uploaded; checks pending):** Added shared structural preset tokens for page spacing, section gaps, title/body typography, icon sizing, border depth and control padding, and wired them into ThemeData/card/app-bar/list-tile/button styling. Token catalogue tests require multiple structural signatures across the 16 presets. More screen-specific composition tokens and deferred visual review remain.
 
 ### Section 11 — Buttons, controls, forms & interaction consistency
 
@@ -605,7 +610,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-01 — Partial (implementation uploaded; checks pending):** All layout themes force `MaterialTapTargetSize.padded`; layout-picker selection surfaces and preview top-navigation InkWells now also enforce at least 48×48 logical-pixel interactive bounds. Widget regressions apply Android tap-target guidance to those custom surfaces. Other custom controls and deferred full-device verification remain.
 - [ ] **P1 — Create one reusable async-action guard.** Backup, restore, update install, security changes, imports and other async controls must disable/relabel while running so rapid taps cannot start duplicate operations or overlapping dialogs.
 
-  **S11-02 — Partial:** Several workflows have local busy flags; there is no shared async-action guard covering all sensitive actions.
+  **S11-02 — Partial (implementation uploaded; checks pending):** Added one reusable keyed `AsyncActionGuard` with duplicate suppression and observable busy state. Excel import, Safety Backup, Recovery Backup, restore and downloaded-update install now use it; backup/restore controls disable or relabel while running. PIN/security and a few specialised local actions still retain dedicated guards, so full consolidation remains.
 - [ ] **P1 — Standardise destructive actions.** Delete/reset/disconnect/disable-security controls should use consistent danger styling, plain-language consequence text, appropriate confirmation, and verified Undo/rollback semantics where the data model can support it.
 
   **S11-03 — Partial (implementation uploaded; checks pending):** Destructive debt deletion and financial reset now use explicit error-colour danger actions and clearer irreversible labels while retaining confirmation, debt Undo, and pre-reset Safety Backup protections. Other destructive surfaces and end-to-end restoration verification still need the same consistency checks.

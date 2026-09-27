@@ -33,6 +33,37 @@ void main() {
     expect(moneyLayouts.map((x)=>x.buttonHeight).toSet().length, greaterThanOrEqualTo(7));
   });
 
+  test('preset structural tokens drive typography spacing icons and borders', () {
+    final tokenSignatures=<String>{};
+    for(final layout in moneyLayouts){
+      final tokens=layout.tokens;
+      expect(tokens.pagePadding,greaterThanOrEqualTo(10));
+      expect(tokens.sectionGap,greaterThanOrEqualTo(6));
+      expect(tokens.titleSize,greaterThanOrEqualTo(19));
+      expect(tokens.bodySize,greaterThanOrEqualTo(13));
+      expect(tokens.iconSize,greaterThanOrEqualTo(20));
+      expect(tokens.borderWidth,greaterThan(0));
+      tokenSignatures.add(
+        '${tokens.pagePadding}/${tokens.sectionGap}/${tokens.titleSize}/'
+        '${tokens.iconSize}/${tokens.borderWidth}',
+      );
+
+      final theme=moneyLayoutTheme(
+        layout:layout,
+        brightness:layout.dark?Brightness.dark:Brightness.light,
+        accent:layout.primary,
+        compact:false,
+        highContrast:false,
+        brightnessLevel:1,
+        reduceAnimation:false,
+      );
+      expect(theme.appBarTheme.titleTextStyle?.fontSize,tokens.titleSize);
+      expect(theme.iconTheme.size,tokens.iconSize);
+      expect(theme.textTheme.bodyMedium?.fontSize,tokens.bodySize);
+    }
+    expect(tokenSignatures.length,greaterThanOrEqualTo(6));
+  });
+
   test('all themes preserve padded Material tap targets', () {
     for(final layout in moneyLayouts){
       for(final compact in [false,true]){

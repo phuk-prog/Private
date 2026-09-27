@@ -24,7 +24,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   AppDestination destination = AppDestination.calendar;
   late MonthProjection projection;
-  bool busy = false;
+  final AsyncActionGuard _asyncActions=AsyncActionGuard();
+  static const _importAction='excel-import';
+  bool get busy=>_asyncActions.isRunning(_importAction);
   bool _startupReported = false;
   final Set<AppDestination> _loadedTabs = {AppDestination.calendar};
 
@@ -34,7 +36,19 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     final now = DateTime.now();
     selectedMonth = DateTime(now.year, now.month, 1);
     projection = _projectCurrentMonth();
+    _asyncActions.addListener(_asyncActionChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterUsableFrame());
+  }
+
+  void _asyncActionChanged(){
+    if(mounted)setState((){});
+  }
+
+  @override
+  void dispose(){
+    _asyncActions.removeListener(_asyncActionChanged);
+    _asyncActions.dispose();
+    super.dispose();
   }
 
   MonthProjection _projectCurrentMonth() {
@@ -153,6 +167,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   }
 
   Future<void> _importExcel() async {
+    await _asyncActions.run<void>(_importAction,()async{
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['xlsx'],
@@ -173,7 +188,6 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       return;
     }
 
-    setState(() => busy = true);
     String? safetyPath;
     try {
       final bytes = await file.readAsBytes();
@@ -263,9 +277,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           SnackBar(content:Text(message)),
         );
       }
-    } finally {
-      if (mounted) setState(() => busy = false);
     }
+    });
   }
 
   @override

@@ -370,7 +370,7 @@ class _DebtsTabState extends State<_DebtsTab>{
     final p=projection??projectDebt(d,now);
     final recorded=recordedDebtPayments(d,now).reversed.toList();
     final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
-    final repaid=(d.originalBalanceCents-p.outstandingCents).clamp(0,d.originalBalanceCents).toInt();
+    final balanceReduction=(d.originalBalanceCents-p.outstandingCents).clamp(0,d.originalBalanceCents).toInt();
     final latestAnchor=latestDebtBalanceAnchor(d,now);
     return Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
@@ -385,10 +385,10 @@ class _DebtsTabState extends State<_DebtsTab>{
       Padding(
         padding:EdgeInsets.symmetric(vertical:6),
         child:LinearProgressIndicator(
-          value:d.originalBalanceCents<=0?0.0:(repaid/d.originalBalanceCents).clamp(0.0,1.0).toDouble(),
+          value:d.originalBalanceCents<=0?0.0:(balanceReduction/d.originalBalanceCents).clamp(0.0,1.0).toDouble(),
         ),
       ),
-      Row(children:[_moneyValue(context,repaid),Text(' recorded reduction from ${_money(d.originalBalanceCents)}')]),
+      Row(children:[_moneyValue(context,balanceReduction),Text(' balance reduction from opening ${_money(d.originalBalanceCents)}')]),
       SizedBox(height:4),
       Row(children:[Text('Base regular payment: '),_moneyValue(context,d.defaultPaymentCents),Text(' • ${_debtFrequencyText(d.paymentFrequency)}')]),
       Text('Future planned payments: ${p.futurePayments.length}'),

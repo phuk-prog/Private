@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/secure_auth.dart';
 import 'package:money_calendar/security.dart';
+import 'package:money_calendar/sync/sync_pairing.dart';
 
 void main(){
   late Directory dir;
@@ -209,5 +210,31 @@ void main(){
     expect(invalid.actorId,generated);
     expect(invalid.shouldPersist,true);
   });
+
+  test('sync identity is stable in secure storage and fingerprint matches public key', ()async{
+    final first=await SecureAuth.syncIdentity();
+    final second=await SecureAuth.syncIdentity();
+
+    expect(first.seed,second.seed);
+    expect(first.publicKeyBytes,second.publicKeyBytes);
+    expect(first.fingerprint,second.fingerprint);
+    expect(
+      first.fingerprint,
+      syncIdentityFingerprint(first.publicKeyBytes),
+    );
+  });
+
+  test('rotating sync identity changes key material and fingerprint', ()async{
+    final before=await SecureAuth.syncIdentity();
+    final after=await SecureAuth.rotateSyncIdentity();
+    final persisted=await SecureAuth.syncIdentity();
+
+    expect(after.seed,isNot(before.seed));
+    expect(after.publicKeyBytes,isNot(before.publicKeyBytes));
+    expect(after.fingerprint,isNot(before.fingerprint));
+    expect(persisted.seed,after.seed);
+    expect(persisted.fingerprint,after.fingerprint);
+  });
+
 
 }

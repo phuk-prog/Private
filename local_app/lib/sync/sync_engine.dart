@@ -117,6 +117,16 @@ class SyncEngine {
     );
   }
 
+  void revokeAllPeersForIdentityRotation({DateTime? now}){
+    final timestamp=(now??DateTime.now()).toUtc().toIso8601String();
+    store.db.execute(
+      'UPDATE sync_peers SET trusted=0,revoked_at=?,'
+      "last_error='Local sync identity changed; re-pair this device.' "
+      'WHERE trusted=1',
+      [timestamp],
+    );
+  }
+
   bool _isTrustedPeer(String actorId){
     final rows=store.db.select(
       'SELECT trusted FROM sync_peers WHERE peer_actor_id=?',

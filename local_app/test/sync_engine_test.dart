@@ -559,4 +559,33 @@ void main(){
   });
 
 
+  test('identity rotation revokes all trusted peers until re-pairing', (){
+    final engine=pairedEngine();
+    expect(engine.peers().single.trusted,true);
+
+    engine.revokeAllPeersForIdentityRotation(
+      now:DateTime.utc(2026,9,30),
+    );
+
+    final peer=engine.peers().single;
+    expect(peer.trusted,false);
+    expect(peer.lastError,contains('re-pair'));
+
+    expect(
+      ()=>engine.createBatchForPeer(actorB),
+      throwsA(isA<StateError>()),
+    );
+
+    engine.recordAuthenticatedPeer(
+      actorId:actorB,
+      displayName:'Peer B repaired',
+      identityPublicKey:'synthetic-rotated-key-b',
+      identityFingerprint:'fingerprint-b-rotated',
+      fullResync:true,
+      now:DateTime.utc(2026,10,1),
+    );
+    expect(engine.peers().single.trusted,true);
+  });
+
+
 }

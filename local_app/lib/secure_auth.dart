@@ -6,6 +6,7 @@ import 'package:local_auth/local_auth.dart';
 
 import 'database.dart';
 import 'security.dart';
+import 'sync/sync_pairing.dart';
 
 class SecureVerifierResolution {
   final Map<String,String>? verifier;
@@ -110,6 +111,7 @@ class SecureAuth {
   static const _retryAfterKey='money_calendar_pin_retry_after';
   static const _biometricEnabledKey='money_calendar_biometric_enabled';
   static const _syncActorIdKey='money_calendar_sync_actor_id';
+  static const _syncIdentitySeedKey='money_calendar_sync_identity_seed_v1';
 
   static Future<void> saveVerifier(String hash,String salt,String algorithm) async {
     final bundle=jsonEncode(<String,String>{
@@ -312,6 +314,42 @@ class SecureAuth {
 
   static Future<void> persistRecoveryDatabaseHexKey(String key) =>
       persistDatabaseHexKeyForRecovery(key);
+
+  static List<int> _newSyncIdentitySeed() {
+    final random=Random.secure();
+    return List<int>.generate(32,(_)=>random.nextInt(256));
+  }
+
+  static Future<SyncIdentityKeyPair> syncIdentity() async {
+    final stored=await _storage.read(key:_syncIdentitySeedKey);
+    List<int> seed;
+    if(stored==null||stored.isEmpty){
+      seed=_newSyncIdentitySeed();
+      await _storage.write(
+        key:_syncIdentitySeedKey,
+        value:base64UrlEncode(seed),
+      );
+    }else{
+      try{
+        seed=base64Url.decode(stored);
+      }catch(error){
+        throw StateError('Stored sync identity key is invalid: $error');
+      }
+      if(seed.length!=32){
+        throw StateError('Stored sync identity key has an invalid length.');
+      }
+    }
+    return SyncIdentityKeyPair.fromSeed(seed);
+  }
+
+  static Future<SyncIdentityKeyPair> rotateSyncIdentity() async {
+    final seed=_newSyncIdentitySeed();
+    await _storage.write(
+      key:_syncIdentitySeedKey,
+      value:base64UrlEncode(seed),
+    );
+    return SyncIdentityKeyPair.fromSeed(seed);
+  }
 
   static Future<String> syncActorId() async {
     final existing=await _storage.read(key:_syncActorIdKey);

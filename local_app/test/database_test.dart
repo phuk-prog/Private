@@ -21,6 +21,71 @@ void main() {
     if(dir.existsSync())dir.deleteSync(recursive:true);
   });
 
+  for (final existingAnchor in [false,true]) {
+    test('linked debt correction rolls back all writes (existing=$existingAnchor)', () {
+      final debtId=store.insertDebt('Card',50000,5000,
+          paymentStartDate:DateTime(2026,10,1));
+      final accountId=store.insertBalanceAccount(FinanceAccount(
+        name:'Card',accountType:'credit_card',
+        accountKind:'liability',linkedDebtId:debtId,
+      ));
+      final date=DateTime(2026,9,26);
+      store.saveBalanceCheck(date,[BalanceAccountEntry(
+        accountId:accountId,date:date,accountType:'credit_card',
+        accountName:'Card',accountKind:'liability',amountCents:-40000,
+      )]);
+      if(!existingAnchor)store.deleteDebtBalanceAnchor(debtId,date);
+      const tables=[
+        'debt_balance_anchors','balance_account_entries',
+        'sync_metadata','sync_entity_versions','sync_change_journal',
+        'sync_write_context',
+      ];
+      Map<String,String> snapshot()=>{
+        for(final table in tables)
+          table:jsonEncode(store.db.select('SELECT * FROM $table ORDER BY rowid')
+              .map((row)=>Map<String,Object?>.from(row)).toList()),
+      };
+      final before=snapshot();
+      store.db.execute('''CREATE TEMP TRIGGER fail_linked_correction
+        BEFORE UPDATE ON balance_account_entries
+        BEGIN SELECT RAISE(ABORT,'injected linked write failure'); END''');
+
+      expect(
+        ()=>store.upsertDebtBalanceAnchor(debtId,date,30000,note:'Correction'),
+        throwsA(isA<SqliteException>()),
+      );
+      expect(snapshot(),before);
+
+      store.db.execute('DROP TRIGGER fail_linked_correction');
+      final lastChange=store.db.select(
+        'SELECT COALESCE(MAX(id),0) AS id FROM sync_change_journal',
+      ).single['id'];
+      final identityBefore=store.db.select(
+        "SELECT local_key,uid FROM sync_metadata "
+        "WHERE entity_type='debt_balance_anchor' AND deleted=0",
+      ).map((row)=>Map<String,Object?>.from(row)).toList();
+      store.upsertDebtBalanceAnchor(debtId,date,30000,note:'Correction');
+      expect(store.db.select('SELECT balance_cents FROM debt_balance_anchors')
+          .single['balance_cents'],30000);
+      expect(store.db.select('SELECT amount_cents FROM balance_account_entries')
+          .single['amount_cents'],-30000);
+      expect(store.db.select('SELECT * FROM sync_write_context'),isEmpty);
+      final changes=store.db.select(
+        'SELECT group_uid,entity_type FROM sync_change_journal WHERE id>?',
+        [lastChange],
+      );
+      expect(changes.map((row)=>row['entity_type']).toSet(),
+          {'debt_balance_anchor','balance_entry'});
+      expect(changes.map((row)=>row['group_uid']).toSet().length,1);
+      if(existingAnchor){
+        expect(store.db.select(
+          "SELECT local_key,uid FROM sync_metadata "
+          "WHERE entity_type='debt_balance_anchor' AND deleted=0",
+        ).map((row)=>Map<String,Object?>.from(row)).toList(),identityBefore);
+      }
+    });
+  }
+
   test('fresh database has settings defaults', () {
     expect(store.currencyCode,'GBP');
     expect(store.currencySymbol,'£');

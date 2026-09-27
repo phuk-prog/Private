@@ -74,6 +74,46 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('privacy overlay covers root dialogs and preserves them on resume', (tester) async {
+    final dir=Directory.systemTemp.createTempSync('money_calendar_dialog_lock_');
+    final db=(await tester.runAsync<LocalDatabase>(()=>LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}money_calendar.sqlite',
+    )))!;
+    db.setOnboardingComplete(true);
+    db.setScreenPrivacyEnabled(true);
+    addTearDown(() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(const SizedBox.shrink());
+      db.close();
+      if(dir.existsSync())dir.deleteSync(recursive:true);
+    });
+    await tester.pumpWidget(MoneyCalendarApp(store:db,initiallyUnlocked:true));
+    await tester.pumpAndSettle();
+    var taps=0;
+    showDialog<void>(
+      context:tester.element(find.text('Opening balance')),
+      builder:(_)=>AlertDialog(
+        title:const Text('Private financial dialog'),
+        actions:[TextButton(onPressed:()=>taps++,child:const Text('Private action'))],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Private action').hitTestable(),findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.byKey(const Key('app-lock-overlay')),findsOneWidget);
+    expect(find.text('Private action').hitTestable(),findsNothing);
+    expect(taps,0);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Private action').hitTestable(),findsOneWidget);
+    await tester.tap(find.text('Private action'));
+    expect(taps,1);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('privacy hiding preserves mounted primary navigation state', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390,844));
     final dir=Directory.systemTemp.createTempSync('money_calendar_privacy_state_');

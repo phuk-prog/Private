@@ -1988,11 +1988,16 @@ class _ForecastBalanceChart extends StatelessWidget {
       ));
     }
     final lowest=projection.lowestBalanceCents;
+    final resetCount=projection.days.fold<int>(
+      0,
+      (sum,day)=>sum+day.events.where((event)=>event.kind=='balance_anchor').length,
+    );
     final summary=
         'Balance forecast from ${_dateText(projection.start)} to '
         '${_dateText(projection.end)}. Low balance threshold '
         '${_money(projection.thresholdCents)}. '
-        '${lowest==null?'No projected balance is available.':'Lowest projected balance ${_money(lowest)}.'}';
+        '${lowest==null?'No projected balance is available.':'Lowest projected balance ${_money(lowest)}.'} '
+        '${resetCount==0?'No balance resets in this range.':'$resetCount balance reset${resetCount==1?'':'s'} in this range.'}';
     return Semantics(
       label:summary,
       image:true,

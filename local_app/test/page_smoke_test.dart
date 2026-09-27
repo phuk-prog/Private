@@ -117,13 +117,16 @@ void main() {
     expect(find.byTooltip('Today'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Zoom in'));
-    await tester.pumpAndSettle();
-    expect(find.text('125%'), findsOneWidget);
+    for(var pass=0;pass<5;pass++){
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+      expect(find.text('125%'), findsOneWidget);
 
-    await tester.tap(find.text('Fit'));
-    await tester.pumpAndSettle();
-    expect(find.text('100%'), findsOneWidget);
+      await tester.tap(find.text('Fit'));
+      await tester.pumpAndSettle();
+      expect(find.text('100%'), findsOneWidget);
+      expect(tester.takeException(),isNull);
+    }
   });
 
   testWidgets('custom top navigation has ordered keyboard focus traversal', (tester) async {

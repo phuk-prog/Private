@@ -1,0 +1,89 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_calendar/database.dart';
+import 'package:money_calendar/layout_designs.dart';
+import 'package:money_calendar/main.dart';
+import 'package:money_calendar/models.dart';
+
+void main() {
+  late Directory directory;
+  late LocalDatabase store;
+
+  setUp(() async {
+    directory=Directory.systemTemp.createTempSync('money_calendar_layout_matrix_');
+    store=await LocalDatabase.openAtPath(
+      '${directory.path}${Platform.pathSeparator}layout-matrix.sqlite',
+    );
+    store.setOnboardingComplete(true);
+    store.addAnchor(BalanceAnchor(
+      date:DateTime.now(),
+      totalCents:1234567890,
+    ));
+  });
+
+  tearDown(() {
+    store.close();
+    if(directory.existsSync())directory.deleteSync(recursive:true);
+  });
+
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    required Size size,
+    required int layout,
+    double textScale=2.0,
+  }) async {
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=size;
+    tester.platformDispatcher.textScaleFactorTestValue=textScale;
+    store.setLayoutStyle(layout);
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:store,initiallyUnlocked:true),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds:80));
+  }
+
+  testWidgets('all sixteen presets survive large system text on a phone',
+      (tester) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.textScaleFactorTestValue=1.0;
+    });
+
+    for(final layout in moneyLayouts){
+      await pumpApp(
+        tester,
+        size:const Size(390,844),
+        layout:layout.id,
+      );
+      expect(find.text('Opening balance'),findsOneWidget,
+          reason:'${layout.name} must keep Calendar usable at large text.');
+      expect(tester.takeException(),isNull,
+          reason:'${layout.name} must not overflow/throw at large text.');
+    }
+  });
+
+  testWidgets('wide-focused presets keep a safe landscape composition at large text',
+      (tester) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.textScaleFactorTestValue=1.0;
+    });
+
+    for(final layout in moneyLayouts.where((item)=>item.wideFocused)){
+      await pumpApp(
+        tester,
+        size:const Size(1200,700),
+        layout:layout.id,
+      );
+      expect(find.text('Opening balance'),findsOneWidget);
+      expect(find.byType(NavigationRail),findsOneWidget);
+      expect(tester.takeException(),isNull,
+          reason:'${layout.name} wide layout must reflow at large text.');
+    }
+  });
+}

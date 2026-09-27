@@ -88,6 +88,11 @@ Next two-item UI consistency/accessibility batch uploads S11-06 and S12-07:
 counter. Preset theming now covers additional Material control families and
 low-balance day detail has explicit icon/text status independent of colour. Checks remain deferred.
 
+Next three-item device/layout stress batch uploads S12-05, S15-04 and S15-10:
+**79 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. It adds all-preset large-text/wide source coverage, repeated lifecycle/
+zoom/layout stress and an explicit Android API/form-factor acceptance matrix. Device execution remains deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -626,7 +631,7 @@ Evidence reviewed: [lib/app/accessibility_preferences.dart](../local_app/lib/app
   **S12-04 — Partial (implementation uploaded; checks pending):** Added `docs/TALKBACK_ACCEPTANCE.md` with synthetic-data manual acceptance coverage for onboarding/lock, all primary destinations, Calendar day semantics, financial-value context, dialogs, validation, backup/restore, layout picker, focus return and announcements. Real-device TalkBack execution remains deferred.
 - [ ] **P1 — Make large-text layouts reflow instead of clipping.** Replace fixed-height app bars/nav strips/dialog compositions where necessary; verify at large system font/display scale with long currency values and all 16 presets.
 
-  **S12-05 — Partial:** Some surfaces scroll/wrap and platform scaling works; complete all-preset large-text reflow verification remains.
+  **S12-05 — Partial (implementation uploaded; checks pending):** Added a production-shell widget matrix that cycles all 16 presets at 2× system text on a compact phone with a long currency balance, plus the two wide-focused presets in landscape, failing on Flutter layout exceptions/overflows. Real-device display-scale/TalkBack verification and any failures exposed by deferred execution remain.
 - [ ] **P1 — Verify high contrast against composited surfaces, not only raw colour tokens.** Glass transparency, alpha highlights, gradients, disabled states and selected navigation must pass rendered contrast checks in light/dark/high-contrast modes.
 
   **S12-06 — Partial:** Theme contrast tokens exist; rendered composited contrast tests are absent.
@@ -713,7 +718,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [test/page_smoke_t
   **S15-03 — Open / unverified:** No signed prior-install/update/restore device test pipeline exists.
 - [ ] **P1 — Add a device/API/form-factor matrix.** Cover Android API 24 minimum, a mid-level version and current target; representative phone/tablet/wide layouts; portrait/landscape; large text; high contrast; reduce motion and process recreation.
 
-  **S15-04 — Open / unverified:** No Android API/form-factor/accessibility/process-recreation test matrix exists.
+  **S15-04 — Partial (implementation uploaded; checks pending):** Added `docs/ANDROID_DEVICE_ACCEPTANCE_MATRIX.md` defining API 24 minimum, API 30 mid-level, pinned target-SDK phone, tablet/wide and physical-profile lanes across portrait/landscape, large text, high contrast, Reduce Motion and process recreation. Source widget coverage exercises compact/wide large-text layout switching; emulator/device execution is still deferred.
 - [ ] **P1 — Add visual golden/screenshot tests for all 16 presets.** Capture representative Calendar plus Recurring/Balance/Debts/Settings screens at phone and wide sizes so structural/theme regressions are reviewable, while keeping synthetic data only.
 
   **S15-05 — Open / unverified:** No all-16-preset golden/screenshot suite exists.
@@ -731,7 +736,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [test/page_smoke_t
   **S15-09 — Partial (implementation uploaded; checks pending):** CI now captures and uploads privacy-safe Dart-format, Flutter-analysis and unit/widget-test logs on failure with short retention. Integration/golden/performance screenshots and timelines remain to be added when those suites exist. Keep open pending deferred workflow validation.
 - [ ] **P2 — Add stress/flakiness runs for lifecycle/navigation/gesture tests.** Repeat the historically fragile startup, lock/background, layout switch and pinch/scroll cases under deterministic clocks rather than masking flakes with automatic retries.
 
-  **S15-10 — Partial (implementation uploaded; checks pending):** A deterministic repeated primary-navigation stress case now cycles all five tabs twice using bounded pumps instead of retries. Lifecycle, layout-switch and gesture/pinch repetition still require the deferred Flutter/Android suite.
+  **S15-10 — Partial (implementation uploaded; checks pending):** Deterministic stress coverage now repeats primary navigation, screen-privacy inactive/resume cycles, Calendar zoom-in/Fit cycles and sequential switching through all 16 layout presets using bounded pumps rather than retries. True pinch/scroll gesture repetition and Android process/device stress remain deferred.
 - [ ] **P2 — Keep PR #22 draft/red until production pinch logic lands.** Rebase it onto current `main`, add the actual fix and passing regression tests, then merge only when the normal CI and new gesture acceptance criteria are green.
 
   **S15-11 — Partial:** PR #22 is still draft and unmerged; production pinch changes and passing acceptance checks are not integrated.

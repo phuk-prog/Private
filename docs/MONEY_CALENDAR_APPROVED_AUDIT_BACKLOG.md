@@ -649,10 +649,10 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [pubspec.lock](../
   **S14-06 — Partial:** sqlite3mc selection and encrypted compatibility tests exist; complete native source/build provenance is not recorded per upgrade.
 - [ ] **P2 — Keep exact direct pins plus lockfile, but separate security updates from routine churn.** Dependabot security fixes should receive priority; routine package updates should be grouped/limited so they remain reviewable and do not destabilise financial logic.
 
-  **S14-07 — Partial:** Exact pins, lockfile enforcement and Dependabot exist; explicit security-versus-routine prioritisation policy remains.
+  **S14-07 — Partial (implementation uploaded; checks pending):** `docs/DEPENDENCY_REVIEW_POLICY.md` now explicitly prioritises security advisories over routine version churn, requires one-at-a-time review of direct production dependency changes, retains exact pins/lockfile discipline and defines extra review for native/security-sensitive packages. Keep open until the deferred supply-chain/CI review validates the policy against the final dependency workflow.
 - [ ] **P2 — Periodically justify every direct dependency.** Remove packages whose functionality can be implemented safely with Flutter/Dart/platform APIs already present, especially when they add native code, permissions or large transitive graphs.
 
-  **S14-08 — Open / unverified:** No complete maintained direct-dependency justification review is present.
+  **S14-08 — Partial (implementation uploaded; checks pending):** `docs/DEPENDENCY_REVIEW_POLICY.md` now records every direct runtime/dev dependency, its current role, why it is direct and its main risk/removal condition, including `open_filex` as the preferred removal candidate. Keep open until the deferred dependency review confirms the table against the final source/build graph.
 
 ### Section 15 — Tests, CI & verification
 

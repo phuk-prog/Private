@@ -75,6 +75,48 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('primary surfaces meet core Flutter accessibility guidelines', (tester) async {
+    final semantics=tester.ensureSemantics();
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    final dir=Directory.systemTemp.createTempSync('money_calendar_a11y_');
+    final db=(await tester.runAsync<LocalDatabase>(
+      ()=>LocalDatabase.openAtPath(
+        '${dir.path}${Platform.pathSeparator}money_calendar.sqlite',
+      ),
+    ))!;
+    db.setOnboardingComplete(true);
+
+    addTearDown(() async {
+      semantics.dispose();
+      await tester.pumpWidget(const SizedBox.shrink());
+      db.close();
+      if(dir.existsSync())dir.deleteSync(recursive:true);
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:db,initiallyUnlocked:true),
+    );
+    await tester.pumpAndSettle();
+
+    for(final destination in const <String>[
+      'Calendar',
+      'Recurring',
+      'Balance',
+      'Debts',
+      'Settings',
+    ]){
+      if(destination!='Calendar'){
+        await tester.tap(find.text(destination).last);
+        await tester.pumpAndSettle();
+      }
+      await expectLater(tester,meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester,meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester,meetsGuideline(textContrastGuideline));
+      expect(tester.takeException(),isNull);
+    }
+  });
+
   testWidgets('privacy hiding preserves mounted primary navigation state', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390,844));
     final dir=Directory.systemTemp.createTempSync('money_calendar_privacy_state_');

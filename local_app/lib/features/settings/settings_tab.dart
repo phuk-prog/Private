@@ -14,6 +14,7 @@ class _SettingsTabState extends State<_SettingsTab>{
   bool _restoreBusy=false;
   bool _resetBusy=false;
   bool _updateInstallBusy=false;
+  bool _safetyBackupBusy=false;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
@@ -1166,12 +1167,25 @@ Future<int?> _customAutomaticBackupDays() async {
         width:double.infinity,
         child:OutlinedButton.icon(
           onPressed:()async{
-            await BackupService.createSafetyBackup(widget.store,reason:'manual-safety');
-            if(mounted){
-              setState((){});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content:Text('Safety Backup created inside this installation.')),
+            if(_safetyBackupBusy)return;
+            _safetyBackupBusy=true;
+            try{
+              await BackupService.createSafetyBackup(
+                widget.store,
+                reason:'manual-safety',
               );
+              if(mounted){
+                setState((){});
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content:Text(
+                      'Safety Backup created inside this installation.',
+                    ),
+                  ),
+                );
+              }
+            }finally{
+              _safetyBackupBusy=false;
             }
           },
           icon:const Icon(Icons.shield_outlined),

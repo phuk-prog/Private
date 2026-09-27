@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -77,6 +78,58 @@ class SafetyBackupEntry {
     this.verificationError,
   });
 }
+class _AutomaticBackupWorkerRequest {
+  final String databasePath;
+  final String? encryptionHexKey;
+  final String syncActorId;
+  final String safetyDirectoryPath;
+  final DateTime now;
+
+  const _AutomaticBackupWorkerRequest({
+    required this.databasePath,
+    required this.encryptionHexKey,
+    required this.syncActorId,
+    required this.safetyDirectoryPath,
+    required this.now,
+  });
+}
+
+Future<bool> _runAutomaticBackupWorker(
+  _AutomaticBackupWorkerRequest request,
+) async {
+  final store=await LocalDatabase.openAtPath(
+    request.databasePath,
+    encryptionHexKey:request.encryptionHexKey,
+    syncActorId:request.syncActorId,
+    loadFinancialSnapshot:false,
+  );
+  try{
+    final days=store.automaticBackupDays;
+    if(days<=0)return false;
+    final last=store.lastAutomaticBackupAt;
+    if(last!=null&&request.now.difference(last).inDays<days)return false;
+
+    final health=store.verifyIntegrity();
+    if(health!='ok'){
+      throw StateError(
+        'Automatic Safety Backup skipped because the live database failed '
+        'health verification: $health',
+      );
+    }
+    final directory=Directory(request.safetyDirectoryPath);
+    await directory.create(recursive:true);
+    await BackupService._createSafetyBackupInDirectory(
+      store,
+      directory,
+      reason:'auto',
+      now:request.now,
+    );
+    return true;
+  }finally{
+    store.close();
+  }
+}
+
 class BackupService {
   static const int maxRestoreBytes = 250 * 1024 * 1024;
   // file_picker 13.x requires Uint8List for saveFile, so Recovery Backup
@@ -280,10 +333,10 @@ class BackupService {
     );
   }
 
-  static Future<List<SafetyBackupEntry>> listSafetyBackups(
+  static Future<List<SafetyBackupEntry>> _listSafetyBackupsInDirectory(
     LocalDatabase store,
+    Directory dir,
   ) async {
-    final dir=await _safetyDirectory();
     final files=await dir
         .list()
         .where((entry)=>entry is File&&entry.path.endsWith('.sqlite'))
@@ -295,6 +348,13 @@ class BackupService {
     }
     entries.sort((a,b)=>b.modified.compareTo(a.modified));
     return entries;
+  }
+
+  static Future<List<SafetyBackupEntry>> listSafetyBackups(
+    LocalDatabase store,
+  ) async {
+    final dir=await _safetyDirectory();
+    return _listSafetyBackupsInDirectory(store,dir);
   }
 
   static Future<SafetyBackupEntry> verifySafetyBackup(
@@ -367,8 +427,12 @@ class BackupService {
     return keep;
   }
 
-  static Future<void> _applySafetyRetention(LocalDatabase store) async {
-    final entries=await listSafetyBackups(store);
+  static Future<void> _applySafetyRetention(
+    LocalDatabase store, {
+    Directory? directory,
+  }) async {
+    final dir=directory??await _safetyDirectory();
+    final entries=await _listSafetyBackupsInDirectory(store,dir);
     final verified=entries.where((entry)=>entry.verified).toList();
     final automatic=verified
         .where((entry)=>entry.reason=='auto')
@@ -398,14 +462,15 @@ class BackupService {
       await deleteSafetyBackup(entry);
     }
   }
-  static Future<File> createSafetyBackup(
-    LocalDatabase store, {
-    String reason = 'manual-safety',
+  static Future<File> _createSafetyBackupInDirectory(
+    LocalDatabase store,
+    Directory backupDir, {
+    required String reason,
+    DateTime? now,
   }) async {
-    final backupDir = await _safetyDirectory();
-    final now = DateTime.now();
+    final timestamp=now??DateTime.now();
     final stamp =
-        '${now.year}${now.month.toString().padLeft(2,'0')}${now.day.toString().padLeft(2,'0')}-${now.hour.toString().padLeft(2,'0')}${now.minute.toString().padLeft(2,'0')}${now.second.toString().padLeft(2,'0')}';
+        '${timestamp.year}${timestamp.month.toString().padLeft(2,'0')}${timestamp.day.toString().padLeft(2,'0')}-${timestamp.hour.toString().padLeft(2,'0')}${timestamp.minute.toString().padLeft(2,'0')}${timestamp.second.toString().padLeft(2,'0')}';
     final target = File(
       '${backupDir.path}${Platform.pathSeparator}money-calendar-${reason}-${stamp}.sqlite',
     );
@@ -415,19 +480,31 @@ class BackupService {
       '$checksum  ${target.uri.pathSegments.last}\n',
       flush:true,
     );
-    if (reason == 'auto') {
-      store.setLastAutomaticBackupAt(now);
+    if(reason=='auto'){
+      store.setLastAutomaticBackupAt(timestamp);
     }
-    await _applySafetyRetention(store);
+    await _applySafetyRetention(store,directory:backupDir);
     return target;
   }
 
+  static Future<File> createSafetyBackup(
+    LocalDatabase store, {
+    String reason = 'manual-safety',
+  }) async {
+    final backupDir=await _safetyDirectory();
+    return _createSafetyBackupInDirectory(
+      store,
+      backupDir,
+      reason:reason,
+    );
+  }
+
   static Future<void> createAutomaticBackupIfDue(LocalDatabase store) async {
-    final days = store.automaticBackupDays;
-    if (days <= 0) return;
-    final last = store.lastAutomaticBackupAt;
-    final now = DateTime.now();
-    if (last != null && now.difference(last).inDays < days) return;
+    final days=store.automaticBackupDays;
+    if(days<=0)return;
+    final last=store.lastAutomaticBackupAt;
+    final now=DateTime.now();
+    if(last!=null&&now.difference(last).inDays<days)return;
 
     final health=store.verifyIntegrity();
     if(health!='ok'){
@@ -436,7 +513,32 @@ class BackupService {
         'health verification: $health',
       );
     }
-    await createSafetyBackup(store, reason: 'auto');
+    await createSafetyBackup(store,reason:'auto');
+  }
+
+  static Future<bool> createAutomaticBackupIfDueInWorker(
+    LocalDatabase store, {
+    DateTime? now,
+    Directory? safetyDirectory,
+  }) async {
+    final days=store.automaticBackupDays;
+    if(days<=0)return false;
+    final timestamp=now??DateTime.now();
+    final last=store.lastAutomaticBackupAt;
+    if(last!=null&&timestamp.difference(last).inDays<days)return false;
+
+    final directory=safetyDirectory??await _safetyDirectory();
+    final request=_AutomaticBackupWorkerRequest(
+      databasePath:store.path,
+      encryptionHexKey:store.encryptionHexKey,
+      syncActorId:store.syncActorId,
+      safetyDirectoryPath:directory.path,
+      now:timestamp,
+    );
+    return Isolate.run(
+      ()=>_runAutomaticBackupWorker(request),
+      debugName:'money-calendar-auto-backup',
+    );
   }
 
   static Future<Uri?> exportStartupDiagnosticReport({

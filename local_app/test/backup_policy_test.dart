@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/backup_service.dart';
+import 'package:money_calendar/database.dart';
 
 void main() {
   test('Recovery Backup export memory budget has strict boundaries', () {
@@ -70,5 +73,42 @@ void main() {
     expect(kept,not(contains('daily-26-older')));
     expect(kept,not(contains('weekly-02')));
   });
+
+  test('automatic Safety Backup worker avoids full snapshot loading and records due backup', () async {
+    final dir=Directory.systemTemp.createTempSync('money_calendar_auto_backup_worker_');
+    final dbPath='${dir.path}${Platform.pathSeparator}live.sqlite';
+    final safety=Directory('${dir.path}${Platform.pathSeparator}safety');
+    final store=await LocalDatabase.openAtPath(dbPath);
+    addTearDown((){
+      store.close();
+      if(dir.existsSync())dir.deleteSync(recursive:true);
+    });
+
+    store.setAutomaticBackupDays(1);
+    final now=DateTime.utc(2026,9,27,12);
+
+    final created=await BackupService.createAutomaticBackupIfDueInWorker(
+      store,
+      now:now,
+      safetyDirectory:safety,
+    );
+
+    expect(created,true);
+    expect(store.lastAutomaticBackupAt,now);
+    final backups=await safety
+        .list()
+        .where((entry)=>entry is File&&entry.path.endsWith('.sqlite'))
+        .toList();
+    expect(backups,hasLength(1));
+    expect(File('${(backups.single as File).path}.sha256').existsSync(),true);
+
+    final repeated=await BackupService.createAutomaticBackupIfDueInWorker(
+      store,
+      now:now.add(const Duration(hours:1)),
+      safetyDirectory:safety,
+    );
+    expect(repeated,false);
+  });
+
 
 }

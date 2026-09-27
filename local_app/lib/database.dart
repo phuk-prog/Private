@@ -100,7 +100,13 @@ class LocalDatabase {
     String? encryptionHexKey,
     String? syncActorId,
     FinancialSnapshot? initialFinancialSnapshot,
+    bool loadFinancialSnapshot=true,
   }) async {
+    if(initialFinancialSnapshot!=null&&!loadFinancialSnapshot){
+      throw ArgumentError(
+        'initialFinancialSnapshot cannot be supplied when snapshot loading is disabled.',
+      );
+    }
     return openAtPath(
       await defaultPath(),
       encryptionHexKey:encryptionHexKey,
@@ -272,7 +278,10 @@ class LocalDatabase {
         );
       }
 
-      if(initialFinancialSnapshot==null){
+      if(!loadFinancialSnapshot){
+        // Backup/maintenance workers can operate directly on verified SQLite
+        // state without materialising the full finance history in memory.
+      }else if(initialFinancialSnapshot==null){
         store.refreshFinancialSnapshot();
       }else{
         if(store.schemaVersion!=currentDatabaseSchemaVersion){

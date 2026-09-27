@@ -53,6 +53,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         widget.store.region,
         widget.store.holidays(),
       ),
+      asOf:DateTime.now(),
     );
   }
 

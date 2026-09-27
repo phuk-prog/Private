@@ -284,6 +284,7 @@ void main() {
       ],
       debts:const[],
       holidays:<DateTime>{},
+      asOf:DateTime(2026,9,22),
     );
 
     expect(forecast.openingBalanceCents,100000);
@@ -430,6 +431,7 @@ void main() {
       ],
       debts:const[],
       holidays:const{},
+      asOf:DateTime(2026,9,22),
     );
 
     expect(forecast.closingBalanceCents,99200);
@@ -771,6 +773,7 @@ void main() {
       oneOffs:const[],
       debts:const[],
       holidays:const{},
+      asOf:DateTime(2026,9,22),
     );
 
     expect(result.days[25].closingBalanceCents,140000);
@@ -800,6 +803,7 @@ void main() {
       oneOffs:const[],
       debts:[debt],
       holidays:const{},
+      asOf:DateTime(2026,9,22),
     );
 
     expect(result.days[25].closingBalanceCents,90000);

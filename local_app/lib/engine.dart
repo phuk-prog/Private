@@ -592,6 +592,7 @@ MonthProjection projectMonth({
   required List<Debt> debts,
   List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
+  required DateTime asOf,
 }) {
   final start = DateTime(year, month, 1);
   final end = lastDayOfMonth(year, month);
@@ -612,6 +613,7 @@ MonthProjection projectMonth({
     holidays: holidays,
     start: start,
     end: end,
+    debtAsOf:asOf,
   );
   final eventsByDay = <String, List<MoneyEvent>>{};
   for (final event in events) {
@@ -702,6 +704,7 @@ ForecastProjection projectForecast({
   required List<Debt> debts,
   List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
+  required DateTime asOf,
 }) {
   final from=day(start);
   final through=day(end);
@@ -722,6 +725,7 @@ ForecastProjection projectForecast({
     holidays:holidays,
     start:from,
     end:through,
+    debtAsOf:asOf,
   );
   final byDay=<String,List<MoneyEvent>>{};
   for(final e in events){

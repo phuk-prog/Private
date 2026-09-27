@@ -404,6 +404,7 @@ class _CalendarTabState extends State<_CalendarTab> {
       debts:widget.store.debts(),
       paymentOccurrences:widget.store.paymentOccurrences(),
       holidays:holidaysForRange(start,end,widget.store.region,widget.store.holidays()),
+      asOf:start,
     );
   }
 

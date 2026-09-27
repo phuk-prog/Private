@@ -480,7 +480,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/fea
   **S09-15 — Partial (implementation uploaded; checks pending):** Connected accounts now expose provider-controlled account type as read-only in the manual editor, and save logic independently preserves the existing connected account type/kind plus provider/source identity fields. Keep open until deferred widget/database checks verify connected-account editing.
 - [ ] **P1 — Add a non-destructive debt close/archive workflow.** The model supports `active`, but the UI offers only delete or paid-off-by-balance. Users need to stop future projections while retaining the debt and its history, with an explicit reopen path and no loss of recorded payments.
 
-  **S09-16 — Open / unverified:** Debt UI has no explicit reversible close/archive/reopen flow.
+  **S09-16 — Partial (implementation uploaded; checks pending):** Debts now have an explicit reversible archive/reopen flow. Archiving preserves recorded payments, schedule changes and balance-correction history while pausing future projections; archived debts are kept in a separate expandable section and can be reopened. Keep open until deferred widget/finance regression checks pass.
 - [ ] **P1 — Add debt balance-correction history management.** “Update current balance” creates effective-dated debt anchors but the page does not expose a clear list/edit/delete workflow for correcting an erroneous statement balance. Show correction history with provenance and allow safe reversal/replacement.
 
   **S09-17 — Partial:** Current balance corrections can be added; complete provenance-aware correction history/edit/delete UI remains.

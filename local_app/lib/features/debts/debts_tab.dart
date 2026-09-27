@@ -412,6 +412,56 @@ class _DebtsTabState extends State<_DebtsTab>{
     }
   }
 
+  Debt _withDebtActive(Debt d,bool active)=>Debt(
+    id:d.id,
+    name:d.name,
+    originalBalanceCents:d.originalBalanceCents,
+    defaultPaymentCents:d.defaultPaymentCents,
+    paymentFrequency:d.paymentFrequency,
+    paymentStartDate:d.paymentStartDate,
+    customEvery:d.customEvery,
+    customUnit:d.customUnit,
+    active:active,
+    repayments:d.repayments,
+    paymentChanges:d.paymentChanges,
+    balanceAnchors:d.balanceAnchors,
+  );
+
+  Future<void> setDebtActive(Debt d,bool active) async {
+    if(d.id==null||d.active==active)return;
+    if(!active){
+      final ok=await showDialog<bool>(
+        context:context,
+        builder:(dialogContext)=>AlertDialog(
+          title:Text('Archive ${d.name}?'),
+          content:const Text(
+            'Archiving pauses all future debt projections while keeping the '
+            'debt, recorded payments, payment changes and balance-correction '
+            'history. You can reopen it later.',
+          ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext,false),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:()=>Navigator.pop(dialogContext,true),
+              child:const Text('Archive debt'),
+            ),
+          ],
+        ),
+      );
+      if(ok!=true)return;
+    }
+    widget.store.updateDebt(_withDebtActive(d,active));
+    widget.onChanged();
+    if(!mounted)return;
+    setState((){});
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content:Text(active?'Debt reopened':'Debt archived • future projections paused'),
+    ));
+  }
+
   Widget debtCard(Debt d,{DebtPayoffProjection? projection}){
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
@@ -432,10 +482,18 @@ class _DebtsTabState extends State<_DebtsTab>{
     return Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
         Expanded(child:Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),
+        IconButton(
+          icon:Icon(d.active?Icons.archive_outlined:Icons.unarchive_outlined),
+          tooltip:d.active?'Archive debt':'Reopen debt',
+          onPressed:()=>setDebtActive(d,!d.active),
+        ),
         IconButton(icon:Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
         IconButton(icon:Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
       ]),
-      if(p.outstandingCents==0)Chip(label:Text('Paid off')),
+      if(!d.active)
+        const Chip(label:Text('Archived • future projections paused'))
+      else if(p.outstandingCents==0)
+        Chip(label:Text('Paid off')),
       Row(children:[Text('Current amount owed: '),_moneyValue(context,p.outstandingCents)]),
       if(latestAnchor!=null)
         Text('Balance last corrected ${_dateText(latestAnchor.date)}',style:TextStyle(fontSize:11,color:colors.muted)),
@@ -457,7 +515,7 @@ class _DebtsTabState extends State<_DebtsTab>{
         style:TextStyle(fontSize:11,color:colors.muted),
       ),
       SizedBox(height:10),
-      if(p.outstandingCents>0)Wrap(spacing:8,runSpacing:8,children:[
+      if(p.outstandingCents>0&&d.active)Wrap(spacing:8,runSpacing:8,children:[
         FilledButton.tonalIcon(
           onPressed:()=>recordDebtPayment(d),
           icon:Icon(Icons.check_circle_outline),
@@ -499,7 +557,7 @@ class _DebtsTabState extends State<_DebtsTab>{
           )
         ],
       ),
-      ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
+      if(d.active)ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
         for(final x in p.futurePayments.take(visibleFutureCount))ListTile(
           dense:true,
           leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
@@ -541,8 +599,13 @@ class _DebtsTabState extends State<_DebtsTab>{
     final projections=<Debt,DebtPayoffProjection>{
       for(final debt in ds) debt:_projectionFor(debt,now),
     };
-    final active=ds.where((d)=>projections[d]!.outstandingCents>0).toList();
-    final paid=ds.where((d)=>projections[d]!.outstandingCents==0).toList();
+    final active=ds.where(
+      (d)=>d.active&&projections[d]!.outstandingCents>0,
+    ).toList();
+    final paid=ds.where(
+      (d)=>d.active&&projections[d]!.outstandingCents==0,
+    ).toList();
+    final archived=ds.where((d)=>!d.active).toList();
     return ListView(padding:const EdgeInsets.all(12),children:[
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(editingId==null?'Add a debt':'Edit debt',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
@@ -584,6 +647,13 @@ class _DebtsTabState extends State<_DebtsTab>{
         initiallyExpanded:false,
         title:Text('Paid off debts (${paid.length})',style:const TextStyle(fontWeight:FontWeight.bold)),
         children:[for(final d in paid)debtCard(d,projection:projections[d])]
+      ),
+      if(archived.isNotEmpty)ExpansionTile(
+        initiallyExpanded:false,
+        title:Text('Archived debts (${archived.length})',style:const TextStyle(fontWeight:FontWeight.bold)),
+        children:[
+          for(final d in archived)debtCard(d,projection:projections[d])
+        ],
       )
     ]);
   }

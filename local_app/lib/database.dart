@@ -759,6 +759,13 @@ class LocalDatabase {
           revoked_at TEXT
         );
 
+        CREATE TABLE sync_peer_acknowledgements (
+          peer_actor_id TEXT NOT NULL,
+          origin_actor_id TEXT NOT NULL,
+          actor_sequence INTEGER NOT NULL,
+          PRIMARY KEY(peer_actor_id,origin_actor_id)
+        );
+
         CREATE TABLE audit_log (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1663,6 +1670,14 @@ class LocalDatabase {
           last_received_sequence INTEGER NOT NULL DEFAULT 0,
           last_error TEXT,
           revoked_at TEXT
+        )
+      ''');
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS sync_peer_acknowledgements (
+          peer_actor_id TEXT NOT NULL,
+          origin_actor_id TEXT NOT NULL,
+          actor_sequence INTEGER NOT NULL,
+          PRIMARY KEY(peer_actor_id,origin_actor_id)
         )
       ''');
       db.execute('DELETE FROM sync_apply_context');
@@ -3552,6 +3567,9 @@ class LocalDatabase {
         'identity_fingerprint','trusted','paired_at',
         'last_acknowledged_local_sequence','last_received_sequence',
       });
+      _requireColumns(source,'sync_peer_acknowledgements',{
+        'peer_actor_id','origin_actor_id','actor_sequence',
+      });
     }
 
     if(version==currentDatabaseSchemaVersion){
@@ -3577,6 +3595,7 @@ class LocalDatabase {
         'sync_received_changes',
         'sync_conflicts',
         'sync_peers',
+        'sync_peer_acknowledgements',
         'audit_log',
       ];
       for(final table in exactTables){

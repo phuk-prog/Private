@@ -1256,6 +1256,38 @@ Future<int?> _customAutomaticBackupDays() async {
     ]));
   }
 
+  Future<void> _exportPlaintextCsvReport() async {
+    final confirmed=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Export readable financial data?'),
+        content:const Text(
+          'CSV is a plaintext report, not an encrypted Money Calendar backup. '
+          'It can contain balances, recurring-payment names and amounts, debt names and amounts, '
+          'and other readable financial information. Anyone with access to the saved file may be able to read it.\n\n'
+          'Use a Recovery Backup instead when you need an encrypted copy for reinstall or device transfer.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Export plaintext CSV'),
+          ),
+        ],
+      ),
+    );
+    if(confirmed!=true)return;
+
+    final uri=await BackupService.exportCsvReport(widget.store);
+    if(context.mounted&&uri!=null){
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('Plaintext CSV report saved.')),
+      );
+    }
+  }
   Future<void> _showDataHistory() async {
     await _showSettingsSection('Data & history',Column(mainAxisSize:MainAxisSize.min,children:[
       ListTile(
@@ -1270,12 +1302,11 @@ Future<int?> _customAutomaticBackupDays() async {
       ),
       ListTile(
         leading:const Icon(Icons.table_view_outlined),
-        title:const Text('Export CSV report'),
-        subtitle:const Text('Readable balances, recurring payments and debts.'),
-        onTap:()async{
-          final uri=await BackupService.exportCsvReport(widget.store);
-          if(context.mounted&&uri!=null)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('CSV report saved')));
-        },
+        title:const Text('Export plaintext CSV report'),
+        subtitle:const Text(
+          'Readable, unencrypted financial data. Not a backup format.',
+        ),
+        onTap:_exportPlaintextCsvReport,
       ),
       ListTile(
         leading:const Icon(Icons.file_open),

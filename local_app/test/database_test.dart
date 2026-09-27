@@ -443,6 +443,10 @@ void main() {
 
     final portable='${dir.path}${Platform.pathSeparator}banking-portable.sqlite';
     await store.exportPortableCopy(portable,'correct horse battery staple');
+    store.markCreatedBackupVerified(
+      portable,
+      passphrase:'correct horse battery staple',
+    );
     final preview=store.inspectBackupCounts(
       portable,
       passphrase:'correct horse battery staple',
@@ -597,9 +601,18 @@ void main() {
 
     final backup='${dir.path}${Platform.pathSeparator}inspect-backup.sqlite';
     await store.exportEncryptedCopy(backup);
-    final counts=store.inspectBackupCounts(backup);
-    expect(counts['balances'],1);
-    expect(counts['recurring'],0);
+    store.markCreatedBackupVerified(backup);
+    final details=store.inspectBackupDetails(backup);
+    expect(details['schema_version'],currentDatabaseSchemaVersion);
+    expect(details['compatible'],true);
+    expect(details['has_manifest'],true);
+    expect(details['backup_type'],'safety');
+    expect(details['verification_state'],'verified');
+    expect(details['balances'],1);
+    expect(details['recurring'],0);
+    expect(details['one_offs'],0);
+    expect(details['accounts'],0);
+    expect(details['preserved_occurrences'],0);
   });
 
   test('0.01 never silently rekeys an existing plaintext database', () async {

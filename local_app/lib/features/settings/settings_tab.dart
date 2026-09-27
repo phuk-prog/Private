@@ -186,6 +186,49 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(mounted)setState((){});
   }
 
+  String _restorePreviewText(BackupPreview preview) {
+    final created=preview.createdAt;
+    final sourceVersion=preview.appVersion==null
+        ?'Legacy backup (app version metadata unavailable)'
+        :'Created by Money Calendar ${preview.appVersion}'
+          '${preview.appBuild==null?'':' • build ${preview.appBuild}'}';
+    final provenance=created==null
+        ?'File modified: ${_dateText(preview.modified)} at ${_timeText(preview.modified)}'
+        :'Created: ${_dateText(created.toLocal())} at ${_timeText(created.toLocal())}';
+    final verification=preview.hasManifest
+        ?'Manifest v${preview.manifestVersion ?? 0} • ${preview.verificationState}'
+        :'Legacy backup • structural and semantic validation passed';
+    final compatibility=preview.compatible
+        ?'Compatible database schema ${preview.schemaVersion} → current $currentDatabaseSchemaVersion'
+        :'Not compatible with the current database schema';
+    final banking=preview.bankingAccounts<=0
+        ?'No bank-linked account context detected.'
+        :'${preview.bankingAccounts} bank-linked account${preview.bankingAccounts==1?'':'s'} detected. '
+          'Bank credentials, live consent, pending transactions and sync sessions are never restored; '
+          'restored bank-linked accounts return as manual accounts until reconnected.';
+
+    return '$provenance\n'
+        '$sourceVersion\n'
+        '$compatibility\n'
+        '$verification\n\n'
+        'Financial records\n'
+        '• Recurring rules: ${preview.recurring}\n'
+        '• Preserved recurring occurrences: ${preview.preservedOccurrences}\n'
+        '• One-off transactions: ${preview.oneOffs}\n'
+        '• Accounts: ${preview.accounts}\n'
+        '• Balance checks: ${preview.balances}\n'
+        '• Balance account entries: ${preview.balanceEntries}\n'
+        '• Balance reconciliations: ${preview.reconciliations}\n'
+        '• Debts: ${preview.debts}\n'
+        '• Debt repayments: ${preview.repayments}\n'
+        '• Debt payment changes: ${preview.debtPaymentChanges}\n'
+        '• Debt balance corrections: ${preview.debtBalanceCorrections}\n'
+        '• Custom bank holidays: ${preview.customHolidays}\n\n'
+        'Settings currently restored\n'
+        'Currency/region/date format, thresholds, appearance, accessibility, '
+        'update channel, backup preferences and onboarding state. App-lock PIN/biometric secrets are not restored.\n\n'
+        'Banking\n$banking';
+  }
   Future<void> restore({bool asSync=false}) async {
     final path=await BackupService.chooseRestoreFile();
     if(path==null)return;
@@ -203,16 +246,31 @@ class _SettingsTabState extends State<_SettingsTab>{
         return;
       }
     }
-    final bankingNotice=preview.bankingAccounts<=0
-      ?''
-      :'\nBank-linked accounts: ${preview.bankingAccounts}\n'
-        'Bank access and consent are never restored from backup. '
-        'These accounts will return as manual accounts until banking is connected again.\n';
-    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Restore backup?'),
-      content:Text('Modified: ${_dateText(preview.modified)}\nRecurring payments: ${preview.recurring}\nBalance checks: ${preview.balances}\nDebts: ${preview.debts}\nRepayments: ${preview.repayments}$bankingNotice\nA safety backup of the current data will be created first.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Restore'))],
-    ));
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Restore backup?'),
+        content:SizedBox(
+          width:560,
+          child:SingleChildScrollView(
+            child:Text(
+              '${_restorePreviewText(preview)}\n\n'
+              'A new verified Safety Backup of the current data will be created before replacement starts.',
+            ),
+          ),
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Restore'),
+          ),
+        ],
+      ),
+    );
     if(ok!=true)return;
     final safety=await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
     try{
@@ -780,16 +838,17 @@ Future<int?> _customAutomaticBackupDays() async {
       context:context,
       builder:(dialogContext)=>AlertDialog(
         title:const Text('Restore Safety Backup?'),
-        content:Text(
-          'Created: ${_dateText(checked.modified)} at ${_timeText(checked.modified)}\n'
-          'Reason: ${_safetyBackupReason(checked.reason)}\n'
-          'Size: ${_safetyBackupSize(checked.sizeBytes)}\n\n'
-          'Recurring payments: ${preview.recurring}\n'
-          'Balance checks: ${preview.balances}\n'
-          'Debts: ${preview.debts}\n'
-          'Repayments: ${preview.repayments}\n\n'
-          'A new verified Safety Backup of the current data will be created '
-          'before this restore starts.',
+        content:SizedBox(
+          width:560,
+          child:SingleChildScrollView(
+            child:Text(
+              'Stored reason: ${_safetyBackupReason(checked.reason)}\n'
+              'File size: ${_safetyBackupSize(checked.sizeBytes)}\n\n'
+              '${_restorePreviewText(preview)}\n\n'
+              'A new verified Safety Backup of the current data will be created '
+              'before this restore starts.',
+            ),
+          ),
         ),
         actions:[
           TextButton(

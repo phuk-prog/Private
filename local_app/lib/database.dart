@@ -4026,14 +4026,46 @@ class LocalDatabase {
     }
   }
 
-  Map<String,int> inspectBackupCounts(String backupPath,{String? passphrase}) {
+  Map<String,Object?> inspectBackupDetails(
+    String backupPath, {
+    String? passphrase,
+  }) {
     final source=_openBackupDatabase(backupPath,passphrase:passphrase);
     try{
-      final tables=source.select("SELECT name FROM sqlite_master WHERE type='table'").map((r)=>r['name'].toString()).toSet();
-      const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments','sync_metadata'};
-      final version=(source.select('PRAGMA user_version').first['user_version'] as int?)??0;
-      if(version<1||version>currentDatabaseSchemaVersion||!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar backup.');
-      int count(String table)=>(source.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
+      final tables=source
+          .select("SELECT name FROM sqlite_master WHERE type='table'")
+          .map((row)=>row['name'].toString())
+          .toSet();
+      const required=<String>{
+        'settings','recurring_payments','balance_anchors','debts',
+        'debt_repayments','sync_metadata',
+      };
+      final version=
+          (source.select('PRAGMA user_version').first['user_version'] as int?)??0;
+      if(version<1||version>currentDatabaseSchemaVersion||
+          !tables.containsAll(required)){
+        throw const FormatException(
+          'This is not a valid Money Calendar backup.',
+        );
+      }
+
+      _validateRestoreSource(source,version);
+      final manifest=_readBackupManifest(source);
+      if(manifest!=null){
+        _verifyBackupManifest(
+          source,
+          expectedType:passphrase==null?'safety':'recovery',
+          allowCreatedState:false,
+        );
+      }
+
+      int count(String table) {
+        if(!tables.contains(table))return 0;
+        return (source.select(
+          'SELECT COUNT(*) AS n FROM "${table.replaceAll('"','""')}"',
+        ).first['n'] as int?)??0;
+      }
+
       var bankingAccounts=0;
       if(tables.contains('balance_accounts')){
         final accountColumns=source
@@ -4055,15 +4087,35 @@ class LocalDatabase {
         }
         if(predicates.isNotEmpty){
           bankingAccounts=(source.select(
-            'SELECT COUNT(*) AS n FROM balance_accounts WHERE ${predicates.join(' OR ')}',
+            'SELECT COUNT(*) AS n FROM balance_accounts WHERE '
+            '${predicates.join(' OR ')}',
           ).first['n'] as int?)??0;
         }
       }
-      return {
+
+      return <String,Object?>{
+        'schema_version':version,
+        'compatible':true,
+        'has_manifest':manifest!=null,
+        'manifest_version':manifest?['manifest_version'],
+        'backup_type':manifest?['backup_type']??
+            (passphrase==null?'legacy_safety':'legacy_recovery'),
+        'created_at':manifest?['created_at'],
+        'app_version':manifest?['app_version'],
+        'app_build':manifest?['app_build'],
+        'verification_state':manifest?['verification_state']??'legacy_validated',
         'recurring':count('recurring_payments'),
+        'preserved_occurrences':count('payment_occurrences'),
+        'one_offs':count('one_off_transactions'),
+        'accounts':count('balance_accounts'),
         'balances':count('balance_anchors'),
+        'balance_entries':count('balance_account_entries'),
+        'reconciliations':count('balance_reconciliations'),
         'debts':count('debts'),
         'repayments':count('debt_repayments'),
+        'debt_payment_changes':count('debt_payment_changes'),
+        'debt_balance_corrections':count('debt_balance_anchors'),
+        'custom_holidays':count('bank_holidays'),
         'banking_accounts':bankingAccounts,
       };
     }finally{
@@ -4071,6 +4123,23 @@ class LocalDatabase {
     }
   }
 
+  Map<String,int> inspectBackupCounts(
+    String backupPath, {
+    String? passphrase,
+  }) {
+    final details=inspectBackupDetails(
+      backupPath,
+      passphrase:passphrase,
+    );
+    int value(String key)=>(details[key] as int?)??0;
+    return <String,int>{
+      'recurring':value('recurring'),
+      'balances':value('balances'),
+      'debts':value('debts'),
+      'repayments':value('repayments'),
+      'banking_accounts':value('banking_accounts'),
+    };
+  }
   void _copyCommonColumnsFrom(Database sourceDb,String table) {
     final exists=sourceDb.select("SELECT name FROM sqlite_master WHERE type='table' AND name=?",[table]).isNotEmpty;
     if(!exists)return;

@@ -11,22 +11,55 @@ import 'database.dart';
 
 class BackupPreview {
   final DateTime modified;
+  final DateTime? createdAt;
+  final int schemaVersion;
+  final bool compatible;
+  final bool hasManifest;
+  final int? manifestVersion;
+  final String backupType;
+  final String? appVersion;
+  final int? appBuild;
+  final String verificationState;
   final int recurring;
+  final int preservedOccurrences;
+  final int oneOffs;
+  final int accounts;
   final int balances;
+  final int balanceEntries;
+  final int reconciliations;
   final int debts;
   final int repayments;
+  final int debtPaymentChanges;
+  final int debtBalanceCorrections;
+  final int customHolidays;
   final int bankingAccounts;
 
   const BackupPreview({
     required this.modified,
+    required this.createdAt,
+    required this.schemaVersion,
+    required this.compatible,
+    required this.hasManifest,
+    required this.manifestVersion,
+    required this.backupType,
+    required this.appVersion,
+    required this.appBuild,
+    required this.verificationState,
     required this.recurring,
+    required this.preservedOccurrences,
+    required this.oneOffs,
+    required this.accounts,
     required this.balances,
+    required this.balanceEntries,
+    required this.reconciliations,
     required this.debts,
     required this.repayments,
+    required this.debtPaymentChanges,
+    required this.debtBalanceCorrections,
+    required this.customHolidays,
     required this.bankingAccounts,
   });
 }
-
 class SafetyBackupEntry {
   final String path;
   final DateTime modified;
@@ -143,24 +176,43 @@ class BackupService {
     String path, {
     String? passphrase,
   }) {
-    final file = File(path);
-    if (!file.existsSync()) {
+    final file=File(path);
+    if(!file.existsSync()){
       throw const FormatException('Backup file does not exist.');
     }
-    if (file.lengthSync() > maxRestoreBytes) {
+    if(file.lengthSync()>maxRestoreBytes){
       throw const FormatException('Backup file is too large to inspect safely.');
     }
-    final counts = store.inspectBackupCounts(path, passphrase: passphrase);
+    final details=store.inspectBackupDetails(path,passphrase:passphrase);
+    int value(String key)=>(details[key] as int?)??0;
+    final createdRaw=details['created_at']?.toString();
     return BackupPreview(
-      modified: file.lastModifiedSync(),
-      recurring: counts['recurring'] ?? 0,
-      balances: counts['balances'] ?? 0,
-      debts: counts['debts'] ?? 0,
-      repayments: counts['repayments'] ?? 0,
-      bankingAccounts: counts['banking_accounts'] ?? 0,
+      modified:file.lastModifiedSync(),
+      createdAt:createdRaw==null?null:DateTime.tryParse(createdRaw),
+      schemaVersion:value('schema_version'),
+      compatible:details['compatible']==true,
+      hasManifest:details['has_manifest']==true,
+      manifestVersion:details['manifest_version'] as int?,
+      backupType:details['backup_type']?.toString()??'unknown',
+      appVersion:details['app_version']?.toString(),
+      appBuild:details['app_build'] as int?,
+      verificationState:
+          details['verification_state']?.toString()??'unknown',
+      recurring:value('recurring'),
+      preservedOccurrences:value('preserved_occurrences'),
+      oneOffs:value('one_offs'),
+      accounts:value('accounts'),
+      balances:value('balances'),
+      balanceEntries:value('balance_entries'),
+      reconciliations:value('reconciliations'),
+      debts:value('debts'),
+      repayments:value('repayments'),
+      debtPaymentChanges:value('debt_payment_changes'),
+      debtBalanceCorrections:value('debt_balance_corrections'),
+      customHolidays:value('custom_holidays'),
+      bankingAccounts:value('banking_accounts'),
     );
   }
-
   static Future<Directory> _safetyDirectory() async {
     final dir = await getApplicationSupportDirectory();
     final safety = Directory(

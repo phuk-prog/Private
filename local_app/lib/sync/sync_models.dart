@@ -47,6 +47,7 @@ class SyncChangeEnvelope {
   final String operation;
   final String originActorId;
   final int actorSequence;
+  final int baseRevision;
   final int entityRevision;
   final Map<String,int> baseVector;
   final int payloadVersion;
@@ -60,6 +61,7 @@ class SyncChangeEnvelope {
     required this.operation,
     required this.originActorId,
     required this.actorSequence,
+    required this.baseRevision,
     required this.entityRevision,
     required this.baseVector,
     required this.payloadVersion,
@@ -74,6 +76,7 @@ class SyncChangeEnvelope {
     'operation':operation,
     'origin_actor_id':originActorId,
     'actor_sequence':actorSequence,
+    'base_revision':baseRevision,
     'entity_revision':entityRevision,
     'base_vector':baseVector,
     'payload_version':payloadVersion,
@@ -90,6 +93,7 @@ class SyncChangeEnvelope {
       operation:json['operation'] as String,
       originActorId:json['origin_actor_id'] as String,
       actorSequence:json['actor_sequence'] as int,
+      baseRevision:json['base_revision'] as int,
       entityRevision:json['entity_revision'] as int,
       baseVector:<String,int>{
         for(final entry in rawVector.entries)
@@ -167,4 +171,21 @@ class SyncPeerStatus {
     required this.lastError,
     required this.pendingChanges,
   });
+}
+
+
+class SyncApplyResult {
+  final int appliedChanges;
+  final int duplicateChanges;
+  final int conflictCount;
+  final bool backupCreated;
+
+  const SyncApplyResult({
+    required this.appliedChanges,
+    required this.duplicateChanges,
+    required this.conflictCount,
+    required this.backupCreated,
+  });
+
+  bool get hasConflicts=>conflictCount>0;
 }

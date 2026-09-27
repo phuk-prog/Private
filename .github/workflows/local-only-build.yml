@@ -88,13 +88,26 @@ jobs:
           git diff --exit-code -- pubspec.lock
           dart pub outdated --no-dependency-overrides || true
 
+      - name: Deterministic formatting
+        working-directory: local_app
+        run: dart format --output=none --set-exit-if-changed lib test
+
       - name: Static analysis
         working-directory: local_app
         run: flutter analyze --no-fatal-infos
 
-      - name: Unit and widget tests
+      - name: Unit and widget tests with coverage
         working-directory: local_app
-        run: flutter test --reporter expanded
+        run: flutter test --coverage --reporter expanded
+
+      - name: Upload coverage evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: money-calendar-coverage
+          path: local_app/coverage/lcov.info
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Build CI-only debug APK
         working-directory: local_app

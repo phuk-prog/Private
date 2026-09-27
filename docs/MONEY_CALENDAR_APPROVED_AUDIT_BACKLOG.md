@@ -486,7 +486,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/fea
   **S09-17 — Partial:** Current balance corrections can be added; complete provenance-aware correction history/edit/delete UI remains.
 - [ ] **P1 — Correct debt progress wording after balance corrections.** The card displays `original balance - current outstanding` as “recorded reduction”, but a lender balance correction can include interest, fees or other changes not represented by recorded repayments. Separate “change since opening balance” from “recorded repayments” and explain principal-only projection limits.
 
-  **S09-18 — Open / unverified:** Debt card still says recorded reduction for opening balance minus current outstanding.
+  **S09-18 — Partial (implementation uploaded; checks pending):** Debt card now describes opening-balance minus current-outstanding as a balance reduction, not a recorded repayment, so balance corrections are not misrepresented as payments. Keep open until deferred UI checks pass.
 - [ ] **P1 — Apply appearance/settings changes through an explicit live-preview/apply model.** Most Appearance controls currently save immediately but tell the user they are “fully applied next time Money Calendar opens”, while layout selection rebuilds immediately. Use the approved miniature-preview + Apply workflow, make refresh deterministic, and preserve optional overrides rather than mixing immediate and next-launch semantics.
 
   **S09-19 — Partial:** Preset selection has previews; other controls still mix immediate saves and next-open wording.

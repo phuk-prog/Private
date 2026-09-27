@@ -51,12 +51,14 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
     _onboardingComplete = widget.store.onboardingComplete;
     LocalDiagnostics.recoveryNotifier.addListener(_recoverUi);
     LocalDiagnostics.recoveryRequiredNotifier.addListener(_recoveryRequiredChanged);
+    LocalDiagnostics.unexpectedErrorNotifier.addListener(_unexpectedErrorChanged);
   }
 
   @override
   void dispose() {
     LocalDiagnostics.recoveryNotifier.removeListener(_recoverUi);
     LocalDiagnostics.recoveryRequiredNotifier.removeListener(_recoveryRequiredChanged);
+    LocalDiagnostics.unexpectedErrorNotifier.removeListener(_unexpectedErrorChanged);
     super.dispose();
   }
 
@@ -68,6 +70,59 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
   void _recoveryRequiredChanged() {
     if(!mounted)return;
     setState(() => _rootNavigatorKey=GlobalKey<NavigatorState>());
+  }
+
+  void _unexpectedErrorChanged() {
+    if(mounted)setState((){});
+  }
+
+  Widget _unexpectedErrorNotice(BuildContext context,Widget child) {
+    if(LocalDiagnostics.unexpectedErrorNotifier.value==0)return child;
+    final scheme=Theme.of(context).colorScheme;
+    return Stack(children:[
+      child,
+      Positioned(
+        top:0,
+        left:0,
+        right:0,
+        child:SafeArea(
+          child:Semantics(
+            container:true,
+            liveRegion:true,
+            label:'Money Calendar recorded an unexpected local error.',
+            child:Material(
+              elevation:6,
+              color:scheme.errorContainer,
+              child:Padding(
+                padding:const EdgeInsets.fromLTRB(12,8,8,8),
+                child:Row(children:[
+                  Icon(Icons.error_outline,color:scheme.onErrorContainer),
+                  const SizedBox(width:8),
+                  Expanded(
+                    child:Text(
+                      'An unexpected local error was recorded. '
+                      'Your current screen has been kept.',
+                      style:TextStyle(color:scheme.onErrorContainer),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed:LocalDiagnostics.clearUnexpectedError,
+                    child:const Text('Dismiss'),
+                  ),
+                  FilledButton.tonal(
+                    onPressed:(){
+                      LocalDiagnostics.clearUnexpectedError();
+                      LocalDiagnostics.requestUiRecovery();
+                    },
+                    child:const Text('Return to Calendar'),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 
   void refreshPreferences() => setState(() {});
@@ -132,15 +187,18 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
           ),
           child: recoveryRequired!=null
               ?RecoveryRequiredPanel(state:recoveryRequired)
-              // Guard the root navigator, including dialogs and modal routes.
-              :!_onboardingComplete
-                  ? child ?? const SizedBox.shrink()
-                  : _PinGate(
-                      store: widget.store,
-                      initiallyUnlocked: widget.initiallyUnlocked ||
-                          _completedOnboardingThisSession,
-                      child: child ?? const SizedBox.shrink(),
-                    ),
+              :_unexpectedErrorNotice(
+                  context,
+                  // Guard the root navigator, including dialogs and modal routes.
+                  !_onboardingComplete
+                      ? child ?? const SizedBox.shrink()
+                      : _PinGate(
+                          store: widget.store,
+                          initiallyUnlocked: widget.initiallyUnlocked ||
+                              _completedOnboardingThisSession,
+                          child: child ?? const SizedBox.shrink(),
+                        ),
+                ),
         );
       },
       home: !_onboardingComplete

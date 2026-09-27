@@ -23,6 +23,8 @@ class RecoveryRequiredState {
 
 class LocalDiagnostics {
   static final ValueNotifier<int> recoveryNotifier = ValueNotifier<int>(0);
+  static final ValueNotifier<int> unexpectedErrorNotifier =
+      ValueNotifier<int>(0);
   static final ValueNotifier<RecoveryRequiredState?> recoveryRequiredNotifier =
       ValueNotifier<RecoveryRequiredState?>(null);
   static const int _maxEntries = 100;
@@ -45,10 +47,12 @@ class LocalDiagnostics {
     FlutterError.onError = (details) {
       previousFlutterHandler?.call(details);
       unawaited(record(details.exception, details.stack));
+      reportUnexpectedError();
     };
 
     PlatformDispatcher.instance.onError = (error, stack) {
       unawaited(record(error, stack));
+      reportUnexpectedError();
       return true;
     };
 
@@ -58,6 +62,14 @@ class LocalDiagnostics {
   static void requestUiRecovery() {
     if(recoveryRequiredNotifier.value!=null)return;
     recoveryNotifier.value++;
+  }
+
+  static void reportUnexpectedError() {
+    unexpectedErrorNotifier.value++;
+  }
+
+  static void clearUnexpectedError() {
+    unexpectedErrorNotifier.value=0;
   }
 
   static Future<File> _startupPhaseFile({

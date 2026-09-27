@@ -9,11 +9,21 @@ void main() {
   setUp(() {
     dir=Directory.systemTemp.createTempSync('money_calendar_recovery_marker_');
     LocalDiagnostics.clearRecoveryRequiredForTesting();
+    LocalDiagnostics.clearUnexpectedError();
   });
 
   tearDown(() async {
     LocalDiagnostics.clearRecoveryRequiredForTesting();
+    LocalDiagnostics.clearUnexpectedError();
     if(dir.existsSync())dir.deleteSync(recursive:true);
+  });
+
+  test('unexpected error notice state is explicit and clearable', () {
+    expect(LocalDiagnostics.unexpectedErrorNotifier.value,0);
+    LocalDiagnostics.reportUnexpectedError();
+    expect(LocalDiagnostics.unexpectedErrorNotifier.value,1);
+    LocalDiagnostics.clearUnexpectedError();
+    expect(LocalDiagnostics.unexpectedErrorNotifier.value,0);
   });
 
   test('recovery-required state persists without financial details', () async {

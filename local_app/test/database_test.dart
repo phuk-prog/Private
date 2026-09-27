@@ -457,6 +457,37 @@ void main() {
   });
 
 
+  test('wrong Recovery Backup passphrase leaves live finance unchanged', () async {
+    const passphrase='correct horse battery staple';
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}wrong-pass-source.sqlite';
+    final portablePath=
+        '${dir.path}${Platform.pathSeparator}wrong-pass-recovery.sqlite';
+
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    source.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,20),totalCents:999900),
+    );
+    await source.exportPortableCopy(portablePath,passphrase);
+    source.close();
+
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,21),totalCents:111100),
+    );
+
+    expect(
+      ()=>store.restoreFromBackup(
+        portablePath,
+        passphrase:'definitely wrong passphrase',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+
+    expect(store.anchors(),hasLength(1));
+    expect(store.anchors().single.totalCents,111100);
+  });
+
+
   test('portable backup strips live banking operational state', () async {
     store.close();
     final encryptedPath='${dir.path}${Platform.pathSeparator}banking-live.sqlite';

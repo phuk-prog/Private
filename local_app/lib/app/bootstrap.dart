@@ -39,6 +39,19 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       });
     }
     try {
+      final recoveryRequired=await LocalDiagnostics.readRecoveryRequired();
+      if(recoveryRequired!=null){
+        if(!mounted)return;
+        setState(() {
+          failurePhase='recovery_required';
+          failureType=recoveryRequired.failureType??'RecoveryRequiredState';
+          error=recoveryRequired.message;
+          recoveryMode=true;
+          loading=false;
+        });
+        return;
+      }
+
       final verifier = await SecureAuth.readVerifier();
       if (verifier == null) {
         await _openDatabase(initiallyUnlocked: false);
@@ -106,6 +119,8 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       }
 
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
+      phase='recovery_finalize';
+      await LocalDiagnostics.clearRecoveryRequired();
       if (!mounted) {
         db.close();
         return;
@@ -635,6 +650,8 @@ class _PreDatabaseRecoveryPanelState
     'database_key'=>'Database encryption key',
     'database_open'=>'Database open / migration',
     'security_verifier'=>'App-lock verifier',
+    'recovery_required'=>'Previous unverified rollback',
+    'recovery_finalize'=>'Recovery finalisation',
     _=>'Startup',
   };
 
@@ -984,10 +1001,11 @@ class _PreDatabaseRecoveryPanelState
                         icon:const Icon(Icons.description_outlined),
                         label:const Text('Export startup diagnostics'),
                       ),
-                      TextButton(
-                        onPressed:working?null:_cancel,
-                        child:const Text('Back'),
-                      ),
+                      if(widget.phase!='recovery_required')
+                        TextButton(
+                          onPressed:working?null:_cancel,
+                          child:const Text('Back'),
+                        ),
                     ],
                   ),
                 ),

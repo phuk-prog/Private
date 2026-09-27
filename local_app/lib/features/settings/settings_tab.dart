@@ -123,7 +123,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         current['salt']==verifier['salt']&&
         current['algorithm']==verifier['algorithm'];
     if(!sameVerifier)return false;
-    return await SecureAuth.biometricEnabled()==biometricEnabled;
+    return (await SecureAuth.biometricEnabled())==biometricEnabled;
   }
 
   Future<void> setPin() async {

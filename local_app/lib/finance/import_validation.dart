@@ -106,3 +106,51 @@ int? parseImportedDueDay(
   }
   return day;
 }
+
+
+bool parseImportedActive(
+  String raw, {
+  required String sheet,
+  required int row,
+}) {
+  final value=raw.trim().toLowerCase();
+  if(value.isEmpty||value=='yes'||value=='y'||value=='true'||value=='1'||value=='active'){
+    return true;
+  }
+  if(value=='no'||value=='n'||value=='false'||value=='0'||value=='inactive'){
+    return false;
+  }
+  throw ImportFieldException(
+    '$sheet row $row: Active must be Yes/No, True/False, 1/0 or blank.',
+  );
+}
+
+void validateImportedRecurringSchedule({
+  required String frequency,
+  required int? dueDay,
+  required bool dueDayProvided,
+  required DateTime? startDate,
+  required String sheet,
+  required int row,
+}) {
+  if(frequency=='monthly'){
+    if(dueDay==null){
+      throw ImportFieldException(
+        '$sheet row $row: Due day is required for monthly payments.',
+      );
+    }
+    return;
+  }
+
+  if(startDate==null){
+    throw ImportFieldException(
+      '$sheet row $row: Start date is required for $frequency.',
+    );
+  }
+  if(dueDayProvided){
+    throw ImportFieldException(
+      '$sheet row $row: Due day is only valid for monthly payments; '
+      '$frequency uses Start date as its schedule anchor.',
+    );
+  }
+}

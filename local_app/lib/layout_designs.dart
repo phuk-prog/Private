@@ -524,6 +524,7 @@ ThemeData moneyLayoutTheme({
     colorScheme:scheme,
     brightness:brightness,
     useMaterial3:true,
+    materialTapTargetSize:MaterialTapTargetSize.padded,
     visualDensity:compact?VisualDensity.compact:VisualDensity.comfortable,
     scaffoldBackgroundColor:canvas,
     canvasColor:canvas,

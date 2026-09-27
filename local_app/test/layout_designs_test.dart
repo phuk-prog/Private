@@ -33,6 +33,22 @@ void main() {
     expect(moneyLayouts.map((x)=>x.buttonHeight).toSet().length, greaterThanOrEqualTo(7));
   });
 
+  test('all themes preserve padded Material tap targets', () {
+    for(final layout in moneyLayouts){
+      for(final compact in [false,true]){
+        final theme=moneyLayoutTheme(
+          layout:layout,
+          brightness:layout.dark?Brightness.dark:Brightness.light,
+          accent:layout.primary,
+          compact:compact,
+          highContrast:false,
+          brightnessLevel:1,
+        );
+        expect(theme.materialTapTargetSize,MaterialTapTargetSize.padded);
+      }
+    }
+  });
+
   test('layout lookup safely clamps invalid stored values', () {
     expect(moneyLayout(-100).id, 0);
     expect(moneyLayout(100).id, moneyLayouts.last.id);

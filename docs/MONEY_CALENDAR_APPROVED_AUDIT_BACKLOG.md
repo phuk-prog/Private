@@ -538,7 +538,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
 
 - [ ] **P1 — Guarantee accessible hit targets independently of visual button height.** Some presets request visual button heights down to 38 logical pixels. Keep the intended visual geometry but enforce at least the platform-recommended interactive hit area for all buttons, nav destinations, icon actions and custom InkWells.
 
-  **S11-01 — Partial:** Some themed controls have adequate sizes; no universal hit-target enforcement or guideline matrix proves all controls.
+  **S11-01 — Partial (implementation uploaded; checks pending):** All layout themes now force `MaterialTapTargetSize.padded`, preserving accessible Material hit areas even when a preset intentionally draws a shorter visual button; a catalogue test covers normal and compact density. Custom InkWell/control surfaces and the full guideline matrix still require deferred verification.
 - [ ] **P1 — Create one reusable async-action guard.** Backup, restore, update install, security changes, imports and other async controls must disable/relabel while running so rapid taps cannot start duplicate operations or overlapping dialogs.
 
   **S11-02 — Partial:** Several workflows have local busy flags; there is no shared async-action guard covering all sensitive actions.

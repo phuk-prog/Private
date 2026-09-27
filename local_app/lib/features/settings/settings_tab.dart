@@ -11,30 +11,83 @@ class _SettingsTab extends StatefulWidget {
 class _SettingsTabState extends State<_SettingsTab>{
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
-    final result=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
-      title:Text(confirm?'Protect Recovery Backup':'Recovery Backup passphrase'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        Text(confirm
-          ? 'Use a passphrase of at least 15 characters. Longer multi-word passphrases are encouraged. You will need the same passphrase after reinstall or on another device.'
-          : 'Enter the passphrase used when this Recovery Backup was created.'),
-        const SizedBox(height:12),
-        TextField(controller:a,obscureText:true,decoration:const InputDecoration(labelText:'Passphrase')),
-        if(confirm)TextField(controller:b,obscureText:true,decoration:const InputDecoration(labelText:'Confirm passphrase')),
-      ]),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
-        FilledButton(onPressed:(){
-          final value=a.text;
-          final minimum=confirm
-              ?LocalDatabase.recoveryBackupMinimumPassphraseCharacters
-              :8;
-          if(value.runes.length<minimum)return;
-          if(confirm&&value!=b.text)return;
-          Navigator.pop(context,value);
-        },child:Text(confirm?'Create':'Unlock'))
-      ],
-    ));
-    a.dispose();b.dispose();
+    final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
+    String? passphraseError,confirmError;
+    final result=await showDialog<String>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(
+        builder:(context,setDialogState)=>AlertDialog(
+          title:Text(confirm?'Protect Recovery Backup':'Recovery Backup passphrase'),
+          content:Column(mainAxisSize:MainAxisSize.min,children:[
+            Text(confirm
+              ? 'Use a passphrase of at least 15 characters. Longer multi-word passphrases are encouraged. You will need the same passphrase after reinstall or on another device.'
+              : 'Enter the passphrase used when this Recovery Backup was created.'),
+            const SizedBox(height:12),
+            TextField(
+              controller:a,
+              focusNode:passphraseFocus,
+              obscureText:true,
+              decoration:InputDecoration(
+                labelText:'Passphrase',
+                errorText:passphraseError,
+              ),
+              onChanged:(_){
+                if(passphraseError!=null){
+                  setDialogState(()=>passphraseError=null);
+                }
+              },
+            ),
+            if(confirm)TextField(
+              controller:b,
+              focusNode:confirmFocus,
+              obscureText:true,
+              decoration:InputDecoration(
+                labelText:'Confirm passphrase',
+                errorText:confirmError,
+              ),
+              onChanged:(_){
+                if(confirmError!=null)setDialogState(()=>confirmError=null);
+              },
+            ),
+          ]),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:(){
+                final value=a.text;
+                final minimum=confirm
+                    ?LocalDatabase.recoveryBackupMinimumPassphraseCharacters
+                    :8;
+                if(value.runes.length<minimum){
+                  setDialogState(
+                    ()=>passphraseError=
+                        'Use at least $minimum characters.',
+                  );
+                  passphraseFocus.requestFocus();
+                  return;
+                }
+                if(confirm&&value!=b.text){
+                  setDialogState(
+                    ()=>confirmError='Passphrases do not match.',
+                  );
+                  confirmFocus.requestFocus();
+                  return;
+                }
+                Navigator.pop(dialogContext,value);
+              },
+              child:Text(confirm?'Create':'Unlock'),
+            ),
+          ],
+        ),
+      ),
+    );
+    a.dispose();
+    b.dispose();
+    passphraseFocus.dispose();
+    confirmFocus.dispose();
     return result;
   }
 

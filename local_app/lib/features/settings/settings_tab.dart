@@ -530,8 +530,12 @@ class _SettingsTabState extends State<_SettingsTab>{
               child:const Text('Cancel'),
             ),
             FilledButton(
+              style:FilledButton.styleFrom(
+                backgroundColor:Theme.of(dialogContext).colorScheme.error,
+                foregroundColor:Theme.of(dialogContext).colorScheme.onError,
+              ),
               onPressed:()=>Navigator.pop(dialogContext,true),
-              child:const Text('Reset'),
+              child:const Text('Reset financial data'),
             ),
           ],
         ),

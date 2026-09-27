@@ -544,7 +544,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-02 — Partial:** Several workflows have local busy flags; there is no shared async-action guard covering all sensitive actions.
 - [ ] **P1 — Standardise destructive actions.** Delete/reset/disconnect/disable-security controls should use consistent danger styling, plain-language consequence text, appropriate confirmation, and verified Undo/rollback semantics where the data model can support it.
 
-  **S11-03 — Partial:** Confirmations/Undo exist in places; consistent consequences, danger treatment and verified restoration are incomplete.
+  **S11-03 — Partial (implementation uploaded; checks pending):** Destructive debt deletion and financial reset now use explicit error-colour danger actions and clearer irreversible labels while retaining confirmation, debt Undo, and pre-reset Safety Backup protections. Other destructive surfaces and end-to-end restoration verification still need the same consistency checks.
 - [ ] **P1 — Replace silent form rejection with visible inline validation.** PIN mismatch/length, Recovery passphrase mismatch/length, empty account names, invalid custom-backup frequency and similar cases currently leave Save doing nothing. Show field-level errors, focus the failing field and announce errors accessibly.
 
   **S11-04 — Partial (implementation uploaded; checks pending):** The balance-account editor, custom automatic-backup frequency, Recovery Backup passphrase, and PIN setup/change dialogs now show inline validation, clear errors as the user types and refocus invalid fields instead of silently ignoring actions. Other forms still need the same pattern.

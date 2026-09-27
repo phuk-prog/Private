@@ -332,7 +332,10 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> disablePin() async {
-    if(!await _reauthenticateSecurityChange())return;
+    if(_pinChangeBusy)return;
+    _pinChangeBusy=true;
+    try{
+      if(!await _reauthenticateSecurityChange())return;
     if(!await _guardSensitiveContinuation(context))return;
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Turn PIN off?'),content:const Text('The app will open without asking for a PIN.'),
@@ -383,7 +386,10 @@ class _SettingsTabState extends State<_SettingsTab>{
       }
       return;
     }
-    if(mounted)setState((){});
+      if(mounted)setState((){});
+    }finally{
+      _pinChangeBusy=false;
+    }
   }
 
   Future<void> restore({bool asSync=false}) async {

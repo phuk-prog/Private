@@ -403,13 +403,23 @@ void main() {
     profileDb.execute("PRAGMA key='correct horse battery staple'");
     final profile=profileDb.select(
       'SELECT profile_version,cipher,kdf_iter,legacy_mode,'
-      'plaintext_header_size FROM recovery_backup_metadata WHERE id=1',
+      'plaintext_header_size,manifest_version,app_version,build_code,'
+      'package_id,schema_version,excludes_pin_verifier,'
+      'excludes_live_banking '
+      'FROM recovery_backup_metadata WHERE id=1',
     ).single;
     expect(profile['profile_version'],1);
     expect(profile['cipher'],'chacha20');
     expect(profile['kdf_iter'],64007);
     expect(profile['legacy_mode'],0);
     expect(profile['plaintext_header_size'],0);
+    expect(profile['manifest_version'],1);
+    expect(profile['app_version'],appDisplayVersion);
+    expect(profile['build_code'],androidBuildCode);
+    expect(profile['package_id'],androidPackageId);
+    expect(profile['schema_version'],currentDatabaseSchemaVersion);
+    expect(profile['excludes_pin_verifier'],1);
+    expect(profile['excludes_live_banking'],1);
     profileDb.close();
 
     final restoredPath='${dir.path}${Platform.pathSeparator}restored.sqlite';

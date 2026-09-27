@@ -503,6 +503,151 @@ void main() {
     );
   });
 
+  test('month anchors 28 through 31 recover after leap-year February', () {
+    final expected=<int,List<DateTime>>{
+      28:[DateTime(2024,2,28),DateTime(2024,3,28)],
+      29:[DateTime(2024,2,29),DateTime(2024,3,29)],
+      30:[DateTime(2024,2,29),DateTime(2024,3,30)],
+      31:[DateTime(2024,2,29),DateTime(2024,3,31)],
+    };
+
+    for(final anchorDay in expected.keys){
+      var cursor=DateTime(2024,1,anchorDay);
+      final dates=<DateTime>[];
+      for(var i=0;i<2;i++){
+        cursor=advanceFrequency(
+          cursor,
+          'monthly',
+          anchorDay:anchorDay,
+        );
+        dates.add(cursor);
+      }
+      expect(dates,expected[anchorDay],reason:'anchor day $anchorDay');
+    }
+  });
+
+  test('quarterly recurrence retains day 31 after 30-day month', () {
+    final events=recurringOccurrences(
+      RecurringPayment(
+        name:'Quarterly',
+        amountCents:-1000,
+        frequency:'quarterly',
+        startDate:DateTime(2026,1,31),
+        workingDayRule:'exact',
+      ),
+      DateTime(2026,1,1),
+      DateTime(2026,10,31),
+      <DateTime>{},
+    );
+
+    expect(
+      events.map((event)=>event.date).toList(),
+      <DateTime>[
+        DateTime(2026,1,31),
+        DateTime(2026,4,30),
+        DateTime(2026,7,31),
+        DateTime(2026,10,31),
+      ],
+    );
+  });
+
+  test('yearly recurrence recovers leap-day anchor in the next leap year', () {
+    final events=recurringOccurrences(
+      RecurringPayment(
+        name:'Leap year',
+        amountCents:-1000,
+        frequency:'yearly',
+        startDate:DateTime(2024,2,29),
+        workingDayRule:'exact',
+      ),
+      DateTime(2024,2,1),
+      DateTime(2028,3,1),
+      <DateTime>{},
+    );
+
+    expect(
+      events.map((event)=>event.date).toList(),
+      <DateTime>[
+        DateTime(2024,2,29),
+        DateTime(2025,2,28),
+        DateTime(2026,2,28),
+        DateTime(2027,2,28),
+        DateTime(2028,2,29),
+      ],
+    );
+  });
+
+  test('custom month recurrence retains immutable day 31 anchor', () {
+    final events=recurringOccurrences(
+      RecurringPayment(
+        name:'Every two months',
+        amountCents:-1000,
+        frequency:'custom',
+        startDate:DateTime(2025,12,31),
+        customEvery:2,
+        customUnit:'months',
+        workingDayRule:'exact',
+      ),
+      DateTime(2025,12,1),
+      DateTime(2026,6,30),
+      <DateTime>{},
+    );
+
+    expect(
+      events.map((event)=>event.date).toList(),
+      <DateTime>[
+        DateTime(2025,12,31),
+        DateTime(2026,2,28),
+        DateTime(2026,4,30),
+        DateTime(2026,6,30),
+      ],
+    );
+  });
+
+  test('quarterly and custom-month debt schedules retain their anchor day', () {
+    final quarterly=plannedDebtPayments(
+      Debt(
+        name:'Quarterly loan',
+        originalBalanceCents:40000,
+        defaultPaymentCents:10000,
+        paymentStartDate:DateTime(2026,1,31),
+        paymentFrequency:'quarterly',
+      ),
+      DateTime(2026,1,1),
+    );
+    expect(
+      quarterly.take(4).map((payment)=>payment.date).toList(),
+      <DateTime>[
+        DateTime(2026,1,31),
+        DateTime(2026,4,30),
+        DateTime(2026,7,31),
+        DateTime(2026,10,31),
+      ],
+    );
+
+    final custom=plannedDebtPayments(
+      Debt(
+        name:'Custom loan',
+        originalBalanceCents:40000,
+        defaultPaymentCents:10000,
+        paymentStartDate:DateTime(2025,12,31),
+        paymentFrequency:'custom',
+        customEvery:2,
+        customUnit:'months',
+      ),
+      DateTime(2025,12,1),
+    );
+    expect(
+      custom.take(4).map((payment)=>payment.date).toList(),
+      <DateTime>[
+        DateTime(2025,12,31),
+        DateTime(2026,2,28),
+        DateTime(2026,4,30),
+        DateTime(2026,6,30),
+      ],
+    );
+  });
+
   test('unrecorded debt payment due today remains in today plan', () {
     final debt=Debt(
       name:'Loan',

@@ -449,7 +449,30 @@ class _CalendarTabState extends State<_CalendarTab> {
   Widget _forecastModeSwitch(){
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
-    final switchRadius=layout.id==0?14.0:layout.buttonRadius.clamp(2.0,24.0).toDouble();
+    final switchRadius=layout.id==0
+        ?14.0
+        :layout.buttonRadius.clamp(2.0,24.0).toDouble();
+
+    Widget modeButton({
+      required bool selected,
+      required VoidCallback onPressed,
+      required IconData icon,
+      required String label,
+    }){
+      final child=selected
+          ?FilledButton.tonalIcon(
+              onPressed:onPressed,
+              icon:Icon(icon),
+              label:Text(label),
+            )
+          :OutlinedButton.icon(
+              onPressed:onPressed,
+              icon:Icon(icon),
+              label:Text(label),
+            );
+      return child;
+    }
+
     return Padding(
       padding:EdgeInsets.fromLTRB(10,10,10,0),
       child:Container(
@@ -459,43 +482,59 @@ class _CalendarTabState extends State<_CalendarTab> {
           borderRadius:BorderRadius.circular(switchRadius),
           border:Border.all(color:colors.border),
         ),
-        child:Row(children:[
-          Expanded(child:!showingForecast&&!showingActivity
-            ?FilledButton.tonalIcon(
-              onPressed:()=>setState((){showingForecast=false;showingActivity=false;}),
-              icon:Icon(Icons.calendar_month_rounded),
-              label:Text('Calendar'),
-            )
-            :OutlinedButton.icon(
-              onPressed:()=>setState((){showingForecast=false;showingActivity=false;}),
-              icon:Icon(Icons.calendar_month_rounded),
-              label:Text('Calendar'),
-            )),
-          SizedBox(width:5),
-          Expanded(child:showingForecast
-            ?FilledButton.tonalIcon(
-              onPressed:()=>setState((){showingForecast=true;showingActivity=false;}),
-              icon:Icon(Icons.show_chart_rounded),
-              label:Text('Forecast'),
-            )
-            :OutlinedButton.icon(
-              onPressed:()=>setState((){showingForecast=true;showingActivity=false;}),
-              icon:Icon(Icons.show_chart_rounded),
-              label:Text('Forecast'),
-            )),
-          SizedBox(width:5),
-          Expanded(child:showingActivity
-            ?FilledButton.tonalIcon(
-              onPressed:()=>setState((){showingActivity=true;showingForecast=false;}),
-              icon:Icon(Icons.history_rounded),
-              label:Text('Activity'),
-            )
-            :OutlinedButton.icon(
-              onPressed:()=>setState((){showingActivity=true;showingForecast=false;}),
-              icon:Icon(Icons.history_rounded),
-              label:Text('Activity'),
-            )),
-        ]),
+        child:LayoutBuilder(builder:(context,constraints){
+          final scaledLabelHeight=
+              MediaQuery.textScalerOf(context).scale(14);
+          final stack=constraints.maxWidth<390||scaledLabelHeight>17.5;
+          final calendarButton=modeButton(
+            selected:!showingForecast&&!showingActivity,
+            onPressed:()=>setState((){
+              showingForecast=false;
+              showingActivity=false;
+            }),
+            icon:Icons.calendar_month_rounded,
+            label:'Calendar',
+          );
+          final forecastButton=modeButton(
+            selected:showingForecast,
+            onPressed:()=>setState((){
+              showingForecast=true;
+              showingActivity=false;
+            }),
+            icon:Icons.show_chart_rounded,
+            label:'Forecast',
+          );
+          final activityButton=modeButton(
+            selected:showingActivity,
+            onPressed:()=>setState((){
+              showingActivity=true;
+              showingForecast=false;
+            }),
+            icon:Icons.history_rounded,
+            label:'Activity',
+          );
+
+          if(stack){
+            return Column(
+              crossAxisAlignment:CrossAxisAlignment.stretch,
+              children:[
+                calendarButton,
+                const SizedBox(height:5),
+                forecastButton,
+                const SizedBox(height:5),
+                activityButton,
+              ],
+            );
+          }
+
+          return Row(children:[
+            Expanded(child:calendarButton),
+            const SizedBox(width:5),
+            Expanded(child:forecastButton),
+            const SizedBox(width:5),
+            Expanded(child:activityButton),
+          ]);
+        }),
       ),
     );
   }

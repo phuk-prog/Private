@@ -406,7 +406,7 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-11 — Partial:** Day semantics expose date/balance/count/status; complete action hints and movement/state context remain.
 - [ ] **P1 — Make the Calendar/Forecast/Activity mode switch responsive.** Three icon+text buttons are forced into one Row. Rework this as a semantic segmented/navigation control that survives narrow screens, large platform text, translated labels and landscape without clipping or shrinking essential touch targets.
 
-  **S08-12 — Open / unverified:** Mode selection still lacks the requested tested responsive segmented composition.
+  **S08-12 — Partial (implementation uploaded; checks pending):** Calendar/Forecast/Activity mode controls now switch between a three-column composition and full-width stacked controls when available width or platform-scaled label size would make the horizontal layout unsafe. Keep open until deferred phone/tablet/large-text widget checks pass.
 - [ ] **P1 — Correct Forecast’s headline time semantics.** The value labelled “Projected available cash” is the first forecast day’s closing balance, i.e. projected end-of-day rather than a live/current account balance. Label it explicitly (“Projected end of today” or equivalent) and keep real observed balances, projected balances and period-end balances visually distinct.
 
   **S08-13 — Partial (implementation uploaded; checks pending):** Forecast now labels the first-day amount “Today’s projected closing balance,” matching the value actually shown. Keep open until deferred UI/widget checks pass.

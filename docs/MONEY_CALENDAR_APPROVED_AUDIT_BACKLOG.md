@@ -126,7 +126,7 @@ Evidence reviewed: [lib/engine.dart](../local_app/lib/engine.dart), [lib/models.
 
 - [ ] **P0 — Preserve the original anchor day for month-based schedules.** The current iterative month arithmetic can permanently drift after a short month (for example 31 January → 30 April → 30 July for quarterly cadence, and monthly debt schedules can drift from the 31st to the 28th after February). Rework monthly/quarterly/yearly/custom-month schedule generation to advance from an immutable anchor day, with explicit end-of-month and leap-year semantics. Add boundary tests for days 28/29/30/31.
 
-  **S03-01 — Partial:** Immutable anchor-day arithmetic exists; tests cover monthly day 31, but the requested 28/29/30/31, quarterly, yearly, custom-month and leap-year matrix is incomplete.
+  **S03-01 — Partial (implementation uploaded; checks pending):** Immutable anchor-day arithmetic exists. Uploaded coverage now exercises month anchors 28/29/30/31 across leap-year February, quarterly day-31 recovery, yearly leap-day recovery, custom multi-month cadence, and quarterly/custom debt schedules. Keep open until deferred checks confirm the full matrix.
 - [x] **P0 — Keep an unrecorded debt payment due today in today’s plan.** The current debt scheduler advances past all dates `<= asOf`, while only recorded payments are retained up to `asOf`; an unpaid payment due today can therefore disappear from Calendar/Forecast. Define boundary semantics so yesterday’s unrecorded payment is not assumed paid, today’s due payment remains planned, and tomorrow/future payments remain projected.
 
   **S03-02 — Complete:** An unrecorded payment due today remains planned; today and missed-payment boundary tests pass.

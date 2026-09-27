@@ -89,11 +89,19 @@ jobs:
 
       - name: Static analysis
         working-directory: local_app
-        run: flutter analyze --no-fatal-infos
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/ci-evidence
+          flutter analyze --no-fatal-infos 2>&1 | tee build/ci-evidence/flutter-analyze.log
 
       - name: Unit and widget tests with coverage
         working-directory: local_app
-        run: flutter test --coverage --reporter expanded
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/ci-evidence
+          flutter test --coverage --reporter expanded 2>&1 | tee build/ci-evidence/flutter-test.log
 
       - name: Upload coverage evidence
         if: always()
@@ -122,13 +130,13 @@ jobs:
           PACKAGE_ID=$(python3 -c 'import json; print(json.load(open("version.json"))["packageId"])')
           VERSION_CODE=$(python3 -c 'import json; print(json.load(open("version.json"))["buildCode"])')
           VERSION_NAME=$(python3 -c 'import json; print(json.load(open("version.json"))["displayVersion"])')
-          "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
-          grep -q "package: name='${PACKAGE_ID}'" /tmp/apk-badging.txt
-          grep -q "versionCode='${VERSION_CODE}'" /tmp/apk-badging.txt
-          grep -q "versionName='${VERSION_NAME}'" /tmp/apk-badging.txt
+          "$AAPT" dump badging "$APK" | tee build/ci-evidence/apk-badging.txt
+          grep -q "package: name='${PACKAGE_ID}'" build/ci-evidence/apk-badging.txt
+          grep -q "versionCode='${VERSION_CODE}'" build/ci-evidence/apk-badging.txt
+          grep -q "versionName='${VERSION_NAME}'" build/ci-evidence/apk-badging.txt
 
           if [ -x "$APKANALYZER" ]; then
-            "$APKANALYZER" manifest permissions "$APK" | tee /tmp/apk-permissions.txt
+            "$APKANALYZER" manifest permissions "$APK" | tee build/ci-evidence/apk-permissions.txt
             for forbidden_permission in \
               android.permission.INTERNET \
               android.permission.ACCESS_NETWORK_STATE \
@@ -147,7 +155,7 @@ jobs:
               android.permission.ACCESS_COARSE_LOCATION \
               android.permission.READ_CONTACTS \
               android.permission.REQUEST_INSTALL_PACKAGES; do
-              if grep -Fq "$forbidden_permission" /tmp/apk-permissions.txt; then
+              if grep -Fq "$forbidden_permission" build/ci-evidence/apk-permissions.txt; then
                 echo "CI debug APK unexpectedly requests forbidden permission: $forbidden_permission"
                 exit 1
               fi
@@ -155,6 +163,15 @@ jobs:
           fi
 
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Upload privacy-safe CI diagnostics
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: money-calendar-ci-diagnostics
+          path: local_app/build/ci-evidence/
+          if-no-files-found: warn
+          retention-days: 14
 
   unsigned-release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

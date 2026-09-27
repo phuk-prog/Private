@@ -63,6 +63,11 @@ counter. Preferences are batched per root rebuild; persistent caching and
 streamed/device-calibrated backup export remain explicitly outstanding.
 Restore preset defaults preserves accessibility. No checks ran.
 
+Next three-item source-only test/accessibility batch uploads S11-09, S12-03 and S12-04:
+**93 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. This batch adds tests/manual acceptance evidence only and changes no
+finance logic, database schema, permissions or signing behavior. Checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -581,7 +586,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-08 — Partial (implementation uploaded; checks pending):** Settings section dialogs reject re-entrant rapid taps; Recovery Backup creation/restore, manual Safety Backup creation and Reset financial data reject re-entry for their full async flows; downloaded-update installation rejects repeat taps; Set/Change PIN and Turn PIN off share one busy guard covering reauthentication and secure-state transitions; debt deletion now rejects repeat taps through confirmation/delete/Undo setup. Broader duplicate-write guards for remaining Save/Delete and other async actions remain.
 - [ ] **P2 — Add rapid-interaction regression tests.** Double-tap Save/Delete/Backup/Install, repeated tab switching and fast dialog open/close sequences must not duplicate financial writes or create overlapping routes.
 
-  **S11-09 — Open / unverified:** No double-tap/rapid-navigation/dialog regression suite is present.
+  **S11-09 — Partial (implementation uploaded; checks pending):** Added deterministic widget regressions for rapid primary navigation, double-action debt save and double-action debt delete confirmation, asserting one resulting write/dialog and a stable final destination. Backup/install platform-handoff rapid-tap coverage remains for deferred integration/device tests.
 
 ### Section 12 — Accessibility
 
@@ -595,10 +600,10 @@ Evidence reviewed: [lib/app/accessibility_preferences.dart](../local_app/lib/app
   **S12-02 — Complete:** App text preferences compose with the platform scaler and cannot shrink enlarged system text; regression tests pass.
 - [ ] **P1 — Add Flutter Accessibility Guideline tests to every primary surface.** Run Android/iOS tap-target, labelled-target and contrast checks for Calendar, Recurring, Balance, Debts, Settings, onboarding, lock screen, backup/restore and the layout picker.
 
-  **S12-03 — Open / unverified:** No full primary-surface Accessibility Guideline suite is present.
+  **S12-03 — Partial (implementation uploaded; checks pending):** Added Flutter Accessibility Guideline coverage for Calendar, Recurring, Balance, Debts, Settings, onboarding, the locked app surface, Backup & sync and the layout picker, checking Android/iOS tap targets, labelled targets and rendered text contrast. Deferred Flutter execution and real-device review remain.
 - [ ] **P1 — Add TalkBack acceptance tests/manual scripts.** Verify complete reading order, meaningful control labels, selected states, financial value context, dialog focus trapping/return, validation announcements and Calendar day semantics without relying on sight.
 
-  **S12-04 — Open / unverified:** No complete TalkBack acceptance scripts/tests are present.
+  **S12-04 — Partial (implementation uploaded; checks pending):** Added `docs/TALKBACK_ACCEPTANCE.md` with synthetic-data manual acceptance coverage for onboarding/lock, all primary destinations, Calendar day semantics, financial-value context, dialogs, validation, backup/restore, layout picker, focus return and announcements. Real-device TalkBack execution remains deferred.
 - [ ] **P1 — Make large-text layouts reflow instead of clipping.** Replace fixed-height app bars/nav strips/dialog compositions where necessary; verify at large system font/display scale with long currency values and all 16 presets.
 
   **S12-05 — Partial:** Some surfaces scroll/wrap and platform scaling works; complete all-preset large-text reflow verification remains.

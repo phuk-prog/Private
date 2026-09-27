@@ -309,7 +309,7 @@ Evidence reviewed: [lib/app/bootstrap.dart](../local_app/lib/app/bootstrap.dart)
   **S06-16 — Partial:** Calendar-first lazy tabs and page smoke tests are retained; repeated all-tab cold-start regression coverage remains.
 - [ ] **P2 — Preserve the historical layout-picker and startup failure evidence in regression documentation/tests.** Record the known failure modes (eager five-tab startup termination, layout-picker rebuild freeze, startup test frame-settling timeout) as named regression scenarios so later refactors can distinguish old fixed issues from new performance problems instead of guessing.
 
-  **S06-17 — Partial:** Startup/layout smoke tests and comments exist; the full named historical failure documentation and regressions remain incomplete.
+  **S06-17 — Partial (implementation uploaded; checks pending):** `docs/STARTUP_LAYOUT_REGRESSIONS.md` now preserves the three named historical scenarios—eager five-tab startup termination, layout-picker rebuild freeze, and startup frame-settling timeout—with invariants, current source/test protection and required Android follow-up. Keep open until deferred device/profile regression runs complete.
 
 ### Section 7 — Navigation architecture, Back behaviour & state preservation
 

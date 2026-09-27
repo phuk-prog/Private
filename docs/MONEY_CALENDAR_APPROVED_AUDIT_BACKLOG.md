@@ -559,7 +559,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-07 — Open / unverified:** No explicit tested keyboard/focus traversal policy for wide layouts is present.
 - [ ] **P2 — Standardise loading, disabled, empty and unavailable states.** Every active-looking control must either perform its action or clearly explain why it is unavailable; avoid no-op buttons and ambiguous disabled states.
 
-  **S11-08 — Partial (implementation uploaded; checks pending):** Settings section dialogs reject re-entrant rapid taps; Recovery Backup creation and restore reject re-entry for their full async flows; Reset financial data now also rejects repeat taps across confirmation, Safety Backup and clear operations. Broader duplicate-write guards for Save/Delete/Install and other async actions remain.
+  **S11-08 — Partial (implementation uploaded; checks pending):** Settings section dialogs reject re-entrant rapid taps; Recovery Backup creation/restore and Reset financial data reject re-entry for their full async flows; downloaded-update installation now also rejects repeat taps across file selection, verification, Safety Backup and Android installer handoff. Broader duplicate-write guards for Save/Delete and other async actions remain.
 - [ ] **P2 — Add rapid-interaction regression tests.** Double-tap Save/Delete/Backup/Install, repeated tab switching and fast dialog open/close sequences must not duplicate financial writes or create overlapping routes.
 
   **S11-09 — Open / unverified:** No double-tap/rapid-navigation/dialog regression suite is present.

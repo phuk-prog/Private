@@ -13,6 +13,7 @@ class _SettingsTabState extends State<_SettingsTab>{
   bool _recoveryBackupBusy=false;
   bool _restoreBusy=false;
   bool _resetBusy=false;
+  bool _updateInstallBusy=false;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
@@ -1234,10 +1235,13 @@ Future<int?> _customAutomaticBackupDays() async {
         title:const Text('Install downloaded Android update'),
         subtitle:const Text('Verifies Money Calendar package, signer and version before opening the APK.'),
         onTap:()async{
-          final file=await FilePicker.pickFile(
-            type:FileType.custom,
-            allowedExtensions:const ['apk'],
-          );
+          if(_updateInstallBusy)return;
+          _updateInstallBusy=true;
+          try{
+            final file=await FilePicker.pickFile(
+              type:FileType.custom,
+              allowedExtensions:const ['apk'],
+            );
           final path=file?.path;
           if(path==null)return;
           if(!await _guardSensitiveContinuation(context))return;
@@ -1298,13 +1302,21 @@ Future<int?> _customAutomaticBackupDays() async {
                 SnackBar(content:Text('Android could not open the verified APK: ${result.message}')),
               );
             }
-          }catch(e,stack){
-            await LocalDiagnostics.record(e,stack);
-            if(context.mounted){
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content:Text('Update rejected: the APK identity or version could not be verified.')),
-              );
+            }catch(e,stack){
+              await LocalDiagnostics.record(e,stack);
+              if(context.mounted){
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content:Text(
+                      'Update rejected: the APK identity or version could '
+                      'not be verified.',
+                    ),
+                  ),
+                );
+              }
             }
+          }finally{
+            _updateInstallBusy=false;
           }
         },
       ),

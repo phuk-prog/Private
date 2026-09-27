@@ -18,6 +18,18 @@ class _DebtsTabState extends State<_DebtsTab>{
   final name=TextEditingController(), total=TextEditingController(), payment=TextEditingController();
   String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
   final Map<int,int> _futurePaymentVisibleCounts=<int,int>{};
+  final Map<Debt,DebtPayoffProjection> _projectionCache=
+      <Debt,DebtPayoffProjection>{};
+  DateTime? _projectionCacheDay;
+
+  DebtPayoffProjection _projectionFor(Debt debt,DateTime now){
+    final today=day(now);
+    if(_projectionCacheDay==null||!sameDay(_projectionCacheDay!,today)){
+      _projectionCache.clear();
+      _projectionCacheDay=today;
+    }
+    return _projectionCache.putIfAbsent(debt,()=>projectDebt(debt,today));
+  }
 
   void reset(){
     name.clear(); total.clear(); payment.clear();
@@ -525,8 +537,9 @@ class _DebtsTabState extends State<_DebtsTab>{
          editingDebt.paymentChanges.isNotEmpty ||
          editingDebt.balanceAnchors.isNotEmpty);
     final now=DateTime.now();
+    _projectionCache.removeWhere((debt,_)=>!ds.contains(debt));
     final projections=<Debt,DebtPayoffProjection>{
-      for(final debt in ds) debt:projectDebt(debt,now),
+      for(final debt in ds) debt:_projectionFor(debt,now),
     };
     final active=ds.where((d)=>projections[d]!.outstandingCents>0).toList();
     final paid=ds.where((d)=>projections[d]!.outstandingCents==0).toList();

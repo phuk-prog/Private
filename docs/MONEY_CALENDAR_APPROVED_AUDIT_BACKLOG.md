@@ -611,7 +611,7 @@ Evidence reviewed: [lib/features/recurring/recurring_tab.dart](../local_app/lib/
   **S13-03 — Open / unverified:** Integrity and diagnostic scans still execute synchronously on UI paths.
 - [ ] **P1 — Cache debt projections and avoid rendering unbounded future schedules on every rebuild.** Debt cards can generate up to thousands of future payments per debt. Compute summaries lazily and page/expand the detailed future schedule on demand.
 
-  **S13-04 — Partial (implementation uploaded; checks pending):** Debt cards now bound future-payment row construction to 24 entries at a time with explicit incremental expansion, avoiding thousands of eager child widgets. Projection calculation is still eager and remains to be cached/lazily summarized. Keep open pending deferred checks and the projection-cache follow-up.
+  **S13-04 — Partial (implementation uploaded; checks pending):** Debt cards now reuse payoff projections across UI-only rebuilds while the immutable financial snapshot objects are unchanged, clear the cache when the snapshot/day changes, and bound future-payment row construction to 24 entries at a time with explicit incremental expansion. Keep open until deferred analysis/widget/performance checks confirm the cache and paging behavior.
 - [ ] **P1 — Use lazy list/sliver builders for potentially long finance/history pages.** Recurring, debts, activity/history and future-payment lists should not construct every row eagerly once realistic multi-year datasets exist.
 
   **S13-05 — Partial:** Some builders are lazy, but several history/finance lists still build eagerly.

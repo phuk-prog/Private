@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app/app_destination.dart';
+
 enum MoneyLayoutNav { bottom, top, drawer, floating, rail, side }
 enum MoneyCalendarStructure { classic, summaryFirst, calendarFirst, ledger, dashboard, wide, bento, planner, glass, minimal, insights }
 enum MoneyAddPlacement { floatingRight, floatingCenter, openingCard, monthBar, closingCard }
@@ -746,23 +748,21 @@ class MoneyLayoutPreview extends StatefulWidget {
 }
 
 class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
-  int page=0;
-  static const labels=['Calendar','Recurring','Balance','Debts','Settings'];
-  static const icons=[Icons.calendar_month,Icons.repeat,Icons.account_balance_wallet,Icons.payments,Icons.settings];
+  AppDestination page=AppDestination.calendar;
 
-  Widget _topDestination(int i,Color primary,Color muted){
-    final selected=page==i;
+  Widget _topDestination(AppDestination target,Color primary,Color muted){
+    final selected=page==target;
     return InkWell(
-      onTap:()=>setState(()=>page=i),
+      onTap:()=>setState(()=>page=target),
       child:Container(
         alignment:Alignment.center,
         decoration:BoxDecoration(
           border:Border(bottom:BorderSide(color:selected?primary:Colors.transparent,width:3)),
         ),
         child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-          Icon(icons[i],size:18,color:selected?primary:muted),
+          Icon(target.icon,size:18,color:selected?primary:muted),
           const SizedBox(height:2),
-          Text(labels[i],style:TextStyle(fontSize:9,fontWeight:selected?FontWeight.w900:FontWeight.w600,color:selected?primary:muted)),
+          Text(target.label,style:TextStyle(fontSize:9,fontWeight:selected?FontWeight.w900:FontWeight.w600,color:selected?primary:muted)),
         ]),
       ),
     );
@@ -788,7 +788,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
       ?PreferredSize(
           preferredSize:Size.fromHeight(l.navExtent.clamp(48.0,82.0).toDouble()),
           child:Row(children:[
-            for(var i=0;i<labels.length;i)Expanded(child:_topDestination(i,theme.colorScheme.primary,previewMuted)),
+            for(final target in AppDestination.values)Expanded(child:_topDestination(target,theme.colorScheme.primary,previewMuted)),
           ]),
         )
       :null;
@@ -797,8 +797,8 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
     if(l.navigation==MoneyLayoutNav.bottom){
       bottomNav=NavigationBar(
         height:l.navExtent.clamp(58.0,86.0).toDouble(),
-        selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),
-        destinations:[for(var i=0;i<labels.length;i)NavigationDestination(icon:Icon(icons[i]),label:labels[i])],
+        selectedIndex:page.index,onDestinationSelected:(i)=>setState(()=>page=AppDestination.values[i]),
+        destinations:[for(final target in AppDestination.values)NavigationDestination(icon:Icon(target.icon),label:target.label)],
       );
     }else if(l.navigation==MoneyLayoutNav.floating){
       bottomNav=SafeArea(
@@ -807,8 +807,8 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
           borderRadius:BorderRadius.circular(l.radius+8),
           child:NavigationBar(
             height:l.navExtent.clamp(58.0,88.0).toDouble(),
-            selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),
-            destinations:[for(var i=0;i<labels.length;i)NavigationDestination(icon:Icon(icons[i]),label:labels[i])],
+            selectedIndex:page.index,onDestinationSelected:(i)=>setState(()=>page=AppDestination.values[i]),
+            destinations:[for(final target in AppDestination.values)NavigationDestination(icon:Icon(target.icon),label:target.label)],
           ),
         ),
       );
@@ -826,14 +826,14 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
         ),
         drawer:l.navigation==MoneyLayoutNav.drawer
           ?NavigationDrawer(
-              selectedIndex:page,
-              onDestinationSelected:(i){Navigator.of(context).pop();setState(()=>page=i);},
+              selectedIndex:page.index,
+              onDestinationSelected:(i){Navigator.of(context).pop();setState(()=>page=AppDestination.values[i]);},
               children:[
                 const Padding(
                   padding:EdgeInsets.fromLTRB(28,20,16,10),
                   child:Text('Money Calendar',style:TextStyle(fontWeight:FontWeight.w900)),
                 ),
-                for(var i=0;i<labels.length;i)NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(labels[i])),
+                for(final target in AppDestination.values)NavigationDrawerDestination(icon:Icon(target.icon),label:Text(target.label)),
               ],
             )
           :null,
@@ -844,17 +844,17 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
   }
 
   Widget _previewBody(MoneyLayoutSpec l){
-    final content=page==0?_DemoCalendar(layout:l)
-      :page==1?_DemoList(layout:l,title:'Recurring payments',rows:const ['Salary  +£2,450.00','Mortgage  -£825.00','Energy  -£118.00'])
-      :page==2?_DemoList(layout:l,title:'Balance',rows:const ['Current account  £1,482.20','Savings  £2,100.00','Available cash  £3,582.20'])
-      :page==3?_DemoList(layout:l,title:'Debts',rows:const ['Credit card  £760.00','Loan  £4,250.00','Next payment  £180.00'])
+    final content=page==AppDestination.calendar?_DemoCalendar(layout:l)
+      :page==AppDestination.recurring?_DemoList(layout:l,title:'Recurring payments',rows:const ['Salary  +£2,450.00','Mortgage  -£825.00','Energy  -£118.00'])
+      :page==AppDestination.balance?_DemoList(layout:l,title:'Balance',rows:const ['Current account  £1,482.20','Savings  £2,100.00','Available cash  £3,582.20'])
+      :page==AppDestination.debts?_DemoList(layout:l,title:'Debts',rows:const ['Credit card  £760.00','Loan  £4,250.00','Next payment  £180.00'])
       :_DemoList(layout:l,title:'Settings',rows:const ['Appearance & display','Calendar & planning','Security & privacy','Backup & sync']);
     if(l.navigation!=MoneyLayoutNav.rail&&l.navigation!=MoneyLayoutNav.side)return content;
     return Row(children:[
       NavigationRail(
         minWidth:l.navExtent.clamp(64.0,92.0).toDouble(),
-        selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),labelType:NavigationRailLabelType.all,
-        destinations:[for(var i=0;i<labels.length;i)NavigationRailDestination(icon:Icon(icons[i]),label:Text(labels[i]))],
+        selectedIndex:page.index,onDestinationSelected:(i)=>setState(()=>page=AppDestination.values[i]),labelType:NavigationRailLabelType.all,
+        destinations:[for(final target in AppDestination.values)NavigationRailDestination(icon:Icon(target.icon),label:Text(target.label))],
       ),
       const VerticalDivider(width:1),Expanded(child:content),
     ]);
@@ -867,11 +867,11 @@ class _MiniCalendar extends StatelessWidget {
 
   Widget _tinyNav(Color primary,Color muted){
     return Row(children:[
-      for(var i=0;i<5;i)Expanded(child:Container(
+      for(final target in AppDestination.values)Expanded(child:Container(
         margin:const EdgeInsets.symmetric(horizontal:1),
-        height:i==0?5:3,
+        height:target==AppDestination.calendar?5:3,
         decoration:BoxDecoration(
-          color:i==0?primary:muted.withValues(alpha:0.55),
+          color:target==AppDestination.calendar?primary:muted.withValues(alpha:0.55),
           borderRadius:BorderRadius.circular(3),
         ),
       )),
@@ -891,7 +891,7 @@ class _MiniCalendar extends StatelessWidget {
     final grid=GridView.count(
       physics:const NeverScrollableScrollPhysics(),
       crossAxisCount:7,crossAxisSpacing:2,mainAxisSpacing:2,
-      children:[for(var i=0;i<28;i)Container(
+      children:[for(var i=0;i<28;i++)Container(
         decoration:BoxDecoration(
           color:layout.surfaceAlt,
           borderRadius:BorderRadius.circular(layout.calendarStructure==MoneyCalendarStructure.ledger?1:3),
@@ -959,7 +959,7 @@ class _DemoCalendar extends StatelessWidget {
         const SizedBox(height:8),
         GridView.count(
           shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:7,crossAxisSpacing:4,mainAxisSpacing:4,
-          children:[for(var i=0;i<28;i)Container(
+          children:[for(var i=0;i<28;i++)Container(
             padding:const EdgeInsets.fromLTRB(5,5,5,0),
             decoration:BoxDecoration(color:colors.surfaceAlt,borderRadius:BorderRadius.circular(layout.radius.clamp(4,12).toDouble()),border:Border.all(color:i==17?colors.negative:colors.border)),
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -1002,3 +1002,4 @@ class _DemoList extends StatelessWidget {
     FilledButton.icon(onPressed:null,icon:const Icon(Icons.add),label:const Text('Demo action')),
   ]);
 }
+

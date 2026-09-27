@@ -22,11 +22,11 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       GlobalKey<_RecurringTabState>();
   final GlobalKey<_DebtsTabState> _debtsKey = GlobalKey<_DebtsTabState>();
 
-  int tab = 0;
+  AppDestination destination = AppDestination.calendar;
   late MonthProjection projection;
   bool busy = false;
   bool _startupReported = false;
-  final Set<int> _loadedTabs = {0};
+  final Set<AppDestination> _loadedTabs = {AppDestination.calendar};
 
   @override
   void initState() {
@@ -74,44 +74,82 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     }
   }
 
-  void _selectTab(int index) {
-    if (index < 0 || index > 4) return;
+  void _selectDestination(AppDestination next) {
     setState(() {
-      tab = index;
-      _loadedTabs.add(index);
+      destination = next;
+      _loadedTabs.add(next);
     });
   }
 
+  void _selectNavigationIndex(int index) {
+    if (index < 0 || index >= AppDestination.values.length) return;
+    _selectDestination(AppDestination.values[index]);
+  }
+
   void _openBalanceCheckFor(DateTime date) {
-    setState(() {
-      tab = 2;
-      _loadedTabs.add(2);
-    });
+    _selectDestination(AppDestination.balance);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _balanceKey.currentState?.beginForDate(date);
     });
   }
 
   void _openRecurringSource(int? id) {
-    setState(() {
-      tab = 1;
-      _loadedTabs.add(1);
-    });
     if (id == null) return;
+    _selectDestination(AppDestination.recurring);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _recurringKey.currentState?.beginEditById(id);
     });
   }
 
   void _openDebtSource(int? id) {
-    setState(() {
-      tab = 3;
-      _loadedTabs.add(3);
-    });
     if (id == null) return;
+    _selectDestination(AppDestination.debts);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _debtsKey.currentState?.beginEditById(id);
     });
+  }
+
+  Widget _destinationPage(AppDestination target) {
+    if (!_loadedTabs.contains(target)) return const SizedBox.shrink();
+    return switch (target) {
+      AppDestination.calendar => _CalendarTab(
+          store: widget.store,
+          projection: projection,
+          selectedMonth: selectedMonth,
+          onChanged: _refresh,
+          onMonthChanged: (month) {
+            selectedMonth = month;
+            _refresh();
+          },
+          onBalanceCheckRequested: _openBalanceCheckFor,
+          onRecurringRequested: _openRecurringSource,
+          onDebtRequested: _openDebtSource,
+        ),
+      AppDestination.recurring => _RecurringTab(
+          key: _recurringKey,
+          store: widget.store,
+          onChanged: _refresh,
+        ),
+      AppDestination.balance => _ReconcileTab(
+          key: _balanceKey,
+          store: widget.store,
+          onChanged: _refresh,
+        ),
+      AppDestination.debts => _DebtsTab(
+          key: _debtsKey,
+          store: widget.store,
+          onChanged: _refresh,
+        ),
+      AppDestination.settings => _SettingsTab(
+          store: widget.store,
+          onImport: _importExcel,
+          onChanged: _refresh,
+          onAppSettingsChanged: widget.onAppSettingsChanged,
+        ),
+    };
   }
 
   Future<void> _importExcel() async {
@@ -242,60 +280,10 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         (layout.navigation == MoneyLayoutNav.rail && wide) ||
         (layout.navigation == MoneyLayoutNav.side && wide);
 
-    const navLabels = ['Calendar', 'Recurring', 'Balance', 'Debts', 'Settings'];
-    const navIcons = [
-      Icons.calendar_month,
-      Icons.repeat,
-      Icons.account_balance_wallet,
-      Icons.payments,
-      Icons.settings,
-    ];
-
     final mainPages = IndexedStack(
-      index: tab,
+      index: destination.index,
       children: [
-        _CalendarTab(
-          store: widget.store,
-          projection: projection,
-          selectedMonth: selectedMonth,
-          onChanged: _refresh,
-          onMonthChanged: (month) {
-            selectedMonth = month;
-            _refresh();
-          },
-          onBalanceCheckRequested: _openBalanceCheckFor,
-          onRecurringRequested: _openRecurringSource,
-          onDebtRequested: _openDebtSource,
-        ),
-        _loadedTabs.contains(1)
-            ? _RecurringTab(
-                key: _recurringKey,
-                store: widget.store,
-                onChanged: _refresh,
-              )
-            : const SizedBox.shrink(),
-        _loadedTabs.contains(2)
-            ? _ReconcileTab(
-                key: _balanceKey,
-                store: widget.store,
-                onChanged: _refresh,
-              )
-            : const SizedBox.shrink(),
-        _loadedTabs.contains(3)
-            ? _DebtsTab(
-                key: _debtsKey,
-                store: widget.store,
-                onChanged: _refresh,
-              )
-            : const SizedBox.shrink(),
-        _loadedTabs.contains(4)
-            ? _SettingsTab(
-                store: widget.store,
-                onImport: _importExcel,
-                onChanged: _refresh,
-                onAppSettingsChanged: widget.onAppSettingsChanged,
-              )
-            : const SizedBox.shrink(),
+        for (final target in AppDestination.values) _destinationPage(target),
       ],
     );
 
@@ -316,14 +304,14 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         children: [
           NavigationRail(
             minWidth: layout.navExtent.clamp(64.0, 92.0).toDouble(),
-            selectedIndex: tab,
-            onDestinationSelected: _selectTab,
+            selectedIndex: destination.index,
+            onDestinationSelected: _selectNavigationIndex,
             labelType: NavigationRailLabelType.all,
             destinations: [
-              for (var i = 0; i < navLabels.length; i++)
+              for (final target in AppDestination.values)
                 NavigationRailDestination(
-                  icon: Icon(navIcons[i]),
-                  label: Text(navLabels[i]),
+                  icon: Icon(target.icon),
+                  label: Text(target.label),
                 ),
             ],
           ),
@@ -347,14 +335,14 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
             policy:OrderedTraversalPolicy(),
             child:Row(
               children: [
-                for (var i = 0; i < navLabels.length; i++)
+                for (final target in AppDestination.values)
                   Expanded(
                     child:FocusTraversalOrder(
-                      order:NumericFocusOrder(i.toDouble()),
+                      order:NumericFocusOrder(target.index.toDouble()),
                       child:Semantics(
                         button:true,
-                        selected:tab==i,
-                        label:'${navLabels[i]} tab',
+                        selected:destination==target,
+                        label:'${target.label} tab',
                         excludeSemantics:true,
                         child:InkWell(
                           canRequestFocus:true,
@@ -362,14 +350,14 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                               .colorScheme
                               .primary
                               .withValues(alpha:0.12),
-                          onTap: () => _selectTab(i),
+                          onTap: () => _selectDestination(target),
                       child: Container(
                         height: layout.navExtent.clamp(48.0, 82.0).toDouble(),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           border: Border(
                             bottom: BorderSide(
-                              color: tab == i
+                              color: destination == target
                                   ? Theme.of(context).colorScheme.primary
                                   : Colors.transparent,
                               width: 3,
@@ -380,21 +368,21 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              navIcons[i],
+                              target.icon,
                               size: 19,
-                              color: tab == i
+                              color: destination == target
                                   ? Theme.of(context).colorScheme.primary
                                   : colors.muted,
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              navLabels[i],
+                              target.label,
                               style: TextStyle(
                                 fontSize: 10,
-                                fontWeight: tab == i
+                                fontWeight: destination == target
                                     ? FontWeight.w900
                                     : FontWeight.w600,
-                                color: tab == i
+                                color: destination == target
                                     ? Theme.of(context).colorScheme.primary
                                     : colors.muted,
                               ),
@@ -419,13 +407,13 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         layout.navigation != MoneyLayoutNav.drawer) {
       final bar = NavigationBar(
         height: layout.navExtent.clamp(58.0, 88.0).toDouble(),
-        selectedIndex: tab,
-        onDestinationSelected: _selectTab,
+        selectedIndex: destination.index,
+        onDestinationSelected: _selectNavigationIndex,
         destinations: [
-          for (var i = 0; i < navLabels.length; i++)
+          for (final target in AppDestination.values)
             NavigationDestination(
-              icon: Icon(navIcons[i]),
-              label: navLabels[i],
+              icon: Icon(target.icon),
+              label: target.label,
             ),
         ],
       );
@@ -442,11 +430,11 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if (layout.navigation == MoneyLayoutNav.rail && !wide) {
       bottomNavigation = NavigationBar(
         height: layout.navExtent.clamp(58.0, 88.0).toDouble(),
-        selectedIndex: tab,
-        onDestinationSelected: _selectTab,
+        selectedIndex: destination.index,
+        onDestinationSelected: _selectNavigationIndex,
         destinations: [
-          for (var i = 0; i < navLabels.length; i++)
-            NavigationDestination(icon: Icon(navIcons[i]), label: navLabels[i]),
+          for (final target in AppDestination.values)
+            NavigationDestination(icon: Icon(target.icon), label: target.label),
         ],
       );
     }
@@ -518,10 +506,10 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       ),
       drawer: layout.navigation == MoneyLayoutNav.drawer
           ? NavigationDrawer(
-              selectedIndex: tab,
+              selectedIndex: destination.index,
               onDestinationSelected: (index) {
                 Navigator.of(context).pop();
-                _selectTab(index);
+                _selectNavigationIndex(index);
               },
               children: [
                 const Padding(
@@ -531,10 +519,10 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
                   ),
                 ),
-                for (var i = 0; i < navLabels.length; i++)
+                for (final target in AppDestination.values)
                   NavigationDrawerDestination(
-                    icon: Icon(navIcons[i]),
-                    label: Text(navLabels[i]),
+                    icon: Icon(target.icon),
+                    label: Text(target.label),
                   ),
               ],
             )
@@ -544,3 +532,4 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     );
   }
 }
+

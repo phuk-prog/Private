@@ -52,6 +52,11 @@ This is an implementation-upload counter, not a claim that partial acceptance or
 verification gaps are closed. The historical reconciliation table above remains
 at its stated reviewed commit. All three audit checkboxes remain unchecked.
 
+Next smaller batch uploads S07-08: **99 not yet implemented / 167 not yet verified**.
+It also fixes non-advancing counter loops encountered in the touched layout
+previews, which could otherwise hang preview construction. No validation ran
+for this batch, as explicitly requested; all changes remain unverified.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -346,7 +351,7 @@ Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart)
   **S07-07 — Open / unverified:** Source jumps still use GlobalKey child-state commands.
 - [ ] **P1 — Introduce one typed navigation model for the five primary destinations.** Replace repeated magic indices `0..4`, duplicated label/icon arrays and per-layout switching code with an `AppDestination`/route model consumed by bottom bar, rail, top navigation and drawer. All 16 themes should change presentation only, not navigation semantics.
 
-  **S07-08 — Open / unverified:** Navigation still uses integer indices and repeated destination definitions.
+  **S07-08 — Partial (implementation uploaded; checks pending):** AppDestination now owns the five destination identities, labels and icons. Production lazy pages, source jumps, bottom/floating/top/drawer/rail/side navigation and layout previews consume that shared model. Added six navigation-family regressions including in-memory draft retention; none executed in this batch. Contextual Back, process restoration and route architecture remain separate audit items.
 - [ ] **P1 — Add Android predictive-Back support deliberately.** Add/verify the Android predictive-back manifest configuration and use `PopScope` rather than deprecated/late veto patterns for forms and nested routes. Test both gesture and button Back on supported Android versions.
 
   **S07-09 — Open / unverified:** Predictive Back configuration plus PopScope/device verification is not established.

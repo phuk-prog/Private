@@ -1,0 +1,86 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_calendar/database.dart';
+import 'package:money_calendar/main.dart';
+
+void main() {
+  for (final scenario in <({int layout, double width, String family})>[
+    (layout: 1, width: 390, family: 'bottom'),
+    (layout: 3, width: 390, family: 'top'),
+    (layout: 8, width: 390, family: 'floating'),
+    (layout: 10, width: 390, family: 'drawer'),
+    (layout: 9, width: 1100, family: 'rail'),
+    (layout: 0, width: 1100, family: 'side'),
+  ]) {
+    testWidgets('${scenario.family} navigation opens the matching destination',
+        (tester) async {
+      final directory = await Directory.systemTemp.createTemp('destinations_');
+      final store = await LocalDatabase.openAtPath('${directory.path}/test.sqlite');
+      store.setOnboardingComplete(true);
+      store.setLayoutStyle(scenario.layout);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(scenario.width, 1000);
+      addTearDown(() async {
+        store.close();
+        await directory.delete(recursive: true);
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(MoneyCalendarApp(
+        store: store,
+        initiallyUnlocked: true,
+      ));
+      await tester.pumpAndSettle();
+      Future<void> select(String label) async {
+        if (scenario.family == 'drawer') {
+          await tester.tap(find.byTooltip('Open navigation menu'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.descendant(
+            of: find.byType(NavigationDrawer),
+            matching: find.text(label),
+          ));
+        } else if (scenario.family == 'rail' || scenario.family == 'side') {
+          await tester.tap(find.descendant(
+            of: find.byType(NavigationRail),
+            matching: find.text(label),
+          ));
+        } else if (scenario.family == 'top') {
+          await tester.tap(find.descendant(
+            of: find.byType(AppBar),
+            matching: find.text(label),
+          ));
+        } else {
+          await tester.tap(find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(label),
+          ));
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await select('Recurring');
+      expect(find.text('Add recurring payment'), findsOneWidget);
+      final paymentName = find.byWidgetPredicate(
+        (widget) => widget is TextField &&
+            widget.decoration?.labelText == 'Payment name',
+      );
+      await tester.enterText(paymentName, 'Synthetic draft');
+      await select('Balance');
+      expect(find.text('Accounts & Balance'), findsOneWidget);
+      await select('Debts');
+      expect(find.text('Add a debt'), findsOneWidget);
+      await select('Settings');
+      expect(find.text('Appearance & display'), findsOneWidget);
+      await select('Recurring');
+      expect(tester.widget<TextField>(paymentName).controller?.text,
+          'Synthetic draft');
+      await select('Calendar');
+      expect(find.text('Opening balance'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+}

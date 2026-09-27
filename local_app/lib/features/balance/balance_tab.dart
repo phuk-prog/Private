@@ -116,6 +116,8 @@ class _ReconcileTabState extends State<_ReconcileTab>{
 
   Future<void> editAccount([FinanceAccount? existing]) async {
     final name=TextEditingController(text:existing?.name??'');
+    final nameFocus=FocusNode();
+    String? nameError;
     var type=existing?.accountType??'current';
     var kind=existing?.accountKind??_kindForType(type);
     var debtChoice=existing?.linkedDebtId?.toString()??'none';
@@ -127,7 +129,18 @@ class _ReconcileTabState extends State<_ReconcileTab>{
       builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
         title:Text(existing==null?'Add account':'Edit account'),
         content:SizedBox(width:460,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-          TextField(controller:name,decoration:const InputDecoration(labelText:'Account name'),autofocus:existing==null),
+          TextField(
+            controller:name,
+            focusNode:nameFocus,
+            decoration:InputDecoration(
+              labelText:'Account name',
+              errorText:nameError,
+            ),
+            autofocus:existing==null,
+            onChanged:(_){
+              if(nameError!=null)setD(()=>nameError=null);
+            },
+          ),
           const SizedBox(height:10),
           DropdownButtonFormField<String>(
             value:type,
@@ -188,7 +201,11 @@ class _ReconcileTabState extends State<_ReconcileTab>{
           FilledButton(
             onPressed:(){
               final trimmed=name.text.trim();
-              if(trimmed.isEmpty)return;
+              if(trimmed.isEmpty){
+                setD(()=>nameError='Enter an account name.');
+                nameFocus.requestFocus();
+                return;
+              }
               final linked=debtChoice=='none'?null:int.tryParse(debtChoice);
               if(linked!=null&&widget.store.balanceAccounts().any((a)=>a.id!=existing?.id&&a.linkedDebtId==linked)){
                 ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content:Text('That debt is already linked to another account.')));
@@ -225,6 +242,7 @@ class _ReconcileTabState extends State<_ReconcileTab>{
       )),
     );
     name.dispose();
+    nameFocus.dispose();
     if(saved==true){
       _loadForDate(date,notify:false);
       widget.onChanged();

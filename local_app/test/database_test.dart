@@ -1721,12 +1721,18 @@ void main() {
     expect(store.recurringPayments(),isEmpty);
     expect(store.paymentOccurrences().single.recurringPaymentId,id);
     final tombstone=store.db.select(
-      "SELECT uid,deleted FROM sync_metadata "
+      "SELECT uid,deleted,revision FROM sync_metadata "
       "WHERE entity_type='recurring_payment' AND local_key=?",
       ['$id'],
     ).single;
     expect(tombstone['uid'],firstUid);
     expect(tombstone['deleted'],1);
+    final occurrenceId=store.paymentOccurrences().single.id!;
+    final occurrenceJournalBefore=store.db.select(
+      "SELECT COUNT(*) AS n FROM sync_change_journal "
+      "WHERE entity_type='payment_occurrence' AND local_key=?",
+      ['$occurrenceId'],
+    ).single['n'];
 
     store.restoreRecurring(
       rule.copyWith(frozenThrough:through),
@@ -1735,12 +1741,30 @@ void main() {
     expect(restored.id,id);
     expect(restored.frozenThrough,through);
     final restoredMeta=store.db.select(
-      "SELECT uid,deleted FROM sync_metadata "
+      "SELECT uid,deleted,revision FROM sync_metadata "
       "WHERE entity_type='recurring_payment' AND local_key=?",
       ['$id'],
     ).single;
     expect(restoredMeta['uid'],firstUid);
     expect(restoredMeta['deleted'],0);
+    expect(
+      restoredMeta['revision'],
+      store.db.select(
+        "SELECT MAX(entity_revision) AS revision FROM sync_change_journal "
+        "WHERE entity_type='recurring_payment' AND local_key=?",
+        ['$id'],
+      ).single['revision'],
+      reason:'Undo must not advance sync metadata beyond the journal.',
+    );
+    expect(
+      store.db.select(
+        "SELECT COUNT(*) AS n FROM sync_change_journal "
+        "WHERE entity_type='payment_occurrence' AND local_key=?",
+        ['$occurrenceId'],
+      ).single['n'],
+      occurrenceJournalBefore,
+      reason:'Undo must not journal a no-op historical occurrence update.',
+    );
   });
 
   test('recurring edit freezes history and updates rule atomically', () {
@@ -2016,13 +2040,177 @@ void main() {
       ('debt_payment_change',changeId),
       ('debt_balance_anchor',anchorId),
     ]){
+      final meta=store.db.select(
+        'SELECT deleted,revision FROM sync_metadata '
+        'WHERE entity_type=? AND local_key=?',
+        [item.$1,'${item.$2}'],
+      ).single;
+      expect(meta['deleted'],0);
       expect(
+        meta['revision'],
         store.db.select(
-          'SELECT deleted FROM sync_metadata '
+          'SELECT MAX(entity_revision) AS revision FROM sync_change_journal '
           'WHERE entity_type=? AND local_key=?',
           [item.$1,'${item.$2}'],
-        ).single['deleted'],
-        0,
+        ).single['revision'],
+        reason:'Restored ${item.$1} metadata must match its journal.',
+      );
+    }
+  });
+
+
+  test('recreating a deleted balance date revives its tombstoned sync identity', () {
+    final date=DateTime(2026,9,29);
+    store.addAnchor(
+      BalanceAnchor(date:date,totalCents:100000),
+    );
+    final first=store.db.select(
+      'SELECT id FROM balance_anchors WHERE anchor_date=?',
+      ['2026-09-29'],
+    ).single;
+    final id=first['id'] as int;
+    final uid=store.db.select(
+      "SELECT uid FROM sync_metadata "
+      "WHERE entity_type='balance_anchor' AND local_key=?",
+      ['$id'],
+    ).single['uid'];
+
+    store.deleteBalanceCheck(date);
+    expect(
+      store.db.select(
+        "SELECT deleted FROM sync_metadata "
+        "WHERE entity_type='balance_anchor' AND local_key=?",
+        ['$id'],
+      ).single['deleted'],
+      1,
+    );
+
+    store.addAnchor(
+      BalanceAnchor(date:date,totalCents:125000),
+    );
+
+    final restored=store.db.select(
+      'SELECT id,total_cents FROM balance_anchors WHERE anchor_date=?',
+      ['2026-09-29'],
+    ).single;
+    expect(restored['id'],id);
+    expect(restored['total_cents'],125000);
+
+    final meta=store.db.select(
+      "SELECT uid,deleted,revision FROM sync_metadata "
+      "WHERE entity_type='balance_anchor' AND local_key=?",
+      ['$id'],
+    ).single;
+    expect(meta['uid'],uid);
+    expect(meta['deleted'],0);
+    expect(
+      meta['revision'],
+      store.db.select(
+        "SELECT MAX(entity_revision) AS revision FROM sync_change_journal "
+        "WHERE entity_type='balance_anchor' AND local_key=?",
+        ['$id'],
+      ).single['revision'],
+    );
+    expect(
+      store.db.select(
+        "SELECT operation FROM sync_change_journal "
+        "WHERE entity_type='balance_anchor' AND local_key=? ORDER BY id",
+        ['$id'],
+      ).map((row)=>row['operation']).toList(),
+      ['insert','delete','insert'],
+    );
+  });
+
+  test('debt date-key rows revive their prior tombstoned sync identities', () {
+    final debtId=store.insertDebt(
+      'Loan',
+      100000,
+      10000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    final changeDate=DateTime(2026,11,1);
+    final anchorDate=DateTime(2026,11,15);
+
+    store.upsertDebtPaymentChange(debtId,changeDate,9000);
+    store.upsertDebtBalanceAnchor(
+      debtId,
+      anchorDate,
+      80000,
+      note:'Statement',
+    );
+
+    final changeId=store.db.select(
+      'SELECT id FROM debt_payment_changes '
+      'WHERE debt_id=? AND effective_date=?',
+      [debtId,'2026-11-01'],
+    ).single['id'] as int;
+    final anchorId=store.db.select(
+      'SELECT id FROM debt_balance_anchors '
+      'WHERE debt_id=? AND anchor_date=?',
+      [debtId,'2026-11-15'],
+    ).single['id'] as int;
+
+    String uid(String type,int id)=>store.db.select(
+      'SELECT uid FROM sync_metadata WHERE entity_type=? AND local_key=?',
+      [type,'$id'],
+    ).single['uid'] as String;
+    final changeUid=uid('debt_payment_change',changeId);
+    final anchorUid=uid('debt_balance_anchor',anchorId);
+
+    store.deleteDebtPaymentChange(debtId,changeDate);
+    store.deleteDebtBalanceAnchor(debtId,anchorDate);
+
+    store.upsertDebtPaymentChange(debtId,changeDate,8500);
+    store.upsertDebtBalanceAnchor(
+      debtId,
+      anchorDate,
+      75000,
+      note:'Corrected statement',
+    );
+
+    final changeRow=store.db.select(
+      'SELECT id,payment_cents FROM debt_payment_changes '
+      'WHERE debt_id=? AND effective_date=?',
+      [debtId,'2026-11-01'],
+    ).single;
+    expect(changeRow['id'],changeId);
+    expect(changeRow['payment_cents'],8500);
+
+    final anchorRow=store.db.select(
+      'SELECT id,balance_cents FROM debt_balance_anchors '
+      'WHERE debt_id=? AND anchor_date=?',
+      [debtId,'2026-11-15'],
+    ).single;
+    expect(anchorRow['id'],anchorId);
+    expect(anchorRow['balance_cents'],75000);
+    expect(uid('debt_payment_change',changeId),changeUid);
+    expect(uid('debt_balance_anchor',anchorId),anchorUid);
+
+    for(final item in <(String,int)>[
+      ('debt_payment_change',changeId),
+      ('debt_balance_anchor',anchorId),
+    ]){
+      final meta=store.db.select(
+        'SELECT deleted,revision FROM sync_metadata '
+        'WHERE entity_type=? AND local_key=?',
+        [item.$1,'${item.$2}'],
+      ).single;
+      expect(meta['deleted'],0);
+      expect(
+        meta['revision'],
+        store.db.select(
+          'SELECT MAX(entity_revision) AS revision FROM sync_change_journal '
+          'WHERE entity_type=? AND local_key=?',
+          [item.$1,'${item.$2}'],
+        ).single['revision'],
+      );
+      expect(
+        store.db.select(
+          'SELECT operation FROM sync_change_journal '
+          'WHERE entity_type=? AND local_key=? ORDER BY id',
+          [item.$1,'${item.$2}'],
+        ).map((row)=>row['operation']).toList(),
+        ['insert','delete','insert'],
       );
     }
   });

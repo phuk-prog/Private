@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/app/app_metadata.dart';
 import 'package:money_calendar/database.dart';
+import 'package:money_calendar/engine.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -1701,6 +1702,110 @@ void main() {
     expect(updated.name,'New rent');
     expect(updated.frozenThrough,through);
     expect(store.paymentOccurrences().single.name,'Old rent');
+  });
+
+
+  test('matched booked transaction still suppresses frozen history after recurring edit', () {
+    store.addRecurring(
+      RecurringPayment(
+        name:'Rent',
+        amountCents:-10000,
+        frequency:'monthly',
+        dueDay:1,
+        startDate:DateTime(2026,1,1),
+      ),
+    );
+    final original=store.recurringPayments().single;
+    final date=DateTime(2026,8,1);
+    store.addOneOff(OneOffTransaction(
+      date:date,
+      name:'Booked rent',
+      amountCents:-10000,
+      sourceType:'bank',
+      matchState:'matched',
+      matchedRecurringPaymentId:original.id,
+      matchedScheduledDate:date,
+    ));
+
+    store.updateRecurringWithFrozenHistory(
+      original,
+      original.copyWith(name:'Rent updated'),
+      [
+        PaymentOccurrence(
+          recurringPaymentId:original.id,
+          date:date,
+          name:original.name,
+          amountCents:original.amountCents,
+          direction:original.direction,
+          category:original.category,
+          iconKey:original.iconKey,
+        ),
+      ],
+      DateTime(2026,8,31),
+    );
+
+    final events=generateEvents(
+      recurring:store.recurringPayments(),
+      oneOffs:store.oneOffs(),
+      debts:store.debts(),
+      paymentOccurrences:store.paymentOccurrences(),
+      holidays:<DateTime>{},
+      start:date,
+      end:date,
+    );
+    expect(events.where((event)=>event.kind=='actual_recurring'),isEmpty);
+    expect(events.where((event)=>event.kind=='one_off').length,1);
+  });
+
+  test('matched booked transaction still suppresses frozen history after recurring delete', () {
+    store.addRecurring(
+      RecurringPayment(
+        name:'Rent',
+        amountCents:-10000,
+        frequency:'monthly',
+        dueDay:1,
+        startDate:DateTime(2026,1,1),
+      ),
+    );
+    final original=store.recurringPayments().single;
+    final date=DateTime(2026,8,1);
+    store.addOneOff(OneOffTransaction(
+      date:date,
+      name:'Booked rent',
+      amountCents:-10000,
+      sourceType:'bank',
+      matchState:'matched',
+      matchedRecurringPaymentId:original.id,
+      matchedScheduledDate:date,
+    ));
+
+    store.deleteRecurringWithFrozenHistory(
+      original,
+      [
+        PaymentOccurrence(
+          recurringPaymentId:original.id,
+          date:date,
+          name:original.name,
+          amountCents:original.amountCents,
+          direction:original.direction,
+          category:original.category,
+          iconKey:original.iconKey,
+        ),
+      ],
+      DateTime(2026,8,31),
+    );
+
+    final events=generateEvents(
+      recurring:store.recurringPayments(),
+      oneOffs:store.oneOffs(),
+      debts:store.debts(),
+      paymentOccurrences:store.paymentOccurrences(),
+      holidays:<DateTime>{},
+      start:date,
+      end:date,
+    );
+    expect(events.where((event)=>event.kind=='actual_recurring'),isEmpty);
+    expect(events.where((event)=>event.kind=='one_off').length,1);
   });
 
 

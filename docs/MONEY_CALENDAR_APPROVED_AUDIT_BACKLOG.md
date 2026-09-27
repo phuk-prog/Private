@@ -728,7 +728,7 @@ Evidence reviewed: [android/app/build.gradle.kts](../local_app/android/app/build
   **S16-10 — Open / unverified:** Update UX still opens GitHub Actions and uses manual local APK selection.
 - [ ] **P1 — Show release notes and exact identity before install.** Display current → candidate version/build, channel, signer verification, checksum/provenance status, database-migration impact and user-visible changes before the final Android installer handoff.
 
-  **S16-11 — Partial:** APK identity/signer/newer-version checks exist; full release notes, channel, provenance and migration-impact preview remain.
+  **S16-11 — Partial (implementation uploaded; checks pending):** The pre-install dialog now shows current → candidate version/build, package ID, the verified signer SHA-256, selected local channel and explicit warnings that signed channel metadata/release notes/schema-compatibility provenance are not yet published by the APK. Keep open until the signed release-manifest work can supply and verify those remaining fields.
 - [ ] **P2 — Reassess release-only `REQUEST_INSTALL_PACKAGES` as part of the final distribution design.** Keep it only if the chosen private update flow genuinely needs it and the distribution policy permits it; otherwise use a safer Android-supported installation handoff.
 
   **S16-12 — Partial:** REQUEST_INSTALL_PACKAGES is release-only; final distribution reassessment is still open.

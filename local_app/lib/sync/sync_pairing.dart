@@ -52,15 +52,15 @@ List<int> _jsonTranscript(List<Object?> values)=>
     utf8.encode(jsonEncode(values));
 
 class SyncIdentityKeyPair {
-  final List<int> seed;
+  final List<int> _seed;
   final List<int> publicKeyBytes;
   final String fingerprint;
 
   SyncIdentityKeyPair._({
-    required this.seed,
+    required List<int> seed,
     required this.publicKeyBytes,
     required this.fingerprint,
-  });
+  }) : _seed=List<int>.unmodifiable(seed);
 
   static Future<SyncIdentityKeyPair> fromSeed(List<int> seed) async {
     if(seed.length!=32){
@@ -68,13 +68,17 @@ class SyncIdentityKeyPair {
     }
     final algorithm=Ed25519();
     final keyPair=await algorithm.newKeyPairFromSeed(List<int>.from(seed));
-    final publicKey=await keyPair.extractPublicKey();
-    final publicBytes=List<int>.unmodifiable(publicKey.bytes);
-    return SyncIdentityKeyPair._(
-      seed:List<int>.unmodifiable(seed),
-      publicKeyBytes:publicBytes,
-      fingerprint:syncIdentityFingerprint(publicBytes),
-    );
+    try{
+      final publicKey=await keyPair.extractPublicKey();
+      final publicBytes=List<int>.unmodifiable(publicKey.bytes);
+      return SyncIdentityKeyPair._(
+        seed:seed,
+        publicKeyBytes:publicBytes,
+        fingerprint:syncIdentityFingerprint(publicBytes),
+      );
+    }finally{
+      keyPair.destroy();
+    }
   }
 
   static Future<SyncIdentityKeyPair> generate() =>
@@ -84,9 +88,13 @@ class SyncIdentityKeyPair {
 
   Future<List<int>> sign(List<int> message) async {
     final algorithm=Ed25519();
-    final keyPair=await algorithm.newKeyPairFromSeed(seed);
-    final signature=await algorithm.sign(message,keyPair:keyPair);
-    return List<int>.unmodifiable(signature.bytes);
+    final keyPair=await algorithm.newKeyPairFromSeed(_seed);
+    try{
+      final signature=await algorithm.sign(message,keyPair:keyPair);
+      return List<int>.unmodifiable(signature.bytes);
+    }finally{
+      keyPair.destroy();
+    }
   }
 
   static Future<bool> verify({

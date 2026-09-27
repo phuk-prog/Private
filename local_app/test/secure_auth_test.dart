@@ -215,7 +215,6 @@ void main(){
     final first=await SecureAuth.syncIdentity();
     final second=await SecureAuth.syncIdentity();
 
-    expect(first.seed,second.seed);
     expect(first.publicKeyBytes,second.publicKeyBytes);
     expect(first.fingerprint,second.fingerprint);
     expect(
@@ -229,10 +228,8 @@ void main(){
     final after=await SecureAuth.rotateSyncIdentity();
     final persisted=await SecureAuth.syncIdentity();
 
-    expect(after.seed,isNot(before.seed));
-    expect(after.publicKeyBytes,isNot(before.publicKeyBytes));
+    expect(after.publicKeyBytes,isNot(equals(before.publicKeyBytes)));
     expect(after.fingerprint,isNot(before.fingerprint));
-    expect(persisted.seed,after.seed);
     expect(persisted.fingerprint,after.fingerprint);
   });
 

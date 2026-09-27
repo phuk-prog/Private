@@ -365,6 +365,7 @@ class LocalDatabase {
       staging.restoreFromBackup(
         backupPath,
         passphrase:passphrase,
+        restorePreferences:false,
       );
       _verifyMigrationSnapshot(
         staging.db,
@@ -3451,7 +3452,11 @@ class LocalDatabase {
     _verifyFinancialAmountSemantics(source);
   }
 
-  void restoreFromBackup(String backupPath,{String? passphrase}) {
+  void restoreFromBackup(
+    String backupPath, {
+    String? passphrase,
+    bool restorePreferences=true,
+  }) {
     final restoreDb=_openBackupDatabase(backupPath,passphrase:passphrase);
     try {
       final version=
@@ -3530,14 +3535,16 @@ class LocalDatabase {
           "WHERE source_type='connected' OR connection_ref IS NOT NULL",
         );
 
-        const restorable=<String>[
+        const financeRestorable=<String>[
           'low_balance_threshold_cents',
           'bank_balance_correction_threshold_cents',
           'imported_from_excel',
           'currency_symbol',
           'currency_code',
-          'date_format',
           'region',
+        ];
+        const optionalPreferenceRestorable=<String>[
+          'date_format',
           'layout_style',
           'theme_mode',
           'brightness_level',
@@ -3549,7 +3556,10 @@ class LocalDatabase {
           'update_channel',
           'backup_reminder_days',
           'automatic_backup_days',
-          'onboarding_complete',
+        ];
+        final restorable=<String>[
+          ...financeRestorable,
+          if(restorePreferences)...optionalPreferenceRestorable,
         ];
         final sourceColumns=restoreDb
             .select('PRAGMA table_info(settings)')

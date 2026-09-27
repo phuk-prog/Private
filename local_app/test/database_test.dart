@@ -351,6 +351,70 @@ void main() {
     expect(debt.repayments.single.amountCents,25000);
   });
 
+  test('Recovery restore separates finance from optional app preferences', () async {
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}preference-scope-source.sqlite';
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    source.setCurrencyCode('EUR');
+    source.setRegion('scotland');
+    source.setLowBalanceThresholdCents(22200);
+    source.setDateFormat('YYYY-MM-DD');
+    source.setThemeMode('light');
+    source.setTextSize('large');
+    source.setHighContrast(true);
+    source.setUpdateChannel('test');
+    source.setAutomaticBackupDays(90);
+    source.setOnboardingComplete(false);
+    source.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,1),totalCents:123400),
+    );
+    source.close();
+
+    store.setDateFormat('DD/MM/YYYY');
+    store.setThemeMode('dark');
+    store.setTextSize('normal');
+    store.setHighContrast(false);
+    store.setUpdateChannel('stable');
+    store.setAutomaticBackupDays(7);
+    store.setOnboardingComplete(true);
+
+    store.restoreFromBackup(
+      sourcePath,
+      restorePreferences:false,
+    );
+
+    expect(store.currencyCode,'EUR');
+    expect(store.region,'scotland');
+    expect(store.lowBalanceThresholdCents,22200);
+    expect(store.dateFormat,'DD/MM/YYYY');
+    expect(store.themeMode,'dark');
+    expect(store.textSize,'normal');
+    expect(store.highContrast,false);
+    expect(store.updateChannel,'stable');
+    expect(store.automaticBackupDays,7);
+    expect(store.onboardingComplete,true);
+    expect(store.anchors().single.totalCents,123400);
+
+    store.restoreFromBackup(
+      sourcePath,
+      restorePreferences:true,
+    );
+
+    expect(store.currencyCode,'EUR');
+    expect(store.region,'scotland');
+    expect(store.dateFormat,'YYYY-MM-DD');
+    expect(store.themeMode,'light');
+    expect(store.textSize,'large');
+    expect(store.highContrast,true);
+    expect(store.updateChannel,'test');
+    expect(store.automaticBackupDays,90);
+    expect(
+      store.onboardingComplete,
+      true,
+      reason:'onboarding state is installation-local and is never restored',
+    );
+  });
+
   test('PIN verifier is not restored from another database', () async {
     store.setPinEnabled();
     final otherPath='${dir.path}${Platform.pathSeparator}other.sqlite';

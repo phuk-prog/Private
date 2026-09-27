@@ -224,9 +224,10 @@ class _SettingsTabState extends State<_SettingsTab>{
         '• Debt payment changes: ${preview.debtPaymentChanges}\n'
         '• Debt balance corrections: ${preview.debtBalanceCorrections}\n'
         '• Custom bank holidays: ${preview.customHolidays}\n\n'
-        'Settings currently restored\n'
-        'Currency/region/date format, thresholds, appearance, accessibility, '
-        'update channel, backup preferences and onboarding state. App-lock PIN/biometric secrets are not restored.\n\n'
+        'Restore scope\n'
+        'Finance-critical settings always restore: currency, region and financial thresholds. '
+        'Date format, appearance, accessibility, update channel and backup preferences are optional. '
+        'App-lock PIN/biometric secrets, screen-privacy settings and onboarding state are not restored.\n\n'
         'Banking\n$banking';
   }
   Future<void> restore({bool asSync=false}) async {
@@ -246,35 +247,69 @@ class _SettingsTabState extends State<_SettingsTab>{
         return;
       }
     }
-    final ok=await showDialog<bool>(
+    var restorePreferences=false;
+    final preferenceChoice=await showDialog<bool>(
       context:context,
-      builder:(dialogContext)=>AlertDialog(
-        title:const Text('Restore backup?'),
-        content:SizedBox(
-          width:560,
-          child:SingleChildScrollView(
-            child:Text(
-              '${_restorePreviewText(preview)}\n\n'
-              'A new verified Safety Backup of the current data will be created before replacement starts.',
+      builder:(dialogContext)=>StatefulBuilder(
+        builder:(dialogContext,setDialogState)=>AlertDialog(
+          title:const Text('Restore backup?'),
+          content:SizedBox(
+            width:560,
+            child:SingleChildScrollView(
+              child:Column(
+                mainAxisSize:MainAxisSize.min,
+                crossAxisAlignment:CrossAxisAlignment.start,
+                children:[
+                  Text(_restorePreviewText(preview)),
+                  const SizedBox(height:14),
+                  if(!asSync)CheckboxListTile(
+                    contentPadding:EdgeInsets.zero,
+                    value:restorePreferences,
+                    onChanged:(value)=>setDialogState(
+                      ()=>restorePreferences=value??false,
+                    ),
+                    title:const Text('Also restore app preferences'),
+                    subtitle:const Text(
+                      'Includes date format, appearance, accessibility, update channel and backup reminder/frequency settings. '
+                      'Leave this off to restore finance without changing how this installation is configured.',
+                    ),
+                  ),
+                  const SizedBox(height:8),
+                  const Text(
+                    'A new verified Safety Backup of the current data will be created before replacement starts.',
+                  ),
+                ],
+              ),
             ),
           ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:()=>Navigator.pop(
+                dialogContext,
+                asSync?false:restorePreferences,
+              ),
+              child:Text(
+                asSync||!restorePreferences
+                  ?'Restore finance only'
+                  :'Restore finance + preferences',
+              ),
+            ),
+          ],
         ),
-        actions:[
-          TextButton(
-            onPressed:()=>Navigator.pop(dialogContext,false),
-            child:const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed:()=>Navigator.pop(dialogContext,true),
-            child:const Text('Restore'),
-          ),
-        ],
       ),
     );
-    if(ok!=true)return;
+    if(preferenceChoice==null)return;
     final safety=await BackupService.createSafetyBackup(widget.store,reason:'before-restore');
     try{
-      widget.store.restoreFromBackup(path,passphrase:passphrase);
+      widget.store.restoreFromBackup(
+        path,
+        passphrase:passphrase,
+        restorePreferences:preferenceChoice,
+      );
     }catch(e,stack){
       await LocalDiagnostics.record(e,stack);
       var recovered=false;
@@ -298,7 +333,18 @@ class _SettingsTabState extends State<_SettingsTab>{
     }
     if(asSync)widget.store.setLastSync(DateTime.now(),'Imported transfer file');
     widget.onChanged();widget.onAppSettingsChanged();
-    if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Recovery Backup restored.')));}
+    if(mounted){
+      setState((){});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content:Text(
+            preferenceChoice
+              ?'Recovery Backup finance and app preferences restored.'
+              :'Recovery Backup finance restored; this installation’s app preferences were kept.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> resetData() async {

@@ -2168,6 +2168,75 @@ void main() {
     );
   });
 
+  test('verified Recovery Backup preview staging can be discarded without touching live data', () async {
+    store.close();
+
+    final livePath='${dir.path}${Platform.pathSeparator}preview-live.sqlite';
+    final liveKey=List.filled(64,'b').join();
+    var live=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:liveKey,
+    );
+    live.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,1),totalCents:555500),
+    );
+    live.close();
+
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}preview-source.sqlite';
+    final sourceKey=List.filled(64,'c').join();
+    final source=await LocalDatabase.openAtPath(
+      sourcePath,
+      encryptionHexKey:sourceKey,
+    );
+    source.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,2),totalCents:666600),
+    );
+    final recovery=
+        '${dir.path}${Platform.pathSeparator}preview-recovery.sqlite';
+    await source.exportPortableCopy(
+      recovery,
+      'correct horse battery staple',
+    );
+    source.close();
+
+    final staged=await LocalDatabase.stagePortableRecovery(
+      livePath:livePath,
+      backupPath:recovery,
+      passphrase:'correct horse battery staple',
+      encryptionHexKey:liveKey,
+    );
+    expect(File(staged.stagingPath).existsSync(),true);
+
+    final preview=await LocalDatabase.openAtPath(
+      staged.stagingPath,
+      encryptionHexKey:liveKey,
+    );
+    expect(preview.anchors().single.totalCents,666600);
+    preview.close();
+
+    live=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:liveKey,
+    );
+    expect(live.anchors().single.totalCents,555500);
+    live.close();
+
+    await LocalDatabase.discardStagedRecovery(staged);
+    expect(File(staged.stagingPath).existsSync(),false);
+
+    live=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:liveKey,
+    );
+    expect(live.anchors().single.totalCents,555500);
+    live.close();
+
+    store=await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}test.sqlite',
+    );
+  });
+
   test('failed pre-database recovery staging leaves live database untouched', () async {
     store.close();
 

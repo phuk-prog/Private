@@ -133,6 +133,34 @@ void main() {
     expect(textFieldLabel('Default payment £'), findsOneWidget);
   });
 
+  testWidgets('all layouts rebuild repeatedly without startup/navigation failure', (tester) async {
+    await launch(tester);
+
+    for(var cycle=0;cycle<2;cycle++){
+      for(var layout=0;layout<16;layout++){
+        store.setLayoutStyle(layout);
+        await tester.pumpWidget(
+          MoneyCalendarApp(
+            key:ValueKey('layout-$cycle-$layout'),
+            store:store,
+            initiallyUnlocked:true,
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(),isNull);
+        expect(find.text('Money Calendar'),findsOneWidget);
+      }
+    }
+  });
+
+  test('layout apply no longer depends on fixed millisecond delay', () {
+    final source=File(
+      'lib/features/settings/settings_tab.dart',
+    ).readAsStringSync();
+    expect(source,isNot(contains('Duration(milliseconds:80)')));
+    expect(source,contains('WidgetsBinding.instance.endOfFrame'));
+  });
+
   testWidgets('settings page exposes core settings groups', (tester) async {
     await launch(tester);
 

@@ -9,6 +9,7 @@ class _SettingsTab extends StatefulWidget {
   @override State<_SettingsTab> createState()=>_SettingsTabState();
 }
 class _SettingsTabState extends State<_SettingsTab>{
+  String? _pendingLayoutApplyName;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final result=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
@@ -461,15 +462,10 @@ class _SettingsTabState extends State<_SettingsTab>{
     widget.store.setLayoutStyle(chosen);
     widget.store.setThemeMode(target.dark?'dark':'light');
 
-    // Close Appearance before rebuilding MaterialApp. Rebuilding while a
-    // selector/dialog route is still active can stall Android layout work.
+    // Close Appearance first. The outer Appearance workflow waits for the
+    // route to finish and a real frame boundary before rebuilding MaterialApp.
+    _pendingLayoutApplyName=target.name;
     Navigator.of(context).pop();
-    await Future<void>.delayed(const Duration(milliseconds:80));
-    if(!mounted)return;
-    widget.onAppSettingsChanged();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content:Text('${target.name} applied. Your data was not affected.')),
-    );
   }
 
   Future<void> _showAppearance() async {
@@ -610,6 +606,23 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){widget.store.setReduceAnimation(v);saved();},
       ),
     ]));
+    final appliedName=_pendingLayoutApplyName;
+    if(appliedName==null||!mounted)return;
+    _pendingLayoutApplyName=null;
+
+    // showDialog has returned, so the Appearance route is no longer active.
+    // Wait for Flutter to complete that frame rather than guessing a device
+    // speed with a fixed millisecond delay.
+    await WidgetsBinding.instance.endOfFrame;
+    if(!mounted)return;
+    widget.onAppSettingsChanged();
+    await WidgetsBinding.instance.endOfFrame;
+    if(!mounted)return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content:Text(
+        '$appliedName applied. Your data was not affected.',
+      )),
+    );
   }
 
   Future<void> _showCalendarSettings() async {

@@ -1704,10 +1704,15 @@ class _CalendarTabState extends State<_CalendarTab> {
       ),
       SizedBox(height:6),
       LayoutBuilder(builder:(context,constraints){
+        final scaledCellText=MediaQuery.textScalerOf(context).scale(10);
+        final largeCalendarText=scaledCellText>13.5;
         final available=(constraints.maxWidth-(6*4)).clamp(1.0,double.infinity).toDouble();
         final cellWidth=available/7;
-        final gridHeight=(gridRows*(cellWidth/gridAspectRatio))+((gridRows-1)*4);
-        const weekdayHeight=34.0;
+        final effectiveGridAspectRatio=
+            largeCalendarText?gridAspectRatio*0.82:gridAspectRatio;
+        final gridHeight=
+            (gridRows*(cellWidth/effectiveGridAspectRatio))+((gridRows-1)*4);
+        final weekdayHeight=largeCalendarText?42.0:34.0;
         final viewportHeight=weekdayHeight+gridHeight;
         return SizedBox(
           height:viewportHeight,
@@ -1754,7 +1759,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                       physics:NeverScrollableScrollPhysics(),
                       gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount:7,
-                        childAspectRatio:gridAspectRatio,
+                        childAspectRatio:effectiveGridAspectRatio,
                         crossAxisSpacing:4,
                         mainAxisSpacing:4,
                       ),
@@ -1769,7 +1774,13 @@ class _CalendarTabState extends State<_CalendarTab> {
                         final movement=dayAdjustmentCents(d);
                         final hasAnchor=_anchorFor(d.date)!=null;
                         final events=d.events.where((e)=>e.kind!='balance_anchor').toList();
-                        final detailLimit=_calendarScale>=2.0?3:_calendarScale>=1.35?1:0;
+                        final detailLimit=largeCalendarText
+                            ?0
+                            :_calendarScale>=2.0
+                                ?3
+                                :_calendarScale>=1.35
+                                    ?1
+                                    :0;
                         final shown=detailLimit==0
                             ?const <MoneyEvent>[]
                             :events.take(detailLimit).toList();

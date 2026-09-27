@@ -812,36 +812,51 @@ Future<int?> _customAutomaticBackupDays() async {
         ?widget.store.automaticBackupDays.toString()
         :'30',
     );
+    final focus=FocusNode();
+    String? validation;
     final result=await showDialog<int>(
       context:context,
-      builder:(dialogContext)=>AlertDialog(
-        title:const Text('Custom automatic backup frequency'),
-        content:TextField(
-          controller:controller,
-          keyboardType:TextInputType.number,
-          decoration:const InputDecoration(
-            labelText:'Days',
-            helperText:'Choose between 1 and 3650 days.',
-          ),
-        ),
-        actions:[
-          TextButton(
-            onPressed:()=>Navigator.pop(dialogContext),
-            child:const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed:(){
-              final days=int.tryParse(controller.text.trim());
-              if(days!=null&&days>=1&&days<=3650){
-                Navigator.pop(dialogContext,days);
-              }
+      builder:(dialogContext)=>StatefulBuilder(
+        builder:(context,setDialogState)=>AlertDialog(
+          title:const Text('Custom automatic backup frequency'),
+          content:TextField(
+            controller:controller,
+            focusNode:focus,
+            keyboardType:TextInputType.number,
+            decoration:InputDecoration(
+              labelText:'Days',
+              helperText:'Choose between 1 and 3650 days.',
+              errorText:validation,
+            ),
+            onChanged:(_){
+              if(validation!=null)setDialogState(()=>validation=null);
             },
-            child:const Text('Save'),
           ),
-        ],
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:(){
+                final days=int.tryParse(controller.text.trim());
+                if(days==null||days<1||days>3650){
+                  setDialogState(
+                    ()=>validation='Enter a whole number from 1 to 3650.',
+                  );
+                  focus.requestFocus();
+                  return;
+                }
+                Navigator.pop(dialogContext,days);
+              },
+              child:const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
     controller.dispose();
+    focus.dispose();
     return result;
   }
 

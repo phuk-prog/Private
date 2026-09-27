@@ -18,6 +18,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
   late bool _onboardingComplete;
   bool _completedOnboardingThisSession = false;
   int _recoveryEpoch = 0;
+  String? _recoverableErrorNotice;
 
   @override
   void initState() {
@@ -34,7 +35,10 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
 
   void _recoverUi() {
     if (!mounted) return;
-    setState(() => _recoveryEpoch++);
+    setState(() {
+      _recoveryEpoch++;
+      _recoverableErrorNotice=LocalDiagnostics.recoveryContext;
+    });
   }
 
   void refreshPreferences() => setState(() {});
@@ -84,7 +88,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
       themeAnimationDuration: Duration.zero,
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return MediaQuery(
+        final content=MediaQuery(
           data: media.copyWith(
             textScaler: moneyTextScaler(
               media.textScaler,
@@ -96,6 +100,48 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
             ),
           ),
           child: child ?? const SizedBox.shrink(),
+        );
+        final notice=_recoverableErrorNotice;
+        if(notice==null)return content;
+        return Stack(
+          children:[
+            content,
+            SafeArea(
+              child:Align(
+                alignment:Alignment.topCenter,
+                child:Material(
+                  elevation:8,
+                  color:Theme.of(context).colorScheme.errorContainer,
+                  child:ConstrainedBox(
+                    constraints:const BoxConstraints(maxWidth:640),
+                    child:Padding(
+                      padding:const EdgeInsets.fromLTRB(16,10,8,10),
+                      child:Row(
+                        children:[
+                          const Icon(Icons.warning_amber_rounded),
+                          const SizedBox(width:10),
+                          Expanded(
+                            child:Text(
+                              '$notice Your finance data stayed local. '
+                              'This screen was reloaded into a recoverable state.',
+                            ),
+                          ),
+                          IconButton(
+                            tooltip:'Dismiss recovery notice',
+                            onPressed:(){
+                              if(!mounted)return;
+                              setState(()=>_recoverableErrorNotice=null);
+                            },
+                            icon:const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       },
       home: !_onboardingComplete

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/main.dart';
+import 'package:money_calendar/services/local_diagnostics.dart';
 
 void main() {
   testWidgets('fresh database starts with onboarding', (tester) async {
@@ -116,5 +117,43 @@ void main() {
       1,
     );
   });
+
+  testWidgets('recoverable async error signal is visible and keeps app usable', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    final dir=Directory.systemTemp.createTempSync('money_calendar_recoverable_error_');
+    final db=(await tester.runAsync<LocalDatabase>(
+      ()=>LocalDatabase.openAtPath(
+        '${dir.path}${Platform.pathSeparator}money_calendar.sqlite',
+      ),
+    ))!;
+    db.setOnboardingComplete(true);
+
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      db.close();
+      if(dir.existsSync())dir.deleteSync(recursive:true);
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:db,initiallyUnlocked:true),
+    );
+    await tester.pumpAndSettle();
+
+    LocalDiagnostics.requestUiRecovery(
+      context:'A synthetic asynchronous operation failed locally.',
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      find.textContaining('synthetic asynchronous operation'),
+      findsOneWidget,
+    );
+    expect(find.text('Money Calendar'),findsOneWidget);
+    expect(find.byTooltip('Dismiss recovery notice'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
 
 }

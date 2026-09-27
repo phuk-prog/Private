@@ -12,6 +12,9 @@ import 'package:path_provider/path_provider.dart';
 class LocalDiagnostics {
   static final ValueNotifier<int> recoveryNotifier = ValueNotifier<int>(0);
   static const int _maxEntries = 100;
+  static String _recoveryContext='A local app operation needs to be recovered.';
+
+  static String get recoveryContext=>_recoveryContext;
 
   static void install() {
     final previousFlutterHandler = FlutterError.onError;
@@ -22,13 +25,19 @@ class LocalDiagnostics {
 
     PlatformDispatcher.instance.onError = (error, stack) {
       unawaited(record(error, stack));
+      requestUiRecovery(
+        context:'An unexpected asynchronous operation failed locally.',
+      );
       return true;
     };
 
     ErrorWidget.builder = (_) => const _SafeErrorPanel();
   }
 
-  static void requestUiRecovery() {
+  static void requestUiRecovery({
+    String context='A local app operation needs to be recovered.',
+  }) {
+    _recoveryContext=context;
     recoveryNotifier.value++;
   }
 

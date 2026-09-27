@@ -565,7 +565,24 @@ class _SettingsTabState extends State<_SettingsTab>{
       );
     }
     final activeLayout=moneyLayout(widget.store.layoutStyle);
+    Widget sectionHeading(String title,String subtitle)=>Align(
+      alignment:Alignment.centerLeft,
+      child:Padding(
+        padding:const EdgeInsets.only(top:8,bottom:8),
+        child:Column(
+          crossAxisAlignment:CrossAxisAlignment.start,
+          children:[
+            Text(title,style:Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight:FontWeight.w800,
+            )),
+            const SizedBox(height:2),
+            Text(subtitle,style:Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
     await _showSettingsSection('Appearance & display',Column(mainAxisSize:MainAxisSize.min,children:[
+      sectionHeading('Presets','Choose the overall design. Accessibility settings stay independent.'),
       ListTile(
         contentPadding:EdgeInsets.zero,
         leading:Icon(Icons.palette_outlined,color:Theme.of(context).colorScheme.primary),
@@ -584,6 +601,41 @@ class _SettingsTabState extends State<_SettingsTab>{
           child:Text('16 themed layouts • miniature previews use demo data only.',style:TextStyle(fontSize:11)),
         ),
       ),
+      Align(
+        alignment:Alignment.centerLeft,
+        child:TextButton.icon(
+          onPressed:()async{
+            final ok=await showDialog<bool>(
+              context:context,
+              builder:(dialogContext)=>AlertDialog(
+                title:const Text('Restore preset defaults?'),
+                content:const Text(
+                  'This resets accent colour, app brightness and layout density '
+                  'to the preset defaults. Theme mode, text size, high contrast '
+                  'and Reduce Motion are preserved.',
+                ),
+                actions:[
+                  TextButton(
+                    onPressed:()=>Navigator.pop(dialogContext,false),
+                    child:const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed:()=>Navigator.pop(dialogContext,true),
+                    child:const Text('Restore defaults'),
+                  ),
+                ],
+              ),
+            );
+            if(ok!=true)return;
+            widget.store.restorePresetAppearanceDefaults();
+            widget.onAppSettingsChanged();
+            saved();
+          },
+          icon:const Icon(Icons.restart_alt),
+          label:const Text('Restore preset defaults'),
+        ),
+      ),
+      sectionHeading('Colour & Brightness','Adjust visual colour and luminance without changing financial data.'),
       DropdownButtonFormField<String>(
         value:widget.store.themeMode,
         decoration:const InputDecoration(labelText:'Theme mode'),
@@ -617,6 +669,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){if(v!=null){widget.store.setTextSize(v);saved();}},
       ),
       const SizedBox(height:10),
+      sectionHeading('Layout & Navigation','Density changes spacing; the chosen preset controls navigation structure.'),
       DropdownButtonFormField<String>(
         value:widget.store.layoutDensity,
         decoration:const InputDecoration(labelText:'Layout density'),
@@ -641,6 +694,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){if(v!=null){widget.store.setAccentColor(v);saved();}},
       ),
       const SizedBox(height:10),
+      sectionHeading('Calendar Display','Display preferences never reinterpret saved amounts.'),
       DropdownButtonFormField<String>(
         value:widget.store.currencyCode,
         decoration:const InputDecoration(labelText:'Currency'),
@@ -677,6 +731,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         ],
         onChanged:(v){if(v!=null){widget.store.setDateFormat(v);saved();}},
       ),
+      sectionHeading('Accessibility','These settings override decorative choices where needed.'),
       SwitchListTile(
         contentPadding:EdgeInsets.zero,
         secondary:const Icon(Icons.contrast),

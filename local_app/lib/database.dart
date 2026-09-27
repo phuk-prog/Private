@@ -2301,6 +2301,14 @@ class LocalDatabase {
   void setLayoutDensity(String value) { db.execute('UPDATE settings SET layout_density=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','layout_density=$value'); }
   String get accentColor=>appPreferences.accentColor;
   void setAccentColor(String value) { db.execute('UPDATE settings SET accent_color=? WHERE id=1',[value]); _refreshAppPreferences(); _audit('update','setting','accent_color=$value'); }
+  void restorePresetAppearanceDefaults() {
+    db.execute(
+      "UPDATE settings SET brightness_level=1,layout_density='comfortable',"
+      "accent_color='teal' WHERE id=1",
+    );
+    _refreshAppPreferences();
+    _audit('update','setting','restore_preset_appearance_defaults');
+  }
   bool get highContrast=>appPreferences.highContrast;
   void setHighContrast(bool value) { db.execute('UPDATE settings SET high_contrast=? WHERE id=1',[value?1:0]); _refreshAppPreferences(); _audit('update','setting','high_contrast=${value?1:0}'); }
   bool get reduceAnimation=>appPreferences.reduceAnimation;

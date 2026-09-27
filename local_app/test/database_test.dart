@@ -136,6 +136,26 @@ void main() {
     expect(store.layoutStyle,0);
   });
 
+  test('restore preset defaults preserves accessibility preferences', () {
+    store.setBrightnessLevel(3);
+    store.setLayoutDensity('compact');
+    store.setAccentColor('purple');
+    store.setThemeMode('system');
+    store.setTextSize('large');
+    store.setHighContrast(true);
+    store.setReduceAnimation(true);
+
+    store.restorePresetAppearanceDefaults();
+
+    expect(store.brightnessLevel,1);
+    expect(store.layoutDensity,'comfortable');
+    expect(store.accentColor,'teal');
+    expect(store.themeMode,'system');
+    expect(store.textSize,'large');
+    expect(store.highContrast,true);
+    expect(store.reduceAnimation,true);
+  });
+
   test('startup worker migrates and returns reusable financial snapshot', () async {
     final path=store.path;
     final actorId=store.syncActorId;

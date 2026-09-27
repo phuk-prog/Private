@@ -1525,12 +1525,7 @@ Future<int?> _customAutomaticBackupDays() async {
             );
             if(ok!=true)return;
             await BackupService.createSafetyBackup(widget.store,reason:'before-update');
-            final result=await OpenFilex.open(path);
-            if(context.mounted&&result.type!=ResultType.done){
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content:Text('Android could not open the verified APK: ${result.message}')),
-              );
-            }
+            await ApkUpdateVerifier.install(verified);
           }catch(e,stack){
             await LocalDiagnostics.record(e,stack);
             if(context.mounted){

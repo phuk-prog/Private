@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../app/app_metadata.dart';
 
@@ -19,6 +20,44 @@ class VerifiedApk {
     required this.signingSha256,
     required this.apkSha256,
   });
+  static Future<void> install(VerifiedApk verified) async {
+    final source=File(verified.path);
+    if(!await source.exists()){
+      throw const FormatException('The verified APK is no longer available.');
+    }
+
+    final tempRoot=await getTemporaryDirectory();
+    final installDir=Directory(
+      '${tempRoot.path}${Platform.pathSeparator}verified_updates',
+    );
+    await installDir.create(recursive:true);
+    final safeHash=verified.apkSha256.substring(0,12);
+    final target=File(
+      '${installDir.path}${Platform.pathSeparator}'
+      'money-calendar-${verified.versionCode}-$safeHash.apk',
+    );
+    final sink=target.openWrite();
+    try{
+      await source.openRead().pipe(sink);
+    }catch(_){
+      await sink.close();
+      if(await target.exists())await target.delete();
+      rethrow;
+    }
+
+    final copiedHash=(await sha256.bind(target.openRead()).first).toString();
+    if(copiedHash!=verified.apkSha256){
+      await target.delete();
+      throw const FormatException(
+        'The APK changed after verification; installation was cancelled.',
+      );
+    }
+
+    await _channel.invokeMethod<void>(
+      'installApk',
+      <String,Object?>{'path':target.path},
+    );
+  }
 }
 
 class ApkUpdateVerifier {

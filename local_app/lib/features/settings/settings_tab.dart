@@ -392,15 +392,53 @@ class _SettingsTabState extends State<_SettingsTab>{
       }
     }
     final bankingNotice=preview.bankingAccounts<=0
-      ?''
-      :'\nBank-linked accounts: ${preview.bankingAccounts}\n'
-        'Bank access and consent are never restored from backup. '
-        'These accounts will return as manual accounts until banking is connected again.\n';
-    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Restore backup?'),
-      content:Text('Modified: ${_dateText(preview.modified)}\nRecurring payments: ${preview.recurring}\nBalance checks: ${preview.balances}\nDebts: ${preview.debts}\nRepayments: ${preview.repayments}$bankingNotice\nA safety backup of the current data will be created first.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Restore'))],
-    ));
+      ?'Banking: no linked-account identifiers found.'
+      :'Bank-linked accounts: ${preview.bankingAccounts}. Bank access and '
+        'consent are never restored; these accounts return as manual accounts '
+        'until banking is connected again.';
+    final compatibility=preview.schemaVersion==currentDatabaseSchemaVersion
+        ?'Current schema'
+        :'Compatible older schema';
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Restore backup?'),
+        content:SingleChildScrollView(
+          child:Text(
+            'Modified: ${_dateText(preview.modified)}\n'
+            'Compatibility: $compatibility • schema ${preview.schemaVersion} '
+            '→ $currentDatabaseSchemaVersion • Money Calendar $appDisplayVersion\n\n'
+            'Recurring payments: ${preview.recurring}\n'
+            'Preserved recurring occurrences: ${preview.preservedOccurrences}\n'
+            'One-off transactions: ${preview.oneOffs}\n'
+            'Balance checks: ${preview.balances}\n'
+            'Accounts: ${preview.accounts}\n'
+            'Saved account entries: ${preview.accountEntries}\n'
+            'Balance reconciliations: ${preview.reconciliations}\n'
+            'Debts: ${preview.debts}\n'
+            'Recorded repayments: ${preview.repayments}\n'
+            'Future debt payment changes: ${preview.debtPaymentChanges}\n'
+            'Debt balance corrections: ${preview.debtBalanceCorrections}\n'
+            'Bank holidays: ${preview.holidays}\n\n'
+            '$bankingNotice\n\n'
+            'Restored settings include low-balance/backup preferences, '
+            'currency/locale, appearance and onboarding state. PIN verifier, '
+            'biometric state and live bank consent are not restored.\n\n'
+            'A verified Safety Backup of the current data will be created first.',
+          ),
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Restore'),
+          ),
+        ],
+      ),
+    );
     if(ok!=true)return;
     if(!await _guardSensitiveContinuation(context))return;
     final safety=await BackupService.createSafetyBackup(widget.store,reason:'before-restore');

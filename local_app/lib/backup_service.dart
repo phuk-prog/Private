@@ -11,18 +11,36 @@ import 'database.dart';
 
 class BackupPreview {
   final DateTime modified;
+  final int schemaVersion;
   final int recurring;
+  final int preservedOccurrences;
+  final int oneOffs;
   final int balances;
+  final int accounts;
+  final int accountEntries;
+  final int reconciliations;
   final int debts;
   final int repayments;
+  final int debtPaymentChanges;
+  final int debtBalanceCorrections;
+  final int holidays;
   final int bankingAccounts;
 
   const BackupPreview({
     required this.modified,
+    required this.schemaVersion,
     required this.recurring,
+    required this.preservedOccurrences,
+    required this.oneOffs,
     required this.balances,
+    required this.accounts,
+    required this.accountEntries,
+    required this.reconciliations,
     required this.debts,
     required this.repayments,
+    required this.debtPaymentChanges,
+    required this.debtBalanceCorrections,
+    required this.holidays,
     required this.bankingAccounts,
   });
 }
@@ -121,10 +139,19 @@ class BackupService {
     final counts = store.inspectBackupCounts(path, passphrase: passphrase);
     return BackupPreview(
       modified: file.lastModifiedSync(),
+      schemaVersion: counts['schema_version'] ?? 0,
       recurring: counts['recurring'] ?? 0,
+      preservedOccurrences: counts['payment_occurrences'] ?? 0,
+      oneOffs: counts['one_offs'] ?? 0,
       balances: counts['balances'] ?? 0,
+      accounts: counts['accounts'] ?? 0,
+      accountEntries: counts['account_entries'] ?? 0,
+      reconciliations: counts['reconciliations'] ?? 0,
       debts: counts['debts'] ?? 0,
       repayments: counts['repayments'] ?? 0,
+      debtPaymentChanges: counts['debt_payment_changes'] ?? 0,
+      debtBalanceCorrections: counts['debt_balance_anchors'] ?? 0,
+      holidays: counts['holidays'] ?? 0,
       bankingAccounts: counts['banking_accounts'] ?? 0,
     );
   }

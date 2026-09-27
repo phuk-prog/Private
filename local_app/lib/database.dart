@@ -3664,7 +3664,9 @@ class LocalDatabase {
       const required={'settings','recurring_payments','balance_anchors','debts','debt_repayments','sync_metadata'};
       final version=(source.select('PRAGMA user_version').first['user_version'] as int?)??0;
       if(version<1||version>currentDatabaseSchemaVersion||!tables.containsAll(required))throw const FormatException('This is not a valid Money Calendar backup.');
+      _validateRestoreSource(source,version);
       int count(String table)=>(source.select('SELECT COUNT(*) AS n FROM $table').first['n'] as int?)??0;
+      int safeCount(String table)=>tables.contains(table)?count(table):0;
       var bankingAccounts=0;
       if(tables.contains('balance_accounts')){
         final accountColumns=source
@@ -3691,10 +3693,19 @@ class LocalDatabase {
         }
       }
       return {
+        'schema_version':version,
         'recurring':count('recurring_payments'),
+        'payment_occurrences':safeCount('payment_occurrences'),
+        'one_offs':safeCount('one_off_transactions'),
         'balances':count('balance_anchors'),
+        'accounts':safeCount('balance_accounts'),
+        'account_entries':safeCount('balance_account_entries'),
+        'reconciliations':safeCount('balance_reconciliations'),
         'debts':count('debts'),
         'repayments':count('debt_repayments'),
+        'debt_payment_changes':safeCount('debt_payment_changes'),
+        'debt_balance_anchors':safeCount('debt_balance_anchors'),
+        'holidays':safeCount('bank_holidays'),
         'banking_accounts':bankingAccounts,
       };
     }finally{

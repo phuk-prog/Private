@@ -631,7 +631,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [pubspec.lock](../
 
 - [ ] **P1 — Align the declared SDK floor with the locked toolchain.** `pubspec.yaml` currently says Dart >=3.10, while `pubspec.lock` requires Dart >=3.12 and Flutter >=3.44. Either raise the declared minimum/toolchain documentation or deliberately select compatible dependency versions; CI and local setup must agree.
 
-  **S14-01 — Open / unverified:** pubspec still declares Dart >=3.10 while the locked dependency/toolchain floor is higher.
+  **S14-01 — Partial (implementation uploaded; checks pending):** pubspec now declares Dart >=3.12, matching the committed lockfile floor while retaining the existing <4.0 upper bound. No dependency versions changed. Keep open until deferred lockfile/pub-get/analyze/build checks pass.
 - [ ] **P1 — Add a vulnerability/license/SBOM gate.** Dependabot and `dart pub outdated` are useful but do not constitute a release security gate. Generate a dependency inventory/SBOM and fail or require review on known vulnerable, withdrawn, disallowed-license or unexpected native packages.
 
   **S14-02 — Open / unverified:** No vulnerability/license/SBOM gate is implemented.

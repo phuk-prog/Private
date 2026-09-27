@@ -449,10 +449,11 @@ class _SettingsTabState extends State<_SettingsTab>{
     widget.store.setLayoutStyle(chosen);
     widget.store.setThemeMode(target.dark?'dark':'light');
 
-    // Close Appearance before rebuilding MaterialApp. Rebuilding while a
-    // selector/dialog route is still active can stall Android layout work.
+    // Close Appearance before rebuilding MaterialApp. Wait for Flutter to
+    // finish the frame that processes the pop instead of relying on a
+    // device-speed-dependent fixed delay.
     Navigator.of(context).pop();
-    await Future<void>.delayed(const Duration(milliseconds:80));
+    await WidgetsBinding.instance.endOfFrame;
     if(!mounted)return;
     widget.onAppSettingsChanged();
     ScaffoldMessenger.of(context).showSnackBar(

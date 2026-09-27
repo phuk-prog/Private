@@ -745,4 +745,36 @@ void main() {
     expect(result.days[25].closingBalanceCents,90000);
   });
 
+
+  test('forecast bank anchor keeps unrecorded same-day debt payment due', () {
+    final date=DateTime(2026,9,26);
+    final result=projectForecast(
+      start:date,
+      end:date,
+      thresholdCents:0,
+      anchors:[
+        BalanceAnchor(
+          date:date,
+          totalCents:100000,
+          sourceType:'bank',
+          effectiveAt:DateTime.utc(2026,9,26,12),
+        ),
+      ],
+      recurring:const[],
+      oneOffs:const[],
+      debts:[
+        Debt(
+          name:'Loan',
+          originalBalanceCents:20000,
+          defaultPaymentCents:10000,
+          paymentStartDate:date,
+          paymentFrequency:'monthly',
+        ),
+      ],
+      holidays:const{},
+    );
+
+    expect(result.days.single.closingBalanceCents,90000);
+  });
+
 }

@@ -2459,6 +2459,25 @@ void main() {
   });
 
 
+  test('schema 10 layout index migrates to a stable preset id', () async {
+    final path='${dir.path}${Platform.pathSeparator}schema-10-layout.sqlite';
+    var legacy=await LocalDatabase.openAtPath(path);
+    legacy.setLayoutStyle(14);
+    legacy.close();
+
+    final raw=sqlite3.open(path);
+    raw.execute('ALTER TABLE settings DROP COLUMN layout_preset_id');
+    raw.execute('UPDATE settings SET layout_style=14 WHERE id=1');
+    raw.execute('PRAGMA user_version = 10');
+    raw.close();
+
+    legacy=await LocalDatabase.openAtPath(path);
+    expect(legacy.schemaVersion,currentDatabaseSchemaVersion);
+    expect(legacy.layoutPresetId,'lavender_mist');
+    expect(legacy.layoutStyle,14);
+    legacy.close();
+  });
+
   test('schema 10 sync state supports peers conflicts receipts and remote suppression', () {
     final tables=store.db
         .select("SELECT name FROM sqlite_master WHERE type='table'")

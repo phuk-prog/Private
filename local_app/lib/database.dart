@@ -3447,25 +3447,6 @@ class LocalDatabase {
   }) {
     final source=_openBackupDatabase(backupPath,passphrase:passphrase);
     try {
-      final integrity=source
-          .select('PRAGMA integrity_check')
-          .expand((row)=>row.keys.map((key)=>'${row[key]}'))
-          .toList();
-      final sqliteOk=
-          integrity.length==1&&integrity.first.toLowerCase()=='ok';
-      if(!sqliteOk){
-        throw FormatException(
-          'Backup integrity check failed: ${integrity.join('; ')}',
-        );
-      }
-
-      final foreign=source.select('PRAGMA foreign_key_check');
-      if(foreign.isNotEmpty){
-        throw FormatException(
-          'Backup foreign-key check failed with ${foreign.length} issue(s).',
-        );
-      }
-
       final version=
           (source.select('PRAGMA user_version').first['user_version'] as int?)??0;
       if(version!=currentDatabaseSchemaVersion){
@@ -3475,47 +3456,30 @@ class LocalDatabase {
         );
       }
 
-      final tables=source
-          .select("SELECT name FROM sqlite_master WHERE type='table'")
-          .map((row)=>row['name'].toString())
-          .toSet();
-      const required=<String>{
-        'settings',
-        'recurring_payments',
-        'payment_occurrences',
-        'one_off_transactions',
-        'balance_anchors',
-        'balance_accounts',
-        'balance_account_entries',
-        'balance_reconciliations',
-        'debts',
-        'debt_repayments',
-        'debt_payment_changes',
-        'debt_balance_anchors',
-        'bank_holidays',
-        'sync_metadata',
-        'audit_log',
-      };
-      if(!tables.containsAll(required)){
-        final missing=required.difference(tables).toList()..sort();
-        throw FormatException(
-          'Backup is missing required table(s): ${missing.join(', ')}',
-        );
-      }
-
-      final settingsRows=source
-          .select('SELECT COUNT(*) AS n FROM settings WHERE id=1')
-          .single['n'] as int? ?? 0;
-      if(settingsRows!=1){
-        throw const FormatException(
-          'Backup settings state is incomplete.',
-        );
-      }
+      // Reuse the same strict current-schema contract as restore rather than
+      // maintaining a weaker, drifting list of backup tables.
+      _validateRestoreSource(source,version);
 
       final referenceIssues=_financialReferenceIssues(source);
       if(referenceIssues.isNotEmpty){
         throw FormatException(
           'Backup contains ${referenceIssues.join('; ')}.',
+        );
+      }
+
+      // Decode the backup independently before accepting it. SQLite can hold
+      // values with unexpected dynamic types even when its structure and
+      // integrity checks pass; those values must not become a recovery point.
+      try {
+        LocalDatabase._(
+          source,
+          backupPath,
+          encryptionHexKey,
+          syncActorId,
+        )._loadFinancialSnapshot();
+      } catch (_) {
+        throw const FormatException(
+          'Backup financial records could not be read safely.',
         );
       }
     } finally {

@@ -1778,6 +1778,102 @@ class LocalDatabase {
     if(orphanAccountEntries!=0){
       issues.add('$orphanAccountEntries orphaned balance entry record(s)');
     }
+    final orphanLinkedAccounts=orphanCount(
+      'SELECT COUNT(*) AS n FROM balance_accounts a '
+      'LEFT JOIN debts d ON d.id=a.linked_debt_id '
+      'WHERE a.linked_debt_id IS NOT NULL AND d.id IS NULL',
+    );
+    if(orphanLinkedAccounts!=0){
+      issues.add('$orphanLinkedAccounts account(s) linked to missing debt');
+    }
+    return issues;
+  }
+
+  static List<String> _financialDomainIssues(Database source) {
+    final issues=<String>[];
+    int count(String sql)=>(source.select(sql).single['n'] as int?)??0;
+    void add(String label,String sql){
+      final n=count(sql);
+      if(n!=0)issues.add('$n $label');
+    }
+
+    add(
+      'recurring payment(s) with unsupported frequency',
+      "SELECT COUNT(*) AS n FROM recurring_payments "
+      "WHERE frequency NOT IN ('weekly','every_2_weeks','every_4_weeks',"
+      "'monthly','quarterly','yearly','custom')",
+    );
+    add(
+      'recurring payment(s) with invalid working-day rule',
+      "SELECT COUNT(*) AS n FROM recurring_payments "
+      "WHERE working_day_rule NOT IN ('exact','next_working_day',"
+      "'previous_working_day','first_working_day','last_working_day')",
+    );
+    add(
+      'recurring payment(s) with invalid monthly due day',
+      "SELECT COUNT(*) AS n FROM recurring_payments "
+      "WHERE frequency='monthly' AND "
+      "(due_day IS NULL OR typeof(due_day)<>'integer' OR due_day<1 OR due_day>31)",
+    );
+    add(
+      'recurring payment(s) missing a non-monthly start date',
+      "SELECT COUNT(*) AS n FROM recurring_payments "
+      "WHERE frequency<>'monthly' AND "
+      "(start_date IS NULL OR trim(start_date)='')",
+    );
+    add(
+      'recurring payment(s) with invalid custom cadence',
+      "SELECT COUNT(*) AS n FROM recurring_payments "
+      "WHERE frequency='custom' AND "
+      "(custom_every IS NULL OR typeof(custom_every)<>'integer' OR custom_every<=0 "
+      "OR custom_unit NOT IN ('days','weeks','months'))",
+    );
+    add(
+      'recurring payment(s) with invalid direction/sign',
+      "SELECT COUNT(*) AS n FROM recurring_payments "
+      "WHERE direction NOT IN ('in','out') OR amount_cents=0 OR "
+      "(direction='in' AND amount_cents<0) OR "
+      "(direction='out' AND amount_cents>0)",
+    );
+    add(
+      'recurring payment(s) with end date before start date',
+      "SELECT COUNT(*) AS n FROM recurring_payments "
+      "WHERE start_date IS NOT NULL AND end_date IS NOT NULL "
+      "AND date(end_date)<date(start_date)",
+    );
+
+    add(
+      'debt(s) with unsupported frequency',
+      "SELECT COUNT(*) AS n FROM debts WHERE payment_frequency NOT IN "
+      "('weekly','every_2_weeks','every_4_weeks','monthly','quarterly','yearly','custom')",
+    );
+    add(
+      'debt(s) with invalid balances/default payment',
+      "SELECT COUNT(*) AS n FROM debts WHERE "
+      "typeof(original_balance_cents)<>'integer' OR original_balance_cents<=0 OR "
+      "typeof(default_payment_cents)<>'integer' OR default_payment_cents<=0",
+    );
+    add(
+      'debt(s) with invalid custom cadence',
+      "SELECT COUNT(*) AS n FROM debts WHERE payment_frequency='custom' AND "
+      "(custom_every IS NULL OR typeof(custom_every)<>'integer' OR custom_every<=0 "
+      "OR custom_unit NOT IN ('days','weeks','months'))",
+    );
+    add(
+      'debt repayment(s) with invalid amount',
+      "SELECT COUNT(*) AS n FROM debt_repayments WHERE "
+      "typeof(amount_cents)<>'integer' OR amount_cents<=0",
+    );
+    add(
+      'debt payment change(s) with invalid amount',
+      "SELECT COUNT(*) AS n FROM debt_payment_changes WHERE "
+      "typeof(payment_cents)<>'integer' OR payment_cents<=0",
+    );
+    add(
+      'debt balance anchor(s) with invalid balance',
+      "SELECT COUNT(*) AS n FROM debt_balance_anchors WHERE "
+      "typeof(balance_cents)<>'integer' OR balance_cents<0",
+    );
     return issues;
   }
 
@@ -1789,12 +1885,18 @@ class LocalDatabase {
     final foreign=db.select('PRAGMA foreign_key_check');
     final sqliteOk=messages.length==1&&messages.first.toLowerCase()=='ok';
     final referenceIssues=_financialReferenceIssues(db);
-    if(sqliteOk&&foreign.isEmpty&&referenceIssues.isEmpty)return 'ok';
+    final domainIssues=_financialDomainIssues(db);
+    if(sqliteOk&&foreign.isEmpty&&referenceIssues.isEmpty&&domainIssues.isEmpty){
+      return 'ok';
+    }
     final details=<String>[];
     if(!sqliteOk)details.add('SQLite: ${messages.join('; ')}');
     if(foreign.isNotEmpty)details.add('Foreign-key issues: ${foreign.length}');
     if(referenceIssues.isNotEmpty){
       details.add('Financial references: ${referenceIssues.join('; ')}');
+    }
+    if(domainIssues.isNotEmpty){
+      details.add('Financial domain: ${domainIssues.join('; ')}');
     }
     return details.join(' • ');
   }
@@ -3188,6 +3290,16 @@ class LocalDatabase {
         .single['n'] as int? ?? 0;
     if(settingsRows!=1){
       throw const FormatException('Backup settings state is incomplete.');
+    }
+    if(version==currentDatabaseSchemaVersion){
+      final references=_financialReferenceIssues(source);
+      final domain=_financialDomainIssues(source);
+      if(references.isNotEmpty||domain.isNotEmpty){
+        throw FormatException(
+          'Backup financial validation failed: '
+          '${[...references,...domain].join('; ')}',
+        );
+      }
     }
   }
 

@@ -421,7 +421,7 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-16 — Open / unverified:** The phone day dialog still captures its original DayProjection.
 - [ ] **P1 — Make preserved historical occurrences explicit when their source rule no longer exists.** Activity already explains this case, but Forecast source navigation can receive a null recurring source ID and silently switch to the Recurring page with nothing to edit. Show a historical read-only detail or clear explanation instead of a misleading navigation jump.
 
-  **S08-17 — Partial:** Activity explains preserved history; Forecast can still jump to a null recurring source.
+  **S08-17 — Partial (implementation uploaded; checks pending):** Activity already explains preserved history, and Forecast now refuses null recurring-source navigation with a clear preserved-history message instead of attempting to open a missing rule. Keep open until deferred widget/navigation checks pass.
 - [ ] **P1 — Add a complete Calendar visual/interaction test matrix.** Cover every preset at representative phone/tablet/wide sizes; February/31-day months; first-day Sunday/Monday arrangements; no balance, zero balance, negative balance and very large values; empty/busy days; anchors; bank records; low-balance states; 1.0–2.6 zoom; large text; high contrast; reduced motion; orientation changes; and Calendar/Forecast/Activity state preservation.
 
   **S08-18 — Partial:** Default Calendar smoke/zoom tests exist; the requested all-preset/data/gesture/accessibility matrix is missing.

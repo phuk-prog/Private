@@ -108,6 +108,15 @@ void main() {
     expect(find.text('100%'), findsOneWidget);
   });
 
+  testWidgets('custom top navigation has ordered keyboard focus traversal', (tester) async {
+    store.setLayoutStyle(3);
+    await launch(tester);
+
+    expect(find.byType(FocusTraversalGroup),findsWidgets);
+    expect(find.byType(FocusTraversalOrder),findsNWidgets(5));
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('lazy primary tabs survive repeated first-open navigation', (tester) async {
     await launch(tester);
 

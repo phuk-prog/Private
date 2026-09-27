@@ -556,7 +556,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-06 — Partial:** Theme styles some controls; all control families do not share a complete component system.
 - [ ] **P1 — Add keyboard/focus traversal for wide/tablet layouts.** Define logical focus order, Enter/Space activation, Escape/Back behavior and visible focus indicators for navigation, forms, dialogs and menus.
 
-  **S11-07 — Open / unverified:** No explicit tested keyboard/focus traversal policy for wide layouts is present.
+  **S11-07 — Partial (implementation uploaded; checks pending):** Custom top navigation now uses an explicit OrderedTraversalPolicy with stable numeric focus order across all five primary destinations, and a widget regression asserts the traversal structure for a top-navigation preset. Rail/drawer/wide-layout keyboard traversal and real hardware keyboard testing remain.
 - [ ] **P2 — Standardise loading, disabled, empty and unavailable states.** Every active-looking control must either perform its action or clearly explain why it is unavailable; avoid no-op buttons and ambiguous disabled states.
 
   **S11-08 — Partial (implementation uploaded; checks pending):** Settings section dialogs reject re-entrant rapid taps; Recovery Backup creation/restore, manual Safety Backup creation and Reset financial data reject re-entry for their full async flows; downloaded-update installation rejects repeat taps; Set/Change PIN and Turn PIN off share one busy guard covering reauthentication and secure-state transitions; debt deletion now rejects repeat taps through confirmation/delete/Undo setup. Broader duplicate-write guards for remaining Save/Delete and other async actions remain.

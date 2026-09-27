@@ -343,22 +343,26 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         ),
         child: Material(
           color: Theme.of(context).colorScheme.surface,
-          child: Row(
-            children: [
-              for (var i = 0; i < navLabels.length; i++)
-                Expanded(
-                  child:Semantics(
-                    button:true,
-                    selected:tab==i,
-                    label:'${navLabels[i]} tab',
-                    excludeSemantics:true,
-                    child:InkWell(
-                      canRequestFocus:true,
-                      focusColor:Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withValues(alpha:0.12),
-                      onTap: () => _selectTab(i),
+          child:FocusTraversalGroup(
+            policy:OrderedTraversalPolicy(),
+            child:Row(
+              children: [
+                for (var i = 0; i < navLabels.length; i++)
+                  Expanded(
+                    child:FocusTraversalOrder(
+                      order:NumericFocusOrder(i.toDouble()),
+                      child:Semantics(
+                        button:true,
+                        selected:tab==i,
+                        label:'${navLabels[i]} tab',
+                        excludeSemantics:true,
+                        child:InkWell(
+                          canRequestFocus:true,
+                          focusColor:Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withValues(alpha:0.12),
+                          onTap: () => _selectTab(i),
                       child: Container(
                         height: layout.navExtent.clamp(48.0, 82.0).toDouble(),
                         alignment: Alignment.center,
@@ -398,10 +402,12 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                           ],
                         ),
                       ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       );

@@ -2361,6 +2361,90 @@ void main() {
     );
   });
 
+  test('atomic recurring edit and restore enforce amount direction invariants', () {
+    store.addRecurring(RecurringPayment(
+      name:'Rent',
+      amountCents:-10000,
+      direction:'out',
+      frequency:'monthly',
+      dueDay:1,
+      startDate:DateTime(2026,1,1),
+    ));
+    final saved=store.recurringPayments().single;
+
+    expect(
+      ()=>store.updateRecurringWithFrozenHistory(
+        saved,
+        saved.copyWith(amountCents:10000,direction:'out'),
+        const <PaymentOccurrence>[],
+        DateTime(2026,8,31),
+      ),
+      throwsArgumentError,
+    );
+
+    final occurrenceIds=store.deleteRecurringWithFrozenHistory(
+      saved,
+      const <PaymentOccurrence>[],
+      DateTime(2026,8,31),
+    );
+    expect(
+      ()=>store.restoreDeletedRecurring(
+        saved.copyWith(amountCents:-10000,direction:'in'),
+        occurrenceIds:occurrenceIds,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('restore rejects contradictory financial signs before replacement', () async {
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,25),totalCents:424242),
+    );
+
+    final sourcePath=
+        '${dir.path}${Platform.pathSeparator}invalid-sign-backup.sqlite';
+    final source=await LocalDatabase.openAtPath(sourcePath);
+    source.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,26),
+      name:'Valid first',
+      amountCents:-500,
+      direction:'out',
+    ));
+    source.close();
+
+    final raw=sqlite3.open(sourcePath);
+    raw.execute(
+      "UPDATE one_off_transactions SET amount_cents=500,direction='out'",
+    );
+    raw.close();
+
+    expect(
+      ()=>store.restoreFromBackup(sourcePath),
+      throwsA(
+        isA<FormatException>().having(
+          (error)=>error.toString(),
+          'message',
+          contains('invalid financial amount semantics'),
+        ),
+      ),
+    );
+    expect(store.anchors().single.totalCents,424242);
+  });
+
+  test('integrity check reports amount direction corruption', () {
+    store.addOneOff(OneOffTransaction(
+      date:DateTime(2026,9,26),
+      name:'Valid first',
+      amountCents:-500,
+      direction:'out',
+    ));
+    store.db.execute(
+      "UPDATE one_off_transactions SET amount_cents=500,direction='out'",
+    );
+
+    expect(store.verifyIntegrity(),contains('Amount/direction issues: 1'));
+  });
+
   test('critical account and debt references reject orphan writes', () {
     expect(
       ()=>store.db.execute(

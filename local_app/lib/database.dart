@@ -1168,6 +1168,70 @@ class LocalDatabase {
     throw FormatException('Database contains invalid references: '+details);
   }
 
+  Map<String,int> _financialAmountInvariantIssues([Database? source]) {
+    final database=source??db;
+
+    bool hasTable(String table) => database.select(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name=? LIMIT 1",
+      [table],
+    ).isNotEmpty;
+
+    Set<String> columns(String table) => hasTable(table)
+        ? database
+            .select('PRAGMA table_info("$table")')
+            .map((row)=>row['name'].toString())
+            .toSet()
+        : <String>{};
+
+    int countDirected(String table) {
+      final names=columns(table);
+      if(!names.containsAll(<String>{'amount_cents','direction'}))return 0;
+      return (database.select(
+        'SELECT COUNT(*) AS n FROM "$table" WHERE '
+        "direction NOT IN ('in','out') OR "
+        "(direction='in' AND amount_cents<0) OR "
+        "(direction='out' AND amount_cents>0)",
+      ).single['n'] as int?)??0;
+    }
+
+    int countNonPositive(String table,String amountColumn) {
+      final names=columns(table);
+      if(!names.contains(amountColumn))return 0;
+      return (database.select(
+        'SELECT COUNT(*) AS n FROM "$table" WHERE "$amountColumn"<=0',
+      ).single['n'] as int?)??0;
+    }
+
+    final issues=<String,int>{
+      'recurring_payments.amount_direction':
+          countDirected('recurring_payments'),
+      'payment_occurrences.amount_direction':
+          countDirected('payment_occurrences'),
+      'one_off_transactions.amount_direction':
+          countDirected('one_off_transactions'),
+      'bank_pending_transactions.amount_direction':
+          countDirected('bank_pending_transactions'),
+      'debt_repayments.amount_cents':
+          countNonPositive('debt_repayments','amount_cents'),
+      'debt_payment_changes.payment_cents':
+          countNonPositive('debt_payment_changes','payment_cents'),
+    };
+    issues.removeWhere((_,value)=>value==0);
+    return issues;
+  }
+
+  void _verifyFinancialAmountSemantics([Database? source]) {
+    final issues=_financialAmountInvariantIssues(source);
+    if(issues.isEmpty)return;
+    final details=issues.entries
+        .map((entry)=>entry.key+': '+entry.value.toString())
+        .join(', ');
+    throw FormatException(
+      'Database contains invalid financial amount semantics: '+details,
+    );
+  }
+
+
   void _migrateV1ToV2() {
     db.execute('BEGIN IMMEDIATE');
     try {
@@ -1970,14 +2034,19 @@ class LocalDatabase {
     }
     final foreign=db.select('PRAGMA foreign_key_check');
     final references=_referenceIntegrityIssues();
+    final amounts=_financialAmountInvariantIssues();
     final sqliteOk=messages.length==1&&messages.first.toLowerCase()=='ok';
-    if(sqliteOk&&foreign.isEmpty&&references.isEmpty)return 'ok';
+    if(sqliteOk&&foreign.isEmpty&&references.isEmpty&&amounts.isEmpty)return 'ok';
     final details=<String>[];
     if(!sqliteOk)details.add('SQLite: ${messages.join('; ')}');
     if(foreign.isNotEmpty)details.add('Foreign-key issues: ${foreign.length}');
     if(references.isNotEmpty){
       final count=references.values.fold<int>(0,(sum,value)=>sum+value);
       details.add('Reference issues: $count');
+    }
+    if(amounts.isNotEmpty){
+      final count=amounts.values.fold<int>(0,(sum,value)=>sum+value);
+      details.add('Amount/direction issues: $count');
     }
     return details.join(' • ');
   }
@@ -2693,6 +2762,11 @@ class LocalDatabase {
     Iterable<PaymentOccurrence> occurrences,
     DateTime through,
   ) {
+    _validateDirectedAmount(
+      updated.amountCents,
+      updated.direction,
+      field:'Recurring payment',
+    );
     final id=updated.id;
     if(original.id!=id){
       throw ArgumentError('Recurring update must preserve the original identity');
@@ -2779,6 +2853,11 @@ class LocalDatabase {
     RecurringPayment recurring, {
     required Iterable<int> occurrenceIds,
   }) {
+    _validateDirectedAmount(
+      recurring.amountCents,
+      recurring.direction,
+      field:'Recurring payment',
+    );
     final id=recurring.id;
     if(id==null)throw ArgumentError('Recurring payment id is required');
     db.execute('BEGIN IMMEDIATE');
@@ -3363,6 +3442,7 @@ class LocalDatabase {
     if(settingsRows!=1){
       throw const FormatException('Backup settings state is incomplete.');
     }
+    _verifyFinancialAmountSemantics(source);
   }
 
   void restoreFromBackup(String backupPath,{String? passphrase}) {

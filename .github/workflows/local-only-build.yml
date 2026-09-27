@@ -92,6 +92,9 @@ jobs:
           git diff --exit-code -- pubspec.lock
           dart pub outdated --no-dependency-overrides || true
 
+      - name: Dart format check
+        run: dart format --output=none --set-exit-if-changed local_app/lib local_app/test
+
       - name: Static analysis
         working-directory: local_app
         run: flutter analyze --no-fatal-infos

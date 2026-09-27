@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/app/app_metadata.dart';
 import 'package:money_calendar/backup_crypto.dart';
 import 'package:money_calendar/database.dart';
+import 'package:money_calendar/engine.dart';
 import 'package:money_calendar/database_runtime_profile.dart';
 import 'package:money_calendar/database_startup_worker.dart';
 import 'package:money_calendar/models.dart';
@@ -1639,6 +1640,78 @@ void main() {
     expect(store.paymentOccurrences().single.name,'Old rent');
   });
 
+
+
+  test('matched bank suppression survives recurring edit and deletion', () {
+    store.addRecurring(RecurringPayment(
+      name:'Rent',
+      amountCents:-90000,
+      direction:'out',
+      category:'Housing',
+      iconKey:'home',
+      frequency:'monthly',
+      dueDay:1,
+      startDate:DateTime(2026,1,1),
+    ));
+    final saved=store.recurringPayments().single;
+    final date=DateTime(2026,8,1);
+    final through=DateTime(2026,8,31);
+    final frozen=PaymentOccurrence(
+      recurringPaymentId:saved.id,
+      date:date,
+      name:saved.name,
+      amountCents:saved.amountCents,
+      direction:saved.direction,
+      category:saved.category,
+      iconKey:saved.iconKey,
+    );
+
+    store.addOneOff(OneOffTransaction(
+      date:date,
+      name:'Booked rent',
+      amountCents:-90000,
+      direction:'out',
+      category:'Housing',
+      iconKey:'home',
+      sourceType:'bank',
+      matchState:'matched',
+      matchedRecurringPaymentId:saved.id,
+      matchedScheduledDate:date,
+    ));
+
+    store.updateRecurringWithFrozenHistory(
+      saved,
+      saved.copyWith(name:'New rent'),
+      <PaymentOccurrence>[frozen],
+      through,
+    );
+
+    List<MoneyEvent> events() => generateEvents(
+      recurring:store.recurringPayments(),
+      oneOffs:store.oneOffs(),
+      debts:const <Debt>[],
+      paymentOccurrences:store.paymentOccurrences(),
+      holidays:<DateTime>{},
+      start:date,
+      end:date,
+      debtAsOf:date,
+    );
+
+    final afterEdit=events();
+    expect(afterEdit.where((event)=>event.kind=='one_off').length,1);
+    expect(afterEdit.where((event)=>event.kind=='actual_recurring'),isEmpty);
+
+    final updated=store.recurringPayments().single;
+    store.deleteRecurringWithFrozenHistory(
+      updated,
+      const <PaymentOccurrence>[],
+      through,
+    );
+
+    final afterDelete=events();
+    expect(afterDelete.where((event)=>event.kind=='one_off').length,1);
+    expect(afterDelete.where((event)=>event.kind=='actual_recurring'),isEmpty);
+  });
 
   test('debt opening balance is immutable once financial history exists', () {
     final debtId=store.insertDebt(

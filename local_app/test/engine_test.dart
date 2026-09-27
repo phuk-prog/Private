@@ -805,4 +805,107 @@ void main() {
     expect(result.days[25].closingBalanceCents,90000);
   });
 
+  test('month schedules stay monotonic and preserve anchors 28 through 31', () {
+    for(final anchorDay in const <int>[28,29,30,31]){
+      var cursor=DateTime(2024,1,anchorDay);
+      for(var step=0;step<60;step++){
+        final next=advanceFrequency(
+          cursor,
+          'monthly',
+          anchorDay:anchorDay,
+        );
+        expect(next.isAfter(cursor),true);
+        final maxDay=lastDayOfMonth(next.year,next.month).day;
+        final expectedDay=anchorDay<=maxDay?anchorDay:maxDay;
+        expect(
+          next.day,
+          expectedDay,
+          reason:'anchor $anchorDay drifted at $next',
+        );
+        cursor=next;
+      }
+    }
+  });
+
+  test('yearly leap-day schedule returns to the 29th in the next leap year', () {
+    var cursor=DateTime(2024,2,29);
+    final dates=<DateTime>[];
+    for(var step=0;step<4;step++){
+      cursor=advanceFrequency(cursor,'yearly',anchorDay:29);
+      dates.add(cursor);
+    }
+    expect(dates,<DateTime>[
+      DateTime(2025,2,28),
+      DateTime(2026,2,28),
+      DateTime(2027,2,28),
+      DateTime(2028,2,29),
+    ]);
+  });
+
+  test('latest balance anchor makes earlier movements irrelevant', () {
+    final result=balanceAtEndOfDay(
+      target:DateTime(2026,12,31),
+      anchors:<BalanceAnchor>[
+        BalanceAnchor(date:DateTime(2026,1,1),totalCents:100000),
+        BalanceAnchor(date:DateTime(2026,12,15),totalCents:50000),
+      ],
+      recurring:const <RecurringPayment>[],
+      oneOffs:<OneOffTransaction>[
+        OneOffTransaction(
+          date:DateTime(2026,1,2),
+          name:'Old movement',
+          amountCents:-999999,
+          direction:'out',
+        ),
+        OneOffTransaction(
+          date:DateTime(2026,12,20),
+          name:'Current movement',
+          amountCents:-5000,
+          direction:'out',
+        ),
+      ],
+      debts:const <Debt>[],
+      holidays:<DateTime>{},
+    );
+    expect(result,45000);
+  });
+
+  test('large deterministic event range preserves exact event count and total', () {
+    final start=DateTime(2024,1,1);
+    final end=DateTime(2033,12,31);
+    final events=generateEvents(
+      recurring:<RecurringPayment>[
+        RecurringPayment(
+          name:'Salary',
+          amountCents:250000,
+          direction:'in',
+          frequency:'monthly',
+          dueDay:1,
+          workingDayRule:'exact',
+        ),
+        RecurringPayment(
+          name:'Rent',
+          amountCents:-90000,
+          direction:'out',
+          frequency:'monthly',
+          dueDay:15,
+          workingDayRule:'exact',
+        ),
+      ],
+      oneOffs:const <OneOffTransaction>[],
+      debts:const <Debt>[],
+      holidays:<DateTime>{},
+      start:start,
+      end:end,
+      debtAsOf:start,
+    );
+
+    expect(events.length,240);
+    expect(
+      events.fold<int>(0,(sum,event)=>sum+event.amountCents),
+      19200000,
+    );
+  });
+
+
 }

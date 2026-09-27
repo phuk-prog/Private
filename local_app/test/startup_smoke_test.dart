@@ -115,6 +115,47 @@ void main() {
     expect(find.text('Restore this verified backup'),findsNothing);
   });
 
+  testWidgets('recovery-required state blocks normal financial UI', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    final dir=Directory.systemTemp.createTempSync('money_calendar_recovery_required_');
+    final db=(await tester.runAsync<LocalDatabase>(
+      ()=>LocalDatabase.openAtPath(
+        '${dir.path}${Platform.pathSeparator}money_calendar.sqlite',
+      ),
+    ))!;
+    db.setOnboardingComplete(true);
+    LocalDiagnostics.clearRecoveryRequiredForTesting();
+
+    addTearDown(() async {
+      LocalDiagnostics.clearRecoveryRequiredForTesting();
+      await tester.pumpWidget(const SizedBox.shrink());
+      db.close();
+      if(dir.existsSync())dir.deleteSync(recursive:true);
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:db,initiallyUnlocked:true),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Opening balance'),findsOneWidget);
+
+    LocalDiagnostics.requireRecovery(
+      operation:'Synthetic rollback failure',
+      message:'The live database could not be verified.',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recovery required'),findsOneWidget);
+    expect(find.text('Opening balance'),findsNothing);
+    expect(find.text('Export privacy-safe diagnostics'),findsOneWidget);
+
+    LocalDiagnostics.requestUiRecovery();
+    await tester.pumpAndSettle();
+    expect(find.text('Recovery required'),findsOneWidget);
+    expect(find.text('Opening balance'),findsNothing);
+  });
+
   testWidgets('privacy overlay covers root dialogs and preserves them on resume', (tester) async {
     final dir=Directory.systemTemp.createTempSync('money_calendar_dialog_lock_');
     final db=(await tester.runAsync<LocalDatabase>(()=>LocalDatabase.openAtPath(

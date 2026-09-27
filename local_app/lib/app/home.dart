@@ -206,13 +206,20 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         }
       }
 
+      if(!stateVerified){
+        LocalDiagnostics.requireRecovery(
+          operation:'Excel import',
+          message:'Import failed and the live database could not be verified '
+              'after the Safety Backup rollback attempt.',
+        );
+      }
       if(mounted){
         final message=restoredFromSafety
           ?'Import failed. The verified Safety Backup was restored.'
           :stateVerified
             ?'Import failed. Existing financial data remains intact.'
             :'Import failed and the live database could not be verified. '
-              'Do not reset or overwrite it; use Recovery Backup options.';
+              'Recovery is now required before normal use can continue.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content:Text(message)),
         );

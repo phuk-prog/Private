@@ -84,6 +84,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     final ok=choice=='__biometric__'
         ?await SecureAuth.authenticateBiometric()
         :await SecureAuth.verifyCurrentPin(choice);
+    if(ok&&!await _guardSensitiveContinuation(context))return false;
     if(!ok&&mounted){
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content:Text('Current authentication was not accepted.')),
@@ -108,8 +109,28 @@ class _SettingsTabState extends State<_SettingsTab>{
     await SecureAuth.setBiometricEnabled(biometricEnabled);
   }
 
+  Future<bool> _securityStateMatches({
+    required bool pinEnabled,
+    required Map<String,String>? verifier,
+    required bool biometricEnabled,
+  }) async {
+    if(widget.store.pinEnabled!=pinEnabled)return false;
+    final current=await SecureAuth.readVerifier();
+    final sameVerifier=current==null&&verifier==null ||
+        current!=null&&
+        verifier!=null&&
+        current['hash']==verifier['hash']&&
+        current['salt']==verifier['salt']&&
+        current['algorithm']==verifier['algorithm'];
+    if(!sameVerifier)return false;
+    return await SecureAuth.biometricEnabled()==biometricEnabled;
+  }
+
   Future<void> setPin() async {
     if(widget.store.pinEnabled&&!await _reauthenticateSecurityChange())return;
+    if(!await _guardSensitiveContinuation(context))return;
+
+    final previousPinEnabled=widget.store.pinEnabled;
     final previousVerifier=await SecureAuth.readVerifier();
     final previousBiometric=await SecureAuth.biometricEnabled();
     final a=TextEditingController(),b=TextEditingController();
@@ -127,56 +148,118 @@ class _SettingsTabState extends State<_SettingsTab>{
         },child:const Text('Save'))
       ]
     ));
-    if(p!=null){
-      final salt=PinSecurity.newSalt();
-      final hash=await PinSecurity.hashPin(p,salt);
-      try{
-        await SecureAuth.saveVerifier(hash,salt,PinSecurity.currentAlgorithm);
-        widget.store.setPinEnabled();
-      }catch(e){
-        try{
-          await _restoreSecurityVerifier(
-            previousVerifier,
-            biometricEnabled:previousBiometric,
-          );
-        }catch(_){}
-        if(mounted)ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content:Text('PIN change was not applied safely: $e')),
-        );
-        return;
-      }
+    a.dispose();
+    b.dispose();
+    if(p==null)return;
+    if(!await _guardSensitiveContinuation(context))return;
+
+    final salt=PinSecurity.newSalt();
+    final hash=await PinSecurity.hashPin(p,salt);
+    final expectedVerifier=<String,String>{
+      'hash':hash,
+      'salt':salt,
+      'algorithm':PinSecurity.currentAlgorithm,
+    };
+
+    try{
+      await performRecoverableSecurityStateTransition(
+        applySecureState:()=>SecureAuth.saveVerifier(
+          hash,
+          salt,
+          PinSecurity.currentAlgorithm,
+        ),
+        applyDatabaseState:()=>widget.store.setPinEnabled(),
+        verifyAppliedState:()=>_securityStateMatches(
+          pinEnabled:true,
+          verifier:expectedVerifier,
+          biometricEnabled:previousBiometric,
+        ),
+        restoreSecureState:()=>_restoreSecurityVerifier(
+          previousVerifier,
+          biometricEnabled:previousBiometric,
+        ),
+        restoreDatabaseState:()=>previousPinEnabled
+            ?widget.store.setPinEnabled()
+            :widget.store.clearPin(),
+        verifyRestoredState:()=>_securityStateMatches(
+          pinEnabled:previousPinEnabled,
+          verifier:previousVerifier,
+          biometricEnabled:previousBiometric,
+        ),
+      );
+    }on SecurityStateTransitionException catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
       if(mounted){
-        setState((){});
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content:Text('PIN saved securely')),
+          SnackBar(
+            content:Text(
+              e.recovered
+                ?'PIN change failed. Your previous PIN protection was restored.'
+                :'PIN change failed and the previous protection state could not be verified. '
+                 'Do not reset the app; retry security recovery before closing it.',
+            ),
+          ),
         );
       }
+      return;
+    }
+
+    if(mounted){
+      setState((){});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('PIN saved securely')),
+      );
     }
   }
 
   Future<void> disablePin() async {
     if(!await _reauthenticateSecurityChange())return;
+    if(!await _guardSensitiveContinuation(context))return;
     final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Turn PIN off?'),content:const Text('The app will open without asking for a PIN.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Turn off'))],
     ));
     if(ok!=true)return;
+    if(!await _guardSensitiveContinuation(context))return;
 
+    final previousPinEnabled=widget.store.pinEnabled;
     final previousVerifier=await SecureAuth.readVerifier();
     final previousBiometric=await SecureAuth.biometricEnabled();
+
     try{
-      await SecureAuth.clearVerifier();
-      widget.store.clearPin();
-    }catch(e){
-      try{
-        await _restoreSecurityVerifier(
+      await performRecoverableSecurityStateTransition(
+        applySecureState:()=>SecureAuth.clearVerifier(),
+        applyDatabaseState:()=>widget.store.clearPin(),
+        verifyAppliedState:()=>_securityStateMatches(
+          pinEnabled:false,
+          verifier:null,
+          biometricEnabled:false,
+        ),
+        restoreSecureState:()=>_restoreSecurityVerifier(
           previousVerifier,
           biometricEnabled:previousBiometric,
-        );
-      }catch(_){}
+        ),
+        restoreDatabaseState:()=>previousPinEnabled
+            ?widget.store.setPinEnabled()
+            :widget.store.clearPin(),
+        verifyRestoredState:()=>_securityStateMatches(
+          pinEnabled:previousPinEnabled,
+          verifier:previousVerifier,
+          biometricEnabled:previousBiometric,
+        ),
+      );
+    }on SecurityStateTransitionException catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
       if(mounted){
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content:Text('PIN protection was not changed safely: $e')),
+          SnackBar(
+            content:Text(
+              e.recovered
+                ?'PIN was not turned off. Your previous protection was restored.'
+                :'PIN change failed and the previous protection state could not be verified. '
+                 'Do not reset the app; retry security recovery before closing it.',
+            ),
+          ),
         );
       }
       return;

@@ -9,8 +9,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+class RecoveryRequiredState {
+  final String operation;
+  final String message;
+
+  const RecoveryRequiredState({
+    required this.operation,
+    required this.message,
+  });
+}
+
 class LocalDiagnostics {
   static final ValueNotifier<int> recoveryNotifier = ValueNotifier<int>(0);
+  static final ValueNotifier<RecoveryRequiredState?> recoveryRequiredNotifier =
+      ValueNotifier<RecoveryRequiredState?>(null);
   static const int _maxEntries = 100;
 
   static void install() {
@@ -29,7 +41,23 @@ class LocalDiagnostics {
   }
 
   static void requestUiRecovery() {
+    if(recoveryRequiredNotifier.value!=null)return;
     recoveryNotifier.value++;
+  }
+
+  static void requireRecovery({
+    required String operation,
+    required String message,
+  }) {
+    recoveryRequiredNotifier.value ??= RecoveryRequiredState(
+      operation:operation,
+      message:message,
+    );
+  }
+
+  @visibleForTesting
+  static void clearRecoveryRequiredForTesting() {
+    recoveryRequiredNotifier.value=null;
   }
 
   static Future<Uri?> exportPrivacySafeReport() async {
@@ -92,6 +120,69 @@ class LocalDiagnostics {
     } catch (_) {
       // Diagnostics must never become a reason the finance app fails.
     }
+  }
+}
+
+class RecoveryRequiredPanel extends StatelessWidget {
+  final RecoveryRequiredState state;
+
+  const RecoveryRequiredPanel({
+    super.key,
+    required this.state,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints:const BoxConstraints(maxWidth:520),
+            child:Padding(
+              padding:const EdgeInsets.all(24),
+              child:Column(
+                mainAxisSize:MainAxisSize.min,
+                children:[
+                  const Icon(Icons.health_and_safety_outlined,size:52),
+                  const SizedBox(height:12),
+                  const Text(
+                    'Recovery required',
+                    textAlign:TextAlign.center,
+                    style:TextStyle(fontSize:22,fontWeight:FontWeight.w800),
+                  ),
+                  const SizedBox(height:10),
+                  Text(
+                    state.message,
+                    textAlign:TextAlign.center,
+                  ),
+                  const SizedBox(height:8),
+                  Text(
+                    'Operation: ${state.operation}',
+                    textAlign:TextAlign.center,
+                    style:Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height:12),
+                  const Text(
+                    'Normal app use is blocked because the live database could '
+                    'not be verified after a failed rollback. Do not reset, '
+                    'overwrite or continue editing this installation. Close '
+                    'and reopen Money Calendar; use Recovery Mode to inspect '
+                    'and restore a verified Recovery Backup if required.',
+                    textAlign:TextAlign.center,
+                  ),
+                  const SizedBox(height:18),
+                  FilledButton.icon(
+                    onPressed:LocalDiagnostics.exportPrivacySafeReport,
+                    icon:const Icon(Icons.file_download_outlined),
+                    label:const Text('Export privacy-safe diagnostics'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

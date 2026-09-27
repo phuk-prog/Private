@@ -148,4 +148,66 @@ void main() {
       ),
     );
   });
+
+  test('Excel import rejects non-monthly due day and ambiguous active flag', () async {
+    final excel=_recurringWorkbook();
+    final sheet=excel['Recurring Payments'];
+    sheet.updateCell(CellIndex.indexByString('A5'),TextCellValue('Weekly item'));
+    sheet.updateCell(CellIndex.indexByString('B5'),TextCellValue('-10.00'));
+    sheet.updateCell(CellIndex.indexByString('C5'),TextCellValue('Weekly'));
+    sheet.updateCell(CellIndex.indexByString('D5'),IntCellValue(12));
+    sheet.updateCell(CellIndex.indexByString('E5'),TextCellValue('2026-09-12'));
+    sheet.updateCell(CellIndex.indexByString('F5'),TextCellValue('Exact'));
+    sheet.updateCell(CellIndex.indexByString('G5'),TextCellValue('Maybe'));
+
+    try{
+      await ExcelImporter.prepareMoneyCalendar(_encode(excel));
+      fail('Expected validation failure');
+    }on FormatException catch(e){
+      expect(e.message,contains('Due day is only valid for monthly payments'));
+      expect(e.message,contains('Active must be'));
+    }
+  });
+
+  test('Excel import rejects impossible ISO calendar date', () async {
+    final excel=_recurringWorkbook();
+    final sheet=excel['Recurring Payments'];
+    sheet.updateCell(CellIndex.indexByString('A5'),TextCellValue('Weekly item'));
+    sheet.updateCell(CellIndex.indexByString('B5'),TextCellValue('-10.00'));
+    sheet.updateCell(CellIndex.indexByString('C5'),TextCellValue('Weekly'));
+    sheet.updateCell(CellIndex.indexByString('E5'),TextCellValue('2026-02-30'));
+    sheet.updateCell(CellIndex.indexByString('F5'),TextCellValue('Exact'));
+    sheet.updateCell(CellIndex.indexByString('G5'),TextCellValue('Yes'));
+
+    await expectLater(
+      ExcelImporter.prepareMoneyCalendar(_encode(excel)),
+      throwsA(
+        isA<FormatException>().having(
+          (e)=>e.message,
+          'message',
+          contains('Start date is invalid'),
+        ),
+      ),
+    );
+  });
+
+  test('Excel import rejects zero default debt payment', () async {
+    final excel=Excel.createExcel();
+    final first=excel.tables.keys.first;
+    excel.rename(first,'Repayments');
+    final sheet=excel['Repayments'];
+    sheet.updateCell(CellIndex.indexByString('B3'),TextCellValue('5300.00'));
+    sheet.updateCell(CellIndex.indexByString('D3'),TextCellValue('0.00'));
+
+    await expectLater(
+      ExcelImporter.prepareMoneyCalendar(_encode(excel)),
+      throwsA(
+        isA<FormatException>().having(
+          (e)=>e.message,
+          'message',
+          contains('Default payment'),
+        ),
+      ),
+    );
+  });
 }

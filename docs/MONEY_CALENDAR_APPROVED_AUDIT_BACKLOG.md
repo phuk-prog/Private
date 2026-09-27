@@ -498,7 +498,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/fea
   **S09-21 — Partial (implementation uploaded; checks pending):** Duplicate now preserves the original recurring payment’s start date and working-day rule instead of silently resetting them to today/direction defaults. Keep open until deferred recurring-form/widget checks pass.
 - [ ] **P2 — Remove the arbitrary first-24-payment limit from “Change future payment”.** For long-running small-payment debts, users cannot choose an effective payment beyond the first 24 projected installments. Support a date/payment picker or paged schedule without forcing users to edit the debt’s base rule.
 
-  **S09-22 — Open / unverified:** Future payment selection still uses take(24).
+  **S09-22 — Partial (implementation uploaded; checks pending):** Change-future-payment no longer truncates selection to the first 24 dates; it uses a lazy full-plan picker so later projected payments remain selectable without eagerly building every option. Keep open until deferred widget/analyze checks pass.
 
 ### Section 10 — Layouts, themes, miniature previews & appearance system
 
@@ -611,7 +611,7 @@ Evidence reviewed: [lib/features/recurring/recurring_tab.dart](../local_app/lib/
   **S13-03 — Open / unverified:** Integrity and diagnostic scans still execute synchronously on UI paths.
 - [ ] **P1 — Cache debt projections and avoid rendering unbounded future schedules on every rebuild.** Debt cards can generate up to thousands of future payments per debt. Compute summaries lazily and page/expand the detailed future schedule on demand.
 
-  **S13-04 — Open / unverified:** Debt cards still compute projections eagerly without bounded cached/paged schedules.
+  **S13-04 — Partial (implementation uploaded; checks pending):** Debt cards now bound future-payment row construction to 24 entries at a time with explicit incremental expansion, avoiding thousands of eager child widgets. Projection calculation is still eager and remains to be cached/lazily summarized. Keep open pending deferred checks and the projection-cache follow-up.
 - [ ] **P1 — Use lazy list/sliver builders for potentially long finance/history pages.** Recurring, debts, activity/history and future-payment lists should not construct every row eagerly once realistic multi-year datasets exist.
 
   **S13-05 — Partial:** Some builders are lazy, but several history/finance lists still build eagerly.

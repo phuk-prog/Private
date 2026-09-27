@@ -17,6 +17,7 @@ class _DebtsTabState extends State<_DebtsTab>{
 
   final name=TextEditingController(), total=TextEditingController(), payment=TextEditingController();
   String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
+  final Map<int,int> _futurePaymentVisibleCounts=<int,int>{};
 
   void reset(){
     name.clear(); total.clear(); payment.clear();
@@ -201,29 +202,66 @@ class _DebtsTabState extends State<_DebtsTab>{
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('There are no future payments to change.')));
       return;
     }
-    final choices=plan.take(24).toList();
-    var effectiveDate=choices.first.date;
-    final amount=TextEditingController(text:formatFinancialAmount(choices.first.amountCents));
+    var selectedPayment=plan.first;
+    var effectiveDate=selectedPayment.date;
+    final amount=TextEditingController(
+      text:formatFinancialAmount(selectedPayment.amountCents),
+    );
     final saved=await showDialog<bool>(
       context:context,
       builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
         title:Text('Change future payment • ${d.name}'),
         content:Column(mainAxisSize:MainAxisSize.min,children:[
-          DropdownButtonFormField<DateTime>(
-            value:effectiveDate,
-            decoration:const InputDecoration(labelText:'Apply from payment date'),
-            items:[
-              for(final p in choices)
-                DropdownMenuItem(value:p.date,child:Text('${_dateText(p.date)} • ${_money(p.amountCents)}'))
-            ],
-            onChanged:(v){
-              if(v==null)return;
-              setD((){
-                effectiveDate=v;
-                final selected=choices.firstWhere((x)=>sameDay(x.date,v));
-                amount.text=formatFinancialAmount(selected.amountCents);
-              });
-            },
+          SizedBox(
+            width:double.infinity,
+            child:OutlinedButton.icon(
+              onPressed:() async {
+                final picked=await showDialog<DebtPaymentProjection>(
+                  context:dialogContext,
+                  builder:(pickerContext)=>AlertDialog(
+                    title:const Text('Choose payment date'),
+                    content:SizedBox(
+                      width:double.maxFinite,
+                      height:MediaQuery.sizeOf(pickerContext).height*0.55,
+                      child:ListView.builder(
+                        itemCount:plan.length,
+                        itemBuilder:(context,index){
+                          final item=plan[index];
+                          return ListTile(
+                            title:Text(_dateText(item.date)),
+                            subtitle:Text(_money(item.amountCents)),
+                            trailing:sameDay(item.date,effectiveDate)
+                                ?const Icon(Icons.check)
+                                :null,
+                            onTap:()=>Navigator.pop(pickerContext,item),
+                          );
+                        },
+                      ),
+                    ),
+                    actions:[
+                      TextButton(
+                        onPressed:()=>Navigator.pop(pickerContext),
+                        child:const Text('Close'),
+                      ),
+                    ],
+                  ),
+                );
+                if(picked==null)return;
+                setD((){
+                  selectedPayment=picked;
+                  effectiveDate=picked.date;
+                  amount.text=formatFinancialAmount(picked.amountCents);
+                });
+              },
+              icon:const Icon(Icons.calendar_month_outlined),
+              label:Align(
+                alignment:Alignment.centerLeft,
+                child:Text(
+                  'Apply from ${_dateText(effectiveDate)} • '
+                  '${_money(selectedPayment.amountCents)}',
+                ),
+              ),
+            ),
           ),
           const SizedBox(height:10),
           TextField(
@@ -372,6 +410,13 @@ class _DebtsTabState extends State<_DebtsTab>{
     final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
     final balanceReduction=(d.originalBalanceCents-p.outstandingCents).clamp(0,d.originalBalanceCents).toInt();
     final latestAnchor=latestDebtBalanceAnchor(d,now);
+    final requestedFutureCount=d.id==null
+        ?24
+        :(_futurePaymentVisibleCounts[d.id!]??24);
+    final visibleFutureCount=requestedFutureCount<p.futurePayments.length
+        ?requestedFutureCount
+        :p.futurePayments.length;
+    final remainingFutureCount=p.futurePayments.length-visibleFutureCount;
     return Card(child:Padding(padding:EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
         Expanded(child:Text(d.name,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),
@@ -443,13 +488,26 @@ class _DebtsTabState extends State<_DebtsTab>{
         ],
       ),
       ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
-        for(final x in p.futurePayments)ListTile(
+        for(final x in p.futurePayments.take(visibleFutureCount))ListTile(
           dense:true,
           leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
           title:Text(_dateText(x.date)),
           subtitle:x.overridden?Text('Future payment rule changed'):Text('Planned'),
           trailing:_moneyValue(context,x.amountCents)
-        )
+        ),
+        if(remainingFutureCount>0&&d.id!=null)
+          Align(
+            alignment:Alignment.centerLeft,
+            child:TextButton.icon(
+              onPressed:()=>setState((){
+                _futurePaymentVisibleCounts[d.id!]=visibleFutureCount+24;
+              }),
+              icon:const Icon(Icons.expand_more),
+              label:Text(
+                'Show ${remainingFutureCount>24?24:remainingFutureCount} more',
+              ),
+            ),
+          ),
       ])
     ])));
   }

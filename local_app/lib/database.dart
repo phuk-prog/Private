@@ -50,6 +50,13 @@ class StagedDatabaseRecovery {
 }
 
 class LocalDatabase {
+  static const int recoveryBackupProfileVersion=1;
+  static const int recoveryBackupMinimumPassphraseCharacters=15;
+  static const String recoveryBackupCipher='chacha20';
+  static const int recoveryBackupKdfIterations=64007;
+  static const int recoveryBackupLegacyMode=0;
+  static const int recoveryBackupPlaintextHeaderSize=0;
+
   final Database db;
   final String path;
   final String? encryptionHexKey;
@@ -3220,9 +3227,51 @@ class LocalDatabase {
   }
 
 
+  static void _applyRecoveryBackupProfile(Database database) {
+    database.execute("PRAGMA cipher='$recoveryBackupCipher'");
+    database.execute('PRAGMA legacy=$recoveryBackupLegacyMode');
+    database.execute('PRAGMA kdf_iter=$recoveryBackupKdfIterations');
+    database.execute(
+      'PRAGMA plaintext_header_size=$recoveryBackupPlaintextHeaderSize',
+    );
+    database.execute('PRAGMA hmac_check=1');
+  }
+
+  static void _validateRecoveryBackupProfileMetadata(Database source) {
+    final metadataTables=source.select(
+      "SELECT name FROM sqlite_master "
+      "WHERE type='table' AND name='recovery_backup_metadata'",
+    );
+    if(metadataTables.isEmpty)return;
+
+    final rows=source.select(
+      'SELECT profile_version,cipher,kdf_iter,legacy_mode,'
+      'plaintext_header_size FROM recovery_backup_metadata WHERE id=1',
+    );
+    if(rows.length!=1){
+      throw const FormatException(
+        'Recovery Backup encryption profile metadata is incomplete.',
+      );
+    }
+    final row=rows.single;
+    final valid=
+        row['profile_version']==recoveryBackupProfileVersion &&
+        row['cipher']==recoveryBackupCipher &&
+        row['kdf_iter']==recoveryBackupKdfIterations &&
+        row['legacy_mode']==recoveryBackupLegacyMode &&
+        row['plaintext_header_size']==recoveryBackupPlaintextHeaderSize;
+    if(!valid){
+      throw const FormatException(
+        'This Recovery Backup uses an unsupported encryption profile.',
+      );
+    }
+  }
+
   Database _openBackupDatabase(String backupPath,{String? passphrase}) {
     final file=File(backupPath);
-    if(!file.existsSync())throw const FormatException('Backup file does not exist.');
+    if(!file.existsSync()){
+      throw const FormatException('Backup file does not exist.');
+    }
 
     Database? source;
     final key=encryptionHexKey;
@@ -3239,11 +3288,29 @@ class LocalDatabase {
     }
 
     if(passphrase!=null&&passphrase.isNotEmpty){
+      final escaped=passphrase.replaceAll("'","''");
+
+      // Profile v1 pins the historical sqlite3mc defaults explicitly. Try
+      // that first for deterministic future compatibility.
       try{
         source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
-        final escaped=passphrase.replaceAll("'","''");
+        _applyRecoveryBackupProfile(source);
         source.execute("PRAGMA key='$escaped'");
         source.select('SELECT count(*) AS n FROM sqlite_master');
+        _validateRecoveryBackupProfileMetadata(source);
+        return source;
+      }catch(_){
+        try{source?.close();}catch(_){}
+        source=null;
+      }
+
+      // Backward compatibility for Recovery Backups created before profiles
+      // were recorded. These relied on the sqlite3mc defaults of that build.
+      try{
+        source=sqlite3.open(backupPath,mode:OpenMode.readOnly);
+        source.execute("PRAGMA key='$escaped'");
+        source.select('SELECT count(*) AS n FROM sqlite_master');
+        _validateRecoveryBackupProfileMetadata(source);
         return source;
       }catch(_){
         try{source?.close();}catch(_){}
@@ -3457,16 +3524,27 @@ class LocalDatabase {
     );
   }
 
-  Future<void> exportPortableCopy(String targetPath,String passphrase) async {
-    if(passphrase.length<8)throw const FormatException('Recovery Backup passphrase must be at least 8 characters.');
+  Future<void> exportPortableCopy(
+    String targetPath,
+    String passphrase,
+  ) async {
+    if(passphrase.runes.length<recoveryBackupMinimumPassphraseCharacters){
+      throw const FormatException(
+        'Recovery Backup passphrase must be at least 15 characters.',
+      );
+    }
     final target=File(targetPath);
     if(await target.exists())await target.delete();
     final out=sqlite3.open(targetPath);
     try{
+      _applyRecoveryBackupProfile(out);
       final escaped=passphrase.replaceAll("'","''");
       out.execute("PRAGMA key='$escaped'");
       await db.backup(out).drain();
-      out.execute('UPDATE settings SET pin_hash=NULL,pin_salt=NULL,pin_enabled=0 WHERE id=1');
+      out.execute(
+        'UPDATE settings SET pin_hash=NULL,pin_salt=NULL,pin_enabled=0 '
+        'WHERE id=1',
+      );
 
       // Recovery Backups keep durable financial history and reconnect context,
       // but exclude ephemeral live-bank state and never claim an authenticated
@@ -3478,6 +3556,32 @@ class LocalDatabase {
         "UPDATE balance_accounts "
         "SET source_type='manual',connection_ref=NULL "
         "WHERE source_type='connected' OR connection_ref IS NOT NULL",
+      );
+
+      out.execute('''
+        CREATE TABLE recovery_backup_metadata (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          profile_version INTEGER NOT NULL,
+          cipher TEXT NOT NULL,
+          kdf_iter INTEGER NOT NULL,
+          legacy_mode INTEGER NOT NULL,
+          plaintext_header_size INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+      out.execute(
+        'INSERT INTO recovery_backup_metadata('
+        'id,profile_version,cipher,kdf_iter,legacy_mode,'
+        'plaintext_header_size,created_at'
+        ') VALUES(1,?,?,?,?,?,?)',
+        [
+          recoveryBackupProfileVersion,
+          recoveryBackupCipher,
+          recoveryBackupKdfIterations,
+          recoveryBackupLegacyMode,
+          recoveryBackupPlaintextHeaderSize,
+          DateTime.now().toUtc().toIso8601String(),
+        ],
       );
 
       out.select('SELECT count(*) AS n FROM sqlite_master');

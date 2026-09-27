@@ -48,21 +48,22 @@ Priority order:
 - Bank/cloud sync is not live in the current build.
 
 ## Security and app lock
-- Local 4- or 6-digit numeric PIN.
-- New PIN verifiers use Argon2id.
+- Existing 4- or 6-digit numeric PINs remain valid for unlock; new or changed PINs require 6 digits.
+- New PIN verifiers use Argon2id, and a successfully used legacy salted-SHA256 verifier is immediately upgraded to Argon2id.
 - Legacy salted-SHA256 PIN verifiers have a one-time migration path.
 - PIN verifier and failed-attempt throttling state live in secure system storage rather than ordinary financial data.
 - Repeated wrong PIN attempts use persistent increasing retry delays.
 - PIN-enabled startup fails closed when the secure verifier is unavailable.
 - Optional biometric unlock is supported where the device supports it; the PIN remains the fallback.
 - App lifecycle locking supports immediate/background timeout behaviour.
-- Optional screenshot/recent-app privacy protection is available.
+- Screenshot/recent-app privacy protection is enabled by default for new installs and may be explicitly disabled by the user.
 - The encrypted database key is generated securely and kept in OS secure storage.
 
 ## Backups and recovery
 - Safety Backups remain encrypted with the installation key and are intended for recovery inside the installation.
 - Automatic Safety Backup is optional and off by default; the user controls its frequency.
 - Recovery Backups are encrypted with a user-supplied passphrase and are intended to survive reinstall/device transfer.
+- Recovery Backup encryption profile v1 explicitly pins sqlite3mc ChaCha20-Poly1305, PBKDF2-SHA256 with 64,007 iterations, non-legacy mode and a fully encrypted header. New backups require a passphrase of at least 15 characters; older 8-character-minimum backups remain readable.
 - Restore shows a preview first.
 - Destructive restore/import/reset/update operations create a Safety Backup first where applicable.
 - Restore/import failure must attempt rollback rather than leave partial financial data.

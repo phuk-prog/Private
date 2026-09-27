@@ -195,6 +195,48 @@ void main() {
     expect(store.anchors().single.totalCents,50000);
   });
 
+  test('new Recovery Backups require at least 15 passphrase characters', () async {
+    final portable=
+        '${dir.path}${Platform.pathSeparator}short-passphrase.sqlite';
+    await expectLater(
+      store.exportPortableCopy(portable,'12345678901234'),
+      throwsA(isA<FormatException>()),
+    );
+    expect(File(portable).existsSync(),false);
+  });
+
+  test('legacy default-profile Recovery Backup remains readable', () async {
+    store.addAnchor(
+      BalanceAnchor(date:DateTime(2026,9,19),totalCents:777700),
+    );
+    final legacy=
+        '${dir.path}${Platform.pathSeparator}legacy-recovery.sqlite';
+    final legacyDb=sqlite3.open(legacy);
+    legacyDb.execute("PRAGMA key='12345678'");
+    await store.db.backup(legacyDb).drain();
+    legacyDb.close();
+
+    final raw=sqlite3.open(legacy,mode:OpenMode.readOnly);
+    raw.execute("PRAGMA key='12345678'");
+    final metadata=raw.select(
+      "SELECT name FROM sqlite_master "
+      "WHERE type='table' AND name='recovery_backup_metadata'",
+    );
+    expect(metadata,isEmpty);
+    raw.close();
+
+    final preview=store.inspectBackupCounts(
+      legacy,
+      passphrase:'12345678',
+    );
+    expect(preview['balances'],1);
+
+    store.clearFinancialData();
+    store.restoreFromBackup(legacy,passphrase:'12345678');
+    expect(store.anchors().single.totalCents,777700);
+  });
+
+
   test('encrypted database and passphrase transfer hide SQLite headers and remain recoverable', () async {
     store.close();
     final encryptedPath='${dir.path}${Platform.pathSeparator}encrypted.sqlite';
@@ -212,6 +254,23 @@ void main() {
     await store.exportPortableCopy(portable,'correct horse battery staple');
     final portableHeader=File(portable).readAsBytesSync().take(16).toList();
     expect(portableHeader.take(plainHeader.length).toList(),isNot(plainHeader));
+
+    final profileDb=sqlite3.open(portable,mode:OpenMode.readOnly);
+    profileDb.execute("PRAGMA cipher='chacha20'");
+    profileDb.execute('PRAGMA legacy=0');
+    profileDb.execute('PRAGMA kdf_iter=64007');
+    profileDb.execute('PRAGMA plaintext_header_size=0');
+    profileDb.execute("PRAGMA key='correct horse battery staple'");
+    final profile=profileDb.select(
+      'SELECT profile_version,cipher,kdf_iter,legacy_mode,'
+      'plaintext_header_size FROM recovery_backup_metadata WHERE id=1',
+    ).single;
+    expect(profile['profile_version'],1);
+    expect(profile['cipher'],'chacha20');
+    expect(profile['kdf_iter'],64007);
+    expect(profile['legacy_mode'],0);
+    expect(profile['plaintext_header_size'],0);
+    profileDb.close();
 
     final restoredPath='${dir.path}${Platform.pathSeparator}restored.sqlite';
     final restored=await LocalDatabase.openAtPath(restoredPath);
@@ -283,6 +342,10 @@ void main() {
     expect(preview['banking_accounts'],1);
 
     final copy=sqlite3.open(portable,mode:OpenMode.readOnly);
+    copy.execute("PRAGMA cipher='chacha20'");
+    copy.execute('PRAGMA legacy=0');
+    copy.execute('PRAGMA kdf_iter=64007');
+    copy.execute('PRAGMA plaintext_header_size=0');
     copy.execute("PRAGMA key='correct horse battery staple'");
     expect(
       (copy.select('SELECT COUNT(*) AS n FROM bank_connection_states').single['n'] as int),

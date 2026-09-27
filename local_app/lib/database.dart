@@ -2751,22 +2751,31 @@ class LocalDatabase {
     int balanceCents, {
     String? note,
   }) {
-    db.execute(
-      'INSERT INTO debt_balance_anchors('
-      'debt_id,anchor_date,balance_cents,note'
-      ') VALUES(?,?,?,?) '
-      'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
-      'balance_cents=excluded.balance_cents,note=excluded.note',
-      [debtId,_date(date),balanceCents,note],
-    );
-    db.execute(
-      'UPDATE balance_account_entries SET amount_cents=? '
-      'WHERE anchor_date=? AND account_id IN '
-      '(SELECT id FROM balance_accounts '
-      'WHERE linked_debt_id=? AND active=1)',
-      [-balanceCents.abs(),_date(date),debtId],
-    );
-    _audit('update','debt_balance_anchor',debtId.toString());
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _beginSyncWriteGroup();
+      db.execute(
+        'INSERT INTO debt_balance_anchors('
+        'debt_id,anchor_date,balance_cents,note'
+        ') VALUES(?,?,?,?) '
+        'ON CONFLICT(debt_id,anchor_date) DO UPDATE SET '
+        'balance_cents=excluded.balance_cents,note=excluded.note',
+        [debtId,_date(date),balanceCents,note],
+      );
+      db.execute(
+        'UPDATE balance_account_entries SET amount_cents=? '
+        'WHERE anchor_date=? AND account_id IN '
+        '(SELECT id FROM balance_accounts '
+        'WHERE linked_debt_id=? AND active=1)',
+        [-balanceCents.abs(),_date(date),debtId],
+      );
+      _audit('update','debt_balance_anchor',debtId.toString());
+      _endSyncWriteGroup();
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
   }
 
   void deleteDebtBalanceAnchor(int debtId, DateTime date) {

@@ -95,7 +95,16 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
               appReduceAnimation:widget.store.reduceAnimation,
             ),
           ),
-          child: child ?? const SizedBox.shrink(),
+          // Guard the root navigator, including dialogs and modal routes.
+          child: !_onboardingComplete
+              ? child ?? const SizedBox.shrink()
+              : _PinGate(
+                  key: ValueKey(_recoveryEpoch),
+                  store: widget.store,
+                  initiallyUnlocked: widget.initiallyUnlocked ||
+                      _completedOnboardingThisSession,
+                  child: child ?? const SizedBox.shrink(),
+                ),
         );
       },
       home: !_onboardingComplete
@@ -103,12 +112,9 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
               store: widget.store,
               onFinished: _finishOnboarding,
             )
-          : _PinGate(
-              key: ValueKey(_recoveryEpoch),
+          : MoneyCalendarHome(
               store: widget.store,
               onAppSettingsChanged: refreshPreferences,
-              initiallyUnlocked: widget.initiallyUnlocked ||
-                  _completedOnboardingThisSession,
             ),
     );
   }
@@ -133,13 +139,13 @@ Color _accentFor(String value) {
 
 class _PinGate extends StatefulWidget {
   final LocalDatabase store;
-  final VoidCallback onAppSettingsChanged;
+  final Widget child;
   final bool initiallyUnlocked;
 
   const _PinGate({
     super.key,
     required this.store,
-    required this.onAppSettingsChanged,
+    required this.child,
     this.initiallyUnlocked = false,
   });
 
@@ -150,7 +156,6 @@ class _PinGate extends StatefulWidget {
 class _PinGateState extends State<_PinGate> {
   late final AppLockController _lock;
   final pin = TextEditingController();
-  final _contentNavigatorKey=GlobalKey<NavigatorState>();
 
   DateTime? retryAfter;
   String? secureHash;
@@ -337,17 +342,6 @@ class _PinGateState extends State<_PinGate> {
     }
   }
 
-  Widget _contentNavigator() => Navigator(
-    key:_contentNavigatorKey,
-    onGenerateRoute:(_)=>MaterialPageRoute<void>(
-      settings:const RouteSettings(name:'/home'),
-      builder:(_)=>MoneyCalendarHome(
-        store: widget.store,
-        onAppSettingsChanged: widget.onAppSettingsChanged,
-      ),
-    ),
-  );
-
   Widget _privacyOverlay() => const Material(
     key:Key('app-lock-overlay'),
     color:Colors.black,
@@ -493,7 +487,10 @@ class _PinGateState extends State<_PinGate> {
             ignoring:overlayActive,
             child:ExcludeSemantics(
               excluding:overlayActive,
-              child:_contentNavigator(),
+              child:ExcludeFocus(
+                excluding:overlayActive,
+                child:widget.child,
+              ),
             ),
           )
         else

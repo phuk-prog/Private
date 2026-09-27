@@ -311,11 +311,18 @@ class _SettingsTabState extends State<_SettingsTab>{
       }catch(restoreError,restoreStack){
         await LocalDiagnostics.record(restoreError,restoreStack);
       }
+      if(!recovered){
+        LocalDiagnostics.requireRecovery(
+          operation:'Recovery Backup restore',
+          message:'Restore failed and the Safety Backup rollback could not '
+              'be verified.',
+        );
+      }
       if(mounted){
         final message=recovered
           ?'Restore failed. The verified Safety Backup was restored.'
           :'Restore failed and rollback could not be verified. '
-            'The existing database has been preserved for recovery; do not reset it.';
+            'Recovery is now required before normal use can continue.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content:Text(message)),
         );

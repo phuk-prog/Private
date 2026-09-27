@@ -77,7 +77,7 @@ Evidence reviewed: [lib/secure_auth.dart](../local_app/lib/secure_auth.dart), [l
   **S01-06 — Complete:** Versioned cipher/KDF metadata, 15-character new passphrases and legacy compatibility are implemented and tested.
 - [ ] **P2 — Reassess `REQUEST_INSTALL_PACKAGES`.** Keep only while the verified manual/GitHub APK update model requires it; remove if a safer signed update/distribution path makes it unnecessary.
 
-  **S01-07 — Partial:** Permission is release-only and installer checks exist; final distribution reassessment remains.
+  **S01-07 — Partial (implementation uploaded; checks pending):** `docs/ANDROID_INSTALL_PERMISSION.md` now records why `REQUEST_INSTALL_PACKAGES` is currently release-only, the verified user-initiated flow, release acceptance checks and explicit removal triggers. Final retention still depends on the chosen distribution policy and Android installer verification.
 - [ ] **P1 — Protect `main`.** Enable branch/ruleset protection so required CI must pass before merge, destructive history changes are blocked, and release-source changes cannot bypass review/verification. Current audit observed `main` as unprotected.
 
   **S01-08 — Open / unverified:** GitHub reports main protected=false and no repository rulesets.
@@ -731,5 +731,5 @@ Evidence reviewed: [android/app/build.gradle.kts](../local_app/android/app/build
   **S16-11 — Partial (implementation uploaded; checks pending):** The pre-install dialog now shows current → candidate version/build, package ID, the verified signer SHA-256, selected local channel and explicit warnings that signed channel metadata/release notes/schema-compatibility provenance are not yet published by the APK. Keep open until the signed release-manifest work can supply and verify those remaining fields.
 - [ ] **P2 — Reassess release-only `REQUEST_INSTALL_PACKAGES` as part of the final distribution design.** Keep it only if the chosen private update flow genuinely needs it and the distribution policy permits it; otherwise use a safer Android-supported installation handoff.
 
-  **S16-12 — Partial:** REQUEST_INSTALL_PACKAGES is release-only; final distribution reassessment is still open.
+  **S16-12 — Partial (implementation uploaded; checks pending):** The installer permission now has a documented least-privilege rationale and removal triggers tied to the final distribution/native-installer design. Keep open until Android/device testing and the final distribution policy determine whether it can be removed.
 

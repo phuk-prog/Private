@@ -708,6 +708,57 @@ class LocalDatabase {
           group_uid TEXT NOT NULL
         );
 
+        CREATE TABLE sync_apply_context (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          origin_actor_id TEXT NOT NULL,
+          group_uid TEXT NOT NULL
+        );
+
+        CREATE TABLE sync_received_changes (
+          change_uid TEXT PRIMARY KEY,
+          origin_actor_id TEXT NOT NULL,
+          actor_sequence INTEGER NOT NULL,
+          group_uid TEXT NOT NULL,
+          applied_at TEXT NOT NULL,
+          UNIQUE(origin_actor_id,actor_sequence)
+        );
+
+        CREATE TABLE sync_conflicts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          conflict_uid TEXT NOT NULL UNIQUE,
+          entity_type TEXT NOT NULL,
+          entity_uid TEXT NOT NULL,
+          incoming_change_uid TEXT NOT NULL,
+          incoming_actor_id TEXT NOT NULL,
+          incoming_actor_sequence INTEGER NOT NULL,
+          incoming_operation TEXT NOT NULL,
+          incoming_base_vector_json TEXT NOT NULL,
+          incoming_payload_json TEXT,
+          local_vector_json TEXT NOT NULL,
+          local_payload_json TEXT,
+          status TEXT NOT NULL DEFAULT 'open',
+          created_at TEXT NOT NULL,
+          resolved_at TEXT
+        );
+
+        CREATE INDEX idx_sync_conflicts_open
+          ON sync_conflicts(status,created_at);
+
+        CREATE TABLE sync_peers (
+          peer_actor_id TEXT PRIMARY KEY,
+          display_name TEXT NOT NULL,
+          identity_public_key TEXT NOT NULL,
+          identity_fingerprint TEXT NOT NULL,
+          trusted INTEGER NOT NULL DEFAULT 1,
+          paired_at TEXT NOT NULL,
+          last_attempt_at TEXT,
+          last_success_at TEXT,
+          last_acknowledged_local_sequence INTEGER NOT NULL DEFAULT 0,
+          last_received_sequence INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT,
+          revoked_at TEXT
+        );
+
         CREATE TABLE audit_log (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -790,7 +841,7 @@ class LocalDatabase {
     final keyNew = 'CAST(NEW.$keyColumn AS TEXT)';
     final keyOld = 'CAST(OLD.$keyColumn AS TEXT)';
     db.execute('''
-      CREATE TRIGGER sync_${table}_insert AFTER INSERT ON $table
+      CREATE TRIGGER sync_${table}_insert AFTER INSERT ON $table$localWriteWhen
       BEGIN
         INSERT OR IGNORE INTO sync_metadata(
           entity_type,local_key,uid,created_at,updated_at,revision,deleted
@@ -802,7 +853,7 @@ class LocalDatabase {
       END;
     ''');
     db.execute('''
-      CREATE TRIGGER sync_${table}_update AFTER UPDATE ON $table
+      CREATE TRIGGER sync_${table}_update AFTER UPDATE ON $table$localWriteWhen
       BEGIN
         UPDATE sync_metadata
         SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
@@ -812,7 +863,7 @@ class LocalDatabase {
       END;
     ''');
     db.execute('''
-      CREATE TRIGGER sync_${table}_delete AFTER DELETE ON $table
+      CREATE TRIGGER sync_${table}_delete AFTER DELETE ON $table$localWriteWhen
       BEGIN
         UPDATE sync_metadata
         SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
@@ -851,6 +902,13 @@ class LocalDatabase {
 
     final payloadNew=payloadSql('NEW');
     final payloadOld=payloadSql('OLD');
+    final hasApplyContext=db.select(
+      "SELECT 1 FROM sqlite_master WHERE type='table' "
+      "AND name='sync_apply_context' LIMIT 1",
+    ).isNotEmpty;
+    final localWriteWhen=hasApplyContext
+        ?' WHEN NOT EXISTS (SELECT 1 FROM sync_apply_context WHERE id=1)'
+        :'';
     final groupSql=
         "COALESCE((SELECT group_uid FROM sync_write_context WHERE id=1),"
         "lower(hex(randomblob(16))))";
@@ -868,7 +926,7 @@ class LocalDatabase {
         "WHERE origin_actor_id='$actor'),1)";
 
     db.execute('''
-      CREATE TRIGGER sync_${table}_insert AFTER INSERT ON $table
+      CREATE TRIGGER sync_${table}_insert AFTER INSERT ON $table$localWriteWhen
       BEGIN
         INSERT INTO sync_metadata(
           entity_type,local_key,uid,created_at,updated_at,revision,deleted,
@@ -914,7 +972,7 @@ class LocalDatabase {
     ''');
 
     db.execute('''
-      CREATE TRIGGER sync_${table}_update AFTER UPDATE ON $table
+      CREATE TRIGGER sync_${table}_update AFTER UPDATE ON $table$localWriteWhen
       BEGIN
         UPDATE sync_metadata
         SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
@@ -953,7 +1011,7 @@ class LocalDatabase {
     ''');
 
     db.execute('''
-      CREATE TRIGGER sync_${table}_delete AFTER DELETE ON $table
+      CREATE TRIGGER sync_${table}_delete AFTER DELETE ON $table$localWriteWhen
       BEGIN
         UPDATE sync_metadata
         SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
@@ -1548,6 +1606,75 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV9ToV10() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS sync_apply_context (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          origin_actor_id TEXT NOT NULL,
+          group_uid TEXT NOT NULL
+        )
+      ''');
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS sync_received_changes (
+          change_uid TEXT PRIMARY KEY,
+          origin_actor_id TEXT NOT NULL,
+          actor_sequence INTEGER NOT NULL,
+          group_uid TEXT NOT NULL,
+          applied_at TEXT NOT NULL,
+          UNIQUE(origin_actor_id,actor_sequence)
+        )
+      ''');
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS sync_conflicts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          conflict_uid TEXT NOT NULL UNIQUE,
+          entity_type TEXT NOT NULL,
+          entity_uid TEXT NOT NULL,
+          incoming_change_uid TEXT NOT NULL,
+          incoming_actor_id TEXT NOT NULL,
+          incoming_actor_sequence INTEGER NOT NULL,
+          incoming_operation TEXT NOT NULL,
+          incoming_base_vector_json TEXT NOT NULL,
+          incoming_payload_json TEXT,
+          local_vector_json TEXT NOT NULL,
+          local_payload_json TEXT,
+          status TEXT NOT NULL DEFAULT 'open',
+          created_at TEXT NOT NULL,
+          resolved_at TEXT
+        )
+      ''');
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_sync_conflicts_open '
+        'ON sync_conflicts(status,created_at)',
+      );
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS sync_peers (
+          peer_actor_id TEXT PRIMARY KEY,
+          display_name TEXT NOT NULL,
+          identity_public_key TEXT NOT NULL,
+          identity_fingerprint TEXT NOT NULL,
+          trusted INTEGER NOT NULL DEFAULT 1,
+          paired_at TEXT NOT NULL,
+          last_attempt_at TEXT,
+          last_success_at TEXT,
+          last_acknowledged_local_sequence INTEGER NOT NULL DEFAULT 0,
+          last_received_sequence INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT,
+          revoked_at TEXT
+        )
+      ''');
+      db.execute('DELETE FROM sync_apply_context');
+      _recreateAllSyncTriggers();
+      db.execute('PRAGMA user_version = 10');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _validateMigrationState(
     int expectedVersion, {
     required String phase,
@@ -1601,6 +1728,10 @@ class LocalDatabase {
         case 8:
           _migrateV8ToV9();
           version = 9;
+          break;
+        case 9:
+          _migrateV9ToV10();
+          version = 10;
           break;
         default:
           throw StateError(
@@ -2063,7 +2194,9 @@ class LocalDatabase {
   void clearFinancialData() {
     db.execute('BEGIN IMMEDIATE');
     try {
+      _beginSyncWriteGroup();
       _clearFinancialDataRows();
+      _endSyncWriteGroup();
       db.execute('COMMIT');
       _invalidateFinancialSnapshot();
     } catch (_) {
@@ -2075,8 +2208,10 @@ class LocalDatabase {
   T replaceFinancialDataAtomically<T>(T Function() writer) {
     db.execute('BEGIN IMMEDIATE');
     try {
+      _beginSyncWriteGroup();
       _clearFinancialDataRows();
       final result=writer();
+      _endSyncWriteGroup();
       db.execute('COMMIT');
       refreshFinancialSnapshot();
       return result;
@@ -2729,11 +2864,13 @@ class LocalDatabase {
     if(id==null)return;
     db.execute('BEGIN IMMEDIATE');
     try{
+      _beginSyncWriteGroup();
       _insertFrozenRecurringOccurrences(id,occurrences);
       db.execute(
         'UPDATE recurring_payments SET frozen_through=? WHERE id=?',
         [_date(through),id],
       );
+      _endSyncWriteGroup();
       db.execute('COMMIT');
     }catch(_){
       db.execute('ROLLBACK');
@@ -2761,6 +2898,7 @@ class LocalDatabase {
     if(id==null)throw ArgumentError('Recurring payment id is required');
     db.execute('BEGIN IMMEDIATE');
     try{
+      _beginSyncWriteGroup();
       _insertFrozenRecurringOccurrences(id,occurrences);
       db.execute(
         '''UPDATE recurring_payments
@@ -2787,6 +2925,7 @@ class LocalDatabase {
           id,
         ],
       );
+      _endSyncWriteGroup();
       db.execute('COMMIT');
     }catch(_){
       db.execute('ROLLBACK');
@@ -2806,6 +2945,7 @@ class LocalDatabase {
     final occurrenceIds=<int>[];
     db.execute('BEGIN IMMEDIATE');
     try{
+      _beginSyncWriteGroup();
       _insertFrozenRecurringOccurrences(id,occurrences);
       db.execute(
         'UPDATE recurring_payments SET frozen_through=? WHERE id=?',
@@ -2822,6 +2962,7 @@ class LocalDatabase {
       // identity. There is intentionally no foreign-key constraint here: the
       // source rule may be deleted while its immutable history remains.
       db.execute('DELETE FROM recurring_payments WHERE id=?',[id]);
+      _endSyncWriteGroup();
       db.execute('COMMIT');
     }catch(_){
       db.execute('ROLLBACK');
@@ -3080,6 +3221,7 @@ class LocalDatabase {
 
     db.execute('BEGIN IMMEDIATE');
     try{
+      _beginSyncWriteGroup();
       db.execute(
         'UPDATE balance_accounts SET linked_debt_id=NULL '
         'WHERE linked_debt_id=?',
@@ -3089,6 +3231,7 @@ class LocalDatabase {
       db.execute('DELETE FROM debt_payment_changes WHERE debt_id=?',[id]);
       db.execute('DELETE FROM debt_balance_anchors WHERE debt_id=?',[id]);
       db.execute('DELETE FROM debts WHERE id=?',[id]);
+      _endSyncWriteGroup();
       db.execute('COMMIT');
     }catch(_){
       db.execute('ROLLBACK');
@@ -3113,6 +3256,7 @@ class LocalDatabase {
 
     db.execute('BEGIN IMMEDIATE');
     try{
+      _beginSyncWriteGroup();
       db.execute(
         '''INSERT INTO debts(
           id,name,original_balance_cents,default_payment_cents,
@@ -3195,6 +3339,7 @@ class LocalDatabase {
         _reviveSyncMetadata('debt_balance_anchor',anchor.id!);
       }
 
+      _endSyncWriteGroup();
       db.execute('COMMIT');
     }catch(_){
       db.execute('ROLLBACK');
@@ -3390,6 +3535,25 @@ class LocalDatabase {
       });
     }
 
+    if(version>=10){
+      _requireColumns(source,'sync_apply_context',{
+        'id','origin_actor_id','group_uid',
+      });
+      _requireColumns(source,'sync_received_changes',{
+        'change_uid','origin_actor_id','actor_sequence','group_uid','applied_at',
+      });
+      _requireColumns(source,'sync_conflicts',{
+        'conflict_uid','entity_type','entity_uid','incoming_change_uid',
+        'incoming_actor_id','incoming_actor_sequence','incoming_operation',
+        'incoming_base_vector_json','local_vector_json','status','created_at',
+      });
+      _requireColumns(source,'sync_peers',{
+        'peer_actor_id','display_name','identity_public_key',
+        'identity_fingerprint','trusted','paired_at',
+        'last_acknowledged_local_sequence','last_received_sequence',
+      });
+    }
+
     if(version==currentDatabaseSchemaVersion){
       const exactTables=<String>[
         'settings',
@@ -3409,6 +3573,10 @@ class LocalDatabase {
         'sync_entity_versions',
         'sync_change_journal',
         'sync_write_context',
+        'sync_apply_context',
+        'sync_received_changes',
+        'sync_conflicts',
+        'sync_peers',
         'audit_log',
       ];
       for(final table in exactTables){

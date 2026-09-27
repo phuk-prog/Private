@@ -2316,6 +2316,97 @@ void main() {
   });
 
 
+  test('schema 10 sync state supports peers conflicts receipts and remote suppression', () {
+    final tables=store.db
+        .select("SELECT name FROM sqlite_master WHERE type='table'")
+        .map((row)=>row['name'].toString())
+        .toSet();
+    expect(tables,containsAll(<String>[
+      'sync_apply_context',
+      'sync_received_changes',
+      'sync_conflicts',
+      'sync_peers',
+    ]));
+
+    store.addRecurring(RecurringPayment(
+      name:'Salary',
+      amountCents:100000,
+      direction:'in',
+      frequency:'monthly',
+      dueDay:1,
+    ));
+    final rule=store.recurringPayments().single;
+    final before=(store.db.select(
+      'SELECT COUNT(*) AS n FROM sync_change_journal',
+    ).single['n'] as int?)??0;
+
+    store.db.execute(
+      'INSERT INTO sync_apply_context(id,origin_actor_id,group_uid) '
+      'VALUES(1,?,?)',
+      ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','remote-group'],
+    );
+    store.db.execute(
+      'UPDATE recurring_payments SET name=? WHERE id=?',
+      ['Remote salary',rule.id],
+    );
+    store.db.execute('DELETE FROM sync_apply_context WHERE id=1');
+
+    final after=(store.db.select(
+      'SELECT COUNT(*) AS n FROM sync_change_journal',
+    ).single['n'] as int?)??0;
+    expect(after,before);
+  });
+
+  test('recurring freeze and debt deletion each use one sync change group', () {
+    store.addRecurring(RecurringPayment(
+      name:'Rent',
+      amountCents:-10000,
+      direction:'out',
+      frequency:'monthly',
+      dueDay:1,
+    ));
+    final recurring=store.recurringPayments().single;
+    var before=(store.db.select(
+      'SELECT COALESCE(MAX(id),0) AS id FROM sync_change_journal',
+    ).single['id'] as int?)??0;
+    store.freezeRecurringHistory(
+      recurring,
+      <PaymentOccurrence>[
+        PaymentOccurrence(
+          recurringPaymentId:recurring.id,
+          date:DateTime(2026,9,1),
+          name:'Rent',
+          amountCents:-10000,
+          direction:'out',
+        ),
+      ],
+      DateTime(2026,9,1),
+    );
+    var rows=store.db.select(
+      'SELECT group_uid FROM sync_change_journal WHERE id>? ORDER BY id',
+      [before],
+    );
+    expect(rows,hasLength(2));
+    expect(rows.map((row)=>row['group_uid']).toSet(),hasLength(1));
+
+    final debtId=store.insertDebt(
+      'Loan',50000,5000,paymentStartDate:DateTime(2026,10,1),
+    );
+    store.insertRepayment(debtId,DateTime(2026,10,1),5000);
+    store.upsertDebtPaymentChange(debtId,DateTime(2026,11,1),6000);
+    before=(store.db.select(
+      'SELECT COALESCE(MAX(id),0) AS id FROM sync_change_journal',
+    ).single['id'] as int?)??0;
+    store.deleteDebtForUndo(debtId);
+    rows=store.db.select(
+      'SELECT group_uid FROM sync_change_journal WHERE id>? ORDER BY id',
+      [before],
+    );
+    expect(rows.length,greaterThanOrEqualTo(3));
+    expect(rows.map((row)=>row['group_uid']).toSet(),hasLength(1));
+  });
+
+
   test('sync journal records device-aware causal versions', () async {
     final actor='11111111111111111111111111111111';
     final path=

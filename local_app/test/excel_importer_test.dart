@@ -210,4 +210,60 @@ void main() {
       ),
     );
   });
+
+  test('Excel import rejects compressed input above the safe byte limit', () async {
+    final bytes=Uint8List(ExcelImporter.maxWorkbookBytes+1);
+
+    await expectLater(
+      ExcelImporter.prepareMoneyCalendar(bytes),
+      throwsA(
+        isA<FormatException>().having(
+          (e)=>e.message,
+          'message',
+          contains('compressed-size limit'),
+        ),
+      ),
+    );
+  });
+
+  test('Excel import rejects excessive worksheet count', () async {
+    final excel=_recurringWorkbook();
+    for(var i=0;i<ExcelImporter.maxWorksheets;i++){
+      excel['Extra $i'];
+    }
+
+    await expectLater(
+      ExcelImporter.prepareMoneyCalendar(_encode(excel)),
+      throwsA(
+        isA<FormatException>().having(
+          (e)=>e.message,
+          'message',
+          contains('too many worksheets'),
+        ),
+      ),
+    );
+  });
+
+  test('Excel import rejects a worksheet with excessive used rows', () async {
+    final excel=_recurringWorkbook();
+    final sheet=excel['Recurring Payments'];
+    sheet.updateCell(
+      CellIndex.indexByColumnRow(
+        columnIndex:0,
+        rowIndex:ExcelImporter.maxRowsPerSheet,
+      ),
+      TextCellValue('Out-of-bounds row'),
+    );
+
+    await expectLater(
+      ExcelImporter.prepareMoneyCalendar(_encode(excel)),
+      throwsA(
+        isA<FormatException>().having(
+          (e)=>e.message,
+          'message',
+          contains('too many rows'),
+        ),
+      ),
+    );
+  });
 }

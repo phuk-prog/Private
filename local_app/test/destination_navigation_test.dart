@@ -6,6 +6,54 @@ import 'package:money_calendar/database.dart';
 import 'package:money_calendar/main.dart';
 
 void main() {
+  testWidgets('rail and drawer navigation participate in deterministic focus groups',
+      (tester) async {
+    for(final scenario in <({int layout,double width,String family})>[
+      (layout:9,width:1100,family:'rail'),
+      (layout:10,width:390,family:'drawer'),
+    ]){
+      final directory=await Directory.systemTemp.createTemp('focus_navigation_');
+      final store=await LocalDatabase.openAtPath('${directory.path}/test.sqlite');
+      store.setOnboardingComplete(true);
+      store.setLayoutStyle(scenario.layout);
+      tester.view.devicePixelRatio=1;
+      tester.view.physicalSize=Size(scenario.width,1000);
+
+      await tester.pumpWidget(
+        MoneyCalendarApp(store:store,initiallyUnlocked:true),
+      );
+      await tester.pumpAndSettle();
+
+      if(scenario.family=='drawer'){
+        await tester.tap(find.byTooltip('Open navigation menu'));
+        await tester.pumpAndSettle();
+        expect(
+          find.ancestor(
+            of:find.byType(NavigationDrawer),
+            matching:find.byType(FocusTraversalGroup),
+          ),
+          findsWidgets,
+        );
+        Navigator.of(tester.element(find.byType(NavigationDrawer))).pop();
+        await tester.pumpAndSettle();
+      }else{
+        expect(
+          find.ancestor(
+            of:find.byType(NavigationRail),
+            matching:find.byType(FocusTraversalGroup),
+          ),
+          findsWidgets,
+        );
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.close();
+      await directory.delete(recursive:true);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    }
+  });
+
   for (final scenario in <({int layout, double width, String family})>[
     (layout: 1, width: 390, family: 'bottom'),
     (layout: 3, width: 390, family: 'top'),

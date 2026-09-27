@@ -66,6 +66,34 @@ void main() {
     }
   });
 
+  testWidgets('wide-focused presets expose a deliberate pinned-detail workspace only when wide',
+      (tester) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.textScaleFactorTestValue=1.0;
+    });
+
+    for(final layout in moneyLayouts.where((item)=>item.wideFocused)){
+      await pumpApp(
+        tester,
+        size:const Size(1200,700),
+        layout:layout.id,
+        textScale:1.0,
+      );
+      expect(find.text('Pinned day details'),findsOneWidget);
+
+      await pumpApp(
+        tester,
+        size:const Size(390,844),
+        layout:layout.id,
+        textScale:1.0,
+      );
+      expect(find.text('Pinned day details'),findsNothing);
+      expect(find.text('Opening balance'),findsOneWidget);
+    }
+  });
+
   testWidgets('wide-focused presets keep a safe landscape composition at large text',
       (tester) async {
     addTearDown(() {

@@ -98,6 +98,11 @@ Next three-item form/accessibility batch uploads S09-20, S11-04 and S12-09:
 counter. Recurring/Debt forms now use inline focused validation with semantic live
 regions, and widget coverage includes a persisted Recurring create/delete/Undo flow. Checks remain deferred.
 
+Next three-item wide/focus/contrast batch uploads S10-07, S11-07 and S12-06:
+**73 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Wide presets gain a pinned landscape workspace, rail/drawer focus groups
+are explicit, and rendered high-contrast checks cover all 16 presets. Checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -578,7 +583,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S10-06 — Partial (implementation uploaded; checks pending):** Appearance now follows the approved group order exactly: Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility. Non-structural controls apply live through one root refresh path; structural preset selection keeps miniature preview plus explicit Save & apply. Full staged override preview/commit remains deferred.
 - [ ] **P1 — Give the two wide-focused presets a deliberate landscape-first composition without hard-locking orientation by default.** Their previews and applied UI should clearly differ on wide screens, while retaining a safe portrait fallback for accessibility and device rotation.
 
-  **S10-07 — Partial:** Two wide presets exist; deliberate wide compositions and safe portrait verification are incomplete.
+  **S10-07 — Partial (implementation uploaded; checks pending):** The two wide-focused presets now use a deliberate landscape workspace with a larger pinned day-details pane in production and matching synthetic preview composition, while widths below 900 logical pixels fall back to the normal portrait Calendar. Widget coverage asserts the pinned workspace appears only on wide surfaces. Deferred visual/device review remains.
 - [ ] **P1 — Store stable preset identifiers instead of relying on list index.** `layout_style` currently maps directly to the ordered list index. Introduce stable IDs/keys and a migration so reordering, inserting or retiring presets cannot silently change an existing user’s chosen design.
 
   **S10-08 — Open / unverified:** Persistent layout_style still addresses the ordered preset list by integer/index.
@@ -610,7 +615,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-06 — Partial (implementation uploaded; checks pending):** Preset theming now extends beyond Filled/Outlined controls to TextButton, IconButton, PopupMenu, DropdownMenu, Switch, SegmentedButton and DatePicker families, reusing each preset’s colour, border and geometry tokens while retaining padded interaction sizes. A catalogue regression checks all 16 themes expose the extended component styles. Remaining custom/non-Material controls and deferred visual verification keep this open.
 - [ ] **P1 — Add keyboard/focus traversal for wide/tablet layouts.** Define logical focus order, Enter/Space activation, Escape/Back behavior and visible focus indicators for navigation, forms, dialogs and menus.
 
-  **S11-07 — Partial (implementation uploaded; checks pending):** Custom top navigation now uses an explicit OrderedTraversalPolicy with stable numeric focus order across all five primary destinations, and a widget regression asserts the traversal structure for a top-navigation preset. Rail/drawer/wide-layout keyboard traversal and real hardware keyboard testing remain.
+  **S11-07 — Partial (implementation uploaded; checks pending):** Top navigation retains explicit numeric ordering, while production rail/drawer and preview rail navigation now sit inside deterministic reading-order focus groups so native Navigation widgets keep Enter/Space semantics. Widget coverage checks rail/drawer participation. Real hardware keyboard, Escape/Back and switch-access acceptance remain deferred.
 - [ ] **P2 — Standardise loading, disabled, empty and unavailable states.** Every active-looking control must either perform its action or clearly explain why it is unavailable; avoid no-op buttons and ambiguous disabled states.
 
   **S11-08 — Partial (implementation uploaded; checks pending):** Settings section dialogs reject re-entrant rapid taps; Recovery Backup creation/restore, manual Safety Backup creation and Reset financial data reject re-entry for their full async flows; downloaded-update installation rejects repeat taps; Set/Change PIN and Turn PIN off share one busy guard covering reauthentication and secure-state transitions; debt deletion now rejects repeat taps through confirmation/delete/Undo setup. Broader duplicate-write guards for remaining Save/Delete and other async actions remain.
@@ -639,7 +644,7 @@ Evidence reviewed: [lib/app/accessibility_preferences.dart](../local_app/lib/app
   **S12-05 — Partial (implementation uploaded; checks pending):** Added a production-shell widget matrix that cycles all 16 presets at 2× system text on a compact phone with a long currency balance, plus the two wide-focused presets in landscape, failing on Flutter layout exceptions/overflows. Real-device display-scale/TalkBack verification and any failures exposed by deferred execution remain.
 - [ ] **P1 — Verify high contrast against composited surfaces, not only raw colour tokens.** Glass transparency, alpha highlights, gradients, disabled states and selected navigation must pass rendered contrast checks in light/dark/high-contrast modes.
 
-  **S12-06 — Partial:** Theme contrast tokens exist; rendered composited contrast tests are absent.
+  **S12-06 — Partial (implementation uploaded; checks pending):** Added rendered Flutter text-contrast guideline coverage across all 16 presets with High contrast enabled on the production Calendar, complementing the existing raw-token contrast tests and primary-surface accessibility suite. Light/dark composited screenshots, disabled-state review and real-device glass/gradient verification remain deferred.
 - [ ] **P1 — Ensure status is never conveyed by colour alone.** Positive/negative, low-balance, connected/error, selected, recorded/planned and destructive states need text/icon/semantic distinctions that remain clear in grayscale and common colour-vision deficiencies.
 
   **S12-07 — Partial (implementation uploaded; checks pending):** The Calendar day breakdown now renders low-balance state with an explicit warning icon and `Low balance` text, while normal days state `Above threshold`, so the key threshold state no longer depends on border/value colour. Existing money-in/out, recorded/planned, connected, archived and destructive states retain text/icon cues. A widget regression covers the low-balance path; broader all-surface grayscale/device review remains deferred.

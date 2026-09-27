@@ -104,6 +104,37 @@ void main() {
     await _expectAccessibilityGuidelines(tester);
   });
 
+  testWidgets('all presets meet rendered text contrast in high-contrast mode',
+      (tester) async {
+    final directory=Directory.systemTemp.createTempSync('money_calendar_a11y_contrast_');
+    final store=await LocalDatabase.openAtPath(
+      '${directory.path}${Platform.pathSeparator}contrast.sqlite',
+    );
+    store.setOnboardingComplete(true);
+    store.setHighContrast(true);
+    _phoneSurface(tester);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.close();
+      if(directory.existsSync())directory.deleteSync(recursive:true);
+      _resetSurface(tester);
+    });
+
+    for(final layout in moneyLayouts){
+      store.setLayoutStyle(layout.id);
+      await tester.pumpWidget(
+        MoneyCalendarApp(store:store,initiallyUnlocked:true),
+      );
+      await tester.pumpAndSettle();
+      await expectLater(
+        tester,
+        meetsGuideline(textContrastGuideline),
+        reason:'${layout.name} high-contrast Calendar must meet rendered text contrast.',
+      );
+      expect(tester.takeException(),isNull);
+    }
+  });
+
   testWidgets('backup settings and layout picker run Flutter accessibility guidelines',
       (tester) async {
     final directory=Directory.systemTemp.createTempSync('money_calendar_a11y_settings_');

@@ -300,24 +300,27 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         ),
       );
     } else if (useRail) {
-      body = Row(
-        children: [
-          NavigationRail(
-            minWidth: layout.navExtent.clamp(64.0, 92.0).toDouble(),
-            selectedIndex: destination.index,
-            onDestinationSelected: _selectNavigationIndex,
-            labelType: NavigationRailLabelType.all,
-            destinations: [
-              for (final target in AppDestination.values)
-                NavigationRailDestination(
-                  icon: Icon(target.icon),
-                  label: Text(target.label),
-                ),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: mainPages),
-        ],
+      body = FocusTraversalGroup(
+        policy:ReadingOrderTraversalPolicy(),
+        child:Row(
+          children: [
+            NavigationRail(
+              minWidth: layout.navExtent.clamp(64.0, 92.0).toDouble(),
+              selectedIndex: destination.index,
+              onDestinationSelected: _selectNavigationIndex,
+              labelType: NavigationRailLabelType.all,
+              destinations: [
+                for (final target in AppDestination.values)
+                  NavigationRailDestination(
+                    icon: Icon(target.icon),
+                    label: Text(target.label),
+                  ),
+              ],
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(child: mainPages),
+          ],
+        ),
       );
     } else {
       body = mainPages;
@@ -505,26 +508,29 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         ],
       ),
       drawer: layout.navigation == MoneyLayoutNav.drawer
-          ? NavigationDrawer(
-              selectedIndex: destination.index,
-              onDestinationSelected: (index) {
-                Navigator.of(context).pop();
-                _selectNavigationIndex(index);
-              },
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(28, 20, 16, 10),
-                  child: Text(
-                    'Money Calendar',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+          ? FocusTraversalGroup(
+              policy:ReadingOrderTraversalPolicy(),
+              child:NavigationDrawer(
+                selectedIndex: destination.index,
+                onDestinationSelected: (index) {
+                  Navigator.of(context).pop();
+                  _selectNavigationIndex(index);
+                },
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(28, 20, 16, 10),
+                    child: Text(
+                      'Money Calendar',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                    ),
                   ),
-                ),
-                for (final target in AppDestination.values)
-                  NavigationDrawerDestination(
-                    icon: Icon(target.icon),
-                    label: Text(target.label),
-                  ),
-              ],
+                  for (final target in AppDestination.values)
+                    NavigationDrawerDestination(
+                      icon: Icon(target.icon),
+                      label: Text(target.label),
+                    ),
+                ],
+              ),
             )
           : null,
       body: body,

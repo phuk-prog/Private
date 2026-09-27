@@ -970,20 +970,49 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
   }
 
   Widget _previewBody(MoneyLayoutSpec l){
-    final content=page==AppDestination.calendar?_DemoCalendar(layout:l)
+    final baseContent=page==AppDestination.calendar?_DemoCalendar(layout:l)
       :page==AppDestination.recurring?_DemoList(layout:l,title:'Recurring payments',rows:const ['Salary  +£2,450.00','Mortgage  -£825.00','Energy  -£118.00'])
       :page==AppDestination.balance?_DemoList(layout:l,title:'Balance',rows:const ['Current account  £1,482.20','Savings  £2,100.00','Available cash  £3,582.20'])
       :page==AppDestination.debts?_DemoList(layout:l,title:'Debts',rows:const ['Credit card  £760.00','Loan  £4,250.00','Next payment  £180.00'])
       :_DemoList(layout:l,title:'Settings',rows:const ['Appearance & display','Calendar & planning','Security & privacy','Backup & sync']);
+
+    Widget content=baseContent;
+    if(l.wideFocused&&page==AppDestination.calendar){
+      content=LayoutBuilder(
+        builder:(context,constraints){
+          if(constraints.maxWidth<620)return baseContent;
+          return Row(children:[
+            Expanded(flex:2,child:baseContent),
+            SizedBox(
+              width:220,
+              child:_DemoList(
+                layout:l,
+                title:'Pinned day details',
+                rows:const[
+                  'Starting balance  £1,320.00',
+                  'Salary  +£2,450.00',
+                  'Energy  -£118.00',
+                  'End of day  £3,652.00',
+                ],
+              ),
+            ),
+          ]);
+        },
+      );
+    }
+
     if(l.navigation!=MoneyLayoutNav.rail&&l.navigation!=MoneyLayoutNav.side)return content;
-    return Row(children:[
-      NavigationRail(
-        minWidth:l.navExtent.clamp(64.0,92.0).toDouble(),
-        selectedIndex:page.index,onDestinationSelected:(i)=>setState(()=>page=AppDestination.values[i]),labelType:NavigationRailLabelType.all,
-        destinations:[for(final target in AppDestination.values)NavigationRailDestination(icon:Icon(target.icon),label:Text(target.label))],
-      ),
-      const VerticalDivider(width:1),Expanded(child:content),
-    ]);
+    return FocusTraversalGroup(
+      policy:ReadingOrderTraversalPolicy(),
+      child:Row(children:[
+        NavigationRail(
+          minWidth:l.navExtent.clamp(64.0,92.0).toDouble(),
+          selectedIndex:page.index,onDestinationSelected:(i)=>setState(()=>page=AppDestination.values[i]),labelType:NavigationRailLabelType.all,
+          destinations:[for(final target in AppDestination.values)NavigationRailDestination(icon:Icon(target.icon),label:Text(target.label))],
+        ),
+        const VerticalDivider(width:1),Expanded(child:content),
+      ]),
+    );
   }
 }
 

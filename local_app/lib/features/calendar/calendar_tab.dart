@@ -2060,6 +2060,8 @@ class _CalendarTabState extends State<_CalendarTab> {
 
   @override Widget build(BuildContext context){
     final wide=MediaQuery.sizeOf(context).width>=900;
+    final layout=moneyLayout(widget.store.layoutStyle);
+    final landscapeWorkspace=wide&&layout.wideFocused;
     Widget body;
     if(showingActivity){
       body=_activity(context);
@@ -2070,14 +2072,47 @@ class _CalendarTabState extends State<_CalendarTab> {
     }else{
       final selected=_selectedDay();
       body=Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Expanded(flex:3,child:_calendar(context,wide:true)),
+        Expanded(
+          flex:landscapeWorkspace?2:3,
+          child:_calendar(context,wide:true),
+        ),
         SizedBox(
-          width:380,
+          width:landscapeWorkspace?460:380,
           child:Card(
             margin:const EdgeInsets.fromLTRB(4,10,10,10),
-            child:selected==null
-              ?const Center(child:Text('Select a day'))
-              :SingleChildScrollView(padding:const EdgeInsets.all(12),child:_dayDetails(context,selected)),
+            child:Column(
+              crossAxisAlignment:CrossAxisAlignment.stretch,
+              children:[
+                if(landscapeWorkspace)
+                  Padding(
+                    padding:const EdgeInsets.fromLTRB(12,12,12,0),
+                    child:Semantics(
+                      header:true,
+                      child:Text(
+                        'Pinned day details',
+                        style:Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight:FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child:selected==null
+                    ?Center(
+                        child:Text(
+                          landscapeWorkspace
+                              ?'Select a day to keep its details beside the calendar'
+                              :'Select a day',
+                          textAlign:TextAlign.center,
+                        ),
+                      )
+                    :SingleChildScrollView(
+                        padding:const EdgeInsets.all(12),
+                        child:_dayDetails(context,selected),
+                      ),
+                ),
+              ],
+            ),
           ),
         ),
       ]);

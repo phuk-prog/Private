@@ -380,7 +380,7 @@ class SyncEngine {
   }
 
   String _quoteIdentifier(String value)=>
-      '"${value.replaceAll('"','""')}"';
+      '"'+value.replaceAll('"','""')+'"';
 
   String _resolveRelationUid(String entityType,String uid){
     final rows=store.db.select(

@@ -73,12 +73,7 @@ jobs:
             echo "Disallowed network/telemetry/remote-service code detected."
             exit 1
           fi
-          if ! grep -Fq 'versionName = "0.05"' local_app/android/app/build.gradle.kts \
-             || ! grep -Fq "const String appDisplayVersion = '0.05';" local_app/lib/app/app_metadata.dart \
-             || ! grep -Fq 'version: 0.0.5+5' local_app/pubspec.yaml; then
-            echo "App version declarations are out of sync."
-            exit 1
-          fi
+          (cd local_app && dart run tool/sync_version.dart --check)
 
       - name: Resolve locked build dependencies
         working-directory: local_app
@@ -124,10 +119,13 @@ jobs:
           test -x "$AAPT"
           test -x "$APKSIGNER"
 
+          PACKAGE_ID=$(python3 -c 'import json; print(json.load(open("version.json"))["packageId"])')
+          VERSION_CODE=$(python3 -c 'import json; print(json.load(open("version.json"))["buildCode"])')
+          VERSION_NAME=$(python3 -c 'import json; print(json.load(open("version.json"))["displayVersion"])')
           "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
-          grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/apk-badging.txt
-          grep -q "versionCode='5'" /tmp/apk-badging.txt
-          grep -q "versionName='0.05'" /tmp/apk-badging.txt
+          grep -q "package: name='${PACKAGE_ID}'" /tmp/apk-badging.txt
+          grep -q "versionCode='${VERSION_CODE}'" /tmp/apk-badging.txt
+          grep -q "versionName='${VERSION_NAME}'" /tmp/apk-badging.txt
 
           if [ -x "$APKANALYZER" ]; then
             "$APKANALYZER" manifest permissions "$APK" | tee /tmp/apk-permissions.txt
@@ -211,9 +209,11 @@ jobs:
           cp "$APK" build/unsigned-release/app-release-unsigned.apk
           cp "$AAB" build/unsigned-release/app-release-unsigned.aab
           cp pubspec.lock build/unsigned-release/pubspec.lock
+          VERSION_NAME=$(python3 -c 'import json; print(json.load(open("version.json"))["displayVersion"])')
+          VERSION_CODE=$(python3 -c 'import json; print(json.load(open("version.json"))["buildCode"])')
           {
-            echo "Money Calendar 0.05"
-            echo "Android build code: 5"
+            echo "Money Calendar $VERSION_NAME"
+            echo "Android build code: $VERSION_CODE"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: unsigned-release-build"
             echo "Unsigned APK SHA-256:"
@@ -334,6 +334,6 @@ jobs:
       - name: Upload trusted signed release
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: money-calendar-android-0.05-build5-release
+          name: money-calendar-android-trusted-release
           path: signed/
           if-no-files-found: error

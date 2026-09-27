@@ -1,4 +1,4 @@
-// Shared release metadata. Keep UI, Android and Flutter version declarations aligned.
+// Generated from version.json by tool/sync_version.dart. Do not edit release identity here.
 const String appDisplayVersion = '0.05';
 const int androidBuildCode = 5;
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';

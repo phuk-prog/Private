@@ -475,10 +475,9 @@ class SyncPairingHostSession {
 class SyncPairingJoinSession {
   final SyncPairingInvite invite;
   final SyncPairingRequest request;
-  final SyncIdentityKeyPair _identity;
   bool _completed=false;
 
-  SyncPairingJoinSession._(this.invite,this.request,this._identity);
+  SyncPairingJoinSession._(this.invite,this.request);
 
   static Future<SyncPairingJoinSession> create({
     required String encodedInvite,
@@ -521,7 +520,7 @@ class SyncPairingJoinSession {
       secretProof:_encodeBytes(proof),
       signature:_encodeBytes(signature),
     );
-    return SyncPairingJoinSession._(invite,request,identity);
+    return SyncPairingJoinSession._(invite,request);
   }
 
   Future<SyncAuthenticatedPeer> acceptConfirmation(

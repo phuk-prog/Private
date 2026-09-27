@@ -1,0 +1,80 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_calendar/services/local_diagnostics.dart';
+
+void main() {
+  late Directory dir;
+
+  setUp(() {
+    dir=Directory.systemTemp.createTempSync('money_calendar_recovery_marker_');
+    LocalDiagnostics.clearRecoveryRequiredForTesting();
+  });
+
+  tearDown(() async {
+    LocalDiagnostics.clearRecoveryRequiredForTesting();
+    if(dir.existsSync())dir.deleteSync(recursive:true);
+  });
+
+  test('recovery-required state persists without financial details', () async {
+    await LocalDiagnostics.requireRecovery(
+      operation:'Excel import',
+      message:'Current-run explanation that must not be persisted verbatim.',
+      failureType:'SyntheticFailure',
+      directory:dir,
+    );
+
+    expect(
+      LocalDiagnostics.recoveryRequiredNotifier.value?.operation,
+      'Excel import',
+    );
+    final markerFiles=dir.listSync().whereType<File>().toList();
+    expect(markerFiles,hasLength(1));
+    final markerText=markerFiles.single.readAsStringSync();
+    expect(markerText,contains('"operation":"Excel import"'));
+    expect(markerText,contains('"failure_type":"SyntheticFailure"'));
+    expect(markerText,isNot(contains('Current-run explanation')));
+
+    LocalDiagnostics.clearRecoveryRequiredForTesting();
+    final restored=await LocalDiagnostics.readRecoveryRequired(directory:dir);
+    expect(restored,isNotNull);
+    expect(restored!.operation,'Excel import');
+    expect(restored.failureType,'SyntheticFailure');
+    expect(restored.message,contains('Recovery is required'));
+  });
+
+  test('malformed recovery marker fails closed', () async {
+    final marker=File(
+      '${dir.path}${Platform.pathSeparator}'
+      'money_calendar_recovery_required.json',
+    );
+    marker.writeAsStringSync('not-json');
+
+    final restored=await LocalDiagnostics.readRecoveryRequired(directory:dir);
+
+    expect(restored,isNotNull);
+    expect(restored!.operation,'Previous recovery failure');
+    expect(
+      LocalDiagnostics.recoveryRequiredNotifier.value?.operation,
+      'Previous recovery failure',
+    );
+  });
+
+  test('verified recovery clears persistent and in-memory marker', () async {
+    await LocalDiagnostics.requireRecovery(
+      operation:'Recovery Backup restore',
+      message:'Recovery required.',
+      directory:dir,
+    );
+    expect(dir.listSync().whereType<File>(),isNotEmpty);
+
+    await LocalDiagnostics.clearRecoveryRequired(directory:dir);
+
+    expect(LocalDiagnostics.recoveryRequiredNotifier.value,isNull);
+    expect(dir.listSync().whereType<File>(),isEmpty);
+    expect(
+      await LocalDiagnostics.readRecoveryRequired(directory:dir),
+      isNull,
+    );
+  });
+}

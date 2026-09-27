@@ -168,7 +168,7 @@ void main() {
     expect(find.text('Create Recovery Backup'),findsOneWidget);
     expect(find.text('Restore Recovery Backup'),findsOneWidget);
     await _expectAccessibilityGuidelines(tester);
-    await tester.tap(find.text('Close'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(

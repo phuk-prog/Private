@@ -601,25 +601,23 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(_settingsSectionOpen)return;
     _settingsSectionOpen=true;
     try{
-      await showDialog<void>(
-        context:context,
-        builder:(dialogContext)=>AlertDialog(
-          title:Text(title),
-          content:SizedBox(
-            width:560,
-            child:ConstrainedBox(
-              constraints:BoxConstraints(
-                maxHeight:MediaQuery.sizeOf(dialogContext).height*0.68,
+      await Navigator.of(context).push<void>(
+        moneyPageRoute<void>(
+          settings:RouteSettings(name:'settings/${title.toLowerCase().replaceAll(' ','-')}'),
+          builder:(pageContext)=>Scaffold(
+            appBar:AppBar(title:Text(title)),
+            body:SafeArea(
+              child:SingleChildScrollView(
+                padding:const EdgeInsets.all(16),
+                child:Center(
+                  child:ConstrainedBox(
+                    constraints:const BoxConstraints(maxWidth:720),
+                    child:child,
+                  ),
+                ),
               ),
-              child:SingleChildScrollView(child:child),
             ),
           ),
-          actions:[
-            TextButton(
-              onPressed:()=>Navigator.pop(dialogContext),
-              child:const Text('Close'),
-            ),
-          ],
         ),
       );
     }finally{

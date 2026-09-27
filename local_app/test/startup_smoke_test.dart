@@ -245,6 +245,45 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('privacy overlay securely covers a route-backed settings page', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    final dir=Directory.systemTemp.createTempSync('money_calendar_settings_route_lock_');
+    final db=(await tester.runAsync<LocalDatabase>(
+      ()=>LocalDatabase.openAtPath(
+        '${dir.path}${Platform.pathSeparator}money_calendar.sqlite',
+      ),
+    ))!;
+    db.setOnboardingComplete(true);
+    db.setScreenPrivacyEnabled(true);
+    addTearDown(() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(const SizedBox.shrink());
+      db.close();
+      if(dir.existsSync())dir.deleteSync(recursive:true);
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:db,initiallyUnlocked:true),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Security & privacy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Encrypted local database'),findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.byKey(const Key('app-lock-overlay')),findsOneWidget);
+    expect(find.text('Encrypted local database').hitTestable(),findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Encrypted local database'),findsOneWidget);
+    expect(find.byTooltip('Back'),findsOneWidget);
+  });
+
   testWidgets('privacy hiding preserves mounted primary navigation state', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390,844));
     final dir=Directory.systemTemp.createTempSync('money_calendar_privacy_state_');

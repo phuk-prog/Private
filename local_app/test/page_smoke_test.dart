@@ -212,7 +212,7 @@ void main() {
     expect(textFieldLabel('Default payment £'), findsOneWidget);
   });
 
-  testWidgets('rapid settings-section taps do not stack dialogs', (tester) async {
+  testWidgets('rapid settings-section taps open one route-backed page', (tester) async {
     await launch(tester);
 
     await tester.tap(find.text('Settings').last);
@@ -221,15 +221,16 @@ void main() {
     final appearance=find.text('Appearance & display').last;
     await tester.tap(appearance);
     await tester.tap(appearance);
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog),findsOneWidget);
-    expect(find.text('Appearance & display'),findsWidgets);
+    expect(find.byType(AlertDialog),findsNothing);
+    expect(find.text('Restore preset defaults'),findsOneWidget);
+    expect(find.byTooltip('Back'),findsOneWidget);
     expect(tester.takeException(),isNull);
 
-    await tester.tap(find.text('Close'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog),findsNothing);
+    expect(find.text('Appearance & display'),findsOneWidget);
   });
 
   testWidgets('appearance-only rebuild keeps the loaded finance snapshot', (tester) async {

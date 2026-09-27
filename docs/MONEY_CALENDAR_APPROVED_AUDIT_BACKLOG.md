@@ -118,6 +118,11 @@ Next three-item Back/navigation-safety batch uploads S07-04, S07-05 and S07-09:
 counter. Contextual history, dirty-editor PopScope protection and explicit Android
 predictive-Back opt-in are now source-implemented. Checks/device acceptance remain deferred.
 
+Next three-item route/pageless batch uploads S07-06, S07-13 and S07-17:
+**61 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Substantial Settings categories are route-backed, lock coverage includes
+those routes, and full pages share the Reduce-Motion-aware route policy. Checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -406,7 +411,7 @@ Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart)
   **S07-05 — Partial (implementation uploaded; checks pending):** Recurring and Debt editors now expose draft state to the root `PopScope`; Android/system Back is vetoed while unsaved edits exist and reuses the same explicit Keep editing/Discard confirmation. IndexedStack tab switching still preserves in-memory drafts. Encrypted process-death draft persistence remains outstanding.
 - [ ] **P1 — Move substantial Settings categories out of 68%-height AlertDialogs into real pages.** Appearance, Calendar & planning, Security & privacy, Backup & sync, Updates, Data & history and Connected banking should be route-backed pages with normal Back/up behavior, responsive layouts and stable state. Reserve dialogs for short confirmations and focused single decisions.
 
-  **S07-06 — Open / unverified:** Settings categories still open height-limited AlertDialogs.
+  **S07-06 — Partial (implementation uploaded; checks pending):** Appearance, Calendar & planning, Security & privacy, Backup & sync, Updates and Data & history now open as responsive route-backed Scaffold pages with normal AppBar Back/up behavior and a 720px readable content bound instead of 68%-height dialogs. Short confirmations remain dialogs. Connected-banking routing and deferred layout/device checks remain.
 - [ ] **P1 — Make Recurring, Debt, Balance and Calendar source/detail/edit flows route-backed rather than GlobalKey-driven child-state commands.** Calendar source jumps currently switch an integer tab and invoke `beginEditById` through `GlobalKey.currentState`. Navigate using stable entity identifiers/UIDs and route state so deep links, Back, restoration, tests and future search/global actions do not depend on a mounted child State object.
 
   **S07-07 — Open / unverified:** Source jumps still use GlobalKey child-state commands.
@@ -427,7 +432,7 @@ Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart)
   **S07-12 — Open / unverified:** No declarative router/stateful shell migration is present.
 - [ ] **P1 — Keep pageless routes short-lived and lock-aware during router migration.** Dialogs/bottom sheets that remain appropriate must be dismissed or securely covered when authentication state changes, and route removal must not strand callbacks tied to disposed page State objects.
 
-  **S07-13 — Partial:** Lock overlays cover the nested content navigator; root dialogs and pending callbacks remain outside a complete lock-aware policy.
+  **S07-13 — Partial (implementation uploaded; checks pending):** Substantial Settings surfaces are now full pages rather than pageless dialogs, while short confirmation dialogs remain covered by the root app-lock/privacy overlay. A widget regression backgrounds a route-backed Security page and verifies its controls are non-interactive/hidden under privacy then restored on resume. Callback-lifetime review across every remaining modal is still deferred.
 - [ ] **P1 — Add navigation regression tests for every structural navigation family.** Exercise bottom, floating, top, drawer, side and wide-rail layouts; verify destination selection, state retention, narrow/wide transitions, contextual source jumps, Back behavior and no duplicate destinations. Current tests mainly cover the default bottom NavigationBar and static layout metadata.
 
   **S07-14 — Partial (implementation uploaded; checks pending):** Navigation-family widget coverage now exercises bottom, floating, top, drawer, side and wide-rail destinations with draft retention, plus a wide-rail→phone transition that preserves selected destination/draft and a drawer Back case that closes navigation before app content. Contextual source-jump history/system Back and Android gesture acceptance remain.
@@ -439,7 +444,7 @@ Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart)
   **S07-16 — Partial (implementation uploaded; checks pending):** One app-wide route-transition policy now feeds the saved Reduce Motion preference into both light/dark ThemeData and replaces Material page transitions with a no-animation builder across all Flutter target platforms when enabled. A deterministic theme regression asserts the reduced-motion builder; process-death/navigation-restoration testing remains separate.
 - [ ] **P2 — Define one route-transition policy that respects Reduce Motion.** Full pages, modal sheets and contextual transitions should use consistent platform-appropriate motion; accessibility Reduce Motion must suppress or simplify decorative transitions without changing route semantics.
 
-  **S07-17 — Partial:** Global Reduce Motion is respected; one tested policy for all route/modal transitions remains incomplete.
+  **S07-17 — Partial (implementation uploaded; checks pending):** Added one shared `moneyPageRoute` full-page route policy and moved Settings category pages plus layout-preview navigation onto it. It deliberately delegates transitions to ThemeData, whose existing app-wide PageTransitionsTheme becomes zero-motion when Reduce Motion is effective; a route-policy regression documents that contract. Short dialog/modal transition unification remains.
 
 ### Section 8 — Calendar page, daily totals, forecast, Activity & interactions
 

@@ -11,6 +11,7 @@ import 'app/async_action_guard.dart';
 import 'app/balance_policies.dart';
 import 'app/calendar_policies.dart';
 import 'app/region_change_policy.dart';
+import 'app/route_policy.dart';
 import 'app/app_metadata.dart';
 import 'backup_service.dart';
 import 'database.dart';

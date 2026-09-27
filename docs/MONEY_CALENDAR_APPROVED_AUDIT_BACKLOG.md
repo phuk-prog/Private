@@ -614,7 +614,7 @@ Evidence reviewed: [lib/features/recurring/recurring_tab.dart](../local_app/lib/
   **S13-04 — Partial (implementation uploaded; checks pending):** Debt cards now reuse payoff projections across UI-only rebuilds while the immutable financial snapshot objects are unchanged, clear the cache when the snapshot/day changes, and bound future-payment row construction to 24 entries at a time with explicit incremental expansion. Keep open until deferred analysis/widget/performance checks confirm the cache and paging behavior.
 - [ ] **P1 — Use lazy list/sliver builders for potentially long finance/history pages.** Recurring, debts, activity/history and future-payment lists should not construct every row eagerly once realistic multi-year datasets exist.
 
-  **S13-05 — Partial:** Some builders are lazy, but several history/finance lists still build eagerly.
+  **S13-05 — Partial (implementation uploaded; checks pending):** Debt future schedules now render in 24-row increments and Forecast Upcoming expands in 80-item pages rather than eagerly constructing the full visible list. Other finance/history surfaces still need lazy/sliver conversion and deferred long-history profiling.
 - [ ] **P1 — Enforce the profile-mode performance budgets defined in Section 6.** Measure startup, Calendar month change, first-open of each tab, long-list scrolling, Forecast, layout switching, backup/import and large-history interaction on representative real Android hardware/profile mode.
 
   **S13-06 — Open / unverified:** No enforced real-device/profile performance budget suite is present.

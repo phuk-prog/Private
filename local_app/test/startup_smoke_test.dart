@@ -85,6 +85,36 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('pre-database Recovery Mode identifies phase and requires preview', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home:PreDatabaseRecoveryPanel(
+          phase:'database_key',
+          failureType:'DatabaseKeyUnavailableException',
+          failureMessage:'The encrypted database key could not be read.',
+          onCancel:(){},
+          onRecovered:()async{},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recovery Mode'),findsOneWidget);
+    expect(find.text('Startup phase: Database encryption key'),findsOneWidget);
+    expect(find.text('Choose Recovery Backup'),findsOneWidget);
+    expect(find.text('Verify & preview'),findsOneWidget);
+    expect(find.text('Export startup diagnostics'),findsOneWidget);
+    expect(
+      find.textContaining('review its record counts before'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Verify & preview'));
+    await tester.pump();
+    expect(find.text('Choose a Recovery Backup first.'),findsOneWidget);
+    expect(find.text('Restore this verified backup'),findsNothing);
+  });
+
   testWidgets('privacy overlay covers root dialogs and preserves them on resume', (tester) async {
     final dir=Directory.systemTemp.createTempSync('money_calendar_dialog_lock_');
     final db=(await tester.runAsync<LocalDatabase>(()=>LocalDatabase.openAtPath(

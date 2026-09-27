@@ -81,6 +81,8 @@ jobs:
           set -euo pipefail
           flutter pub get --enforce-lockfile
           git diff --exit-code -- pubspec.lock
+          mkdir -p build/ci-evidence
+          dart pub deps --json > build/ci-evidence/dart-dependencies.json
           dart pub outdated --no-dependency-overrides || true
 
       - name: Deterministic tooling formatting

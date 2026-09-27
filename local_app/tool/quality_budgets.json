@@ -1,0 +1,26 @@
+{
+  "coverage": {
+    "lib/engine.dart": 90,
+    "lib/finance/financial_input.dart": 95,
+    "lib/finance/import_validation.dart": 90,
+    "lib/database.dart": 80,
+    "lib/backup_service.dart": 85,
+    "lib/excel_importer.dart": 85,
+    "lib/secure_auth.dart": 90,
+    "lib/services/apk_update_verifier.dart": 90
+  },
+  "size": {
+    "debug-apk": {
+      "archive_bytes": 262144000,
+      "native_bytes_per_abi": 157286400
+    },
+    "release-apk": {
+      "archive_bytes": 104857600,
+      "native_bytes_per_abi": 62914560
+    },
+    "release-aab": {
+      "archive_bytes": 104857600,
+      "native_bytes_per_abi": 62914560
+    }
+  }
+}

@@ -84,6 +84,9 @@ jobs:
             exit 1
           fi
 
+      - name: Quality gate regression tests
+        run: python3 -m unittest discover -s local_app/tool -p 'test_*.py'
+
       - name: Resolve locked build dependencies
         working-directory: local_app
         run: |
@@ -113,7 +116,15 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/diagnostics
-          flutter test --reporter expanded             2>&1 | tee build/diagnostics/flutter-test.log
+          flutter test --coverage --reporter expanded 2>&1 | tee build/diagnostics/flutter-test.log
+
+      - name: Enforce risk-based coverage
+        working-directory: local_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tool/quality_gates.py coverage coverage/lcov.info |
+            tee build/diagnostics/coverage-summary.json
 
       - name: Upload CI failure diagnostics
         if: failure()
@@ -172,6 +183,26 @@ jobs:
           fi
 
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Enforce debug APK and native-size budgets
+        working-directory: local_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tool/quality_gates.py size debug-apk build/app/outputs/flutter-apk/app-debug.apk |
+            tee build/diagnostics/debug-size.json
+
+      - name: Upload coverage and size evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: money-calendar-quality-evidence
+          path: |
+            local_app/coverage/lcov.info
+            local_app/build/diagnostics/*-summary.json
+            local_app/build/diagnostics/*-size.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   unsigned-release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -238,6 +269,26 @@ jobs:
             echo
             flutter --version
           } > build/unsigned-release/build-info.txt
+
+      - name: Enforce release APK/AAB and native-size budgets
+        working-directory: local_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/diagnostics
+          python3 tool/quality_gates.py size release-apk build/unsigned-release/app-release-unsigned.apk |
+            tee build/diagnostics/release-apk-size.json
+          python3 tool/quality_gates.py size release-aab build/unsigned-release/app-release-unsigned.aab |
+            tee build/diagnostics/release-aab-size.json
+
+      - name: Upload release size evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: money-calendar-release-size-evidence
+          path: local_app/build/diagnostics/*-size.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload unsigned release input
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

@@ -44,6 +44,14 @@ Reviewed development branch: `audit-implementation-source-only`, source commit [
 
 Priority for continuation: unresolved P0 data-loss/security items, including restore/domain validation, sensitive async re-authentication and protected release controls. Do not reopen completed items without new evidence.
 
+## Continuing implementation count — 27 September 2026
+
+User-supplied baseline at `70cc856`: **103 not yet implemented / 167 not yet verified**.
+This batch uploads S06-06, S13-07 and S15-06: **100 not yet implemented / 167 not yet verified**.
+This is an implementation-upload counter, not a claim that partial acceptance or
+verification gaps are closed. The historical reconciliation table above remains
+at its stated reviewed commit. All three audit checkboxes remain unchecked.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -276,7 +284,7 @@ Evidence reviewed: [lib/app/bootstrap.dart](../local_app/lib/app/bootstrap.dart)
   **S06-05 — Complete:** App-lock load errors have a separate retry/error state and preserve the database; missing verifier is no longer equated with reinstall.
 - [ ] **P1 — Separate finance-snapshot invalidation from audit logging.** `_audit` currently invalidates `FinancialSnapshot` for every audited action, including appearance/security/settings changes. Layout/theme/settings changes must not force the next finance read to reload all recurring, one-off, balance and debt history. Invalidate only the affected domain/cache.
 
-  **S06-06 — Open / unverified:** _audit still invalidates the entire FinancialSnapshot for settings and security changes.
+  **S06-06 — Partial (implementation uploaded; checks pending):** Audit logging no longer invalidates finance data implicitly. Financial mutation call sites explicitly invalidate before auditing, including region changes that freeze history. Appearance/security/preferences and sync timestamps retain the immutable snapshot. Added regressions for repeated preference/security writes, ordinary finance writes and audit-write failure after a committed financial mutation. Flutter execution remains deferred.
 - [ ] **P1 — Replace full-history in-memory snapshots with bounded/lazy repositories where practical.** The current snapshot loads all payment occurrences, one-offs, balance entries and debt history regardless of the visible month. Keep small reference/config data cached, but query/paginate historical rows by the date/range required by Calendar, Activity, reports and detail screens.
 
   **S06-07 — Open / unverified:** FinancialSnapshot still loads full histories into memory.
@@ -620,7 +628,7 @@ Evidence reviewed: [lib/features/recurring/recurring_tab.dart](../local_app/lib/
   **S13-06 — Open / unverified:** No enforced real-device/profile performance budget suite is present.
 - [ ] **P2 — Add binary/app-size budgets.** Track APK/AAB size and native dependency growth; investigate regressions with Flutter size analysis so adding themes, native libraries or sync support cannot silently bloat releases.
 
-  **S13-07 — Open / unverified:** No APK/AAB/native-size budget is enforced.
+  **S13-07 — Partial (implementation uploaded; checks pending):** Offline CI gates now enforce separate debug APK/release APK/AAB archive ceilings and uncompressed native-library totals per ABI, retaining JSON size inventories. Synthetic gate tests cover ABI separation, bundle paths, oversize archives and native growth. Initial ceilings are explicitly uncalibrated until a real build runs; see docs/QUALITY_GATES.md.
 - [ ] **P2 — Profile theme/layout rebuild cost.** Applying appearance changes should not rebuild/reload finance state unnecessarily; verify that purely visual changes stay below frame/jank budgets.
 
   **S13-08 — Open / unverified:** No theme/layout rebuild profiling or frame-cost regression evidence is present.
@@ -675,7 +683,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [test/page_smoke_t
   **S15-05 — Open / unverified:** No all-16-preset golden/screenshot suite exists.
 - [ ] **P1 — Add code-coverage reporting with risk-based gates.** Require strong coverage for finance engine, migrations, backup/restore, sync metadata, security/auth and update verification rather than relying on a single global percentage.
 
-  **S15-06 — Open / unverified:** No risk-based code-coverage reporting/gates exist.
+  **S15-06 — Partial (implementation uploaded; checks pending):** Flutter CI now emits LCOV and enforces individual critical-file coverage floors for finance, database/migrations/sync metadata, backup/import, authentication and update verification. Missing/empty coverage fails; duplicate LCOV records cannot inflate line counts. JSON summaries and raw LCOV are retained. Targets are acceptance criteria, not measured current coverage; deferred Flutter CI may expose tests still needed.
 - [ ] **P1 — Add dependency/security review to PR CI.** Fail or require approval for unexpected dependency/native-permission changes, vulnerable packages, lockfile mutations and Android manifest permission expansion.
 
   **S15-07 — Partial:** CI checks lockfile, secrets and permissions; dependency vulnerability/review gates are incomplete.
@@ -732,4 +740,5 @@ Evidence reviewed: [android/app/build.gradle.kts](../local_app/android/app/build
 - [ ] **P2 — Reassess release-only `REQUEST_INSTALL_PACKAGES` as part of the final distribution design.** Keep it only if the chosen private update flow genuinely needs it and the distribution policy permits it; otherwise use a safer Android-supported installation handoff.
 
   **S16-12 — Partial (implementation uploaded; checks pending):** The installer permission now has a documented least-privilege rationale and removal triggers tied to the final distribution/native-installer design. Keep open until Android/device testing and the final distribution policy determine whether it can be removed.
+
 

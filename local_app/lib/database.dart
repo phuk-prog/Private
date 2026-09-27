@@ -1715,7 +1715,7 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('update','setting','region='+value+' frozen_through='+cutoff);
+    _auditFinancialMutation('update','setting','region='+value+' frozen_through='+cutoff);
     refreshFinancialSnapshot();
   }
   int get layoutStyle => (db.select('SELECT layout_style FROM settings WHERE id=1').first['layout_style'] as int?) ?? 0;
@@ -1988,7 +1988,7 @@ class LocalDatabase {
     db.execute('INSERT INTO balance_accounts(name,account_type,account_kind,linked_debt_id,active,source_type,provider_key,provider_account_ref,connection_ref) VALUES(?,?,?,?,?,?,?,?,?)',
       [account.name,account.accountType,account.accountKind,account.linkedDebtId,account.active?1:0,account.sourceType,account.providerKey,account.providerAccountRef,account.connectionRef]);
     final id=db.lastInsertRowId;
-    _audit('insert','balance_account',account.name);
+    _auditFinancialMutation('insert','balance_account',account.name);
     return id;
   }
 
@@ -1996,12 +1996,12 @@ class LocalDatabase {
     if(account.id==null)throw ArgumentError('Account id is required for update');
     db.execute('UPDATE balance_accounts SET name=?,account_type=?,account_kind=?,linked_debt_id=?,active=?,source_type=?,provider_key=?,provider_account_ref=?,connection_ref=? WHERE id=?',
       [account.name,account.accountType,account.accountKind,account.linkedDebtId,account.active?1:0,account.sourceType,account.providerKey,account.providerAccountRef,account.connectionRef,account.id]);
-    _audit('update','balance_account',account.name);
+    _auditFinancialMutation('update','balance_account',account.name);
   }
 
   void archiveBalanceAccount(int id) {
     db.execute('UPDATE balance_accounts SET active=0,linked_debt_id=NULL WHERE id=?',[id]);
-    _audit('archive','balance_account',id.toString());
+    _auditFinancialMutation('archive','balance_account',id.toString());
   }
 
   List<BalanceAccountEntry> accountEntriesForDate(DateTime date) =>
@@ -2126,7 +2126,7 @@ class LocalDatabase {
         a.sourceSyncBatchId,
       ],
     );
-    _audit('update','balance_anchor',_date(a.date));
+    _auditFinancialMutation('update','balance_anchor',_date(a.date));
   }
 
   void _deleteBalanceCheckRows(DateTime date) {
@@ -2229,7 +2229,7 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('insert','balance_check',_date(date));
+    _auditFinancialMutation('insert','balance_check',_date(date));
   }
 
   void replaceBalanceCheck(
@@ -2279,7 +2279,7 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('update','balance_check','$oldKey -> $newKey');
+    _auditFinancialMutation('update','balance_check','$oldKey -> $newKey');
   }
   void deleteBalanceCheck(DateTime date) {
     db.execute('BEGIN');
@@ -2292,14 +2292,14 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('delete','balance_check',_date(date));
+    _auditFinancialMutation('delete','balance_check',_date(date));
   }
 
   int addOneOff(OneOffTransaction t) {
     db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents,direction,category,icon_key,source_type,account_id,external_reference,match_state,matched_recurring_payment_id,matched_scheduled_date,provider_status,observed_at,provider_booked_at,sync_batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!),t.providerStatus,_timestamp(t.observedAt),_timestamp(t.providerBookedAt),t.syncBatchId]);
     final id=db.lastInsertRowId;
-    _audit('insert', 'one_off', t.name);
+    _auditFinancialMutation('insert', 'one_off', t.name);
     return id;
   }
 
@@ -2307,7 +2307,7 @@ class LocalDatabase {
     if(t.id==null)throw ArgumentError('One-off transaction id is required for update');
     db.execute('UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=?,source_type=?,account_id=?,external_reference=?,match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=?,provider_status=?,observed_at=?,provider_booked_at=?,sync_batch_id=? WHERE id=?',
       [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!),t.providerStatus,_timestamp(t.observedAt),_timestamp(t.providerBookedAt),t.syncBatchId,t.id]);
-    _audit('update','one_off',t.name);
+    _auditFinancialMutation('update','one_off',t.name);
   }
 
   OneOffTransaction? bankTransactionByExternalReference(int accountId,String externalReference) {
@@ -2320,19 +2320,19 @@ class LocalDatabase {
   void setBankTransactionMatch(int transactionId,{required String matchState,int? recurringPaymentId,DateTime? scheduledDate}) {
     db.execute("UPDATE one_off_transactions SET match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=? WHERE id=? AND source_type='bank'",
       [matchState,recurringPaymentId,scheduledDate==null?null:_date(scheduledDate),transactionId]);
-    _audit('update','bank_transaction_match',transactionId.toString());
+    _auditFinancialMutation('update','bank_transaction_match',transactionId.toString());
   }
 
   void deleteOneOff(int id) {
     db.execute('DELETE FROM one_off_transactions WHERE id=?',[id]);
-    _audit('delete','one_off',id.toString());
+    _auditFinancialMutation('delete','one_off',id.toString());
   }
 
   int recordBalanceReconciliation(BalanceReconciliationRecord record) {
     db.execute('INSERT INTO balance_reconciliations(reconciliation_date,account_id,account_kind,calculated_cents,reported_cents,correction_cents,source_type,applied,note,effective_at,observed_at,sync_batch_id,balance_type,provider_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [_date(record.date),record.accountId,record.accountKind,record.calculatedCents,record.reportedCents,record.correctionCents,record.sourceType,record.applied?1:0,record.note,_timestamp(record.effectiveAt),_timestamp(record.observedAt),record.syncBatchId,record.balanceType,record.providerKey]);
     final id=db.lastInsertRowId;
-    _audit('insert','balance_reconciliation',_date(record.date));
+    _auditFinancialMutation('insert','balance_reconciliation',_date(record.date));
     return id;
   }
 
@@ -2622,13 +2622,13 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('update','bank_connection',connectionRef);
+    _auditFinancialMutation('update','bank_connection',connectionRef);
   }
 
   void addRecurring(RecurringPayment r) {
     db.execute('''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', [r.name, r.amountCents, r.direction, r.category, r.iconKey, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.frozenThrough == null ? null : _date(r.frozenThrough!)]);
-    _audit('insert', 'recurring_payment', r.name);
+    _auditFinancialMutation('insert', 'recurring_payment', r.name);
   }
 
   void updateRecurring(RecurringPayment r) {
@@ -2636,7 +2636,7 @@ class LocalDatabase {
     db.execute('''UPDATE recurring_payments
       SET name=?, amount_cents=?, direction=?, category=?, icon_key=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, custom_every=?, custom_unit=?, active=?, frozen_through=?
       WHERE id=?''', [r.name, r.amountCents, r.direction, r.category, r.iconKey, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.frozenThrough == null ? null : _date(r.frozenThrough!), r.id]);
-    _audit('update', 'recurring_payment', r.name);
+    _auditFinancialMutation('update', 'recurring_payment', r.name);
   }
 
   void _insertFrozenRecurringOccurrences(
@@ -2682,7 +2682,7 @@ class LocalDatabase {
       rethrow;
     }
     _invalidateFinancialSnapshot();
-    _audit('freeze','recurring_payment',id.toString()+' through '+_date(through));
+    _auditFinancialMutation('freeze','recurring_payment',id.toString()+' through '+_date(through));
   }
 
   void updateRecurringWithFrozenHistory(
@@ -2730,7 +2730,7 @@ class LocalDatabase {
       rethrow;
     }
     _invalidateFinancialSnapshot();
-    _audit('update','recurring_payment',id.toString());
+    _auditFinancialMutation('update','recurring_payment',id.toString());
   }
 
   List<int> deleteRecurringWithFrozenHistory(
@@ -2765,7 +2765,7 @@ class LocalDatabase {
       rethrow;
     }
     _invalidateFinancialSnapshot();
-    _audit('delete','recurring_payment',id.toString());
+    _auditFinancialMutation('delete','recurring_payment',id.toString());
     return occurrenceIds;
   }
 
@@ -2819,7 +2819,7 @@ class LocalDatabase {
       rethrow;
     }
     _invalidateFinancialSnapshot();
-    _audit('restore','recurring_payment',id.toString());
+    _auditFinancialMutation('restore','recurring_payment',id.toString());
   }
 
   void insertHoliday(DateTime d, String name) {
@@ -2834,7 +2834,7 @@ class LocalDatabase {
   int insertDebt(String name, int originalBalanceCents, int defaultPaymentCents, {String paymentFrequency='monthly', required DateTime paymentStartDate, int? customEvery, String? customUnit}) {
     db.execute('INSERT INTO debts(name,original_balance_cents,default_payment_cents,payment_frequency,payment_start_date,custom_every,custom_unit,active) VALUES(?,?,?,?,?,?,?,1)',
       [name,originalBalanceCents,defaultPaymentCents,paymentFrequency,_date(paymentStartDate),customEvery,customUnit]);
-    final id=db.lastInsertRowId; _audit('insert','debt',name); return id;
+    final id=db.lastInsertRowId; _auditFinancialMutation('insert','debt',name); return id;
   }
 
   bool debtHasFinancialHistory(int debtId) {
@@ -2876,7 +2876,7 @@ class LocalDatabase {
         id,
       ],
     );
-    _audit('update','debt',id.toString());
+    _auditFinancialMutation('update','debt',id.toString());
   }
 
   int insertRepayment(
@@ -2892,7 +2892,7 @@ class LocalDatabase {
       [debtId,_date(date),amountCents,status],
     );
     final id=db.lastInsertRowId;
-    _audit('insert','debt_repayment',id.toString());
+    _auditFinancialMutation('insert','debt_repayment',id.toString());
     return id;
   }
 
@@ -2907,7 +2907,7 @@ class LocalDatabase {
       'payment_date=?,amount_cents=?,status=? WHERE id=?',
       [_date(date),amountCents,status,repaymentId],
     );
-    _audit('update','debt_repayment',repaymentId.toString());
+    _auditFinancialMutation('update','debt_repayment',repaymentId.toString());
   }
 
   void deleteRepaymentById(int repaymentId) {
@@ -2915,7 +2915,7 @@ class LocalDatabase {
       'DELETE FROM debt_repayments WHERE id=?',
       [repaymentId],
     );
-    _audit('delete','debt_repayment',repaymentId.toString());
+    _auditFinancialMutation('delete','debt_repayment',repaymentId.toString());
   }
 
   void upsertDebtPaymentChange(
@@ -2933,7 +2933,7 @@ class LocalDatabase {
       'payment_cents=excluded.payment_cents',
       [resurrectionId,debtId,dateKey,paymentCents],
     );
-    _audit('update','debt_payment_change',debtId.toString());
+    _auditFinancialMutation('update','debt_payment_change',debtId.toString());
   }
 
   void deleteDebtPaymentChange(int debtId, DateTime effectiveDate) {
@@ -2942,7 +2942,7 @@ class LocalDatabase {
       'WHERE debt_id=? AND effective_date=?',
       [debtId,_date(effectiveDate)],
     );
-    _audit('delete','debt_payment_change',debtId.toString());
+    _auditFinancialMutation('delete','debt_payment_change',debtId.toString());
   }
 
   void upsertDebtBalanceAnchor(
@@ -2967,7 +2967,7 @@ class LocalDatabase {
         'WHERE linked_debt_id=? AND active=1)',
         [-balanceCents.abs(),_date(date),debtId],
       );
-      _audit('update','debt_balance_anchor',debtId.toString());
+      _auditFinancialMutation('update','debt_balance_anchor',debtId.toString());
       _endSyncWriteGroup();
       db.execute('COMMIT');
     } catch (_) {
@@ -2982,7 +2982,7 @@ class LocalDatabase {
       'WHERE debt_id=? AND anchor_date=?',
       [debtId,_date(date)],
     );
-    _audit('delete','debt_balance_anchor',debtId.toString());
+    _auditFinancialMutation('delete','debt_balance_anchor',debtId.toString());
   }
 
   DeletedDebtSnapshot deleteDebtForUndo(int id) {
@@ -3015,7 +3015,7 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('delete','debt',id.toString());
+    _auditFinancialMutation('delete','debt',id.toString());
     return DeletedDebtSnapshot(
       debt:debt,
       linkedAccountIds:linkedAccountIds,
@@ -3111,7 +3111,7 @@ class LocalDatabase {
       db.execute('ROLLBACK');
       rethrow;
     }
-    _audit('restore','debt',id.toString());
+    _auditFinancialMutation('restore','debt',id.toString());
   }
 
   void deleteDebt(int id) {
@@ -3492,7 +3492,7 @@ class LocalDatabase {
         // be unusable by the app (for example text in an INTEGER money column).
         final restoredSnapshot=_validatedFinancialSnapshot('Backup');
         _recreateAllSyncTriggers();
-        _audit('restore','database','current-schema recovery');
+        _auditFinancialMutation('restore','database','current-schema recovery');
         db.execute('COMMIT');
         _financialSnapshot=restoredSnapshot;
       } catch (_) {
@@ -3777,8 +3777,14 @@ class LocalDatabase {
     }
   }
 
-  void _audit(String action, String entity, String details) {
+  // Financial writers invalidate explicitly; preferences and security events
+  // may be audited without discarding immutable financial records.
+  void _auditFinancialMutation(String action, String entity, String details) {
     _invalidateFinancialSnapshot();
+    _audit(action, entity, details);
+  }
+
+  void _audit(String action, String entity, String details) {
     final dateOnly = RegExp(r'^\d{4}-\d{2}-\d{2}(?: -> \d{4}-\d{2}-\d{2})?$');
     final safeDetails=entity=='setting'
         ? details

@@ -12,31 +12,72 @@ class _SettingsTabState extends State<_SettingsTab>{
   String? _pendingLayoutApplyName;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
-    final result=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
-      title:Text(confirm?'Protect Recovery Backup':'Recovery Backup passphrase'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        Text(confirm
-          ? 'Use a passphrase of at least 15 characters. Longer memorable passphrases are encouraged. You will need the same passphrase on the reinstall or another device.'
-          : 'Enter the passphrase used when this transfer file was created.'),
-        const SizedBox(height:12),
-        TextField(controller:a,obscureText:true,decoration:const InputDecoration(labelText:'Passphrase')),
-        if(confirm)TextField(controller:b,obscureText:true,decoration:const InputDecoration(labelText:'Confirm passphrase')),
-      ]),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
-        FilledButton(onPressed:(){
-          final value=a.text;
-          if(confirm){
-            if(!RecoveryBackupCrypto.isValidNewPassphrase(value))return;
-            if(value!=b.text)return;
-          }else if(value.runes.length<
-              RecoveryBackupCrypto.minimumLegacyRestorePassphraseLength){
-            return;
-          }
-          Navigator.pop(context,value);
-        },child:Text(confirm?'Create':'Unlock'))
-      ],
-    ));
+    String? passphraseError;
+    String? confirmationError;
+    final result=await showDialog<String>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(
+        builder:(dialogContext,setDialogState)=>AlertDialog(
+          title:Text(confirm?'Protect Recovery Backup':'Recovery Backup passphrase'),
+          content:Column(mainAxisSize:MainAxisSize.min,children:[
+            Text(confirm
+              ? 'Use a passphrase of at least 15 characters. Longer memorable passphrases are encouraged. You will need the same passphrase on the reinstall or another device.'
+              : 'Enter the passphrase used when this transfer file was created.'),
+            const SizedBox(height:12),
+            TextField(
+              controller:a,
+              obscureText:true,
+              autofocus:true,
+              decoration:InputDecoration(
+                labelText:'Passphrase',
+                errorText:passphraseError,
+              ),
+            ),
+            if(confirm)TextField(
+              controller:b,
+              obscureText:true,
+              decoration:InputDecoration(
+                labelText:'Confirm passphrase',
+                errorText:confirmationError,
+              ),
+            ),
+          ]),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:(){
+                final value=a.text;
+                String? nextPassphraseError;
+                String? nextConfirmationError;
+                if(confirm){
+                  if(!RecoveryBackupCrypto.isValidNewPassphrase(value)){
+                    nextPassphraseError='Use at least 15 characters.';
+                  }
+                  if(value!=b.text){
+                    nextConfirmationError='Passphrases do not match.';
+                  }
+                }else if(value.runes.length<
+                    RecoveryBackupCrypto.minimumLegacyRestorePassphraseLength){
+                  nextPassphraseError='Passphrase is too short.';
+                }
+                if(nextPassphraseError!=null||nextConfirmationError!=null){
+                  setDialogState((){
+                    passphraseError=nextPassphraseError;
+                    confirmationError=nextConfirmationError;
+                  });
+                  return;
+                }
+                Navigator.pop(dialogContext,value);
+              },
+              child:Text(confirm?'Create':'Unlock'),
+            ),
+          ],
+        ),
+      ),
+    );
     a.dispose();b.dispose();
     return result;
   }
@@ -116,20 +157,61 @@ class _SettingsTabState extends State<_SettingsTab>{
     final previousVerifier=await SecureAuth.readVerifier();
     final previousBiometric=await SecureAuth.biometricEnabled();
     final a=TextEditingController(),b=TextEditingController();
-    final p=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
-      title:Text(widget.store.pinEnabled?'Change PIN':'Set 6 digit PIN'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:a,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'New PIN')),
-        TextField(controller:b,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'Confirm PIN')),
-      ]),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
-        FilledButton(onPressed:(){
-          final x=a.text.trim(),y=b.text.trim();
-          if(x==y&&PinSecurity.isValidNewPin(x))Navigator.pop(context,x);
-        },child:const Text('Save'))
-      ]
-    ));
+    String? pinError;
+    String? confirmationError;
+    final p=await showDialog<String>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(
+        builder:(dialogContext,setDialogState)=>AlertDialog(
+          title:Text(widget.store.pinEnabled?'Change PIN':'Set 6 digit PIN'),
+          content:Column(mainAxisSize:MainAxisSize.min,children:[
+            TextField(
+              controller:a,
+              autofocus:true,
+              obscureText:true,
+              keyboardType:TextInputType.number,
+              maxLength:6,
+              decoration:InputDecoration(
+                labelText:'New PIN',
+                errorText:pinError,
+              ),
+            ),
+            TextField(
+              controller:b,
+              obscureText:true,
+              keyboardType:TextInputType.number,
+              maxLength:6,
+              decoration:InputDecoration(
+                labelText:'Confirm PIN',
+                errorText:confirmationError,
+              ),
+            ),
+          ]),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:(){
+                final x=a.text.trim(),y=b.text.trim();
+                final valid=PinSecurity.isValidNewPin(x);
+                final matches=x==y;
+                if(!valid||!matches){
+                  setDialogState((){
+                    pinError=valid?null:'Enter exactly 6 digits.';
+                    confirmationError=matches?null:'PINs do not match.';
+                  });
+                  return;
+                }
+                Navigator.pop(dialogContext,x);
+              },
+              child:const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
     if(p!=null){
       final salt=PinSecurity.newSalt();
       final hash=await PinSecurity.hashPin(p,salt);

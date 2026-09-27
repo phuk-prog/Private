@@ -462,6 +462,127 @@ class _DebtsTabState extends State<_DebtsTab>{
     ));
   }
 
+  bool _isManualDebtBalanceCorrection(DebtBalanceAnchor anchor){
+    final note=anchor.note?.trim();
+    return note==null||note.isEmpty||note=='Manual current balance';
+  }
+
+  String _debtBalanceCorrectionSource(DebtBalanceAnchor anchor){
+    final note=anchor.note?.trim();
+    if(note=='Linked account balance check'){
+      return 'Linked Balance check • edit from Balance';
+    }
+    if(note=='Connected bank balance correction'){
+      return 'Connected bank reconciliation • read only here';
+    }
+    if(note==null||note.isEmpty||note=='Manual current balance'){
+      return 'Manual current balance';
+    }
+    return note;
+  }
+
+  Future<void> editDebtBalanceCorrection(
+    Debt d,
+    DebtBalanceAnchor anchor,
+  ) async {
+    if(d.id==null||!_isManualDebtBalanceCorrection(anchor))return;
+    final amount=TextEditingController(
+      text:formatFinancialAmount(anchor.balanceCents),
+    );
+    final saved=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Edit balance correction'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          Text(
+            'Effective date: ${_dateText(anchor.date)}',
+            style:Theme.of(dialogContext).textTheme.bodyMedium,
+          ),
+          const SizedBox(height:10),
+          TextField(
+            controller:amount,
+            keyboardType:const TextInputType.numberWithOptions(
+              decimal:true,
+              signed:false,
+            ),
+            decoration:InputDecoration(
+              labelText:'Correct amount owed $_currencySymbol',
+              helperText:'This replaces the correction on the same date. '
+                  'Recorded payments are not changed.',
+            ),
+          ),
+        ]),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:(){
+              final result=parseFinancialAmount(amount.text);
+              if(!result.isValid){
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(content:Text(
+                    financialInputErrorText(
+                      result.error,
+                      fieldName:'Correct amount owed',
+                    ),
+                  )),
+                );
+                return;
+              }
+              widget.store.upsertDebtBalanceAnchor(
+                d.id!,
+                anchor.date,
+                result.minorUnits!,
+                note:anchor.note??'Manual current balance',
+              );
+              Navigator.pop(dialogContext,true);
+            },
+            child:const Text('Save correction'),
+          ),
+        ],
+      ),
+    );
+    amount.dispose();
+    if(saved==true){
+      widget.onChanged();
+      if(mounted)setState((){});
+    }
+  }
+
+  Future<void> deleteDebtBalanceCorrection(
+    Debt d,
+    DebtBalanceAnchor anchor,
+  ) async {
+    if(d.id==null||!_isManualDebtBalanceCorrection(anchor))return;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Delete balance correction?'),
+        content:Text(
+          '${_dateText(anchor.date)} • ${_money(anchor.balanceCents)}\n\n'
+          'The debt calculation will fall back to the earlier balance '
+          'correction/opening balance plus recorded payments.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Delete correction'),
+          ),
+        ],
+      ),
+    );
+    if(ok!=true)return;
+    widget.store.deleteDebtBalanceAnchor(d.id!,anchor.date);
+    widget.onChanged();
+    if(mounted)setState((){});
+  }
+
   Widget debtCard(Debt d,{DebtPayoffProjection? projection}){
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
@@ -469,6 +590,8 @@ class _DebtsTabState extends State<_DebtsTab>{
     final now=DateTime.now();
     final p=projection??projectDebt(d,now);
     final recorded=recordedDebtPayments(d,now).reversed.toList();
+    final corrections=[...d.balanceAnchors]
+      ..sort((a,b)=>b.date.compareTo(a.date));
     final last=p.futurePayments.isEmpty?0:p.futurePayments.last.amountCents;
     final balanceReduction=(d.originalBalanceCents-p.outstandingCents).clamp(0,d.originalBalanceCents).toInt();
     final latestAnchor=latestDebtBalanceAnchor(d,now);
@@ -555,6 +678,41 @@ class _DebtsTabState extends State<_DebtsTab>{
               ),
             ]),
           )
+        ],
+      ),
+      if(corrections.isNotEmpty)ExpansionTile(
+        title:Text('Balance corrections (${corrections.length})'),
+        children:[
+          for(final anchor in corrections)ListTile(
+            dense:true,
+            leading:Icon(
+              Icons.sync_alt,
+              size:18,
+              color:colors.secondary,
+            ),
+            title:Text(
+              '${_dateText(anchor.date)} • ${_money(anchor.balanceCents)}',
+            ),
+            subtitle:Text(_debtBalanceCorrectionSource(anchor)),
+            trailing:_isManualDebtBalanceCorrection(anchor)
+              ?PopupMenuButton<String>(
+                  onSelected:(v){
+                    if(v=='edit')editDebtBalanceCorrection(d,anchor);
+                    if(v=='delete')deleteDebtBalanceCorrection(d,anchor);
+                  },
+                  itemBuilder:(context)=>const[
+                    PopupMenuItem(
+                      value:'edit',
+                      child:Text('Edit correction'),
+                    ),
+                    PopupMenuItem(
+                      value:'delete',
+                      child:Text('Delete correction'),
+                    ),
+                  ],
+                )
+              :const Icon(Icons.lock_outline,size:18),
+          ),
         ],
       ),
       if(d.active)ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[

@@ -79,6 +79,10 @@ class SafetyBackupEntry {
 }
 class BackupService {
   static const int maxRestoreBytes = 250 * 1024 * 1024;
+  // file_picker 13.x requires Uint8List for saveFile, so Recovery Backup
+  // export has one unavoidable in-memory file buffer. Keep a separate,
+  // conservative export budget rather than allowing the 250 MiB restore cap.
+  static const int maxRecoveryExportBytes = 64 * 1024 * 1024;
   static const int _automaticRecentGenerations = 3;
   static const int _automaticDailyGenerations = 5;
   static const int _automaticWeeklyGenerations = 4;
@@ -86,6 +90,15 @@ class BackupService {
   static const int _destructiveDailyGenerations = 7;
   static const int _destructiveWeeklyGenerations = 4;
 
+  static void validateRecoveryExportSize(int bytes) {
+    if(bytes<0||bytes>maxRecoveryExportBytes){
+      throw const FormatException(
+        'Recovery Backup is too large for safe in-memory export on this device. '
+        'Keep the app data below the Recovery Backup export limit or use a '
+        'verified in-installation Safety Backup until a streaming save path is available.',
+      );
+    }
+  }
   static Future<String> _verifyCreatedBackup(
     LocalDatabase store,
     File file, {
@@ -134,18 +147,17 @@ class BackupService {
       name: 'money-calendar-recovery.sqlite',
     );
     try {
-      if (await source.length() > maxRestoreBytes) {
-        throw const FormatException(
-          'Recovery Backup is too large to export safely in one file.',
-        );
-      }
-      final bytes = await source.readAsBytes();
+      final length=await source.length();
+      validateRecoveryExportSize(length);
+      // File.readAsBytes already returns Uint8List. Pass that exact buffer to
+      // file_picker; Uint8List.fromList would allocate a second full copy.
+      final bytes=await source.readAsBytes();
       final now = DateTime.now();
       final name =
           'money-calendar-recovery-${now.year}-${now.month.toString().padLeft(2,'0')}-${now.day.toString().padLeft(2,'0')}.sqlite';
       final uri = await FilePicker.saveFile(
         fileName: name,
-        bytes: Uint8List.fromList(bytes),
+        bytes: bytes,
       );
       if (uri != null) store.setLastBackupAt(now);
       return uri;

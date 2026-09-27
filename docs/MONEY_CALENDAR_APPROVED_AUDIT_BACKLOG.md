@@ -113,6 +113,11 @@ Next three-item navigation/design/async batch uploads S07-14, S10-09 and S11-02:
 counter. Navigation resize/Back regressions, structural design tokens and a shared
 keyed async-action guard are now source-implemented. Checks remain deferred.
 
+Next three-item Back/navigation-safety batch uploads S07-04, S07-05 and S07-09:
+**64 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Contextual history, dirty-editor PopScope protection and explicit Android
+predictive-Back opt-in are now source-implemented. Checks/device acceptance remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -395,10 +400,10 @@ Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart)
   **S07-03 — Complete:** The content navigator remains mounted under non-interactive privacy/lock overlays; the privacy state-preservation widget test passes.
 - [ ] **P0 — Implement explicit Android Back/navigation-history semantics.** Contextual jumps such as Calendar → Recurring source, Calendar → Debt source and Calendar → Balance check currently mutate the selected tab with no origin history, while system Back on the root route can exit the app. Back should return through true contextual/navigation history, while ordinary manual switching between the five primary destinations must not create an endless back stack.
 
-  **S07-04 — Open / unverified:** Tab jumps still mutate integer selection without contextual Back history.
+  **S07-04 — Partial (implementation uploaded; checks pending):** Contextual Calendar jumps to Balance/Recurring/Debt now push only the originating primary destination onto a dedicated contextual history; ordinary manual tab switching clears that history rather than creating an endless stack. Root `PopScope` consumes Back to return through contextual history. Widget coverage exercises Calendar→Balance→Back. Nested route/deep-link history remains.
 - [ ] **P0 — Protect unsaved financial edits from Back/route changes and process interruption.** Recurring/debt editors currently prompt only through their explicit Cancel buttons; Android Back at the root can exit without that protection. Use route-aware dirty-state guards with current `PopScope`/Form `canPop` patterns, preserve drafts while temporarily switching primary destinations, and use encrypted local drafts rather than unencrypted platform restoration for sensitive unfinished finance data.
 
-  **S07-05 — Partial:** Explicit Cancel prompts exist; route-aware dirty guards and encrypted process-safe drafts do not.
+  **S07-05 — Partial (implementation uploaded; checks pending):** Recurring and Debt editors now expose draft state to the root `PopScope`; Android/system Back is vetoed while unsaved edits exist and reuses the same explicit Keep editing/Discard confirmation. IndexedStack tab switching still preserves in-memory drafts. Encrypted process-death draft persistence remains outstanding.
 - [ ] **P1 — Move substantial Settings categories out of 68%-height AlertDialogs into real pages.** Appearance, Calendar & planning, Security & privacy, Backup & sync, Updates, Data & history and Connected banking should be route-backed pages with normal Back/up behavior, responsive layouts and stable state. Reserve dialogs for short confirmations and focused single decisions.
 
   **S07-06 — Open / unverified:** Settings categories still open height-limited AlertDialogs.
@@ -410,7 +415,7 @@ Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart)
   **S07-08 — Partial (implementation uploaded; checks pending):** AppDestination now owns the five destination identities, labels and icons. Production lazy pages, source jumps, bottom/floating/top/drawer/rail/side navigation and layout previews consume that shared model. Added six navigation-family regressions including in-memory draft retention; none executed in this batch. Contextual Back, process restoration and route architecture remain separate audit items.
 - [ ] **P1 — Add Android predictive-Back support deliberately.** Add/verify the Android predictive-back manifest configuration and use `PopScope` rather than deprecated/late veto patterns for forms and nested routes. Test both gesture and button Back on supported Android versions.
 
-  **S07-09 — Open / unverified:** Predictive Back configuration plus PopScope/device verification is not established.
+  **S07-09 — Partial (implementation uploaded; checks pending):** Android manifest now explicitly enables the OnBackInvoked callback and the primary shell uses `PopScope` for contextual history and dirty financial-editor vetoes. Source regressions cover manifest opt-in, contextual Back and dirty-draft Back. Android 13+ predictive gesture/button acceptance remains deferred.
 - [ ] **P1 — Add selective Android state restoration for non-sensitive navigation context.** Restore selected primary destination, selected Calendar month/day, zoom/pan mode, filters and route location after process death using `restorationScopeId`/restorable state where appropriate. Do not put transaction names, amounts, PINs, recovery passphrases or other sensitive form text into Android instance-state bundles.
 
   **S07-10 — Open / unverified:** No selective navigation state-restoration implementation is present.

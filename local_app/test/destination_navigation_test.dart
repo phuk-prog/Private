@@ -207,5 +207,95 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+  testWidgets('contextual Balance jump returns to Calendar on Back',
+      (tester) async {
+    final directory=await Directory.systemTemp.createTemp('context_back_');
+    final store=await LocalDatabase.openAtPath('${directory.path}/test.sqlite');
+    store.setOnboardingComplete(true);
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(390,844);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.close();
+      await directory.delete(recursive:true);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:store,initiallyUnlocked:true),
+    );
+    await tester.pumpAndSettle();
+
+    final day=find.byWidgetPredicate(
+      (widget)=>widget is Semantics &&
+          widget.properties.button==true &&
+          widget.properties.hint==
+              'Tap to open day details. Long press for quick actions.',
+    ).first;
+    await tester.longPress(day);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Balance check'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accounts & Balance'),findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Opening balance'),findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
+  });
+
+  testWidgets('Back protects unsaved recurring draft and keeps it on cancel',
+      (tester) async {
+    final directory=await Directory.systemTemp.createTemp('dirty_back_');
+    final store=await LocalDatabase.openAtPath('${directory.path}/test.sqlite');
+    store.setOnboardingComplete(true);
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(390,844);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.close();
+      await directory.delete(recursive:true);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MoneyCalendarApp(store:store,initiallyUnlocked:true),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recurring').last);
+    await tester.pumpAndSettle();
+
+    final field=find.byWidgetPredicate(
+      (widget)=>widget is TextField &&
+          widget.decoration?.labelText=='Payment name',
+    );
+    await tester.enterText(field,'Protected draft');
+    await tester.pump();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard unsaved changes?'),findsOneWidget);
+
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller?.text,'Protected draft');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller?.text,'');
+  });
+
+  test('Android manifest explicitly enables predictive Back callback', () {
+    final manifest=File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest,contains('android:enableOnBackInvokedCallback="true"'));
+  });
   }
 }

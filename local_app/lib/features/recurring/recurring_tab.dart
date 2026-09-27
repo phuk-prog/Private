@@ -3,7 +3,13 @@ part of '../../main.dart';
 class _RecurringTab extends StatefulWidget {
   final LocalDatabase store;
   final VoidCallback onChanged;
-  const _RecurringTab({super.key, required this.store, required this.onChanged});
+  final VoidCallback onDraftStateChanged;
+  const _RecurringTab({
+    super.key,
+    required this.store,
+    required this.onChanged,
+    required this.onDraftStateChanged,
+  });
   @override State<_RecurringTab> createState() => _RecurringTabState();
 }
 class _RecurringTabState extends State<_RecurringTab> {
@@ -40,9 +46,35 @@ class _RecurringTabState extends State<_RecurringTab> {
   DateTime? startDate, endDate;
   int? editingId;
   bool editingActive=true;
+
+  bool get hasUnsavedDraft =>
+      editingId!=null ||
+      name.text.trim().isNotEmpty ||
+      amount.text.trim().isNotEmpty ||
+      startDate!=null ||
+      endDate!=null ||
+      frequency!='monthly' ||
+      direction!='out' ||
+      category!='Other' ||
+      iconKey!='repeat' ||
+      rule!='next_working_day' ||
+      customUnit!='days' ||
+      customEvery.text.trim()!='1';
+
+  void _notifyDraftState(){
+    if(mounted)widget.onDraftStateChanged();
+  }
   static const freqs={'weekly':'Weekly','every_2_weeks':'Every 2 weeks','monthly':'Monthly','every_4_weeks':'Every 4 weeks','quarterly':'Quarterly','yearly':'Yearly','custom':'Custom','other':'Other'};
   static const categories=_paymentCategories;
   static const icons=_paymentIconLabels;
+
+  @override
+  void initState(){
+    super.initState();
+    name.addListener(_notifyDraftState);
+    amount.addListener(_notifyDraftState);
+    customEvery.addListener(_notifyDraftState);
+  }
 
   @override void dispose(){
     name.dispose();
@@ -59,29 +91,59 @@ class _RecurringTabState extends State<_RecurringTab> {
   void edit(RecurringPayment r){
     name.text=r.name; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
     setState((){_clearValidation();editingId=r.id;editingActive=r.active;dueDay=r.dueDay??1;frequency=r.frequency;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;direction=r.direction;category=r.category;iconKey=r.iconKey;});
+    _notifyDraftState();
   }
 
   void duplicate(RecurringPayment r){
     name.text='${r.name} copy'; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
     setState((){_clearValidation();editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
+    _notifyDraftState();
   }
 
-  void reset(){name.clear();amount.clear();customEvery.text='1';setState((){_clearValidation();editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}
-  Future<void> cancelEdit() async {
-    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Discard unsaved changes?'),
-      content:const Text('Changes made to this recurring payment have not been saved.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Keep editing')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Discard'))],
-    ));
+  void reset(){
+    name.clear();
+    amount.clear();
+    customEvery.text='1';
+    setState((){_clearValidation();editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});
+    _notifyDraftState();
+  }
+
+  Future<bool> confirmDiscardDraftForBack() async {
+    if(!hasUnsavedDraft)return true;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Discard unsaved changes?'),
+        content:const Text('Changes made to this recurring payment have not been saved.'),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Discard'),
+          ),
+        ],
+      ),
+    );
     if(ok==true)reset();
+    return ok==true;
+  }
+
+  Future<void> cancelEdit() async {
+    await confirmDiscardDraftForBack();
   }
 
   Future<void> pickStart() async {
     final x=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime(2100),initialDate:startDate??DateTime.now());
-    if(x!=null)setState((){
-      startDate=x;
-      startDateError=null;
-    });
+    if(x!=null){
+      setState((){
+        startDate=x;
+        startDateError=null;
+      });
+      _notifyDraftState();
+    }
   }
 
   Future<void> pickEnd() async {

@@ -23,6 +23,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   final GlobalKey<_DebtsTabState> _debtsKey = GlobalKey<_DebtsTabState>();
 
   AppDestination destination = AppDestination.calendar;
+  final List<AppDestination> _contextHistory=<AppDestination>[];
   late MonthProjection projection;
   final AsyncActionGuard _asyncActions=AsyncActionGuard();
   static const _importAction='excel-import';
@@ -89,7 +90,18 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   }
 
   void _selectDestination(AppDestination next) {
+    if(next==destination)return;
     setState(() {
+      _contextHistory.clear();
+      destination = next;
+      _loadedTabs.add(next);
+    });
+  }
+
+  void _selectContextualDestination(AppDestination next) {
+    if(next==destination)return;
+    setState(() {
+      _contextHistory.add(destination);
       destination = next;
       _loadedTabs.add(next);
     });
@@ -100,8 +112,41 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     _selectDestination(AppDestination.values[index]);
   }
 
+  bool get _hasUnsavedFinancialDraft => switch(destination) {
+    AppDestination.recurring =>
+      _recurringKey.currentState?.hasUnsavedDraft ?? false,
+    AppDestination.debts =>
+      _debtsKey.currentState?.hasUnsavedDraft ?? false,
+    _ => false,
+  };
+
+  Future<bool> _confirmDiscardDraftForBack() async => switch(destination) {
+    AppDestination.recurring =>
+      await (_recurringKey.currentState?.confirmDiscardDraftForBack() ??
+          Future<bool>.value(true)),
+    AppDestination.debts =>
+      await (_debtsKey.currentState?.confirmDiscardDraftForBack() ??
+          Future<bool>.value(true)),
+    _ => true,
+  };
+
+  Future<void> _handleInterceptedBack() async {
+    if(!await _confirmDiscardDraftForBack())return;
+    if(!mounted)return;
+    if(_contextHistory.isNotEmpty){
+      setState(() {
+        destination=_contextHistory.removeLast();
+        _loadedTabs.add(destination);
+      });
+    }
+  }
+
+  void _draftStateChanged(){
+    if(mounted)setState((){});
+  }
+
   void _openBalanceCheckFor(DateTime date) {
-    _selectDestination(AppDestination.balance);
+    _selectContextualDestination(AppDestination.balance);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _balanceKey.currentState?.beginForDate(date);
@@ -110,7 +155,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   void _openRecurringSource(int? id) {
     if (id == null) return;
-    _selectDestination(AppDestination.recurring);
+    _selectContextualDestination(AppDestination.recurring);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _recurringKey.currentState?.beginEditById(id);
@@ -119,7 +164,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   void _openDebtSource(int? id) {
     if (id == null) return;
-    _selectDestination(AppDestination.debts);
+    _selectContextualDestination(AppDestination.debts);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _debtsKey.currentState?.beginEditById(id);
@@ -146,6 +191,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           key: _recurringKey,
           store: widget.store,
           onChanged: _refresh,
+          onDraftStateChanged:_draftStateChanged,
         ),
       AppDestination.balance => _ReconcileTab(
           key: _balanceKey,
@@ -156,6 +202,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           key: _debtsKey,
           store: widget.store,
           onChanged: _refresh,
+          onDraftStateChanged:_draftStateChanged,
         ),
       AppDestination.settings => _SettingsTab(
           store: widget.store,
@@ -457,7 +504,12 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
     body = MoneyThemeBackdrop(layout: layout, child: body);
 
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop:_contextHistory.isEmpty&&!_hasUnsavedFinancialDraft,
+      onPopInvokedWithResult:(didPop,result)async{
+        if(!didPop)await _handleInterceptedBack();
+      },
+      child:Scaffold(
       appBar: AppBar(
         toolbarHeight: layout.calendarStructure == MoneyCalendarStructure.minimal
             ? 68
@@ -548,6 +600,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           : null,
       body: body,
       bottomNavigationBar: bottomNavigation,
+    ),
     );
   }
 }

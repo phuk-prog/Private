@@ -1,8 +1,15 @@
 part of '../../main.dart';
 
 class _DebtsTab extends StatefulWidget{
-  final LocalDatabase store; final VoidCallback onChanged;
-  const _DebtsTab({super.key, required this.store, required this.onChanged});
+  final LocalDatabase store;
+  final VoidCallback onChanged;
+  final VoidCallback onDraftStateChanged;
+  const _DebtsTab({
+    super.key,
+    required this.store,
+    required this.onChanged,
+    required this.onDraftStateChanged,
+  });
   @override State<_DebtsTab> createState()=>_DebtsTabState();
 }
 class _DebtsTabState extends State<_DebtsTab>{
@@ -33,11 +40,32 @@ class _DebtsTabState extends State<_DebtsTab>{
   }
 
   String frequency='monthly'; DateTime first=DateTime.now(); int? editingId;
+
+  bool get hasUnsavedDraft =>
+      editingId!=null ||
+      name.text.trim().isNotEmpty ||
+      total.text.trim().isNotEmpty ||
+      payment.text.trim().isNotEmpty ||
+      frequency!='monthly' ||
+      !sameDay(first,DateTime.now());
+
+  void _notifyDraftState(){
+    if(mounted)widget.onDraftStateChanged();
+  }
+
   final Map<int,int> _futurePaymentVisibleCounts=<int,int>{};
   final Set<int> _debtDeleteBusy=<int>{};
   final Map<Debt,DebtPayoffProjection> _projectionCache=
       <Debt,DebtPayoffProjection>{};
   DateTime? _projectionCacheDay;
+
+  @override
+  void initState(){
+    super.initState();
+    name.addListener(_notifyDraftState);
+    total.addListener(_notifyDraftState);
+    payment.addListener(_notifyDraftState);
+  }
 
   @override
   void dispose(){
@@ -62,13 +90,34 @@ class _DebtsTabState extends State<_DebtsTab>{
   void reset(){
     name.clear(); total.clear(); payment.clear();
     setState((){_clearValidation();frequency='monthly';first=DateTime.now();editingId=null;});
+    _notifyDraftState();
   }
-  Future<void> cancelDebtEdit() async {
-    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Discard unsaved changes?'),content:const Text('Changes made to this debt have not been saved.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Keep editing')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Discard'))],
-    ));
+
+  Future<bool> confirmDiscardDraftForBack() async {
+    if(!hasUnsavedDraft)return true;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Discard unsaved changes?'),
+        content:const Text('Changes made to this debt have not been saved.'),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Discard'),
+          ),
+        ],
+      ),
+    );
     if(ok==true)reset();
+    return ok==true;
+  }
+
+  Future<void> cancelDebtEdit() async {
+    await confirmDiscardDraftForBack();
   }
 
   void editDebt(Debt d){
@@ -76,6 +125,7 @@ class _DebtsTabState extends State<_DebtsTab>{
     total.text=formatFinancialAmount(d.originalBalanceCents);
     payment.text=formatFinancialAmount(d.defaultPaymentCents);
     setState((){_clearValidation();frequency=d.paymentFrequency;first=d.paymentStartDate;editingId=d.id;});
+    _notifyDraftState();
   }
 
   void saveDebt(){

@@ -2047,7 +2047,7 @@ class _ForecastBalancePainter extends CustomPainter {
       minValue-=10000;
     }
 
-    const left=8.0,right=8.0,top=10.0,bottom=18.0;
+    const left=76.0,right=8.0,top=10.0,bottom=18.0;
     final w=(size.width-left-right).clamp(1.0,double.infinity).toDouble();
     final h=(size.height-top-bottom).clamp(1.0,double.infinity).toDouble();
     double xFor(int index)=>left+(valid.length==1?0:w*index/(valid.length-1));
@@ -2061,11 +2061,40 @@ class _ForecastBalancePainter extends CustomPainter {
       canvas.drawLine(Offset(left,y),Offset(left+w,y),grid);
     }
 
+    void paintValueLabel(String text,double y,{Color? color}){
+      final painter=TextPainter(
+        text:TextSpan(
+          text:text,
+          style:TextStyle(
+            color:color??muted,
+            fontSize:9,
+            fontWeight:FontWeight.w700,
+          ),
+        ),
+        textDirection:TextDirection.ltr,
+        maxLines:1,
+      )..layout(maxWidth:left-10);
+      painter.paint(
+        canvas,
+        Offset(
+          left-8-painter.width,
+          (y-painter.height/2).clamp(0.0,size.height-painter.height),
+        ),
+      );
+    }
+    paintValueLabel(_money(maxValue.round()),top);
+    paintValueLabel(_money(minValue.round()),top+h);
+
     final thresholdPaint=Paint()
       ..color=negative.withValues(alpha:0.65)
       ..strokeWidth=1.2;
     final thresholdY=yFor(threshold);
     canvas.drawLine(Offset(left,thresholdY),Offset(left+w,thresholdY),thresholdPaint);
+    paintValueLabel(
+      'Low ${_money(projection.thresholdCents)}',
+      thresholdY,
+      color:negative,
+    );
 
     final resetPaint=Paint()
       ..color=secondary.withValues(alpha:0.45)
@@ -2089,6 +2118,18 @@ class _ForecastBalancePainter extends CustomPainter {
       ..style=PaintingStyle.stroke
       ..strokeCap=StrokeCap.round
       ..strokeJoin=StrokeJoin.round);
+
+    final lowMarker=Paint()..color=negative;
+    for(var i=0;i<valid.length;i++){
+      final value=valid[i].closingBalanceCents!;
+      if(value<projection.thresholdCents){
+        canvas.drawCircle(
+          Offset(xFor(i),yFor(value.toDouble())),
+          3.2,
+          lowMarker,
+        );
+      }
+    }
 
     final labelStyle=TextStyle(color:muted,fontSize:9,fontWeight:FontWeight.w600);
     final startPainter=TextPainter(

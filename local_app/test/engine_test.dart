@@ -12,7 +12,12 @@ void main() {
 
   test('debt repayment is capped at remaining debt', () {
     final debt = Debt(name:'Loan', originalBalanceCents:40000, defaultPaymentCents:70000, paymentStartDate:DateTime(2026,10,1), repayments:[DebtRepayment(date:DateTime(2026,10,1), amountCents:100000)]);
-    final events = debtRepaymentEvents([debt], DateTime(2026,10,1), DateTime(2026,10,31));
+    final events = debtRepaymentEvents(
+      [debt],
+      DateTime(2026,10,1),
+      DateTime(2026,10,31),
+      asOf:DateTime(2026,9,30),
+    );
     expect(events.single.amountCents, -40000);
   });
 
@@ -24,7 +29,7 @@ void main() {
 
   test('default debt payments project until the final capped payment', () {
     final debt = Debt(name:'Loan', originalBalanceCents:100000, defaultPaymentCents:30000, paymentStartDate:DateTime(2026,10,1));
-    final payments = allDebtPayments(debt);
+    final payments = allDebtPayments(debt,asOf:DateTime(2026,9,30));
     expect(payments.map((p)=>p.amountCents).toList(), [30000,30000,30000,10000]);
   });
 
@@ -179,6 +184,7 @@ void main() {
       holidays:<DateTime>{},
       start:DateTime(2026,9,1),
       end:DateTime(2026,9,22),
+      debtAsOf:DateTime(2026,9,1),
     );
     expect(events.map((x)=>x.date.day).toList(),[1,8,15,22]);
     expect(events.where((x)=>x.kind=='actual_recurring').length,2);
@@ -598,6 +604,7 @@ void main() {
       holidays:<DateTime>{},
       start:date,
       end:date,
+      debtAsOf:date,
     );
 
     expect(events.where((event)=>event.kind=='actual_recurring'),isEmpty);

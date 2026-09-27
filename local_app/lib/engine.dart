@@ -250,8 +250,11 @@ List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
 }
 
 // Compatibility helper: allDebtPayments now means the future plan from the chosen as-of date.
-List<DebtPaymentProjection> allDebtPayments(Debt debt,{DateTime? asOf}) =>
-    plannedDebtPayments(debt,asOf??DateTime.now());
+List<DebtPaymentProjection> allDebtPayments(
+  Debt debt, {
+  required DateTime asOf,
+}) =>
+    plannedDebtPayments(debt,asOf);
 
 DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
   final effectiveAsOf=day(asOf);
@@ -268,10 +271,10 @@ List<MoneyEvent> debtRepaymentEvents(
   List<Debt> debts,
   DateTime start,
   DateTime end, {
-  DateTime? asOf,
+  required DateTime asOf,
 }) {
   final out=<MoneyEvent>[];
-  final effectiveAsOf=day(asOf??DateTime.now());
+  final effectiveAsOf=day(asOf);
   for(final debt in debts){
     for(final p in recordedDebtPayments(debt,effectiveAsOf)){
       if(!p.date.isBefore(day(start))&&!p.date.isAfter(day(end))&&p.amountCents>0){
@@ -312,7 +315,7 @@ List<MoneyEvent> generateEvents({
   required Set<DateTime> holidays,
   required DateTime start,
   required DateTime end,
-  DateTime? debtAsOf,
+  required DateTime debtAsOf,
 }) {
   final out = <MoneyEvent>[];
   final matchedRecurringKeys=<String>{
@@ -470,6 +473,7 @@ List<MoneyEvent> activityEvents({
         holidays:holidays,
         start:futureStart,
         end:through,
+        debtAsOf:cutoff,
       ).where((e)=>e.kind=='recurring'||e.kind=='one_off'||e.kind=='debt_repayment'));
     }
   }

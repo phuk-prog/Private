@@ -67,6 +67,7 @@ void main(){
       holidays:const{},
       start:DateTime(2026,9,24),
       end:DateTime(2026,9,24),
+      debtAsOf:DateTime(2026,9,24),
     );
     expect(events.length,1);
     expect(events.single.kind,'one_off');
@@ -133,6 +134,7 @@ void main(){
       holidays:const{},
       start:DateTime(2026,9,24),
       end:DateTime(2026,9,24),
+      debtAsOf:DateTime(2026,9,24),
     );
     expect(events.single.kind,'recurring');
   });

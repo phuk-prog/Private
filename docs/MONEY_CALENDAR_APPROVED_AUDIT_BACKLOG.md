@@ -264,7 +264,7 @@ Evidence reviewed: [lib/app/bootstrap.dart](../local_app/lib/app/bootstrap.dart)
   **S06-01 — Open / unverified:** Encrypted open, migration and snapshot work remain on the synchronous startup path.
 - [ ] **P0 — Eliminate duplicate full financial snapshot loading during startup.** `LocalDatabase.openAtPath` loads the complete financial snapshot and then `MoneyCalendarHome.initState` immediately calls `refreshFinancialSnapshot()` again. Establish one source-of-truth startup load and prove only one full load occurs before the first usable Calendar frame.
 
-  **S06-02 — Partial:** Home.initState no longer explicitly reloads the snapshot; the requested one-load instrumentation/regression proof is absent.
+  **S06-02 — Partial (implementation uploaded; checks pending):** Home.initState no longer explicitly reloads the snapshot. A per-database full-snapshot load counter and startup widget regression now assert one decode at database open and still one at the first usable Calendar frame. Keep open until the deferred suite confirms the regression.
 - [ ] **P0 — Bound current-month projection work so startup does not replay unbounded financial history.** `projectMonth` calculates its opening balance through `balanceAtEndOfDay`, which can regenerate recurring/debt events from the earliest applicable anchor through the month being opened. Introduce tested incremental/cached projection checkpoints or a date-bounded query strategy so years of history cannot make opening the app progressively slower.
 
   **S06-03 — Partial:** Opening balance uses the latest applicable anchor, but schedule generation can still replay long ranges; bounded performance proof remains.

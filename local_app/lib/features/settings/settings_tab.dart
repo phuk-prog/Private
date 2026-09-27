@@ -885,12 +885,26 @@ Future<int?> _customAutomaticBackupDays() async {
 
   Future<void> _showSafetyBackupManager() async {
     final entries=await BackupService.listSafetyBackups(widget.store);
+    final totalBytes=entries.fold<int>(
+      0,
+      (sum,entry)=>sum+entry.sizeBytes,
+    );
     if(!mounted)return;
     await showDialog<void>(
       context:context,
       builder:(dialogContext)=>AlertDialog(
         title:const Text('Safety Backups'),
-        content:SizedBox(
+        content:Column(
+          mainAxisSize:MainAxisSize.min,
+          crossAxisAlignment:CrossAxisAlignment.start,
+          children:[
+            Text(
+              '${entries.length} backup${entries.length==1?'':'s'} • '
+              '${_safetyBackupSize(totalBytes)} total',
+              style:Theme.of(dialogContext).textTheme.bodySmall,
+            ),
+            const SizedBox(height:10),
+            SizedBox(
           width:620,
           child:ConstrainedBox(
             constraints:BoxConstraints(
@@ -975,6 +989,8 @@ Future<int?> _customAutomaticBackupDays() async {
                   },
                 ),
           ),
+            ),
+          ],
         ),
         actions:[
           TextButton(
@@ -1048,7 +1064,7 @@ Future<int?> _customAutomaticBackupDays() async {
         title:const Text('Safety Backup'),
         subtitle:Text(
           lastAuto==null
-            ?'No automatic Safety Backup yet. These use the installation key and are for rollback/recovery inside this install.'
+            ?'No automatic Safety Backup yet. Verified automatic and pre-destructive backups use generational retention; manual Safety Backups stay until you delete them.'
             :'Last automatic Safety Backup ${_dateText(lastAuto)} at ${_timeText(lastAuto)}',
         ),
         trailing:Text(

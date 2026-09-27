@@ -46,6 +46,12 @@ class SafetyBackupEntry {
 }
 class BackupService {
   static const int maxRestoreBytes = 250 * 1024 * 1024;
+  static const int _automaticRecentGenerations = 3;
+  static const int _automaticDailyGenerations = 5;
+  static const int _automaticWeeklyGenerations = 4;
+  static const int _destructiveRecentGenerations = 5;
+  static const int _destructiveDailyGenerations = 7;
+  static const int _destructiveWeeklyGenerations = 4;
 
   static Future<String> _verifyCreatedBackup(
     LocalDatabase store,
@@ -247,6 +253,78 @@ class BackupService {
     final checksum=File('${file.path}.sha256');
     if(await checksum.exists())await checksum.delete();
   }
+  static String _dayGenerationKey(DateTime value) =>
+      '${value.year.toString().padLeft(4,'0')}-'
+      '${value.month.toString().padLeft(2,'0')}-'
+      '${value.day.toString().padLeft(2,'0')}';
+
+  static String _weekGenerationKey(DateTime value) {
+    final day=DateTime(value.year,value.month,value.day);
+    final monday=day.subtract(Duration(days:day.weekday-DateTime.monday));
+    return _dayGenerationKey(monday);
+  }
+
+  static Set<String> _generationalKeepPaths(
+    List<SafetyBackupEntry> entries, {
+    required int recentCount,
+    required int dailyCount,
+    required int weeklyCount,
+  }) {
+    final sorted=<SafetyBackupEntry>[...entries]
+      ..sort((a,b)=>b.modified.compareTo(a.modified));
+    final keep=<String>{};
+    final recent=sorted.take(recentCount).toList(growable:false);
+    keep.addAll(recent.map((entry)=>entry.path));
+
+    final remainder=sorted.skip(recent.length).toList(growable:false);
+    final dailyKeys=<String>{};
+    for(final entry in remainder){
+      if(dailyKeys.length>=dailyCount)break;
+      final key=_dayGenerationKey(entry.modified);
+      if(dailyKeys.add(key))keep.add(entry.path);
+    }
+
+    final afterDaily=remainder.where((entry)=>!keep.contains(entry.path));
+    final weeklyKeys=<String>{};
+    for(final entry in afterDaily){
+      if(weeklyKeys.length>=weeklyCount)break;
+      final key=_weekGenerationKey(entry.modified);
+      if(weeklyKeys.add(key))keep.add(entry.path);
+    }
+    return keep;
+  }
+
+  static Future<void> _applySafetyRetention(LocalDatabase store) async {
+    final entries=await listSafetyBackups(store);
+    final verified=entries.where((entry)=>entry.verified).toList();
+    final automatic=verified
+        .where((entry)=>entry.reason=='auto')
+        .toList(growable:false);
+    final destructive=verified
+        .where((entry)=>entry.reason.startsWith('before-'))
+        .toList(growable:false);
+
+    final keep=<String>{
+      ..._generationalKeepPaths(
+        automatic,
+        recentCount:_automaticRecentGenerations,
+        dailyCount:_automaticDailyGenerations,
+        weeklyCount:_automaticWeeklyGenerations,
+      ),
+      ..._generationalKeepPaths(
+        destructive,
+        recentCount:_destructiveRecentGenerations,
+        dailyCount:_destructiveDailyGenerations,
+        weeklyCount:_destructiveWeeklyGenerations,
+      ),
+    };
+
+    final managed=<SafetyBackupEntry>[...automatic,...destructive];
+    for(final entry in managed){
+      if(keep.contains(entry.path))continue;
+      await deleteSafetyBackup(entry);
+    }
+  }
   static Future<File> createSafetyBackup(
     LocalDatabase store, {
     String reason = 'manual-safety',
@@ -265,9 +343,9 @@ class BackupService {
       flush:true,
     );
     if (reason == 'auto') {
-      await _retainLatest(backupDir, 2, prefix: 'money-calendar-auto-');
       store.setLastAutomaticBackupAt(now);
     }
+    await _applySafetyRetention(store);
     return target;
   }
 
@@ -278,36 +356,6 @@ class BackupService {
     final now = DateTime.now();
     if (last != null && now.difference(last).inDays < days) return;
     await createSafetyBackup(store, reason: 'auto');
-  }
-
-  static Future<void> _retainLatest(
-    Directory dir,
-    int count, {
-    String? prefix,
-  }) async {
-    final files = await dir
-        .list()
-        .where((entry) =>
-            entry is File &&
-            entry.path.endsWith('.sqlite') &&
-            (prefix == null ||
-                entry.uri.pathSegments.last.startsWith(prefix)))
-        .cast<File>()
-        .toList();
-
-    final withTimes = await Future.wait(
-      files.map((file) async => (file: file, modified: await file.lastModified())),
-    );
-    withTimes.sort((a, b) => b.modified.compareTo(a.modified));
-    for (final item in withTimes.skip(count)) {
-      try {
-        await item.file.delete();
-      } catch (_) {}
-      try {
-        final checksum=File('${item.file.path}.sha256');
-        if(await checksum.exists())await checksum.delete();
-      } catch (_) {}
-    }
   }
 
   static Future<Uri?> exportStartupDiagnosticReport({

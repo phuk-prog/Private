@@ -122,7 +122,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if (file == null) return;
     if(!await _guardSensitiveContinuation(context))return;
     final fileSize = file.lengthSync() ?? await file.length();
-    if (fileSize == null || fileSize > 25 * 1024 * 1024) {
+    if (fileSize == null || fileSize > ExcelImporter.maxWorkbookBytes) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

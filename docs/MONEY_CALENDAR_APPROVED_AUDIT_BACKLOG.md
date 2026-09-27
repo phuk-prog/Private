@@ -362,7 +362,7 @@ Evidence reviewed: [lib/app/app_shell.dart](../local_app/lib/app/app_shell.dart)
   **S07-15 — Partial:** Controller lifecycle and privacy-preservation tests exist; sensitive-modal and timed-lock navigation integration tests are absent.
 - [ ] **P1 — Add process-death/state-restoration tests.** Simulate Android state destruction while on a non-default tab/month/detail route and verify restoration of safe navigation context without restoring sensitive financial draft text into platform-managed state.
 
-  **S07-16 — Open / unverified:** No process-death/navigation-restoration tests are present.
+  **S07-16 — Partial (implementation uploaded; checks pending):** One app-wide route-transition policy now feeds the saved Reduce Motion preference into both light/dark ThemeData and replaces Material page transitions with a no-animation builder across all Flutter target platforms when enabled. A deterministic theme regression asserts the reduced-motion builder; process-death/navigation-restoration testing remains separate.
 - [ ] **P2 — Define one route-transition policy that respects Reduce Motion.** Full pages, modal sheets and contextual transitions should use consistent platform-appropriate motion; accessibility Reduce Motion must suppress or simplify decorative transitions without changing route semantics.
 
   **S07-17 — Partial:** Global Reduce Motion is respected; one tested policy for all route/modal transitions remains incomplete.

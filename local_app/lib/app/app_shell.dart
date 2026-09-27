@@ -160,6 +160,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         compact: compact,
         highContrast: widget.store.highContrast,
         brightnessLevel: widget.store.brightnessLevel,
+        reduceAnimation: widget.store.reduceAnimation,
       ),
       darkTheme: moneyLayoutTheme(
         layout: layout,
@@ -168,6 +169,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         compact: compact,
         highContrast: widget.store.highContrast,
         brightnessLevel: widget.store.brightnessLevel,
+        reduceAnimation: widget.store.reduceAnimation,
       ),
       themeMode: mode,
       themeAnimationDuration: Duration.zero,

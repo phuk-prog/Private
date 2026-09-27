@@ -439,6 +439,19 @@ MoneyLayoutColors moneyLayoutColors(BuildContext context,MoneyLayoutSpec layout)
   );
 }
 
+class MoneyNoTransitionsPageTransitionsBuilder extends PageTransitionsBuilder {
+  const MoneyNoTransitionsPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
+}
+
 ThemeData moneyLayoutTheme({
   required MoneyLayoutSpec layout,
   required Brightness brightness,
@@ -446,6 +459,7 @@ ThemeData moneyLayoutTheme({
   required bool compact,
   required bool highContrast,
   required int brightnessLevel,
+  required bool reduceAnimation,
 }) {
   final isDark=brightness==Brightness.dark;
   final nativeBrightness=layout.dark==isDark;
@@ -520,10 +534,25 @@ ThemeData moneyLayoutTheme({
     outlineVariant:border,
   );
 
+  const noTransitions=MoneyNoTransitionsPageTransitionsBuilder();
+  final transitionTheme=reduceAnimation
+      ?const PageTransitionsTheme(
+          builders:<TargetPlatform,PageTransitionsBuilder>{
+            TargetPlatform.android:noTransitions,
+            TargetPlatform.fuchsia:noTransitions,
+            TargetPlatform.iOS:noTransitions,
+            TargetPlatform.linux:noTransitions,
+            TargetPlatform.macOS:noTransitions,
+            TargetPlatform.windows:noTransitions,
+          },
+        )
+      :const PageTransitionsTheme();
+
   return ThemeData(
     colorScheme:scheme,
     brightness:brightness,
     useMaterial3:true,
+    pageTransitionsTheme:transitionTheme,
     materialTapTargetSize:MaterialTapTargetSize.padded,
     visualDensity:compact?VisualDensity.compact:VisualDensity.comfortable,
     scaffoldBackgroundColor:canvas,
@@ -748,6 +777,7 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
       compact:false,
       highContrast:false,
       brightnessLevel:1,
+      reduceAnimation:false,
     );
     final previewMuted=moneyReadableHighlight(
       l.muted,

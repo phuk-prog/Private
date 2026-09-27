@@ -43,10 +43,29 @@ void main() {
           compact:compact,
           highContrast:false,
           brightnessLevel:1,
+          reduceAnimation:false,
         );
         expect(theme.materialTapTargetSize,MaterialTapTargetSize.padded);
       }
     }
+  });
+
+  test('reduce motion removes page transition animation on every platform', () {
+    final layout=moneyLayouts.first;
+    final theme=moneyLayoutTheme(
+      layout:layout,
+      brightness:Brightness.dark,
+      accent:layout.primary,
+      compact:false,
+      highContrast:false,
+      brightnessLevel:1,
+      reduceAnimation:true,
+    );
+
+    expect(
+      theme.pageTransitionsTheme.builders.values,
+      everyElement(isA<MoneyNoTransitionsPageTransitionsBuilder>()),
+    );
   });
 
   test('layout lookup safely clamps invalid stored values', () {

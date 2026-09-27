@@ -105,6 +105,27 @@ void main() {
     expect(store.updateChannel,'test');
   });
 
+  test('database runtime profile is explicit and conservative', () {
+    expect(
+      store.db.select('PRAGMA foreign_keys').single.values.single,
+      1,
+    );
+    expect(
+      store.db.select('PRAGMA busy_timeout').single.values.single,
+      LocalDatabase.databaseBusyTimeoutMilliseconds,
+    );
+    expect(
+      store.db.select('PRAGMA journal_mode').single.values.single
+          .toString()
+          .toLowerCase(),
+      LocalDatabase.databaseJournalMode,
+    );
+    expect(
+      store.db.select('PRAGMA synchronous').single.values.single,
+      LocalDatabase.databaseSynchronousLevel,
+    );
+  });
+
   test('database integrity check reports ok for a healthy database', () {
     expect(store.verifyIntegrity(),'ok');
   });

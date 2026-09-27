@@ -60,6 +60,7 @@ Priority order:
 - The encrypted database key is generated securely and kept in OS secure storage.
 
 ## Backups and recovery
+- The live SQLite connection uses an explicit conservative runtime profile: foreign keys enabled, 5-second busy timeout, DELETE rollback journal and synchronous EXTRA. WAL remains disabled until encrypted backup/migration/crash-recovery testing proves a change is safer.
 - Safety Backups remain encrypted with the installation key and are intended for recovery inside the installation.
 - Automatic Safety Backup is optional and off by default; the user controls its frequency.
 - Recovery Backups are encrypted with a user-supplied passphrase and are intended to survive reinstall/device transfer.

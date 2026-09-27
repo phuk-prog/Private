@@ -57,6 +57,10 @@ class LocalDatabase {
   static const int recoveryBackupLegacyMode=0;
   static const int recoveryBackupPlaintextHeaderSize=0;
 
+  static const int databaseBusyTimeoutMilliseconds=5000;
+  static const String databaseJournalMode='delete';
+  static const int databaseSynchronousLevel=3;
+
   final Database db;
   final String path;
   final String? encryptionHexKey;
@@ -102,6 +106,44 @@ class LocalDatabase {
       throw const FormatException('Invalid database encryption key.');
     }
     database.execute("PRAGMA hexkey='$encryptionHexKey'");
+  }
+
+  static void _applyRuntimeProfile(Database database) {
+    // Configure lock handling before journal mode, because changing journal
+    // mode can itself need a lock.
+    database.execute(
+      'PRAGMA busy_timeout = $databaseBusyTimeoutMilliseconds',
+    );
+    database.execute('PRAGMA foreign_keys = ON');
+
+    final mode=database
+        .select('PRAGMA journal_mode = DELETE')
+        .single
+        .values
+        .single
+        .toString()
+        .toLowerCase();
+    if(mode!=databaseJournalMode){
+      throw StateError(
+        'Could not apply the required SQLite journal mode: $mode.',
+      );
+    }
+
+    // EXTRA adds a directory sync after rollback-journal deletion, providing
+    // the strongest SQLite durability level for DELETE journal mode.
+    database.execute('PRAGMA synchronous = EXTRA');
+
+    final foreignKeys=
+        database.select('PRAGMA foreign_keys').single.values.single as int?;
+    final busyTimeout=
+        database.select('PRAGMA busy_timeout').single.values.single as int?;
+    final synchronous=
+        database.select('PRAGMA synchronous').single.values.single as int?;
+    if(foreignKeys!=1 ||
+        busyTimeout!=databaseBusyTimeoutMilliseconds ||
+        synchronous!=databaseSynchronousLevel){
+      throw StateError('Could not apply the required SQLite runtime profile.');
+    }
   }
 
   static void _verifyMigrationSnapshot(
@@ -222,7 +264,7 @@ class LocalDatabase {
         }
       }
 
-      opened.execute('PRAGMA foreign_keys = ON');
+      _applyRuntimeProfile(opened);
       final store = LocalDatabase._(opened, path, encryptionHexKey, actorId);
       final version = store.schemaVersion;
 

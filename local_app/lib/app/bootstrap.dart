@@ -582,6 +582,22 @@ class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
 }
 
 
+class _RecoveryBackupPreview {
+  final int recurring;
+  final int balances;
+  final int debts;
+  final int repayments;
+  final int bankingAccounts;
+
+  const _RecoveryBackupPreview({
+    required this.recurring,
+    required this.balances,
+    required this.debts,
+    required this.repayments,
+    required this.bankingAccounts,
+  });
+}
+
 class _PreDatabaseRecoveryPanel extends StatefulWidget {
   final String phase;
   final String? failureType;
@@ -608,15 +624,49 @@ class _PreDatabaseRecoveryPanelState
   String? backupPath;
   String? message;
   bool working=false;
+  StagedDatabaseRecovery? _staged;
+  _RecoveryBackupPreview? _preview;
+  String? _stagedKey;
+  String? _previousKey;
+  bool _persistStagedKey=false;
+
+  String get _phaseLabel => switch(widget.phase){
+    'secure_storage'=>'Secure storage',
+    'database_key'=>'Database encryption key',
+    'database_open'=>'Database open / migration',
+    'security_verifier'=>'App-lock verifier',
+    _=>'Startup',
+  };
 
   @override
   void dispose(){
+    final staged=_staged;
+    if(staged!=null){
+      LocalDatabase.discardStagedRecovery(staged).catchError((_){});
+    }
     passphrase.dispose();
     super.dispose();
   }
 
+  Future<void> _discardPreview() async {
+    final staged=_staged;
+    _staged=null;
+    _preview=null;
+    _stagedKey=null;
+    _previousKey=null;
+    _persistStagedKey=false;
+    if(staged!=null){
+      try{
+        await LocalDatabase.discardStagedRecovery(staged);
+      }catch(e,stack){
+        await LocalDiagnostics.record(e,stack);
+      }
+    }
+  }
+
   Future<void> _chooseBackup() async {
     if(working)return;
+    await _discardPreview();
     try{
       final path=await BackupService.chooseRestoreFile();
       if(path==null||!mounted)return;
@@ -634,7 +684,7 @@ class _PreDatabaseRecoveryPanelState
     }
   }
 
-  Future<void> _restore() async {
+  Future<void> _preparePreview() async {
     if(working)return;
     final path=backupPath;
     if(path==null){
@@ -649,35 +699,134 @@ class _PreDatabaseRecoveryPanelState
       return;
     }
 
+    await _discardPreview();
+    if(!mounted)return;
     setState((){
       working=true;
-      message=null;
+      message='Decrypting and verifying a separate staging copy…';
     });
+
+    StagedDatabaseRecovery? candidate;
+    LocalDatabase? previewStore;
     try{
+      final previousKey=await SecureAuth.storedDatabaseHexKeyForRecovery();
       final keyResolution=await SecureAuth.recoveryDatabaseKeyCandidate();
       final livePath=await LocalDatabase.defaultPath();
-      final staged=await LocalDatabase.stagePortableRecovery(
+      candidate=await LocalDatabase.stagePortableRecovery(
         livePath:livePath,
         backupPath:path,
         passphrase:secret,
         encryptionHexKey:keyResolution.key,
       );
-      if(keyResolution.shouldPersist){
-        await SecureAuth.persistRecoveryDatabaseHexKey(keyResolution.key);
+
+      previewStore=await LocalDatabase.openAtPath(
+        candidate.stagingPath,
+        encryptionHexKey:keyResolution.key,
+      );
+      final debts=previewStore.debts();
+      final accounts=previewStore.balanceAccounts(activeOnly:false);
+      final preview=_RecoveryBackupPreview(
+        recurring:previewStore.recurringPayments().length,
+        balances:previewStore.anchors().length,
+        debts:debts.length,
+        repayments:debts.fold<int>(
+          0,
+          (total,debt)=>total+debt.repayments.length,
+        ),
+        bankingAccounts:accounts.where((account)=>
+          account.sourceType=='connected'||
+          (account.providerKey?.isNotEmpty??false)||
+          (account.providerAccountRef?.isNotEmpty??false)||
+          (account.connectionRef?.isNotEmpty??false)
+        ).length,
+      );
+      previewStore.close();
+      previewStore=null;
+      if(!mounted){
+        await LocalDatabase.discardStagedRecovery(candidate);
+        return;
       }
-      await LocalDatabase.commitStagedRecovery(staged);
+
+      passphrase.clear();
+      setState((){
+        _staged=candidate;
+        _preview=preview;
+        _stagedKey=keyResolution.key;
+        _previousKey=previousKey;
+        _persistStagedKey=keyResolution.shouldPersist;
+        working=false;
+        message='Recovery Backup decrypted, staged and verified. '
+            'Review the summary before replacing the live database.';
+      });
+    }catch(e,stack){
+      await LocalDiagnostics.record(e,stack);
+      try{previewStore?.close();}catch(_){}
+      if(candidate!=null){
+        try{
+          await LocalDatabase.discardStagedRecovery(candidate);
+        }catch(cleanupError,cleanupStack){
+          await LocalDiagnostics.record(cleanupError,cleanupStack);
+        }
+      }
       if(!mounted)return;
+      setState((){
+        working=false;
+        message=
+            'The Recovery Backup could not be decrypted and verified safely. '
+            'The existing database was not changed.';
+      });
+    }
+  }
+
+  Future<void> _commitPreview() async {
+    if(working)return;
+    final staged=_staged;
+    final key=_stagedKey;
+    if(staged==null||key==null||_preview==null){
+      setState(()=>message='Verify and preview the Recovery Backup first.');
+      return;
+    }
+
+    setState((){
+      working=true;
+      message='Preserving the failed database and restoring the verified copy…';
+    });
+
+    var changedKey=false;
+    try{
+      if(_persistStagedKey){
+        await SecureAuth.persistRecoveryDatabaseHexKey(key);
+        changedKey=true;
+      }
+      try{
+        await LocalDatabase.commitStagedRecovery(staged);
+      }catch(_){
+        if(changedKey){
+          await SecureAuth.persistDatabaseHexKeyForRecovery(_previousKey);
+        }
+        rethrow;
+      }
+
+      _staged=null;
+      _preview=null;
+      _stagedKey=null;
+      _previousKey=null;
+      _persistStagedKey=false;
+      if(!mounted)return;
+      setState((){
+        working=false;
+        message='Recovery Backup restored. Re-opening the verified database…';
+      });
       await widget.onRecovered();
     }catch(e,stack){
       await LocalDiagnostics.record(e,stack);
       if(!mounted)return;
       setState((){
+        working=false;
         message=
-            'The Recovery Backup could not be verified and restored safely. '
-            'The existing database was not deliberately deleted or reset.';
+            'The verified Recovery Backup could not replace the live database '
+            'safely. The previous database remains the recovery source.';
       });
-    }finally{
-      if(mounted)setState(()=>working=false);
     }
   }
 
@@ -695,8 +844,15 @@ class _PreDatabaseRecoveryPanelState
     }
   }
 
+  Future<void> _cancel() async {
+    if(working)return;
+    await _discardPreview();
+    if(mounted)widget.onCancel();
+  }
+
   @override
   Widget build(BuildContext context){
+    final preview=_preview;
     return Scaffold(
       body:SafeArea(
         child:Center(
@@ -721,16 +877,22 @@ class _PreDatabaseRecoveryPanelState
                       ),
                       const SizedBox(height:8),
                       Text(
+                        'Startup phase: $_phaseLabel',
+                        textAlign:TextAlign.center,
+                        style:Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height:8),
+                      Text(
                         widget.failureMessage,
                         textAlign:TextAlign.center,
                       ),
                       const SizedBox(height:8),
                       const Text(
-                        'Money Calendar will restore into a separate encrypted '
-                        'staging database and verify it before replacing the '
-                        'live file. The failed database is preserved locally '
-                        'for investigation. Use a Recovery Backup, not a '
-                        'Safety Backup from another installation.',
+                        'Money Calendar verifies the Recovery Backup in a '
+                        'separate encrypted staging database first. You can '
+                        'review its record counts before the failed live '
+                        'database is replaced; the failed database is then '
+                        'preserved locally for investigation.',
                         textAlign:TextAlign.center,
                       ),
                       const SizedBox(height:18),
@@ -740,13 +902,15 @@ class _PreDatabaseRecoveryPanelState
                         label:Text(
                           backupPath==null
                               ?'Choose Recovery Backup'
-                              :'Recovery Backup selected',
+                              :preview==null
+                                ?'Recovery Backup selected'
+                                :'Choose a different Recovery Backup',
                         ),
                       ),
                       const SizedBox(height:10),
                       TextField(
                         controller:passphrase,
-                        enabled:!working,
+                        enabled:!working&&preview==null,
                         obscureText:true,
                         enableSuggestions:false,
                         autocorrect:false,
@@ -754,28 +918,64 @@ class _PreDatabaseRecoveryPanelState
                           labelText:'Recovery Backup passphrase',
                         ),
                       ),
+                      if(preview!=null)...[
+                        const SizedBox(height:14),
+                        Card(
+                          child:Padding(
+                            padding:const EdgeInsets.all(12),
+                            child:Column(
+                              crossAxisAlignment:CrossAxisAlignment.start,
+                              children:[
+                                const Text(
+                                  'Verified Recovery Backup preview',
+                                  style:TextStyle(fontWeight:FontWeight.w800),
+                                ),
+                                const SizedBox(height:8),
+                                Text('Recurring payments: ${preview.recurring}'),
+                                Text('Balance checks: ${preview.balances}'),
+                                Text('Debts: ${preview.debts}'),
+                                Text('Repayments: ${preview.repayments}'),
+                                if(preview.bankingAccounts>0)
+                                  Text(
+                                    'Bank-linked accounts: ${preview.bankingAccounts} '
+                                    '(restored as manual; consent is not restored)',
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                       if(message!=null)...[
                         const SizedBox(height:10),
                         Text(
                           message!,
                           textAlign:TextAlign.center,
-                          style:TextStyle(
-                            color:Theme.of(context).colorScheme.error,
-                          ),
                         ),
                       ],
                       const SizedBox(height:16),
                       FilledButton.icon(
-                        onPressed:working?null:_restore,
+                        onPressed:working
+                            ?null
+                            :preview==null
+                              ?_preparePreview
+                              :_commitPreview,
                         icon:working
                             ?const SizedBox(
                                 width:18,
                                 height:18,
                                 child:CircularProgressIndicator(strokeWidth:2),
                               )
-                            :const Icon(Icons.restore),
+                            :Icon(
+                                preview==null
+                                  ?Icons.fact_check_outlined
+                                  :Icons.restore,
+                              ),
                         label:Text(
-                          working?'Verifying and restoring…':'Restore safely',
+                          working
+                            ?'Working…'
+                            :preview==null
+                              ?'Verify & preview'
+                              :'Restore this verified backup',
                         ),
                       ),
                       const SizedBox(height:8),
@@ -785,7 +985,7 @@ class _PreDatabaseRecoveryPanelState
                         label:const Text('Export startup diagnostics'),
                       ),
                       TextButton(
-                        onPressed:working?null:widget.onCancel,
+                        onPressed:working?null:_cancel,
                         child:const Text('Back'),
                       ),
                     ],

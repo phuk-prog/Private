@@ -77,4 +77,59 @@ void main() {
       throwsA(isA<ImportFieldException>()),
     );
   });
+
+  test('active flag rejects ambiguous values instead of assuming active', () {
+    expect(
+      parseImportedActive('',sheet:'Recurring Payments',row:5),
+      true,
+    );
+    expect(
+      parseImportedActive('No',sheet:'Recurring Payments',row:5),
+      false,
+    );
+    expect(
+      ()=>parseImportedActive(
+        'Maybe',
+        sheet:'Recurring Payments',
+        row:5,
+      ),
+      throwsA(isA<ImportFieldException>()),
+    );
+  });
+
+  test('non-monthly schedules require start anchor and reject due day', () {
+    expect(
+      ()=>validateImportedRecurringSchedule(
+        frequency:'weekly',
+        dueDay:null,
+        dueDayProvided:false,
+        startDate:null,
+        sheet:'Recurring Payments',
+        row:5,
+      ),
+      throwsA(isA<ImportFieldException>()),
+    );
+    expect(
+      ()=>validateImportedRecurringSchedule(
+        frequency:'weekly',
+        dueDay:12,
+        dueDayProvided:true,
+        startDate:DateTime(2026,9,12),
+        sheet:'Recurring Payments',
+        row:6,
+      ),
+      throwsA(isA<ImportFieldException>()),
+    );
+    expect(
+      ()=>validateImportedRecurringSchedule(
+        frequency:'weekly',
+        dueDay:null,
+        dueDayProvided:false,
+        startDate:DateTime(2026,9,12),
+        sheet:'Recurring Payments',
+        row:7,
+      ),
+      returnsNormally,
+    );
+  });
 }

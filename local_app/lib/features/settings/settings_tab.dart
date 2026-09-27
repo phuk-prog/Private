@@ -385,18 +385,23 @@ class _SettingsTabState extends State<_SettingsTab>{
 
 
   Future<void> _showSettingsSection(String title,Widget child) async {
-    await showDialog<void>(
-      context:context,
-      builder:(dialogContext)=>AlertDialog(
-        title:Text(title),
-        content:SizedBox(
-          width:560,
-          child:ConstrainedBox(
-            constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(dialogContext).height*0.68),
-            child:SingleChildScrollView(child:child),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder:(routeContext)=>Scaffold(
+          appBar:AppBar(title:Text(title)),
+          body:SafeArea(
+            child:Align(
+              alignment:Alignment.topCenter,
+              child:ConstrainedBox(
+                constraints:const BoxConstraints(maxWidth:720),
+                child:SingleChildScrollView(
+                  padding:const EdgeInsets.fromLTRB(16,12,16,28),
+                  child:FocusTraversalGroup(child:child),
+                ),
+              ),
+            ),
           ),
         ),
-        actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Close'))],
       ),
     );
     if(mounted)setState((){});
@@ -447,9 +452,11 @@ class _SettingsTabState extends State<_SettingsTab>{
       context:context,
       builder:(dialogContext)=>AlertDialog(
         title:Text('Use ${target.name}?'),
-        content:const Text(
+        content:Text(
           'Saving will reload Money Calendar’s interface to apply the new layout. '
-          'Your financial data will not be changed.',
+          'Your financial data and Theme mode will not be changed. '
+          'The preset’s native recommendation is ${target.dark?'Dark':'Light'}, '
+          'but your current Light/Dark/System choice stays in control.',
         ),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),
@@ -460,7 +467,6 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(save!=true||!mounted)return;
 
     widget.store.setLayoutStyle(chosen);
-    widget.store.setThemeMode(target.dark?'dark':'light');
 
     // Close Appearance first. The outer Appearance workflow waits for the
     // route to finish and a real frame boundary before rebuilding MaterialApp.
@@ -610,7 +616,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(appliedName==null||!mounted)return;
     _pendingLayoutApplyName=null;
 
-    // showDialog has returned, so the Appearance route is no longer active.
+    // The route-backed Appearance page has returned, so it is safe to rebuild the app shell.
     // Wait for Flutter to complete that frame rather than guessing a device
     // speed with a fixed millisecond delay.
     await WidgetsBinding.instance.endOfFrame;

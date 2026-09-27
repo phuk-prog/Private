@@ -1113,17 +1113,103 @@ Future<int?> _customAutomaticBackupDays() async {
     final automaticDays=widget.store.automaticBackupDays;
     final lastAuto=widget.store.lastAutomaticBackupAt;
     final lastRecovery=widget.store.lastBackupAt;
+    final syncEngine=SyncEngine(widget.store);
+    final syncPeers=syncEngine.peers();
+    final trustedPeerCount=syncPeers.where((peer)=>peer.trusted).length;
+    String shortFingerprint(String value){
+      if(value.length<=16)return value;
+      return '${value.substring(0,8)}…${value.substring(value.length-8)}';
+    }
 
     await _showSettingsSection('Backup & sync',Column(mainAxisSize:MainAxisSize.min,children:[
-      const ListTile(
-        leading:Icon(Icons.wifi_off_rounded),
-        title:Text('Home Wi-Fi sync'),
+      ListTile(
+        leading:const Icon(Icons.wifi_off_rounded),
+        title:const Text('Home Wi-Fi sync'),
         subtitle:Text(
-          'Not enabled in this build. The database carries conflict-safe record metadata '
-          'for the approved future local-only sync engine, but the app requests no network permission until that feature is implemented.',
+          syncPeers.isEmpty
+            ?'Not enabled in this build. The conflict-safe sync engine is prepared, but no network permission is requested until secure local transport is integrated.'
+            :'${syncPeers.length} paired device record${syncPeers.length==1?'':'s'} • $trustedPeerCount trusted. Network transport remains off in this build.',
         ),
-        trailing:Chip(label:Text('OFF')),
+        trailing:const Chip(label:Text('OFF')),
       ),
+      if(syncPeers.isNotEmpty)...[
+        for(final peer in syncPeers)Card(
+          child:ListTile(
+            leading:Icon(
+              peer.trusted
+                ?Icons.devices_other_rounded
+                :Icons.link_off_rounded,
+            ),
+            title:Text(peer.displayName),
+            subtitle:Text(<String>[
+              peer.trusted?'Trusted':'Forgotten',
+              'Fingerprint ${shortFingerprint(peer.identityFingerprint)}',
+              if(peer.pendingChanges>0)
+                '${peer.pendingChanges} pending change${peer.pendingChanges==1?'':'s'}',
+              if(peer.lastSuccessAt!=null)
+                'Last sync ${_dateText(peer.lastSuccessAt!)} ${_timeText(peer.lastSuccessAt!)}',
+              if(peer.lastAttemptAt!=null&&peer.lastSuccessAt==null)
+                'Last attempt ${_dateText(peer.lastAttemptAt!)} ${_timeText(peer.lastAttemptAt!)}',
+              if(peer.lastError!=null&&peer.lastError!.trim().isNotEmpty)
+                peer.lastError!,
+            ].join(' • ')),
+            isThreeLine:true,
+            trailing:peer.trusted
+              ?TextButton(
+                  onPressed:()async{
+                    final forget=await showDialog<bool>(
+                      context:context,
+                      builder:(dialogContext)=>AlertDialog(
+                        title:Text('Forget ${peer.displayName}?'),
+                        content:const Text(
+                          'This device will no longer be trusted for Money Calendar sync. '
+                          'A full re-pair will be required before it can sync again.',
+                        ),
+                        actions:[
+                          TextButton(
+                            onPressed:()=>Navigator.pop(dialogContext,false),
+                            child:const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed:()=>Navigator.pop(dialogContext,true),
+                            child:const Text('Forget device'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if(forget!=true)return;
+                    syncEngine.forgetPeer(peer.actorId);
+                    if(mounted){
+                      Navigator.of(context).pop();
+                      setState((){});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content:Text('${peer.displayName} was forgotten.')),
+                      );
+                    }
+                  },
+                  child:const Text('Forget'),
+                )
+              :const Chip(label:Text('Revoked')),
+          ),
+        ),
+        if(syncPeers.any((peer)=>peer.trusted))
+          SizedBox(
+            width:double.infinity,
+            child:OutlinedButton.icon(
+              onPressed:(){
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content:Text(
+                      'Sync transport is not enabled yet. Pairing and conflict-safe state are ready; the reviewed local-network session is still pending.',
+                    ),
+                  ),
+                );
+              },
+              icon:const Icon(Icons.sync_rounded),
+              label:const Text('Sync now'),
+            ),
+          ),
+      ],
       const Divider(height:24),
       SwitchListTile(
         secondary:const Icon(Icons.shield_outlined),

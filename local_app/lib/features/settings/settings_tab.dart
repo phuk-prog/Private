@@ -12,6 +12,7 @@ class _SettingsTabState extends State<_SettingsTab>{
   bool _settingsSectionOpen=false;
   bool _recoveryBackupBusy=false;
   bool _restoreBusy=false;
+  bool _resetBusy=false;
   Future<String?> _transferPassphrase({required bool confirm}) async {
     final a=TextEditingController(),b=TextEditingController();
     final passphraseFocus=FocusNode(),confirmFocus=FocusNode();
@@ -495,15 +496,47 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> resetData() async {
-    final ok=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Reset financial data?'),
-      content:const Text('Recurring payments, balances, debts and imported holidays will be cleared. A Safety Backup will be created first. Create a Recovery Backup separately if you need a copy that survives reinstall.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Reset'))],
-    ));
-    if(ok==true){
-      await BackupService.createSafetyBackup(widget.store,reason:'before-reset');
-      widget.store.clearFinancialData();widget.onChanged();
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Financial data reset')));
+    if(_resetBusy)return;
+    _resetBusy=true;
+    try{
+      final ok=await showDialog<bool>(
+        context:context,
+        builder:(dialogContext)=>AlertDialog(
+          title:const Text('Reset financial data?'),
+          content:const Text(
+            'Recurring payments, balances, debts and imported holidays will '
+            'be cleared. A Safety Backup will be created first. Create a '
+            'Recovery Backup separately if you need a copy that survives '
+            'reinstall.',
+          ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext,false),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:()=>Navigator.pop(dialogContext,true),
+              child:const Text('Reset'),
+            ),
+          ],
+        ),
+      );
+      if(ok!=true)return;
+      if(!await _guardSensitiveContinuation(context))return;
+      await BackupService.createSafetyBackup(
+        widget.store,
+        reason:'before-reset',
+      );
+      if(!await _guardSensitiveContinuation(context))return;
+      widget.store.clearFinancialData();
+      widget.onChanged();
+      if(mounted){
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content:Text('Financial data reset')),
+        );
+      }
+    }finally{
+      _resetBusy=false;
     }
   }
 

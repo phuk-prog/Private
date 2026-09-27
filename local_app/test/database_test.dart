@@ -2312,6 +2312,55 @@ void main() {
   });
 
 
+  test('financial writes reject contradictory amount signs and directions', () {
+    expect(
+      ()=>store.addRecurring(RecurringPayment(
+        name:'Broken income',
+        amountCents:-100,
+        direction:'in',
+        frequency:'monthly',
+        dueDay:1,
+      )),
+      throwsArgumentError,
+    );
+    expect(
+      ()=>store.addOneOff(OneOffTransaction(
+        date:DateTime(2026,9,26),
+        name:'Broken outgoing',
+        amountCents:100,
+        direction:'out',
+      )),
+      throwsArgumentError,
+    );
+    expect(
+      ()=>store.upsertBankPendingTransaction(BankPendingTransaction(
+        accountId:1,
+        externalReference:'broken-pending',
+        date:DateTime(2026,9,26),
+        name:'Broken pending',
+        amountCents:-100,
+        direction:'in',
+        observedAt:DateTime.utc(2026,9,26),
+      )),
+      throwsArgumentError,
+    );
+
+    final debtId=store.insertDebt(
+      'Loan',
+      10000,
+      1000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    expect(
+      ()=>store.insertRepayment(debtId,DateTime(2026,10,1),0),
+      throwsArgumentError,
+    );
+    expect(
+      ()=>store.insertRepayment(debtId,DateTime(2026,10,1),-100),
+      throwsArgumentError,
+    );
+  });
+
   test('critical account and debt references reject orphan writes', () {
     expect(
       ()=>store.db.execute(

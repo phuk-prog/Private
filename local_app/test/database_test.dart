@@ -488,6 +488,91 @@ void main() {
   });
 
 
+  test('portable backup strips installation-local sync trust state', () async {
+    const passphrase='correct horse battery staple';
+    const peer='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    store.db.execute(
+      'INSERT INTO sync_peers('
+      'peer_actor_id,display_name,identity_public_key,identity_fingerprint,'
+      'trusted,paired_at'
+      ') VALUES(?,?,?,?,1,?)',
+      [
+        peer,
+        'Peer B',
+        'test-key-material',
+        'test-fingerprint',
+        DateTime.utc(2026,9,27).toIso8601String(),
+      ],
+    );
+    store.db.execute(
+      'INSERT INTO sync_peer_acknowledgements('
+      'peer_actor_id,origin_actor_id,actor_sequence'
+      ') VALUES(?,?,?)',
+      [peer,store.syncActorId,1],
+    );
+    store.db.execute(
+      'INSERT INTO sync_received_changes('
+      'change_uid,origin_actor_id,actor_sequence,group_uid,applied_at'
+      ') VALUES(?,?,?,?,?)',
+      [
+        'test-received',
+        peer,
+        1,
+        'test-group',
+        DateTime.utc(2026,9,27).toIso8601String(),
+      ],
+    );
+    store.db.execute(
+      'INSERT INTO sync_conflicts('
+      'conflict_uid,entity_type,entity_uid,incoming_change_uid,'
+      'incoming_actor_id,incoming_actor_sequence,incoming_operation,'
+      'incoming_base_vector_json,local_vector_json,status,created_at'
+      ') VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+      [
+        'test-conflict',
+        'recurring_payment',
+        'test-entity',
+        'test-change',
+        peer,
+        2,
+        'update',
+        '{}',
+        '{}',
+        'open',
+        DateTime.utc(2026,9,27).toIso8601String(),
+      ],
+    );
+
+    final path=
+        '${dir.path}${Platform.pathSeparator}sync-private-recovery.sqlite';
+    await store.exportPortableCopy(path,passphrase);
+
+    final backup=sqlite3.open(path,mode:OpenMode.readOnly);
+    try{
+      RecoveryBackupCrypto.applyProfileAndKey(backup,passphrase);
+      for(final table in const <String>[
+        'sync_apply_context',
+        'sync_received_changes',
+        'sync_conflicts',
+        'sync_peer_acknowledgements',
+        'sync_peers',
+      ]){
+        expect(
+          backup.select('SELECT COUNT(*) AS n FROM $table').single['n'],
+          0,
+          reason:'$table must remain installation-local',
+        );
+      }
+      expect(
+        backup.select('SELECT COUNT(*) AS n FROM sync_metadata').single['n'],
+        store.db.select('SELECT COUNT(*) AS n FROM sync_metadata').single['n'],
+      );
+    }finally{
+      backup.close();
+    }
+  });
+
+
   test('portable backup strips live banking operational state', () async {
     store.close();
     final encryptedPath='${dir.path}${Platform.pathSeparator}banking-live.sqlite';

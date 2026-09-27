@@ -788,7 +788,15 @@ class SyncEngine {
             reason:'before-sync',
           );
         };
-    await backup(store);
+    try{
+      await backup(store);
+    }catch(error){
+      store.db.execute(
+        'UPDATE sync_peers SET last_error=? WHERE peer_actor_id=?',
+        [error.toString(),sender],
+      );
+      rethrow;
+    }
 
     store.db.execute('BEGIN IMMEDIATE');
     try{

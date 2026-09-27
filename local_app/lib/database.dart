@@ -4375,6 +4375,15 @@ class LocalDatabase {
       out.execute('DELETE FROM bank_pending_transactions');
       out.execute('DELETE FROM bank_sync_batches');
       out.execute('DELETE FROM bank_connection_states');
+
+      // Trust relationships and delivery bookkeeping are local to this
+      // installation. Preserve causal finance history, but never transplant
+      // paired-device state through a Recovery Backup.
+      out.execute('DELETE FROM sync_apply_context');
+      out.execute('DELETE FROM sync_received_changes');
+      out.execute('DELETE FROM sync_conflicts');
+      out.execute('DELETE FROM sync_peer_acknowledgements');
+      out.execute('DELETE FROM sync_peers');
       out.execute(
         "UPDATE balance_accounts "
         "SET source_type='manual',connection_ref=NULL "

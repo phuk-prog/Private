@@ -485,6 +485,10 @@ void main(){
         ),
         throwsA(isA<StateError>()),
       );
+      expect(
+        pair.peerEngine.peers().single.lastError,
+        contains('synthetic backup failure'),
+      );
       expect(peer.recurringPayments(),isEmpty);
       expect(
         peer.db.select('SELECT COUNT(*) AS n FROM sync_received_changes')

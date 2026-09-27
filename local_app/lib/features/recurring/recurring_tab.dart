@@ -36,7 +36,7 @@ class _RecurringTabState extends State<_RecurringTab> {
 
   void duplicate(RecurringPayment r){
     name.text='${r.name} copy'; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=defaultWorkingDayRuleForDirection(r.direction);customUnit=r.customUnit??'days';startDate=DateTime.now();endDate=r.endDate;});
+    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=r.workingDayRule;customUnit=r.customUnit??'days';startDate=r.startDate;endDate=r.endDate;});
   }
 
   void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}

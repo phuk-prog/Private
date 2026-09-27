@@ -285,7 +285,7 @@ Evidence reviewed: [lib/app/bootstrap.dart](../local_app/lib/app/bootstrap.dart)
   **S06-08 — Open / unverified:** Automatic backup still starts immediately after the first usable frame and uses synchronous database work.
 - [ ] **P1 — Replace the layout-apply 80 ms timing workaround with deterministic route/frame coordination.** A previous Android layout-picker freeze was mitigated by closing the route and then waiting a fixed 80 ms before rebuilding MaterialApp. Await route completion / next-frame readiness explicitly and add repeated layout-switch stress tests so reliability does not depend on device speed/timing.
 
-  **S06-09 — Open / unverified:** Layout apply still waits a fixed 80 milliseconds.
+  **S06-09 — Partial (implementation uploaded; checks pending):** Layout apply now waits for Flutter’s completed frame after closing Appearance instead of a fixed 80 ms delay, removing device-speed-dependent timing. Keep open until deferred widget/device apply checks pass.
 - [ ] **P1 — Make uncaught async-error handling visible and recoverable.** `PlatformDispatcher.instance.onError` currently records the error and returns `true`, which marks it handled but may leave the current workflow/UI in an inconsistent state. Keep privacy-safe local logging, but also transition affected UI to a controlled recoverable error state and preserve operation context without financial details.
 
   **S06-10 — Partial:** A recoverable ErrorWidget exists; PlatformDispatcher async errors still only log and return true.

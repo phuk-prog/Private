@@ -375,6 +375,12 @@ class LocalDatabase {
     }
   }
 
+  static Future<void> discardStagedRecovery(
+    StagedDatabaseRecovery staged,
+  ) async {
+    await _deleteDatabaseFiles(staged.stagingPath);
+  }
+
   static Future<String?> commitStagedRecovery(
     StagedDatabaseRecovery staged, {
     DateTime? now,

@@ -424,7 +424,18 @@ class _CalendarTabState extends State<_CalendarTab> {
       return;
     }
     if(e.kind=='recurring'||e.kind=='actual_recurring'){
-      widget.onRecurringRequested(e.sourceId);
+      final sourceId=e.sourceId;
+      if(sourceId==null){
+        if(mounted){
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content:Text(
+              'This is preserved recurring history. The original recurring rule is no longer available to edit.',
+            )),
+          );
+        }
+        return;
+      }
+      widget.onRecurringRequested(sourceId);
       return;
     }
   }

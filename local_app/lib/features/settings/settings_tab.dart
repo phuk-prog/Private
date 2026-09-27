@@ -187,22 +187,75 @@ class _SettingsTabState extends State<_SettingsTab>{
     final previousVerifier=await SecureAuth.readVerifier();
     final previousBiometric=await SecureAuth.biometricEnabled();
     final a=TextEditingController(),b=TextEditingController();
-    final p=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
-      title:Text(widget.store.pinEnabled?'Change PIN':'Set 6 digit PIN'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:a,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'New PIN')),
-        TextField(controller:b,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'Confirm PIN')),
-      ]),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
-        FilledButton(onPressed:(){
-          final x=a.text.trim(),y=b.text.trim();
-          if(x==y&&SecureAuth.isValidNewPin(x))Navigator.pop(context,x);
-        },child:const Text('Save'))
-      ]
-    ));
+    final pinFocus=FocusNode(),confirmPinFocus=FocusNode();
+    String? pinError,confirmPinError;
+    final p=await showDialog<String>(
+      context:context,
+      builder:(dialogContext)=>StatefulBuilder(
+        builder:(context,setDialogState)=>AlertDialog(
+          title:Text(widget.store.pinEnabled?'Change PIN':'Set 6 digit PIN'),
+          content:Column(mainAxisSize:MainAxisSize.min,children:[
+            TextField(
+              controller:a,
+              focusNode:pinFocus,
+              obscureText:true,
+              keyboardType:TextInputType.number,
+              maxLength:6,
+              decoration:InputDecoration(
+                labelText:'New PIN',
+                errorText:pinError,
+              ),
+              onChanged:(_){
+                if(pinError!=null)setDialogState(()=>pinError=null);
+              },
+            ),
+            TextField(
+              controller:b,
+              focusNode:confirmPinFocus,
+              obscureText:true,
+              keyboardType:TextInputType.number,
+              maxLength:6,
+              decoration:InputDecoration(
+                labelText:'Confirm PIN',
+                errorText:confirmPinError,
+              ),
+              onChanged:(_){
+                if(confirmPinError!=null){
+                  setDialogState(()=>confirmPinError=null);
+                }
+              },
+            ),
+          ]),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(dialogContext),
+              child:const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:(){
+                final x=a.text.trim(),y=b.text.trim();
+                if(!SecureAuth.isValidNewPin(x)){
+                  setDialogState(()=>pinError='Enter exactly 6 digits.');
+                  pinFocus.requestFocus();
+                  return;
+                }
+                if(x!=y){
+                  setDialogState(()=>confirmPinError='PINs do not match.');
+                  confirmPinFocus.requestFocus();
+                  return;
+                }
+                Navigator.pop(dialogContext,x);
+              },
+              child:const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
     a.dispose();
     b.dispose();
+    pinFocus.dispose();
+    confirmPinFocus.dispose();
     if(p==null)return;
     if(!await _guardSensitiveContinuation(context))return;
 

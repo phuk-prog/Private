@@ -1774,16 +1774,44 @@ class _CalendarTabState extends State<_CalendarTab> {
                             ?const <MoneyEvent>[]
                             :events.take(detailLimit).toList();
                         final remaining=events.length-shown.length;
+                        var plannedCount=0;
+                        var recordedCount=0;
+                        var scheduledCount=0;
+                        for(final event in events){
+                          final status=_eventStatus(event);
+                          if(status.startsWith('Recorded')){
+                            recordedCount++;
+                          }else if(status.startsWith('Planned')){
+                            plannedCount++;
+                          }else{
+                            scheduledCount++;
+                          }
+                        }
                         final semantics=StringBuffer()
-                          ..write('${_dateText(d.date)}. End-of-day balance ${_money(d.closingBalanceCents)}.')
+                          ..write('${_dateText(d.date)}. ')
+                          ..write(
+                            d.closingBalanceCents==null
+                              ?'End-of-day balance unknown.'
+                              :'End-of-day balance ${_money(d.closingBalanceCents)}.',
+                          )
                           ..write(' ${events.length} ${events.length==1?'event':'events'}.');
+                        if(recordedCount>0)semantics.write(' $recordedCount recorded.');
+                        if(plannedCount>0)semantics.write(' $plannedCount planned.');
+                        if(scheduledCount>0)semantics.write(' $scheduledCount scheduled.');
+                        if(hasAnchor){
+                          semantics.write(' Balance check recorded; running balance resets here.');
+                        }else{
+                          semantics.write(
+                            ' Net movement ${movement>=0?'+':''}${_money(movement)}.',
+                          );
+                        }
                         if(low)semantics.write(' Below low balance threshold.');
-                        if(hasAnchor)semantics.write(' Balance check recorded.');
                         return Semantics(
                           container:true,
                           button:true,
                           selected:selected,
                           label:semantics.toString(),
+                          hint:'Tap to open day details. Long press for quick actions.',
                           child:InkWell(
                             key:ValueKey('calendar-day-${d.date.year}-${d.date.month}-${d.date.day}'),
                             borderRadius:BorderRadius.circular(cellRadius),
@@ -1831,7 +1859,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                       ),
                                       child:Text(
                                         '${events.length}',
-                                        style:TextStyle(fontSize:7,fontWeight:FontWeight.w900,color:colors.primary),
+                                        style:TextStyle(fontSize:9,fontWeight:FontWeight.w900,color:colors.primary),
                                       ),
                                     ),
                                   if(hasAnchor)...[
@@ -1842,12 +1870,12 @@ class _CalendarTabState extends State<_CalendarTab> {
                                 ]),
                                 if(shown.isEmpty)...[
                                   Spacer(),
-                                  Text('Change',style:TextStyle(fontSize:7,color:colors.muted,fontWeight:FontWeight.w700)),
+                                  Text('Change',style:TextStyle(fontSize:9,color:colors.muted,fontWeight:FontWeight.w700)),
                                   Text(
                                     '${movement>=0?'+':''}${_money(movement)}',
                                     maxLines:1,
                                     overflow:TextOverflow.ellipsis,
-                                    style:TextStyle(fontSize:wide?10.5:8,fontWeight:FontWeight.w900,color:movement>=0?colors.positive:colors.negative),
+                                    style:TextStyle(fontSize:wide?10.5:9,fontWeight:FontWeight.w900,color:movement>=0?colors.positive:colors.negative),
                                   ),
                                 ]else ...[
                                   SizedBox(height:3),
@@ -1858,14 +1886,14 @@ class _CalendarTabState extends State<_CalendarTab> {
                                         e.name,
                                         maxLines:1,
                                         overflow:TextOverflow.ellipsis,
-                                        style:TextStyle(fontSize:7.5,fontWeight:FontWeight.w800,color:colors.onSurface),
+                                        style:TextStyle(fontSize:9,fontWeight:FontWeight.w800,color:colors.onSurface),
                                       ),
                                       Text(
                                         '${e.amountCents>=0?'+':''}${_money(e.amountCents)}',
                                         maxLines:1,
                                         overflow:TextOverflow.ellipsis,
                                         style:TextStyle(
-                                          fontSize:7,
+                                          fontSize:9,
                                           fontWeight:FontWeight.w800,
                                           color:e.amountCents>=0?colors.positive:colors.negative,
                                         ),
@@ -1873,7 +1901,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                     ]),
                                   ),
                                   if(remaining>0)
-                                    Text('+$remaining more',style:TextStyle(fontSize:6.5,color:colors.muted,fontWeight:FontWeight.w700)),
+                                    Text('+$remaining more',style:TextStyle(fontSize:9,color:colors.muted,fontWeight:FontWeight.w700)),
                                   Spacer(),
                                 ],
                                 SizedBox(height:wide?4:2),
@@ -1891,7 +1919,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                       Text(
                                         'EOD',
                                         style:TextStyle(
-                                          fontSize:wide?7.5:6.5,
+                                          fontSize:wide?9.5:9,
                                           height:1,
                                           color:colors.onDayTotal,
                                           fontWeight:FontWeight.w800,
@@ -1903,7 +1931,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                         maxLines:1,
                                         overflow:TextOverflow.ellipsis,
                                         style:TextStyle(
-                                          fontSize:wide?10.5:8,
+                                          fontSize:wide?10.5:9,
                                           height:1,
                                           fontWeight:FontWeight.w900,
                                           color:colors.onDayTotal,

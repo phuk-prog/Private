@@ -394,7 +394,7 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-07 — Partial:** Core balances/threshold are present; all-16-layout, wide and long-value invariant tests are missing.
 - [ ] **P1 — Remove hard-coded micro-text from day cells.** Default phone cells use labels around 6.5–8 logical pixels for EOD/event/detail text. Replace fixed micro-type with a responsive information-density strategy: prioritise date + EOD at fit scale, progressively reveal event detail at zoom, and maintain a readable minimum text size rather than depending on pinch zoom to make essential financial information legible.
 
-  **S08-08 — Open / unverified:** Day cells still contain 6.5–8 point text.
+  **S08-08 — Partial (implementation uploaded; checks pending):** Calendar day-cell labels, event details, movement text and EOD text no longer use 6.5–8 point micro-text; the compact floor is now 9 logical pixels and still participates in the platform/app text scaler. Keep open until deferred phone/large-text visual checks confirm no clipping across presets.
 - [ ] **P1 — Respect the platform text scaler instead of replacing it with a fixed app-only scaler.** `MoneyCalendarApp.builder` currently overwrites `MediaQuery.textScaler` with 0.92/1.0/1.14, suppressing the Android/iOS accessibility font-size setting. Combine the app preference with the platform scaler using a bounded accessibility-safe policy, then make Calendar grid/mode controls reflow without clipping at large text.
 
   **S08-09 — Partial:** Platform text scaling is composed and tested; the full Calendar/grid/control reflow requirement is not verified.
@@ -403,7 +403,7 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-10 — Open / unverified:** No Calendar accessibility-guideline, TalkBack and focus test suite is present.
 - [ ] **P1 — Give Calendar day semantics complete action/status context.** Day cells currently announce date, EOD balance, event count, low-balance and balance-check state but not the primary interaction or key movement summary. Add concise semantics hints/actions for opening the day and quick actions, distinguish unknown EOD from zero, and ensure planned/recorded/reset states can be understood without colour.
 
-  **S08-11 — Partial:** Day semantics expose date/balance/count/status; complete action hints and movement/state context remain.
+  **S08-11 — Partial (implementation uploaded; checks pending):** Day semantics now distinguish unknown versus numeric EOD balance, announce recorded/planned/scheduled item counts, net movement or balance-reset state, low-balance state, and explicit tap/long-press interaction hints. Keep open until deferred TalkBack/widget checks verify the complete day-cell interaction.
 - [ ] **P1 — Make the Calendar/Forecast/Activity mode switch responsive.** Three icon+text buttons are forced into one Row. Rework this as a semantic segmented/navigation control that survives narrow screens, large platform text, translated labels and landscape without clipping or shrinking essential touch targets.
 
   **S08-12 — Partial (implementation uploaded; checks pending):** Calendar/Forecast/Activity mode controls now switch between a three-column composition and full-width stacked controls when available width or platform-scaled label size would make the horizontal layout unsafe. Keep open until deferred phone/tablet/large-text widget checks pass.

@@ -1456,7 +1456,20 @@ class _CalendarTabState extends State<_CalendarTab> {
             border:Border.all(color:d.lowBalance?const Color(0xFFF2C94C):colors.positive),
           ),
           child:Row(children:[
-            Expanded(child:Text('End-of-day balance',style:TextStyle(fontWeight:FontWeight.w900))),
+            Icon(
+              d.lowBalance?Icons.warning_amber_rounded:Icons.check_circle_outline_rounded,
+              size:20,
+              color:d.lowBalance?colors.negative:colors.positive,
+            ),
+            const SizedBox(width:7),
+            Expanded(
+              child:Text(
+                d.lowBalance
+                    ?'End-of-day balance • Low balance'
+                    :'End-of-day balance • Above threshold',
+                style:const TextStyle(fontWeight:FontWeight.w900),
+              ),
+            ),
             Text(_money(end),style:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:d.lowBalance?colors.negative:colors.positive)),
           ]),
         ),

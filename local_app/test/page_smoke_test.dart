@@ -91,6 +91,24 @@ void main() {
     await expectLater(tester,meetsGuideline(androidTapTargetGuideline));
   });
 
+  testWidgets('low-balance day detail uses icon and text as well as colour', (tester) async {
+    store.setLowBalanceThresholdCents(1);
+    await launch(tester);
+
+    final daySemantics=find.byWidgetPredicate(
+      (widget)=>widget is Semantics &&
+          widget.properties.button==true &&
+          (widget.properties.label??'').contains('Low balance'),
+      description:'low balance calendar day',
+    );
+    expect(daySemantics,findsWidgets);
+    await tester.tap(daySemantics.first);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('End-of-day balance • Low balance'),findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded),findsOneWidget);
+  });
+
   testWidgets('calendar zoom controls change and restore the view scale', (tester) async {
     await launch(tester);
 

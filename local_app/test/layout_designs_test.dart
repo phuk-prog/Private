@@ -50,6 +50,26 @@ void main() {
     }
   });
 
+  test('preset theme covers the extended Material control families', () {
+    for(final layout in moneyLayouts){
+      final theme=moneyLayoutTheme(
+        layout:layout,
+        brightness:layout.dark?Brightness.dark:Brightness.light,
+        accent:layout.primary,
+        compact:false,
+        highContrast:false,
+        brightnessLevel:1,
+      );
+      expect(theme.textButtonTheme.style,isNotNull);
+      expect(theme.iconButtonTheme.style,isNotNull);
+      expect(theme.popupMenuTheme.shape,isNotNull);
+      expect(theme.dropdownMenuTheme.menuStyle,isNotNull);
+      expect(theme.switchTheme.trackColor,isNotNull);
+      expect(theme.segmentedButtonTheme.style,isNotNull);
+      expect(theme.datePickerTheme.shape,isNotNull);
+    }
+  });
+
   test('reduce motion removes page transition animation on every platform', () {
     final layout=moneyLayouts.first;
     final theme=moneyLayoutTheme(

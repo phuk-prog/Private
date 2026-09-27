@@ -83,6 +83,11 @@ Next three-item dependency/provenance batch uploads S14-02, S15-07 and S16-07:
 counter. It adds a standard-library dependency policy gate, deterministic
 CycloneDX SBOM evidence and carries the SBOM into signed-release artifacts. Live vulnerability/license data and signed provenance remain deferred.
 
+Next two-item UI consistency/accessibility batch uploads S11-06 and S12-07:
+**82 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Preset theming now covers additional Material control families and
+low-balance day detail has explicit icon/text status independent of colour. Checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -592,7 +597,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-05 — Partial (implementation uploaded; checks pending):** Custom production top navigation plus layout-picker selection cards and preview top tabs now expose explicit button/tab labels and selected state. Picker preview actions are separate focusable controls instead of being nested inside the selectable card surface. Other custom-control semantic coverage remains.
 - [ ] **P1 — Apply the preset component system to every control family.** Filled/Outlined buttons are themed, but TextButton, IconButton, PopupMenu, Dropdown, Switch, chips, date controls and segmented/mode controls should also inherit consistent preset geometry/contrast without losing usability.
 
-  **S11-06 — Partial:** Theme styles some controls; all control families do not share a complete component system.
+  **S11-06 — Partial (implementation uploaded; checks pending):** Preset theming now extends beyond Filled/Outlined controls to TextButton, IconButton, PopupMenu, DropdownMenu, Switch, SegmentedButton and DatePicker families, reusing each preset’s colour, border and geometry tokens while retaining padded interaction sizes. A catalogue regression checks all 16 themes expose the extended component styles. Remaining custom/non-Material controls and deferred visual verification keep this open.
 - [ ] **P1 — Add keyboard/focus traversal for wide/tablet layouts.** Define logical focus order, Enter/Space activation, Escape/Back behavior and visible focus indicators for navigation, forms, dialogs and menus.
 
   **S11-07 — Partial (implementation uploaded; checks pending):** Custom top navigation now uses an explicit OrderedTraversalPolicy with stable numeric focus order across all five primary destinations, and a widget regression asserts the traversal structure for a top-navigation preset. Rail/drawer/wide-layout keyboard traversal and real hardware keyboard testing remain.
@@ -627,7 +632,7 @@ Evidence reviewed: [lib/app/accessibility_preferences.dart](../local_app/lib/app
   **S12-06 — Partial:** Theme contrast tokens exist; rendered composited contrast tests are absent.
 - [ ] **P1 — Ensure status is never conveyed by colour alone.** Positive/negative, low-balance, connected/error, selected, recorded/planned and destructive states need text/icon/semantic distinctions that remain clear in grayscale and common colour-vision deficiencies.
 
-  **S12-07 — Partial:** Some statuses have text/semantics; complete non-colour-only coverage is unverified.
+  **S12-07 — Partial (implementation uploaded; checks pending):** The Calendar day breakdown now renders low-balance state with an explicit warning icon and `Low balance` text, while normal days state `Above threshold`, so the key threshold state no longer depends on border/value colour. Existing money-in/out, recorded/planned, connected, archived and destructive states retain text/icon cues. A widget regression covers the low-balance path; broader all-surface grayscale/device review remains deferred.
 - [ ] **P1 — Add keyboard/switch-access focus support.** Interactive custom surfaces need visible focus, deterministic traversal and activation semantics on tablets/desktops/accessibility switches even though Android touch remains the primary platform.
 
   **S12-08 — Partial (implementation uploaded; checks pending):** Custom top navigation and layout-picker selection surfaces now explicitly support keyboard/switch focus with visible focus feedback. The 16-preset picker uses `OrderedTraversalPolicy` plus stable numeric ordering for each select/preview action, while native bars/rails retain Flutter focus behavior. Rail/drawer hardware-keyboard and real switch-access verification remain deferred.

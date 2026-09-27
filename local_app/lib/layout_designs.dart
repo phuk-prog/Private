@@ -626,6 +626,80 @@ ThemeData moneyLayoutTheme({
       padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     )),
+    textButtonTheme:TextButtonThemeData(style:TextButton.styleFrom(
+      foregroundColor:primary,
+      minimumSize:const Size(48,48),
+      padding:const EdgeInsets.symmetric(horizontal:12),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
+    )),
+    iconButtonTheme:IconButtonThemeData(style:IconButton.styleFrom(
+      foregroundColor:primary,
+      minimumSize:const Size(48,48),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
+    )),
+    popupMenuTheme:PopupMenuThemeData(
+      color:surface,
+      textStyle:TextStyle(color:onSurface),
+      shape:RoundedRectangleBorder(
+        borderRadius:BorderRadius.circular(layout.buttonRadius),
+        side:BorderSide(color:border),
+      ),
+    ),
+    dropdownMenuTheme:DropdownMenuThemeData(
+      textStyle:TextStyle(color:onSurface),
+      inputDecorationTheme:InputDecorationTheme(
+        filled:true,
+        fillColor:surfaceAlt,
+        border:OutlineInputBorder(
+          borderRadius:BorderRadius.circular(layout.buttonRadius),
+        ),
+      ),
+      menuStyle:MenuStyle(
+        backgroundColor:WidgetStatePropertyAll(surface),
+        shape:WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius:BorderRadius.circular(layout.buttonRadius),
+            side:BorderSide(color:border),
+          ),
+        ),
+      ),
+    ),
+    switchTheme:SwitchThemeData(
+      thumbColor:WidgetStateProperty.resolveWith(
+        (states)=>states.contains(WidgetState.selected)?onPrimary:muted,
+      ),
+      trackColor:WidgetStateProperty.resolveWith(
+        (states)=>states.contains(WidgetState.selected)
+            ?primary
+            :border.withValues(alpha:0.72),
+      ),
+      trackOutlineColor:WidgetStatePropertyAll(border),
+    ),
+    segmentedButtonTheme:SegmentedButtonThemeData(
+      style:ButtonStyle(
+        foregroundColor:WidgetStateProperty.resolveWith(
+          (states)=>states.contains(WidgetState.selected)?onPrimary:onSurface,
+        ),
+        backgroundColor:WidgetStateProperty.resolveWith(
+          (states)=>states.contains(WidgetState.selected)?primary:surfaceAlt,
+        ),
+        side:WidgetStatePropertyAll(BorderSide(color:border)),
+        shape:WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius:BorderRadius.circular(layout.buttonRadius),
+          ),
+        ),
+        minimumSize:const WidgetStatePropertyAll(Size(48,48)),
+      ),
+    ),
+    datePickerTheme:DatePickerThemeData(
+      backgroundColor:surface,
+      foregroundColor:onSurface,
+      shape:RoundedRectangleBorder(
+        borderRadius:BorderRadius.circular(layout.radius+2),
+        side:BorderSide(color:border),
+      ),
+    ),
     floatingActionButtonTheme:FloatingActionButtonThemeData(
       backgroundColor:primary,
       foregroundColor:onPrimary,

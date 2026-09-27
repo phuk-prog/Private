@@ -93,15 +93,36 @@ jobs:
           dart pub outdated --no-dependency-overrides || true
 
       - name: Dart format check
-        run: dart format --output=none --set-exit-if-changed local_app/lib local_app/test
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p local_app/build/diagnostics
+          dart format --output=none --set-exit-if-changed local_app/lib local_app/test             2>&1 | tee local_app/build/diagnostics/dart-format.log
 
       - name: Static analysis
         working-directory: local_app
-        run: flutter analyze --no-fatal-infos
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/diagnostics
+          flutter analyze --no-fatal-infos             2>&1 | tee build/diagnostics/flutter-analyze.log
 
       - name: Unit and widget tests
         working-directory: local_app
-        run: flutter test --reporter expanded
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/diagnostics
+          flutter test --reporter expanded             2>&1 | tee build/diagnostics/flutter-test.log
+
+      - name: Upload CI failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: money-calendar-ci-failure-diagnostics
+          path: local_app/build/diagnostics/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build CI-only debug APK
         working-directory: local_app

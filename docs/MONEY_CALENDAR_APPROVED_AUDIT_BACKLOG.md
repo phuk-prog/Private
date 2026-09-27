@@ -684,7 +684,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [test/page_smoke_t
   **S15-08 — Partial (implementation uploaded; checks pending):** CI now runs `dart format --output=none --set-exit-if-changed` across app and test Dart sources before static analysis/tests/build. Keep open until the deferred PR checks execute successfully.
 - [ ] **P1 — Persist useful failure artifacts.** On integration/golden/performance failures, upload screenshots, Flutter timelines, test logs and privacy-safe diagnostics so CI failures can be diagnosed without reproducing private user data.
 
-  **S15-09 — Open / unverified:** CI has release artifact upload steps but no integration/golden/performance failure artifact collection.
+  **S15-09 — Partial (implementation uploaded; checks pending):** CI now captures and uploads privacy-safe Dart-format, Flutter-analysis and unit/widget-test logs on failure with short retention. Integration/golden/performance screenshots and timelines remain to be added when those suites exist. Keep open pending deferred workflow validation.
 - [ ] **P2 — Add stress/flakiness runs for lifecycle/navigation/gesture tests.** Repeat the historically fragile startup, lock/background, layout switch and pinch/scroll cases under deterministic clocks rather than masking flakes with automatic retries.
 
   **S15-10 — Open / unverified:** No deterministic repeated lifecycle/navigation/gesture stress suite exists.

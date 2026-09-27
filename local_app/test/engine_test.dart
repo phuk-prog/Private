@@ -809,6 +809,50 @@ void main() {
     expect(result.days[25].closingBalanceCents,90000);
   });
 
+  test('finance engine rejects contradictory amount direction semantics', () {
+    expect(
+      ()=>signedPaymentAmount(100,'sideways'),
+      throwsArgumentError,
+    );
+
+    final brokenRecurring=RecurringPayment(
+      name:'Broken income',
+      amountCents:-100,
+      direction:'in',
+      frequency:'monthly',
+      dueDay:1,
+    );
+    expect(
+      ()=>recurringOccurrences(
+        brokenRecurring,
+        DateTime(2026,9,1),
+        DateTime(2026,9,30),
+        <DateTime>{},
+      ),
+      throwsArgumentError,
+    );
+
+    expect(
+      ()=>generateEvents(
+        recurring:const <RecurringPayment>[],
+        oneOffs:<OneOffTransaction>[
+          OneOffTransaction(
+            date:DateTime(2026,9,1),
+            name:'Broken outgoing',
+            amountCents:100,
+            direction:'out',
+          ),
+        ],
+        debts:const <Debt>[],
+        holidays:<DateTime>{},
+        start:DateTime(2026,9,1),
+        end:DateTime(2026,9,30),
+        debtAsOf:DateTime(2026,9,1),
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('month schedules stay monotonic and preserve anchors 28 through 31', () {
     for(final anchorDay in const <int>[28,29,30,31]){
       var cursor=DateTime(2024,1,anchorDay);

@@ -18,26 +18,6 @@ DateTime? _parseTimestamp(Object? v) =>
     v == null ? null : DateTime.tryParse(v.toString());
 String? _timestamp(DateTime? value) => value?.toUtc().toIso8601String();
 
-void _validateDirectedAmount(
-  int amountCents,
-  String direction, {
-  required String field,
-}) {
-  final normalized=direction.trim().toLowerCase();
-  if(normalized!='in'&&normalized!='out'){
-    throw ArgumentError.value(direction,'direction','Expected "in" or "out".');
-  }
-  if(amountCents==0)return;
-  final contradictory=
-      (normalized=='in'&&amountCents<0) ||
-      (normalized=='out'&&amountCents>0);
-  if(contradictory){
-    throw ArgumentError(
-      '$field amount sign contradicts direction "$normalized".',
-    );
-  }
-}
-
 void _validatePositiveAmount(int amountCents,{required String field}) {
   if(amountCents<=0){
     throw ArgumentError('$field amount must be greater than zero.');
@@ -2360,7 +2340,7 @@ class LocalDatabase {
   }
 
   int addOneOff(OneOffTransaction t) {
-    _validateDirectedAmount(t.amountCents,t.direction,field:'One-off');
+    validateDirectedAmount(t.amountCents,t.direction,field:'One-off');
     db.execute('INSERT INTO one_off_transactions(transaction_date,name,amount_cents,direction,category,icon_key,source_type,account_id,external_reference,match_state,matched_recurring_payment_id,matched_scheduled_date,provider_status,observed_at,provider_booked_at,sync_batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!),t.providerStatus,_timestamp(t.observedAt),_timestamp(t.providerBookedAt),t.syncBatchId]);
     final id=db.lastInsertRowId;
@@ -2370,7 +2350,7 @@ class LocalDatabase {
 
   void updateOneOff(OneOffTransaction t) {
     if(t.id==null)throw ArgumentError('One-off transaction id is required for update');
-    _validateDirectedAmount(t.amountCents,t.direction,field:'One-off');
+    validateDirectedAmount(t.amountCents,t.direction,field:'One-off');
     db.execute('UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=?,source_type=?,account_id=?,external_reference=?,match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=?,provider_status=?,observed_at=?,provider_booked_at=?,sync_batch_id=? WHERE id=?',
       [_date(t.date),t.name,t.amountCents,t.direction,t.category,t.iconKey,t.sourceType,t.accountId,t.externalReference,t.matchState,t.matchedRecurringPaymentId,t.matchedScheduledDate==null?null:_date(t.matchedScheduledDate!),t.providerStatus,_timestamp(t.observedAt),_timestamp(t.providerBookedAt),t.syncBatchId,t.id]);
     _audit('update','one_off',t.name);
@@ -2448,7 +2428,7 @@ class LocalDatabase {
   }
 
   void upsertBankPendingTransaction(BankPendingTransaction transaction) {
-    _validateDirectedAmount(
+    validateDirectedAmount(
       transaction.amountCents,
       transaction.direction,
       field:'Pending bank transaction',
@@ -2697,7 +2677,7 @@ class LocalDatabase {
   }
 
   void addRecurring(RecurringPayment r) {
-    _validateDirectedAmount(r.amountCents,r.direction,field:'Recurring payment');
+    validateDirectedAmount(r.amountCents,r.direction,field:'Recurring payment');
     db.execute('''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', [r.name, r.amountCents, r.direction, r.category, r.iconKey, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.frozenThrough == null ? null : _date(r.frozenThrough!)]);
     _audit('insert', 'recurring_payment', r.name);
@@ -2705,7 +2685,7 @@ class LocalDatabase {
 
   void updateRecurring(RecurringPayment r) {
     if (r.id == null) throw ArgumentError('Recurring payment id is required for update');
-    _validateDirectedAmount(r.amountCents,r.direction,field:'Recurring payment');
+    validateDirectedAmount(r.amountCents,r.direction,field:'Recurring payment');
     db.execute('''UPDATE recurring_payments
       SET name=?, amount_cents=?, direction=?, category=?, icon_key=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, custom_every=?, custom_unit=?, active=?, frozen_through=?
       WHERE id=?''', [r.name, r.amountCents, r.direction, r.category, r.iconKey, r.frequency, r.dueDay, r.startDate == null ? null : _date(r.startDate!), r.endDate == null ? null : _date(r.endDate!), r.workingDayRule, r.customEvery, r.customUnit, r.active ? 1 : 0, r.frozenThrough == null ? null : _date(r.frozenThrough!), r.id]);
@@ -2717,7 +2697,7 @@ class LocalDatabase {
     Iterable<PaymentOccurrence> occurrences,
   ) {
     for(final occurrence in occurrences){
-      _validateDirectedAmount(
+      validateDirectedAmount(
         occurrence.amountCents,
         occurrence.direction,
         field:'Payment occurrence',
@@ -2769,7 +2749,7 @@ class LocalDatabase {
     Iterable<PaymentOccurrence> occurrences,
     DateTime through,
   ) {
-    _validateDirectedAmount(
+    validateDirectedAmount(
       updated.amountCents,
       updated.direction,
       field:'Recurring payment',
@@ -2860,7 +2840,7 @@ class LocalDatabase {
     RecurringPayment recurring, {
     required Iterable<int> occurrenceIds,
   }) {
-    _validateDirectedAmount(
+    validateDirectedAmount(
       recurring.amountCents,
       recurring.direction,
       field:'Recurring payment',

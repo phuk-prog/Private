@@ -261,7 +261,7 @@ class BankingFoundationService {
     }
 
     final status=input.providerStatus.trim().toLowerCase();
-    final direction=input.direction=='in'?'in':'out';
+    final direction=normalizeMoneyDirection(input.direction);
     final observedAt=(input.observedAt??DateTime.now()).toUtc();
 
     if(status=='pending'){

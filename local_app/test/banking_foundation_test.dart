@@ -74,6 +74,23 @@ void main(){
     expect(events.single.amountCents,-1299);
   });
 
+  test('bank transaction rejects unknown direction instead of defaulting to out', (){
+    final accountId=addConnectedCash();
+    expect(
+      ()=>banking.ingestTransaction(BankTransactionInput(
+        accountId:accountId,
+        externalReference:'bad-direction',
+        date:DateTime(2026,9,24),
+        name:'Unknown direction',
+        amountCents:500,
+        direction:'sideways',
+      )),
+      throwsArgumentError,
+    );
+    expect(store.oneOffs(),isEmpty);
+    expect(store.bankPendingTransactions(),isEmpty);
+  });
+
   test('uncertain bank transaction is held for review', (){
     final accountId=addConnectedCash();
     store.addRecurring(RecurringPayment(

@@ -4,10 +4,14 @@ import 'uk_bank_holidays.dart';
 DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
 
 String defaultWorkingDayRuleForDirection(String direction) =>
-    direction == 'in' ? 'previous_working_day' : 'next_working_day';
+    normalizeMoneyDirection(direction) == 'in'
+        ? 'previous_working_day'
+        : 'next_working_day';
 
 int signedPaymentAmount(int amountCents, String direction) =>
-    direction == 'in' ? amountCents.abs() : -amountCents.abs();
+    normalizeMoneyDirection(direction) == 'in'
+        ? amountCents.abs()
+        : -amountCents.abs();
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);
 DateTime addMonths(DateTime d, int months) {
   final first = DateTime(d.year, d.month + months, 1);
@@ -107,6 +111,11 @@ List<MoneyEvent> recurringOccurrences(
   DateTime end,
   Set<DateTime> holidays,
 ) {
+  validateDirectedAmount(
+    rule.amountCents,
+    rule.direction,
+    field:'Recurring payment',
+  );
   if (!rule.active) return const [];
   final out = <MoneyEvent>[];
   final frequency = rule.frequency.toLowerCase().replaceAll(' ', '_');
@@ -330,6 +339,11 @@ List<MoneyEvent> generateEvents({
     }
   }
   for (final tx in oneOffs) {
+    validateDirectedAmount(
+      tx.amountCents,
+      tx.direction,
+      field:'One-off transaction',
+    );
     if (!tx.date.isBefore(day(start)) && !tx.date.isAfter(day(end))) {
       out.add(MoneyEvent(
         day(tx.date),
@@ -346,6 +360,11 @@ List<MoneyEvent> generateEvents({
     }
   }
   for (final occurrence in paymentOccurrences) {
+    validateDirectedAmount(
+      occurrence.amountCents,
+      occurrence.direction,
+      field:'Payment occurrence',
+    );
     if (!occurrence.date.isBefore(day(start)) && !occurrence.date.isAfter(day(end))) {
       final matchKey =
           '${occurrence.recurringPaymentId}|${_key(occurrence.date)}';

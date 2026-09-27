@@ -1,3 +1,28 @@
+String normalizeMoneyDirection(String direction) {
+  final normalized=direction.trim().toLowerCase();
+  if(normalized!='in'&&normalized!='out'){
+    throw ArgumentError.value(direction,'direction','Expected "in" or "out".');
+  }
+  return normalized;
+}
+
+void validateDirectedAmount(
+  int amountCents,
+  String direction, {
+  required String field,
+}) {
+  final normalized=normalizeMoneyDirection(direction);
+  if(amountCents==0)return;
+  final contradictory=
+      (normalized=='in'&&amountCents<0) ||
+      (normalized=='out'&&amountCents>0);
+  if(contradictory){
+    throw ArgumentError(
+      '$field amount sign contradicts direction "$normalized".',
+    );
+  }
+}
+
 class RecurringPayment {
   final int? id;
   final String name;

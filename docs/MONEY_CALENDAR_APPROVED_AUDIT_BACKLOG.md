@@ -5,6 +5,28 @@ Date: 2026-09-26
 All findings below came from the completed 16-section full app audit and were approved for implementation on 2026-09-26. This file preserves the approved audit work after removal from the active review queue.
 
 
+## Priority 0 — Upload-efficiency and modularisation foundation
+
+This user-approved engineering improvement must be completed **before continuing ordinary audit implementation**, because it reduces the size, conflict risk and review cost of nearly every later automated change. It is implementation infrastructure and does **not** add to or subtract from the original 200-audit-item counts.
+
+Work in this order:
+
+1. **Separate static audit specification from changing audit state.** Keep this approved backlog mostly immutable. Add a small machine-readable audit-state/checkpoint file for per-item implementation/verification state, counters, latest commit and current stage. Stop appending routine batch history to this large backlog/context.
+2. **Split the highest-change large UI files at stable feature boundaries without changing behaviour.** Prioritise Calendar (~99 KB), Settings (~74 KB) and layout/theme code (~54 KB). Keep public behaviour and financial rules unchanged; initially use conservative Dart parts/imports where that avoids risky rewrites.
+3. **Split oversized tests alongside their domains.** Prioritise the large database test file (~95 KB) and other repeatedly edited broad smoke suites so small changes update focused tests rather than monolithic files.
+4. **Modularise the database layer only behind existing financial/migration tests.** Split by real responsibilities (migrations, finance snapshot/repositories, recurring, debts, preferences, backup/audit) rather than arbitrary file size. Do not combine this refactor with financial-rule/schema changes.
+5. **Then resume the approved audit backlog** using smaller independently changeable modules. Prefer focused file edits and atomic commits; avoid touching large static/context files unless their authoritative content genuinely changes.
+
+Acceptance criteria for this foundation:
+- routine implementation batches update the small state/checkpoint file instead of rewriting the ~134 KB approved backlog;
+- the large Calendar/Settings/layout files are decomposed into cohesive units with no user-visible behaviour change;
+- database modularisation preserves schema, migrations and financial invariants and is covered by existing/focused tests;
+- CI/build paths and imports remain deterministic;
+- rollback is possible as coherent commits;
+- full deferred verification remains required before any refactor is considered verified.
+
+See `docs/MONEY_CALENDAR_UPLOAD_EFFICIENCY_PLAN.md` for the implementation boundaries and sequencing.
+
 ## Reconciled progress — 27 September 2026
 
 Reviewed development branch: `audit-implementation-source-only`, source commit [`eb7d289`](https://github.com/phuk-prog/Private/commit/eb7d28979ce41086789a6f5444e2ff6de68a3d44).

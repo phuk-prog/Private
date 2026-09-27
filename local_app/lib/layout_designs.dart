@@ -520,6 +520,8 @@ ThemeData moneyLayoutTheme({
     outlineVariant:border,
   );
 
+  final interactiveHeight=layout.buttonHeight < 48 ? 48.0 : layout.buttonHeight;
+
   return ThemeData(
     colorScheme:scheme,
     brightness:brightness,
@@ -583,16 +585,31 @@ ThemeData moneyLayoutTheme({
     filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(
       backgroundColor:primary,
       foregroundColor:onPrimary,
-      minimumSize:Size(0,layout.buttonHeight),
+      minimumSize:Size(0,interactiveHeight),
+      tapTargetSize:MaterialTapTargetSize.padded,
       padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
     )),
     outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(
       foregroundColor:primary,
       side:BorderSide(color:primary,width:1.2),
-      minimumSize:Size(0,layout.buttonHeight),
+      minimumSize:Size(0,interactiveHeight),
+      tapTargetSize:MaterialTapTargetSize.padded,
       padding:EdgeInsets.symmetric(horizontal:layout.buttonHeight>=48?18:14),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
+    )),
+    textButtonTheme:TextButtonThemeData(style:TextButton.styleFrom(
+      foregroundColor:primary,
+      minimumSize:const Size(48,48),
+      tapTargetSize:MaterialTapTargetSize.padded,
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
+    )),
+    iconButtonTheme:IconButtonThemeData(style:ButtonStyle(
+      minimumSize:const WidgetStatePropertyAll(Size(48,48)),
+      tapTargetSize:const WidgetStatePropertyAll(MaterialTapTargetSize.padded),
+      shape:WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius:BorderRadius.circular(layout.buttonRadius)),
+      ),
     )),
     floatingActionButtonTheme:FloatingActionButtonThemeData(
       backgroundColor:primary,

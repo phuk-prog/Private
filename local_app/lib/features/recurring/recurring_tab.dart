@@ -173,7 +173,14 @@ class _RecurringTabState extends State<_RecurringTab> {
     final itemRadius=layout.id==0?12.0:(layout.buttonRadius*0.72).clamp(2.0,18.0).toDouble();
 
     var rows=widget.store.recurringPayments().where((r)=>r.name.toLowerCase().contains(search.text.trim().toLowerCase())).toList();
-    DateTime? nextDate(RecurringPayment r){final p=previewDates(r,count:1);return p.isEmpty?null:p.first;}
+    DateTime? calculateNextDate(RecurringPayment r){
+      final preview=previewDates(r,count:1);
+      return preview.isEmpty?null:preview.first;
+    }
+    final nextDates=<RecurringPayment,DateTime?>{
+      for(final r in rows) r:calculateNextDate(r),
+    };
+    DateTime? nextDate(RecurringPayment r)=>nextDates[r];
     rows.sort((a,b){
       if(sortBy=='name') return a.name.toLowerCase().compareTo(b.name.toLowerCase());
       if(sortBy=='amount') return a.amountCents.abs().compareTo(b.amountCents.abs());

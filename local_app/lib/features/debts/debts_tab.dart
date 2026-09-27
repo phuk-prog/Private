@@ -442,15 +442,29 @@ class _DebtsTabState extends State<_DebtsTab>{
           )
         ],
       ),
-      ExpansionTile(title:Text('Future payments (${p.futurePayments.length})'),children:[
-        for(final x in p.futurePayments)ListTile(
-          dense:true,
-          leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
-          title:Text(_dateText(x.date)),
-          subtitle:x.overridden?Text('Future payment rule changed'):Text('Planned'),
-          trailing:_moneyValue(context,x.amountCents)
-        )
-      ])
+      ExpansionTile(
+        title:Text('Future payments (${p.futurePayments.length})'),
+        children:[
+          if(p.futurePayments.isNotEmpty)
+            SizedBox(
+              height:(p.futurePayments.length*56.0).clamp(56.0,360.0),
+              child:ListView.builder(
+                primary:false,
+                itemCount:p.futurePayments.length,
+                itemBuilder:(context,index){
+                  final x=p.futurePayments[index];
+                  return ListTile(
+                    dense:true,
+                    leading:Icon(x.overridden?Icons.edit_calendar_outlined:Icons.schedule,size:18),
+                    title:Text(_dateText(x.date)),
+                    subtitle:x.overridden?const Text('Future payment rule changed'):const Text('Planned'),
+                    trailing:_moneyValue(context,x.amountCents),
+                  );
+                },
+              ),
+            ),
+        ],
+      )
     ])));
   }
 

@@ -111,7 +111,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     final previousBiometric=await SecureAuth.biometricEnabled();
     final a=TextEditingController(),b=TextEditingController();
     final p=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
-      title:Text(widget.store.pinEnabled?'Change PIN':'Set 4 or 6 digit PIN'),
+      title:Text(widget.store.pinEnabled?'Change PIN':'Set 6 digit PIN'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:a,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'New PIN')),
         TextField(controller:b,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'Confirm PIN')),
@@ -120,7 +120,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
         FilledButton(onPressed:(){
           final x=a.text.trim(),y=b.text.trim();
-          if(x==y&&(x.length==4||x.length==6)&&RegExp(r'^\d+$').hasMatch(x))Navigator.pop(context,x);
+          if(x==y&&SecureAuth.isValidNewPin(x))Navigator.pop(context,x);
         },child:const Text('Save'))
       ]
     ));
@@ -634,7 +634,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       ListTile(
         leading:const Icon(Icons.lock_outline),
         title:Text(widget.store.pinEnabled?'PIN lock enabled':'PIN lock'),
-        subtitle:const Text('Use a 4 or 6 digit PIN. Biometrics are available on supported devices.'),
+        subtitle:const Text('New or changed PINs use 6 digits. Existing 4-digit PINs continue to work until changed. Biometrics are available on supported devices.'),
         trailing:FilledButton.tonal(
           onPressed:()async{await setPin();if(mounted)setState((){});},
           child:Text(widget.store.pinEnabled?'Change':'Set PIN'),
@@ -643,7 +643,7 @@ class _SettingsTabState extends State<_SettingsTab>{
       SwitchListTile(
         secondary:const Icon(Icons.visibility_off_outlined),
         title:const Text('Protect screenshots and recent-app previews'),
-        subtitle:const Text('Off by default. Turn this on to block Android screenshots/screen recording where supported and mask financial details in app previews.'),
+        subtitle:const Text('On by default for new installs. Turn this off only if you want to allow Android screenshots/screen recording where supported and unmask financial details in app previews.'),
         value:widget.store.screenPrivacyEnabled,
         onChanged:(value)async{
           widget.store.setScreenPrivacyEnabled(value);

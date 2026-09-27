@@ -25,6 +25,13 @@ void main(){
     if(dir.existsSync())dir.deleteSync(recursive:true);
   });
 
+  test('new PIN policy requires six numeric digits', (){
+    expect(SecureAuth.isValidNewPin('123456'),true);
+    expect(SecureAuth.isValidNewPin('1234'),false);
+    expect(SecureAuth.isValidNewPin('12345a'),false);
+    expect(SecureAuth.isValidNewPin('1234567'),false);
+  });
+
   test('legacy database PIN verifier migrates once into secure storage', ()async{
     const pin='1234';
     const salt='legacy-salt';
@@ -51,6 +58,29 @@ void main(){
     expect(store.pinEnabled,true);
     expect(store.pinHash,isNull);
     expect(store.pinSalt,isNull);
+  });
+
+  test('successful legacy PIN verification upgrades verifier to Argon2id', ()async{
+    const pin='1234';
+    const salt='legacy-salt';
+    final hash=sha256.convert(utf8.encode('$salt:$pin')).toString();
+    await SecureAuth.saveVerifier(hash,salt,PinSecurity.legacyAlgorithm);
+
+    expect(await SecureAuth.verifyCurrentPin(pin),true);
+
+    final upgraded=await SecureAuth.readVerifier();
+    expect(upgraded,isNotNull);
+    expect(upgraded!['algorithm'],PinSecurity.currentAlgorithm);
+    expect(upgraded['salt'],isNot(salt));
+    expect(
+      await PinSecurity.verify(
+        pin,
+        upgraded['salt']!,
+        upgraded['hash']!,
+        algorithm:upgraded['algorithm']!,
+      ),
+      true,
+    );
   });
 
   test('existing secure verifier wins and stale database verifier is cleared', ()async{

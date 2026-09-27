@@ -402,7 +402,7 @@ class LocalDatabase {
           pin_salt TEXT,
           pin_enabled INTEGER NOT NULL DEFAULT 0,
           lock_timeout_seconds INTEGER NOT NULL DEFAULT 0,
-          screen_privacy_enabled INTEGER NOT NULL DEFAULT 0,
+          screen_privacy_enabled INTEGER NOT NULL DEFAULT 1,
           currency_symbol TEXT NOT NULL DEFAULT '£',
           currency_code TEXT NOT NULL DEFAULT 'GBP',
           date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',

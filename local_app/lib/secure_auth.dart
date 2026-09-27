@@ -126,13 +126,208 @@ class SecureAuth {
   static Future<bool> verifyCurrentPin(String pin) async {
     final verifier=await readVerifier();
     if(verifier==null)return false;
-    return PinSecurity.verify(
+    final algorithm=
+        verifier['algorithm']??PinSecurity.legacyAlgorithm;
+    final verified=await PinSecurity.verify(
       pin,
       verifier['salt']!,
       verifier['hash']!,
-      algorithm:verifier['algorithm']??PinSecurity.legacyAlgorithm,
+      algorithm:algorithm,
+    );
+    if(!verified)return false;
+
+    if(algorithm==PinSecurity.legacyAlgorithm){
+      final salt=PinSecurity.newSalt();
+      final hash=await PinSecurity.hashPin(pin,salt);
+      await saveVerifier(hash,salt,PinSecurity.currentAlgorithm);
+    }
+    return true;
+  }
+
+  static bool isValidNewPin(String pin) =>
+      RegExp(r'^\d{6}
+  static Future<SecureVerifierResolution> ensureVerifierForDatabase(
+    LocalDatabase store,
+  ) async {
+    final current=await readVerifier();
+
+    if(!store.pinEnabled){
+      if(current!=null)await clearVerifier();
+      return const SecureVerifierResolution(verifier:null,migrated:false);
+    }
+
+    if(current!=null){
+      if(store.pinHash!=null||store.pinSalt!=null){
+        store.migrateLegacyPinToSecureStorage();
+      }
+      return SecureVerifierResolution(verifier:current,migrated:false);
+    }
+
+    final legacyHash=store.pinHash?.trim();
+    final legacySalt=store.pinSalt?.trim();
+    if(legacyHash!=null&&legacyHash.isNotEmpty&&legacySalt!=null&&legacySalt.isNotEmpty){
+      await saveVerifier(
+        legacyHash,
+        legacySalt,
+        PinSecurity.legacyAlgorithm,
+      );
+      store.migrateLegacyPinToSecureStorage();
+      return SecureVerifierResolution(
+        verifier:<String,String>{
+          'hash':legacyHash,
+          'salt':legacySalt,
+          'algorithm':PinSecurity.legacyAlgorithm,
+        },
+        migrated:true,
+      );
+    }
+
+    throw StateError(
+      'PIN lock is enabled but its secure verifier is unavailable.',
     );
   }
+
+  static Future<void> clearVerifier() async {
+    await _storage.delete(key:_hashKey);
+    await _storage.delete(key:_saltKey);
+    await _storage.delete(key:_algorithmKey);
+    await _storage.delete(key:_biometricEnabledKey);
+    await clearPinFailures();
+  }
+
+  static Future<int> failedPinAttempts() async =>
+      int.tryParse(await _storage.read(key:_failedAttemptsKey)??'')??0;
+
+  static Future<DateTime?> pinRetryAfter() async {
+    final raw=await _storage.read(key:_retryAfterKey);
+    return raw==null?null:DateTime.tryParse(raw);
+  }
+
+  static Duration _delayForAttempt(int attempts) {
+    if(attempts<5)return Duration.zero;
+    final exponent=(attempts-5).clamp(0,5).toInt();
+    final seconds=30*(1<<exponent);
+    return Duration(seconds:seconds.clamp(30,600).toInt());
+  }
+
+  static Future<DateTime?> recordFailedPinAttempt() async {
+    final attempts=await failedPinAttempts()+1;
+    await _storage.write(key:_failedAttemptsKey,value:'$attempts');
+    final delay=_delayForAttempt(attempts);
+    if(delay==Duration.zero)return null;
+    final retry=DateTime.now().add(delay);
+    await _storage.write(key:_retryAfterKey,value:retry.toIso8601String());
+    return retry;
+  }
+
+  static Future<void> clearPinFailures() async {
+    await _storage.delete(key:_failedAttemptsKey);
+    await _storage.delete(key:_retryAfterKey);
+  }
+
+  static String _newDatabaseHexKey() {
+    final random=Random.secure();
+    final bytes=List<int>.generate(32,(_)=>random.nextInt(256));
+    return bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+  }
+
+  static String generateDatabaseHexKeyForRecovery() => _newDatabaseHexKey();
+
+  static Future<String?> storedDatabaseHexKeyForRecovery() =>
+      _storage.read(key:_databaseKey);
+
+  static Future<void> persistDatabaseHexKeyForRecovery(String? value) async {
+    if(value==null){
+      await _storage.delete(key:_databaseKey);
+      return;
+    }
+    if(!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value)){
+      throw const FormatException('Invalid recovery database key.');
+    }
+    await _storage.write(key:_databaseKey,value:value);
+  }
+
+  static Future<String> databaseHexKey({required bool databaseExists}) async {
+    final existing=await _storage.read(key:_databaseKey);
+    final resolution=resolveDatabaseHexKey(
+      storedKey:existing,
+      databaseExists:databaseExists,
+      generateKey:_newDatabaseHexKey,
+    );
+    if(resolution.shouldPersist){
+      await _storage.write(key:_databaseKey,value:resolution.key);
+    }
+    return resolution.key;
+  }
+
+  static Future<DatabaseKeyResolution> recoveryDatabaseKeyCandidate() async {
+    final existing=await _storage.read(key:_databaseKey);
+    return resolveDatabaseHexKey(
+      storedKey:existing,
+      databaseExists:false,
+      generateKey:_newDatabaseHexKey,
+    );
+  }
+
+  static Future<void> persistRecoveryDatabaseHexKey(String key) =>
+      persistDatabaseHexKeyForRecovery(key);
+
+  static Future<String> syncActorId() async {
+    final existing=await _storage.read(key:_syncActorIdKey);
+    final resolution=resolveSyncActorId(
+      storedActorId:existing,
+      generateActorId:(){
+        final random=Random.secure();
+        final bytes=List<int>.generate(16,(_)=>random.nextInt(256));
+        return bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+      },
+    );
+    if(resolution.shouldPersist){
+      await _storage.write(
+        key:_syncActorIdKey,
+        value:resolution.actorId,
+      );
+    }
+    return resolution.actorId;
+  }
+
+  static Future<bool> biometricEnabled() async {
+    try {
+      return (await _storage.read(key:_biometricEnabledKey)) == '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> setBiometricEnabled(bool enabled) async {
+    if(enabled){
+      await _storage.write(key:_biometricEnabledKey,value:'1');
+    }else{
+      await _storage.delete(key:_biometricEnabledKey);
+    }
+  }
+
+  static Future<bool> biometricAvailable() async {
+    try {
+      return await _auth.isDeviceSupported() && await _auth.canCheckBiometrics;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> authenticateBiometric() async {
+    try {
+      return await _auth.authenticate(
+        localizedReason:'Unlock Money Calendar',
+        biometricOnly:true,
+        persistAcrossBackgrounding:true,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+}
+).hasMatch(pin);
 
   static Future<SecureVerifierResolution> ensureVerifierForDatabase(
     LocalDatabase store,

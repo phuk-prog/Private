@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/models.dart';
 import 'package:money_calendar/sync/sync_engine.dart';
+import 'package:money_calendar/sync/sync_models.dart';
 
 void main(){
   late Directory dir;
@@ -157,4 +158,374 @@ void main(){
       contains('missing required sync capabilities'),
     );
   });
+
+  Future<({LocalDatabase peer,SyncEngine localEngine,SyncEngine peerEngine})>
+      openPairedPeer() async {
+    final peer=await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}b.sqlite',
+      syncActorId:actorB,
+    );
+    final localEngine=SyncEngine(store);
+    final peerEngine=SyncEngine(peer);
+    localEngine.recordAuthenticatedPeer(
+      actorId:actorB,
+      displayName:'Peer B',
+      identityPublicKey:'synthetic-public-key-b',
+      identityFingerprint:'fingerprint-b',
+      now:DateTime.utc(2026,9,27),
+    );
+    peerEngine.recordAuthenticatedPeer(
+      actorId:actorA,
+      displayName:'Peer A',
+      identityPublicKey:'synthetic-public-key-a',
+      identityFingerprint:'fingerprint-a',
+      now:DateTime.utc(2026,9,27),
+    );
+    return (
+      peer:peer,
+      localEngine:localEngine,
+      peerEngine:peerEngine,
+    );
+  }
+
+  test('two-database first seed preserves UID relationships and replays idempotently', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      final debtId=store.insertDebt(
+        'Card',
+        100000,
+        10000,
+        paymentStartDate:DateTime(2026,10,1),
+      );
+      store.insertBalanceAccount(FinanceAccount(
+        name:'Card account',
+        accountType:'credit_card',
+        accountKind:'liability',
+        linkedDebtId:debtId,
+        sourceType:'connected',
+        providerKey:'provider',
+        providerAccountRef:'acct-1',
+        connectionRef:'device-a-consent',
+      ));
+      store.insertRepayment(
+        debtId,
+        DateTime(2026,10,1),
+        10000,
+      );
+
+      var backupCount=0;
+      final batch=pair.localEngine.createBatchForPeer(actorB);
+      final result=await pair.peerEngine.applyBatch(
+        batch,
+        createSafetyBackup:(_) async =>backupCount++,
+      );
+
+      expect(result.appliedChanges,batch.changes.length);
+      expect(result.conflictCount,0);
+      expect(result.backupCreated,true);
+      expect(backupCount,1);
+      expect(peer.debts(),hasLength(1));
+      expect(peer.debts().single.repayments,hasLength(1));
+      final account=peer.balanceAccounts().single;
+      expect(account.linkedDebtId,peer.debts().single.id);
+      expect(account.sourceType,'manual');
+      expect(account.connectionRef,isNull);
+
+      final duplicate=await pair.peerEngine.applyBatch(
+        batch,
+        createSafetyBackup:(_) async =>backupCount++,
+      );
+      expect(duplicate.appliedChanges,0);
+      expect(duplicate.duplicateChanges,batch.changes.length);
+      expect(duplicate.backupCreated,false);
+      expect(backupCount,1);
+      expect(peer.debts(),hasLength(1));
+      expect(peer.debts().single.repayments,hasLength(1));
+
+      final ack=pair.peerEngine.createBatchForPeer(actorA);
+      expect(ack.changes,isEmpty);
+      await pair.localEngine.applyBatch(
+        ack,
+        createSafetyBackup:(_) async {
+          fail('Acknowledgement-only batch must not create a Safety Backup.');
+        },
+      );
+      expect(pair.localEngine.pendingChangeCountForPeer(actorB),0);
+    }finally{
+      peer.close();
+    }
+  });
+
+  test('concurrent edit is stored for review and never overwrites local finance', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      store.addRecurring(RecurringPayment(
+        name:'Rent',
+        amountCents:-10000,
+        direction:'out',
+        frequency:'monthly',
+        dueDay:1,
+      ));
+      final seed=pair.localEngine.createBatchForPeer(actorB);
+      await pair.peerEngine.applyBatch(
+        seed,
+        createSafetyBackup:(_) async {},
+      );
+
+      final localRule=store.recurringPayments().single;
+      store.updateRecurring(localRule.copyWith(name:'Rent from A'));
+
+      final peerRule=peer.recurringPayments().single;
+      peer.updateRecurring(peerRule.copyWith(name:'Rent from B'));
+
+      var backupCount=0;
+      final result=await pair.peerEngine.applyBatch(
+        pair.localEngine.createBatchForPeer(actorB),
+        createSafetyBackup:(_) async =>backupCount++,
+      );
+
+      expect(result.appliedChanges,0);
+      expect(result.conflictCount,1);
+      expect(result.backupCreated,false);
+      expect(backupCount,0);
+      expect(peer.recurringPayments().single.name,'Rent from B');
+      final conflicts=peer.db.select(
+        "SELECT status,incoming_operation FROM sync_conflicts",
+      );
+      expect(conflicts,hasLength(1));
+      expect(conflicts.single['status'],'open');
+      expect(conflicts.single['incoming_operation'],'update');
+    }finally{
+      peer.close();
+    }
+  });
+
+  test('concurrent edit versus delete becomes a conflict instead of resurrection', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      store.addRecurring(RecurringPayment(
+        name:'Subscription',
+        amountCents:-1200,
+        direction:'out',
+        frequency:'monthly',
+        dueDay:2,
+      ));
+      await pair.peerEngine.applyBatch(
+        pair.localEngine.createBatchForPeer(actorB),
+        createSafetyBackup:(_) async {},
+      );
+
+      final localRule=store.recurringPayments().single;
+      store.updateRecurring(localRule.copyWith(name:'Subscription A'));
+
+      final peerRule=peer.recurringPayments().single;
+      peer.deleteRecurringWithFrozenHistory(
+        peerRule,
+        const <PaymentOccurrence>[],
+        DateTime(2026,9,27),
+      );
+
+      final result=await pair.peerEngine.applyBatch(
+        pair.localEngine.createBatchForPeer(actorB),
+        createSafetyBackup:(_) async {
+          fail('Conflicted batch must not create a Safety Backup.');
+        },
+      );
+      expect(result.conflictCount,1);
+      expect(peer.recurringPayments(),isEmpty);
+      expect(
+        peer.db.select(
+          "SELECT COUNT(*) AS n FROM sync_conflicts WHERE status='open'",
+        ).single['n'],
+        1,
+      );
+    }finally{
+      peer.close();
+    }
+  });
+
+  test('out-of-order actor sequences are rejected before backup or mutation', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      store.addRecurring(RecurringPayment(
+        name:'First',
+        amountCents:-100,
+        direction:'out',
+        frequency:'monthly',
+        dueDay:1,
+      ));
+      store.addRecurring(RecurringPayment(
+        name:'Second',
+        amountCents:-200,
+        direction:'out',
+        frequency:'monthly',
+        dueDay:2,
+      ));
+      final batch=pair.localEngine.createBatchForPeer(actorB);
+      final reversed=SyncBatch(
+        capabilities:batch.capabilities,
+        senderActorId:batch.senderActorId,
+        acknowledgedSequences:batch.acknowledgedSequences,
+        changes:batch.changes.reversed.toList(growable:false),
+      );
+
+      var backupCount=0;
+      await expectLater(
+        pair.peerEngine.applyBatch(
+          reversed,
+          createSafetyBackup:(_) async =>backupCount++,
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(backupCount,0);
+      expect(peer.recurringPayments(),isEmpty);
+      expect(
+        peer.db.select('SELECT COUNT(*) AS n FROM sync_received_changes')
+            .single['n'],
+        0,
+      );
+    }finally{
+      peer.close();
+    }
+  });
+
+  test('mid-group relationship failure rolls the whole incoming batch back', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      final debtId=store.insertDebt(
+        'Loan',
+        50000,
+        5000,
+        paymentStartDate:DateTime(2026,10,1),
+      );
+      store.insertBalanceAccount(FinanceAccount(
+        name:'Linked account',
+        accountType:'credit_card',
+        accountKind:'liability',
+        linkedDebtId:debtId,
+      ));
+
+      final batch=pair.localEngine.createBatchForPeer(actorB);
+      final broken=<SyncChangeEnvelope>[];
+      for(final change in batch.changes){
+        if(change.entityType=='balance_account'){
+          broken.add(SyncChangeEnvelope(
+            changeUid:change.changeUid,
+            groupUid:change.groupUid,
+            entityType:change.entityType,
+            entityUid:change.entityUid,
+            operation:change.operation,
+            originActorId:change.originActorId,
+            actorSequence:change.actorSequence,
+            baseRevision:change.baseRevision,
+            entityRevision:change.entityRevision,
+            baseVector:change.baseVector,
+            payloadVersion:change.payloadVersion,
+            payload:<String,Object?>{
+              ...?change.payload,
+              'linked_debt_uid':'ffffffffffffffffffffffffffffffff',
+            },
+          ));
+        }else{
+          broken.add(change);
+        }
+      }
+      final brokenBatch=SyncBatch(
+        capabilities:batch.capabilities,
+        senderActorId:batch.senderActorId,
+        acknowledgedSequences:batch.acknowledgedSequences,
+        changes:broken,
+      );
+
+      var backupCount=0;
+      await expectLater(
+        pair.peerEngine.applyBatch(
+          brokenBatch,
+          createSafetyBackup:(_) async =>backupCount++,
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(backupCount,1);
+      expect(peer.debts(),isEmpty);
+      expect(peer.balanceAccounts(activeOnly:false),isEmpty);
+      expect(
+        peer.db.select('SELECT COUNT(*) AS n FROM sync_received_changes')
+            .single['n'],
+        0,
+      );
+    }finally{
+      peer.close();
+    }
+  });
+
+  test('Safety Backup failure prevents incoming finance mutation', () async {
+    final pair=await openPairedPeer();
+    final peer=pair.peer;
+    try{
+      store.addRecurring(RecurringPayment(
+        name:'Salary',
+        amountCents:250000,
+        direction:'in',
+        frequency:'monthly',
+        dueDay:28,
+      ));
+      final batch=pair.localEngine.createBatchForPeer(actorB);
+
+      await expectLater(
+        pair.peerEngine.applyBatch(
+          batch,
+          createSafetyBackup:(_) async {
+            throw StateError('synthetic backup failure');
+          },
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(peer.recurringPayments(),isEmpty);
+      expect(
+        peer.db.select('SELECT COUNT(*) AS n FROM sync_received_changes')
+            .single['n'],
+        0,
+      );
+    }finally{
+      peer.close();
+    }
+  });
+
+  test('forget and full re-pair reset acknowledgement state safely', () async {
+    final engine=pairedEngine();
+    store.addRecurring(RecurringPayment(
+      name:'Rent',
+      amountCents:-10000,
+      direction:'out',
+      frequency:'monthly',
+      dueDay:1,
+    ));
+    final change=engine.outboundChangesForPeer(actorB).single;
+    engine.recordPeerAcknowledgements(
+      actorB,
+      <String,int>{actorA:change.actorSequence},
+    );
+    expect(engine.pendingChangeCountForPeer(actorB),0);
+
+    engine.forgetPeer(actorB,now:DateTime.utc(2026,9,28));
+    expect(engine.peers().single.trusted,false);
+
+    engine.recordAuthenticatedPeer(
+      actorId:actorB,
+      displayName:'Peer B repaired',
+      identityPublicKey:'synthetic-new-key-b',
+      identityFingerprint:'fingerprint-b-new',
+      fullResync:true,
+      now:DateTime.utc(2026,9,29),
+    );
+    expect(engine.pendingChangeCountForPeer(actorB),1);
+    expect(engine.acknowledgementsForPeer(actorB),isEmpty);
+  });
+
+
 }

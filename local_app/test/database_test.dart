@@ -205,19 +205,22 @@ void main() {
     expect(File(portable).existsSync(),false);
   });
 
-  test('legacy default-profile Recovery Backup remains readable', () async {
+  test('legacy markerless Recovery Backup remains readable', () async {
     store.addAnchor(
       BalanceAnchor(date:DateTime(2026,9,19),totalCents:777700),
     );
     final legacy=
         '${dir.path}${Platform.pathSeparator}legacy-recovery.sqlite';
-    final legacyDb=sqlite3.open(legacy);
-    legacyDb.execute("PRAGMA key='12345678'");
-    await store.db.backup(legacyDb).drain();
-    legacyDb.close();
+    const passphrase='correct horse battery staple';
+    await store.exportPortableCopy(legacy,passphrase);
 
-    final raw=sqlite3.open(legacy,mode:OpenMode.readOnly);
-    raw.execute("PRAGMA key='12345678'");
+    final raw=sqlite3.open(legacy,mode:OpenMode.readWrite);
+    raw.execute("PRAGMA cipher='chacha20'");
+    raw.execute('PRAGMA legacy=0');
+    raw.execute('PRAGMA kdf_iter=64007');
+    raw.execute('PRAGMA plaintext_header_size=0');
+    raw.execute("PRAGMA key='$passphrase'");
+    raw.execute('DROP TABLE recovery_backup_metadata');
     final metadata=raw.select(
       "SELECT name FROM sqlite_master "
       "WHERE type='table' AND name='recovery_backup_metadata'",
@@ -227,12 +230,12 @@ void main() {
 
     final preview=store.inspectBackupCounts(
       legacy,
-      passphrase:'12345678',
+      passphrase:passphrase,
     );
     expect(preview['balances'],1);
 
     store.clearFinancialData();
-    store.restoreFromBackup(legacy,passphrase:'12345678');
+    store.restoreFromBackup(legacy,passphrase:passphrase);
     expect(store.anchors().single.totalCents,777700);
   });
 

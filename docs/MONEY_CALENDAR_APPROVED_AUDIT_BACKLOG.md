@@ -518,7 +518,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S10-04 — Open / unverified:** No Restore preset defaults action is implemented.
 - [ ] **P1 — Do not silently overwrite Theme mode when applying a layout.** `_chooseAppLayout` currently changes `themeMode` to the preset’s native light/dark value. Let the preview show the preset’s native recommendation, but preserve System/Light/Dark unless the user explicitly chooses to change it.
 
-  **S10-05 — Open / unverified:** Applying a layout still writes its native light/dark theme mode.
+  **S10-05 — Partial (implementation uploaded; checks pending):** Applying a layout now changes only the layout preset and preserves the user’s independent Theme mode instead of silently forcing the preset’s native light/dark value. Keep open until deferred widget/analyze checks verify Appearance behavior.
 - [ ] **P1 — Rebuild Appearance around the approved control groups.** Use explicit sections: Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility. Provide live preview where safe, then one Apply action for structural changes instead of mixing immediate-save and next-launch behavior.
 
   **S10-06 — Open / unverified:** Appearance is not organised into all six approved groups with consistent Apply behaviour.

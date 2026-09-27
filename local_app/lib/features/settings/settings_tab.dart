@@ -447,7 +447,6 @@ class _SettingsTabState extends State<_SettingsTab>{
     if(save!=true||!mounted)return;
 
     widget.store.setLayoutStyle(chosen);
-    widget.store.setThemeMode(target.dark?'dark':'light');
 
     // Close Appearance before rebuilding MaterialApp. Wait for Flutter to
     // finish the frame that processes the pop instead of relying on a

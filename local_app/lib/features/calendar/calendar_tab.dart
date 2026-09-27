@@ -516,9 +516,9 @@ class _CalendarTabState extends State<_CalendarTab> {
         Card(child:Padding(
           padding:EdgeInsets.all(14),
           child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text('Projected available cash',style:TextStyle(color:colors.muted,fontWeight:FontWeight.w700)),
+            Text("Today's projected closing balance",style:TextStyle(color:colors.muted,fontWeight:FontWeight.w700)),
             SizedBox(height:4),
-            Text(_money(todayBalance),style:TextStyle(fontSize:28,fontWeight:FontWeight.w900,color:Colors.white)),
+            Text(_money(todayBalance),style:TextStyle(fontSize:28,fontWeight:FontWeight.w900,color:Theme.of(context).colorScheme.onSurface)),
             SizedBox(height:5),
             Text(
               'Projected close ${_dateText(forecast.end)}: ${_money(forecast.closingBalanceCents)}',

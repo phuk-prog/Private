@@ -681,7 +681,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [test/page_smoke_t
   **S15-07 — Partial:** CI checks lockfile, secrets and permissions; dependency vulnerability/review gates are incomplete.
 - [ ] **P1 — Add deterministic format/lint checks.** Run `dart format --output=none --set-exit-if-changed` (or current equivalent) plus fatal analysis before tests/build to keep review noise and style drift out of functional changes.
 
-  **S15-08 — Partial (implementation uploaded; checks pending):** CI now runs `dart format --output=none --set-exit-if-changed` across app and test Dart sources before static analysis/tests/build. Keep open until the deferred PR checks execute successfully.
+  **S15-08 — Partial (implementation uploaded; checks pending):** CI now runs `dart format --output=none --set-exit-if-changed` across app/test Dart sources and fully fatal `flutter analyze` before tests/build. Keep open until the deferred PR checks execute successfully.
 - [ ] **P1 — Persist useful failure artifacts.** On integration/golden/performance failures, upload screenshots, Flutter timelines, test logs and privacy-safe diagnostics so CI failures can be diagnosed without reproducing private user data.
 
   **S15-09 — Partial (implementation uploaded; checks pending):** CI now captures and uploads privacy-safe Dart-format, Flutter-analysis and unit/widget-test logs on failure with short retention. Integration/golden/performance screenshots and timelines remain to be added when those suites exist. Keep open pending deferred workflow validation.

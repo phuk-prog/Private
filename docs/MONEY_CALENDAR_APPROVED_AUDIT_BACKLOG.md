@@ -409,13 +409,13 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-12 — Open / unverified:** Mode selection still lacks the requested tested responsive segmented composition.
 - [ ] **P1 — Correct Forecast’s headline time semantics.** The value labelled “Projected available cash” is the first forecast day’s closing balance, i.e. projected end-of-day rather than a live/current account balance. Label it explicitly (“Projected end of today” or equivalent) and keep real observed balances, projected balances and period-end balances visually distinct.
 
-  **S08-13 — Open / unverified:** Forecast still labels its first-day closing amount Projected available cash.
+  **S08-13 — Partial (implementation uploaded; checks pending):** Forecast now labels the first-day amount “Today’s projected closing balance,” matching the value actually shown. Keep open until deferred UI/widget checks pass.
 - [ ] **P1 — Make the Forecast chart interpretable without colour or visual inference.** Add labelled value scale/threshold, accessible text summary, low-balance markers and balance-reset descriptions. The current CustomPaint has start/end date labels and coloured lines but no numeric y-axis or semantic equivalent for screen-reader users.
 
   **S08-14 — Partial:** A visual forecast chart exists; numeric scale and complete accessible textual equivalents remain.
 - [ ] **P1 — Remove hard-coded white Forecast headline text.** `Projected available cash` currently uses `Colors.white` regardless of preset/brightness. Resolve foreground from the active theme/surface and add contrast tests across all 16 layouts, light/dark modes, user accents and high-contrast mode.
 
-  **S08-15 — Open / unverified:** Forecast headline amount still uses Colors.white.
+  **S08-15 — Partial (implementation uploaded; checks pending):** Forecast headline amount now uses the active theme’s on-surface colour instead of hard-coded white. Keep open until deferred contrast/theme checks pass.
 - [ ] **P1 — Keep an open day breakdown live after financial edits.** A phone Day breakdown dialog captures the original `DayProjection`; editing/deleting an item refreshes the parent Calendar but can leave the open dialog showing stale amounts/EOD until it is closed and reopened. Drive day detail from current projection state or close/reopen deterministically after a mutation.
 
   **S08-16 — Open / unverified:** The phone day dialog still captures its original DayProjection.

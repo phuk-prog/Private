@@ -1055,6 +1055,12 @@ void main() {
           .map((r)=>r['name'].toString())
           .toSet();
       if(columns.contains(column)){
+        // These fixtures deliberately reconstruct an older schema from a
+        // current database. Current sync triggers capture the full row payload,
+        // so they must be removed before dropping columns they reference.
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
         raw.execute('ALTER TABLE $table DROP COLUMN $column');
       }
     }
@@ -1131,6 +1137,12 @@ void main() {
           .map((r)=>r['name'].toString())
           .toSet();
       if(columns.contains(column)){
+        // These fixtures deliberately reconstruct an older schema from a
+        // current database. Current sync triggers capture the full row payload,
+        // so they must be removed before dropping columns they reference.
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
         raw.execute('ALTER TABLE $table DROP COLUMN $column');
       }
     }
@@ -1189,6 +1201,12 @@ void main() {
           .map((r)=>r['name'].toString())
           .toSet();
       if(columns.contains(column)){
+        // These fixtures deliberately reconstruct an older schema from a
+        // current database. Current sync triggers capture the full row payload,
+        // so they must be removed before dropping columns they reference.
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
         raw.execute('ALTER TABLE $table DROP COLUMN $column');
       }
     }
@@ -1322,6 +1340,9 @@ void main() {
     source.close();
 
     final raw=sqlite3.open(sourcePath);
+    raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_insert');
+    raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_update');
+    raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_delete');
     raw.execute('ALTER TABLE one_off_transactions DROP COLUMN provider_status');
     expect(raw.select('PRAGMA user_version').single['user_version'],currentDatabaseSchemaVersion);
     raw.close();

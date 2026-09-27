@@ -68,6 +68,11 @@ Next three-item source-only test/accessibility batch uploads S11-09, S12-03 and 
 counter. This batch adds tests/manual acceptance evidence only and changes no
 finance logic, database schema, permissions or signing behavior. Checks remain deferred.
 
+Next three-item custom-control accessibility batch uploads S11-01, S11-05 and S12-08:
+**90 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. It adds explicit 48×48 custom hit bounds, selected/button semantics and
+deterministic picker focus order. No finance/data/security behavior changes; checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -562,7 +567,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
 
 - [ ] **P1 — Guarantee accessible hit targets independently of visual button height.** Some presets request visual button heights down to 38 logical pixels. Keep the intended visual geometry but enforce at least the platform-recommended interactive hit area for all buttons, nav destinations, icon actions and custom InkWells.
 
-  **S11-01 — Partial (implementation uploaded; checks pending):** All layout themes now force `MaterialTapTargetSize.padded`, preserving accessible Material hit areas even when a preset intentionally draws a shorter visual button; a catalogue test covers normal and compact density. Custom InkWell/control surfaces and the full guideline matrix still require deferred verification.
+  **S11-01 — Partial (implementation uploaded; checks pending):** All layout themes force `MaterialTapTargetSize.padded`; layout-picker selection surfaces and preview top-navigation InkWells now also enforce at least 48×48 logical-pixel interactive bounds. Widget regressions apply Android tap-target guidance to those custom surfaces. Other custom controls and deferred full-device verification remain.
 - [ ] **P1 — Create one reusable async-action guard.** Backup, restore, update install, security changes, imports and other async controls must disable/relabel while running so rapid taps cannot start duplicate operations or overlapping dialogs.
 
   **S11-02 — Partial:** Several workflows have local busy flags; there is no shared async-action guard covering all sensitive actions.
@@ -574,7 +579,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-04 — Partial (implementation uploaded; checks pending):** The balance-account editor, custom automatic-backup frequency, Recovery Backup passphrase, and PIN setup/change dialogs now show inline validation, clear errors as the user types and refocus invalid fields instead of silently ignoring actions. Other forms still need the same pattern.
 - [ ] **P1 — Give custom navigation/control surfaces full selected/focus semantics.** The custom top navigation and layout-picker cards use `InkWell` rather than semantic navigation widgets. Expose role, selected state, label, keyboard focus and activation consistently.
 
-  **S11-05 — Partial (implementation uploaded; checks pending):** The custom top-navigation preset now exposes explicit tab labels/selected state, removes duplicate child semantics, and keeps keyboard/switch focus enabled with a visible focus overlay; Flutter NavigationBar/Rail retain native semantics. Preview-card and other custom-control coverage still remains.
+  **S11-05 — Partial (implementation uploaded; checks pending):** Custom production top navigation plus layout-picker selection cards and preview top tabs now expose explicit button/tab labels and selected state. Picker preview actions are separate focusable controls instead of being nested inside the selectable card surface. Other custom-control semantic coverage remains.
 - [ ] **P1 — Apply the preset component system to every control family.** Filled/Outlined buttons are themed, but TextButton, IconButton, PopupMenu, Dropdown, Switch, chips, date controls and segmented/mode controls should also inherit consistent preset geometry/contrast without losing usability.
 
   **S11-06 — Partial:** Theme styles some controls; all control families do not share a complete component system.
@@ -615,7 +620,7 @@ Evidence reviewed: [lib/app/accessibility_preferences.dart](../local_app/lib/app
   **S12-07 — Partial:** Some statuses have text/semantics; complete non-colour-only coverage is unverified.
 - [ ] **P1 — Add keyboard/switch-access focus support.** Interactive custom surfaces need visible focus, deterministic traversal and activation semantics on tablets/desktops/accessibility switches even though Android touch remains the primary platform.
 
-  **S12-08 — Partial (implementation uploaded; checks pending):** Custom top navigation now explicitly supports focus with visible focus feedback and semantic selected/tab state, while native bars/rails keep Flutter focus behavior. A complete deterministic focus traversal policy and tablet/switch-access test suite remains deferred.
+  **S12-08 — Partial (implementation uploaded; checks pending):** Custom top navigation and layout-picker selection surfaces now explicitly support keyboard/switch focus with visible focus feedback. The 16-preset picker uses `OrderedTraversalPolicy` plus stable numeric ordering for each select/preview action, while native bars/rails retain Flutter focus behavior. Rail/drawer hardware-keyboard and real switch-access verification remain deferred.
 - [ ] **P2 — Announce important dynamic changes accessibly.** Save failures, backup completion, sync/update status, validation errors and financial recalculation results should be surfaced through semantic/live-region-friendly UI rather than transient visual-only snackbars where critical.
 
   **S12-09 — Partial:** Snackbars expose some feedback; critical live-region/validation/recalculation announcements are not comprehensively implemented.

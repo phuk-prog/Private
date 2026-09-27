@@ -68,6 +68,69 @@ void main() {
     );
   });
 
+  testWidgets('layout picker exposes ordered selectable preset semantics', (tester) async {
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(900,1000);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home:Scaffold(
+          body:MoneyLayoutPicker(current:0),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FocusTraversalGroup),findsWidgets);
+    expect(
+      find.byWidgetPredicate(
+        (widget)=>widget is Semantics &&
+            widget.properties.button==true &&
+            widget.properties.selected==true &&
+            widget.properties.label=='Ocean Tide layout preset',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget)=>widget is FocusTraversalOrder,
+      ),
+      findsAtLeastNWidgets(16),
+    );
+    await expectLater(tester,meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester,meetsGuideline(labeledTapTargetGuideline));
+  });
+
+  testWidgets('preview top navigation exposes selected semantics and padded targets', (tester) async {
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(390,844);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home:MoneyLayoutPreview(layout:moneyLayouts[3]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final calendar=find.byWidgetPredicate(
+      (widget)=>widget is Semantics &&
+          widget.properties.button==true &&
+          widget.properties.selected==true &&
+          widget.properties.label=='Calendar preview tab',
+    );
+    expect(calendar,findsOneWidget);
+    await expectLater(tester,meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester,meetsGuideline(labeledTapTargetGuideline));
+  });
+
   test('layout lookup safely clamps invalid stored values', () {
     expect(moneyLayout(-100).id, 0);
     expect(moneyLayout(100).id, moneyLayouts.last.id);

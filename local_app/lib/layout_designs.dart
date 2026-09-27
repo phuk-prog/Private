@@ -670,65 +670,106 @@ class _MoneyLayoutPickerState extends State<MoneyLayoutPicker> {
           constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(context).height*0.72),
           child:LayoutBuilder(builder:(context,constraints){
             final columns=constraints.maxWidth>=680?3:constraints.maxWidth>=440?2:1;
-            return GridView.builder(
-              shrinkWrap:true,itemCount:moneyLayouts.length,
-              gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount:columns,crossAxisSpacing:10,mainAxisSpacing:10,childAspectRatio:1.12,
-              ),
-              itemBuilder:(context,index){
-                final layout=moneyLayouts[index],active=selected==index;
-                final primary=moneyReadableHighlight(
-                  layout.primary,
-                  layout.surface,
-                  alternateBackground:layout.canvas,
-                );
-                final secondary=moneyReadableHighlight(
-                  layout.secondary,
-                  layout.canvas,
-                  alternateBackground:layout.surface,
-                );
-                final muted=moneyReadableHighlight(
-                  layout.muted,
-                  layout.canvas,
-                  alternateBackground:layout.surface,
-                );
-                final border=moneyReadableHighlight(
-                  layout.border,
-                  layout.canvas,
-                  alternateBackground:layout.surface,
-                  minimumRatio:3,
-                );
-                final onCanvas=moneyReadableForeground(layout.canvas);
-                return InkWell(
-                  borderRadius:BorderRadius.circular(16),
-                  onTap:()=>setState(()=>selected=index),
-                  child:Container(
+            return FocusTraversalGroup(
+              policy:OrderedTraversalPolicy(),
+              child:GridView.builder(
+                shrinkWrap:true,itemCount:moneyLayouts.length,
+                gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount:columns,crossAxisSpacing:10,mainAxisSpacing:10,childAspectRatio:1.12,
+                ),
+                itemBuilder:(context,index){
+                  final layout=moneyLayouts[index],active=selected==index;
+                  final primary=moneyReadableHighlight(
+                    layout.primary,
+                    layout.surface,
+                    alternateBackground:layout.canvas,
+                  );
+                  final secondary=moneyReadableHighlight(
+                    layout.secondary,
+                    layout.canvas,
+                    alternateBackground:layout.surface,
+                  );
+                  final muted=moneyReadableHighlight(
+                    layout.muted,
+                    layout.canvas,
+                    alternateBackground:layout.surface,
+                  );
+                  final border=moneyReadableHighlight(
+                    layout.border,
+                    layout.canvas,
+                    alternateBackground:layout.surface,
+                    minimumRatio:3,
+                  );
+                  final onCanvas=moneyReadableForeground(layout.canvas);
+                  return Container(
                     padding:const EdgeInsets.all(8),
                     decoration:BoxDecoration(
-                      color:layout.canvas,borderRadius:BorderRadius.circular(16),
+                      color:layout.canvas,
+                      borderRadius:BorderRadius.circular(16),
                       border:Border.all(color:active?primary:border,width:active?3:1),
                     ),
-                    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                      Expanded(child:_MiniCalendar(layout:layout)),
-                      const SizedBox(height:7),
-                      Row(children:[
-                        Expanded(child:Text(layout.name,maxLines:1,overflow:TextOverflow.ellipsis,
-                          style:TextStyle(color:onCanvas,fontWeight:FontWeight.w900))),
-                        if(layout.wideFocused)Container(
-                          padding:const EdgeInsets.symmetric(horizontal:5,vertical:2),
-                          decoration:BoxDecoration(color:secondary.withValues(alpha:0.18),borderRadius:BorderRadius.circular(8)),
-                          child:Text('WIDE',style:TextStyle(color:secondary,fontSize:8,fontWeight:FontWeight.w900)),
+                    child:Column(
+                      crossAxisAlignment:CrossAxisAlignment.start,
+                      children:[
+                        Expanded(
+                          child:FocusTraversalOrder(
+                            order:NumericFocusOrder(index*2.0),
+                            child:Semantics(
+                              button:true,
+                              selected:active,
+                              label:'${layout.name} layout preset',
+                              hint:'Activate to select this preset.',
+                              child:InkWell(
+                                canRequestFocus:true,
+                                focusColor:primary.withValues(alpha:0.16),
+                                borderRadius:BorderRadius.circular(12),
+                                onTap:()=>setState(()=>selected=index),
+                                child:ConstrainedBox(
+                                  constraints:const BoxConstraints(
+                                    minWidth:48,
+                                    minHeight:48,
+                                  ),
+                                  child:Column(
+                                    crossAxisAlignment:CrossAxisAlignment.start,
+                                    children:[
+                                      Expanded(child:_MiniCalendar(layout:layout)),
+                                      const SizedBox(height:7),
+                                      Row(children:[
+                                        Expanded(child:Text(layout.name,maxLines:1,overflow:TextOverflow.ellipsis,
+                                          style:TextStyle(color:onCanvas,fontWeight:FontWeight.w900))),
+                                        if(layout.wideFocused)Container(
+                                          padding:const EdgeInsets.symmetric(horizontal:5,vertical:2),
+                                          decoration:BoxDecoration(color:secondary.withValues(alpha:0.18),borderRadius:BorderRadius.circular(8)),
+                                          child:Text('WIDE',style:TextStyle(color:secondary,fontSize:8,fontWeight:FontWeight.w900)),
+                                        ),
+                                      ]),
+                                      Text(layout.description,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:9)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      ]),
-                      Text(layout.description,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:9)),
-                      Align(alignment:Alignment.centerRight,child:TextButton(
-                        onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>MoneyLayoutPreview(layout:layout))),
-                        child:const Text('Open preview'),
-                      )),
-                    ]),
-                  ),
-                );
-              },
+                        Align(
+                          alignment:Alignment.centerRight,
+                          child:FocusTraversalOrder(
+                            order:NumericFocusOrder(index*2.0+1),
+                            child:TextButton(
+                              onPressed:()=>Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder:(_)=>MoneyLayoutPreview(layout:layout),
+                                ),
+                              ),
+                              child:const Text('Open preview'),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             );
           }),
         ),
@@ -752,18 +793,29 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
 
   Widget _topDestination(AppDestination target,Color primary,Color muted){
     final selected=page==target;
-    return InkWell(
-      onTap:()=>setState(()=>page=target),
-      child:Container(
-        alignment:Alignment.center,
-        decoration:BoxDecoration(
-          border:Border(bottom:BorderSide(color:selected?primary:Colors.transparent,width:3)),
+    return Semantics(
+      button:true,
+      selected:selected,
+      label:'${target.label} preview tab',
+      excludeSemantics:true,
+      child:InkWell(
+        canRequestFocus:true,
+        focusColor:primary.withValues(alpha:0.16),
+        onTap:()=>setState(()=>page=target),
+        child:ConstrainedBox(
+          constraints:const BoxConstraints(minWidth:48,minHeight:48),
+          child:Container(
+            alignment:Alignment.center,
+            decoration:BoxDecoration(
+              border:Border(bottom:BorderSide(color:selected?primary:Colors.transparent,width:3)),
+            ),
+            child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+              Icon(target.icon,size:18,color:selected?primary:muted),
+              const SizedBox(height:2),
+              Text(target.label,style:TextStyle(fontSize:9,fontWeight:selected?FontWeight.w900:FontWeight.w600,color:selected?primary:muted)),
+            ]),
+          ),
         ),
-        child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-          Icon(target.icon,size:18,color:selected?primary:muted),
-          const SizedBox(height:2),
-          Text(target.label,style:TextStyle(fontSize:9,fontWeight:selected?FontWeight.w900:FontWeight.w600,color:selected?primary:muted)),
-        ]),
       ),
     );
   }

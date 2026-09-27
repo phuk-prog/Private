@@ -1404,9 +1404,36 @@ Future<int?> _customAutomaticBackupDays() async {
               context:context,
               builder:(dialogContext)=>AlertDialog(
                 title:Text('Install Money Calendar ${verified.versionName}?'),
-                content:const Text(
-                  'The APK signature matches this installation and its build code is newer. '
-                  'A Safety Backup will be created before Android opens the installer.',
+                content:SizedBox(
+                  width:560,
+                  child:SingleChildScrollView(
+                    child:Column(
+                      crossAxisAlignment:CrossAxisAlignment.start,
+                      mainAxisSize:MainAxisSize.min,
+                      children:[
+                        Text(
+                          'Current: $appDisplayVersion (build $androidBuildCode)\n'
+                          'Candidate: ${verified.versionName} (build ${verified.versionCode})',
+                        ),
+                        const SizedBox(height:12),
+                        const Text(
+                          'Signer verified against this installed Money Calendar identity.',
+                          style:TextStyle(fontWeight:FontWeight.w700),
+                        ),
+                        const SizedBox(height:8),
+                        const Text('Signer SHA-256'),
+                        SelectableText(verified.signingSha256),
+                        const SizedBox(height:8),
+                        const Text('APK SHA-256'),
+                        SelectableText(verified.apkSha256),
+                        const SizedBox(height:12),
+                        const Text(
+                          'A verified Safety Backup will be created before Android opens the installer. '
+                          'On the next launch, Money Calendar validates the encrypted database and migrations before the startup is marked successful.',
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 actions:[
                   TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancel')),

@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app_metadata.dart';
@@ -7,12 +10,14 @@ class VerifiedApk {
   final String versionName;
   final int versionCode;
   final String signingSha256;
+  final String apkSha256;
 
   const VerifiedApk({
     required this.path,
     required this.versionName,
     required this.versionCode,
     required this.signingSha256,
+    required this.apkSha256,
   });
 }
 
@@ -23,6 +28,19 @@ class ApkUpdateVerifier {
     if (!path.toLowerCase().endsWith('.apk')) {
       throw const FormatException('Select an Android APK file.');
     }
+
+    final apk=File(path);
+    if(!await apk.exists()){
+      throw const FormatException('The selected APK no longer exists.');
+    }
+    final size=await apk.length();
+    const maxApkBytes=500*1024*1024;
+    if(size<=0||size>maxApkBytes){
+      throw const FormatException(
+        'The selected APK has an invalid or unsafe file size.',
+      );
+    }
+    final apkSha256=(await sha256.bind(apk.openRead()).first).toString();
 
     final candidate = await _channel.invokeMapMethod<String, Object?>(
       'inspectApk',
@@ -67,6 +85,7 @@ class ApkUpdateVerifier {
       versionName: versionName,
       versionCode: versionCode,
       signingSha256: candidateSigner,
+      apkSha256: apkSha256,
     );
   }
 }

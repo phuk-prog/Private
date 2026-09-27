@@ -685,6 +685,19 @@ class _SettingsTabState extends State<_SettingsTab>{
   }
 
   Future<void> _showAppearance() async {
+    Widget groupTitle(String label)=>Align(
+      alignment:Alignment.centerLeft,
+      child:Padding(
+        padding:const EdgeInsets.only(top:16,bottom:8),
+        child:Text(
+          label,
+          style:Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight:FontWeight.w900,
+          ),
+        ),
+      ),
+    );
+
     void saved(){
       if(!mounted)return;
       setState((){});
@@ -694,6 +707,7 @@ class _SettingsTabState extends State<_SettingsTab>{
     }
     final activeLayout=moneyLayout(widget.store.layoutStyle);
     await _showSettingsSection('Appearance & display',Column(mainAxisSize:MainAxisSize.min,children:[
+      groupTitle('Presets'),
       ListTile(
         contentPadding:EdgeInsets.zero,
         leading:Icon(Icons.palette_outlined,color:Theme.of(context).colorScheme.primary),
@@ -712,6 +726,7 @@ class _SettingsTabState extends State<_SettingsTab>{
           child:Text('16 themed layouts • miniature previews use demo data only.',style:TextStyle(fontSize:11)),
         ),
       ),
+      groupTitle('Colour & Brightness'),
       DropdownButtonFormField<String>(
         value:widget.store.themeMode,
         decoration:const InputDecoration(labelText:'Theme mode'),
@@ -734,6 +749,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){if(v!=null){widget.store.setBrightnessLevel(v);saved();}},
       ),
       const SizedBox(height:10),
+      groupTitle('Accessibility'),
       DropdownButtonFormField<String>(
         value:widget.store.textSize,
         decoration:const InputDecoration(labelText:'Text size'),
@@ -745,6 +761,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){if(v!=null){widget.store.setTextSize(v);saved();}},
       ),
       const SizedBox(height:10),
+      groupTitle('Layout & Navigation'),
       DropdownButtonFormField<String>(
         value:widget.store.layoutDensity,
         decoration:const InputDecoration(labelText:'Layout density'),
@@ -755,6 +772,17 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){if(v!=null){widget.store.setLayoutDensity(v);saved();}},
       ),
       const SizedBox(height:10),
+      groupTitle('Surfaces & Borders'),
+      const Align(
+        alignment:Alignment.centerLeft,
+        child:Padding(
+          padding:EdgeInsets.only(bottom:8),
+          child:Text(
+            'Surface depth, borders and component geometry come from the '
+            'selected preset; Accent colour customises its emphasis colour.',
+          ),
+        ),
+      ),
       DropdownButtonFormField<String>(
         value:widget.store.accentColor,
         decoration:const InputDecoration(labelText:'Accent colour'),
@@ -769,6 +797,7 @@ class _SettingsTabState extends State<_SettingsTab>{
         onChanged:(v){if(v!=null){widget.store.setAccentColor(v);saved();}},
       ),
       const SizedBox(height:10),
+      groupTitle('Calendar Display'),
       DropdownButtonFormField<String>(
         value:widget.store.currencyCode,
         decoration:const InputDecoration(labelText:'Currency'),

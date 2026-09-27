@@ -521,7 +521,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S10-05 — Partial (implementation uploaded; checks pending):** Applying a layout now changes only the layout preset and preserves the user’s independent Theme mode instead of silently forcing the preset’s native light/dark value. Keep open until deferred widget/analyze checks verify Appearance behavior.
 - [ ] **P1 — Rebuild Appearance around the approved control groups.** Use explicit sections: Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility. Provide live preview where safe, then one Apply action for structural changes instead of mixing immediate-save and next-launch behavior.
 
-  **S10-06 — Open / unverified:** Appearance is not organised into all six approved groups with consistent Apply behaviour.
+  **S10-06 — Partial (implementation uploaded; checks pending):** Appearance is now explicitly organised into the six approved groups: Presets; Colour & Brightness; Surfaces & Borders; Layout & Navigation; Calendar Display; Accessibility. Existing controls retain their current persistence/apply semantics; consistent Apply/preview behaviour across every control still needs the deferred UI pass.
 - [ ] **P1 — Give the two wide-focused presets a deliberate landscape-first composition without hard-locking orientation by default.** Their previews and applied UI should clearly differ on wide screens, while retaining a safe portrait fallback for accessibility and device rotation.
 
   **S10-07 — Partial:** Two wide presets exist; deliberate wide compositions and safe portrait verification are incomplete.

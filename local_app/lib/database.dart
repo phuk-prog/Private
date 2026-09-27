@@ -66,6 +66,7 @@ class LocalDatabase {
   final String? encryptionHexKey;
   final String syncActorId;
   FinancialSnapshot? _financialSnapshot;
+  int _financialSnapshotLoadCount=0;
 
   LocalDatabase._(
     this.db,
@@ -1367,12 +1368,15 @@ class LocalDatabase {
   FinancialSnapshot get financialSnapshot =>
       _financialSnapshot ??= _loadFinancialSnapshot();
 
+  int get financialSnapshotLoadCountForTesting => _financialSnapshotLoadCount;
+
   FinancialSnapshot refreshFinancialSnapshot() {
     _financialSnapshot = _loadFinancialSnapshot();
     return _financialSnapshot!;
   }
 
   FinancialSnapshot _loadFinancialSnapshot() {
+    _financialSnapshotLoadCount++;
     final recurring = db
         .select('SELECT * FROM recurring_payments ORDER BY name')
         .map(

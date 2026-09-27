@@ -143,7 +143,6 @@ class _PinGate extends StatefulWidget {
   final bool initiallyUnlocked;
 
   const _PinGate({
-    super.key,
     required this.store,
     required this.child,
     this.initiallyUnlocked = false,

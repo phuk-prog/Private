@@ -1,8 +1,13 @@
 import 'dart:typed_data';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:excel_plus/excel_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/excel_importer.dart';
+import 'package:money_calendar/database.dart';
+import 'package:money_calendar/models.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 Uint8List _encode(Excel excel) =>
     Uint8List.fromList(excel.encode() ?? const <int>[]);
@@ -19,6 +24,62 @@ Excel _recurringWorkbook() {
 }
 
 void main() {
+  for(final failureMode in ['abort','orphan','invalid_money']) {
+    test('replacement import preserves live data after $failureMode and can retry', () async {
+      final dir=Directory.systemTemp.createTempSync('money_import_failure_');
+      final store=await LocalDatabase.openAtPath('${dir.path}/test.sqlite');
+      addTearDown(() {
+        store.close();
+        dir.deleteSync(recursive:true);
+      });
+      store.addAnchor(BalanceAnchor(date:DateTime(2026,9,20),totalCents:111100));
+      const tables=[
+        'settings','balance_anchors','recurring_payments','balance_account_entries',
+        'sync_metadata','sync_entity_versions','sync_change_journal','audit_log',
+      ];
+      Map<String,String> snapshot()=>{
+        for(final table in tables)
+          table:jsonEncode(store.db.select('SELECT * FROM $table ORDER BY rowid')
+              .map((row)=>Map<String,Object?>.from(row)).toList()),
+      };
+      final before=snapshot();
+      final excel=_recurringWorkbook();
+      final sheet=excel['Recurring Payments'];
+      for(var row=5;row<=6;row++){
+        sheet.updateCell(CellIndex.indexByString('A$row'),
+            TextCellValue(row==5?'First':'Second'));
+        sheet.updateCell(CellIndex.indexByString('B$row'),TextCellValue('10.00'));
+        sheet.updateCell(CellIndex.indexByString('C$row'),TextCellValue('Monthly'));
+        sheet.updateCell(CellIndex.indexByString('D$row'),IntCellValue(1));
+      }
+      final prepared=await ExcelImporter.prepareMoneyCalendar(_encode(excel));
+      final injectedSql=switch(failureMode){
+        'abort'=>"SELECT RAISE(ABORT,'injected import write failure');",
+        'orphan'=>"INSERT INTO balance_account_entries(account_id,anchor_date,"
+            "account_type,account_name,amount_cents) "
+            "VALUES(999999,'2026-09-27','current','Synthetic account',100);",
+        _=>"UPDATE recurring_payments SET amount_cents='invalid money' WHERE id=NEW.id;",
+      };
+      store.db.execute('''CREATE TEMP TRIGGER fail_replacement_import
+        AFTER INSERT ON recurring_payments WHEN NEW.name='Second'
+        BEGIN $injectedSql END''');
+
+      expect(()=>prepared.apply(store),throwsA(
+        failureMode=='abort'?isA<SqliteException>():isA<FormatException>(),
+      ));
+      expect(snapshot(),before);
+      expect(store.anchors().single.totalCents,111100);
+      expect(store.verifyIntegrity(),'ok');
+
+      store.db.execute('DROP TRIGGER fail_replacement_import');
+      expect(prepared.apply(store).recurring,2);
+      expect(store.recurringPayments(),hasLength(2));
+      expect(store.anchors(),isEmpty);
+      expect(store.verifyIntegrity(),'ok');
+      expect(store.db.select('SELECT * FROM sync_write_context'),isEmpty);
+    });
+  }
+
   test('Excel import uses exact minor-unit parsing', () async {
     final excel=_recurringWorkbook();
     final sheet=excel['Recurring Payments'];

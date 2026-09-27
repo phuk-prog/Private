@@ -591,6 +591,36 @@ bool _eventIsAfterBankAnchor(MoneyEvent event,BalanceAnchor anchor) {
   return false;
 }
 
+List<MoneyEvent> _eventsForAnchorDay(
+  List<MoneyEvent> events,
+  BalanceAnchor anchor,
+  List<Debt> debts,
+) {
+  if(!anchor.isBankCorrection)return events;
+
+  // Debt planning normally uses the projection's as-of boundary. A bank
+  // snapshot is different: an unrecorded date-only debt payment due on the
+  // snapshot date must remain due after that snapshot even when the Calendar
+  // is viewed on a later day. Recompute only that day's planned debt events
+  // at the anchor-date boundary; recorded repayments remain historical actuals.
+  final sameDayDebtPlans=debtRepaymentEvents(
+    debts,
+    anchor.date,
+    anchor.date,
+    asOf:anchor.date,
+  ).where((event)=>event.kind=='debt_repayment');
+
+  final normalized=<MoneyEvent>[
+    ...events.where((event)=>event.kind!='debt_repayment'),
+    ...sameDayDebtPlans,
+  ];
+  normalized.sort((a,b){
+    final byDate=a.date.compareTo(b.date);
+    return byDate!=0?byDate:a.name.compareTo(b.name);
+  });
+  return normalized;
+}
+
 int? balanceAtEndOfDay({
   required DateTime target,
   required List<BalanceAnchor> anchors,
@@ -696,8 +726,11 @@ MonthProjection projectMonth({
   final days = <DayProjection>[];
   for (var n = 1; n <= end.day; n++) {
     final date = DateTime(year, month, n);
-    final dayEvents=[...?eventsByDay[_key(date)]];
     final anchor=anchorMap[_key(date)];
+    final rawDayEvents=[...?eventsByDay[_key(date)]];
+    final dayEvents=anchor==null
+        ?rawDayEvents
+        :_eventsForAnchorDay(rawDayEvents,anchor,debts);
     if(anchor==null){
       if(balance!=null){
         for(final event in dayEvents){
@@ -811,8 +844,11 @@ ForecastProjection projectForecast({
   DateTime? firstLow;
   final days=<DayProjection>[];
   for(var date=from;!date.isAfter(through);date=date.add(const Duration(days:1))){
-    final dayEvents=[...?byDay[_key(date)]];
     final anchor=anchorMap[_key(date)];
+    final rawDayEvents=[...?byDay[_key(date)]];
+    final dayEvents=anchor==null
+        ?rawDayEvents
+        :_eventsForAnchorDay(rawDayEvents,anchor,debts);
     if(anchor==null){
       if(balance!=null){
         for(final event in dayEvents){

@@ -1,5 +1,31 @@
 part of '../main.dart';
 
+class _SensitiveActionGuardScope extends InheritedWidget {
+  final SensitiveActionContinuationGuard guard;
+
+  const _SensitiveActionGuardScope({
+    required this.guard,
+    required super.child,
+  });
+
+  static SensitiveActionContinuationGuard? maybeOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_SensitiveActionGuardScope>()
+          ?.guard;
+
+  @override
+  bool updateShouldNotify(_SensitiveActionGuardScope oldWidget) =>
+      oldWidget.guard != guard;
+}
+
+Future<bool> _guardSensitiveContinuation(BuildContext context) async {
+  final guard=_SensitiveActionGuardScope.maybeOf(context);
+  if (guard==null) return context.mounted;
+  return guard.waitUntilAvailable(
+    originStillValid:()=>context.mounted,
+  );
+}
+
 class MoneyCalendarApp extends StatefulWidget {
   final LocalDatabase store;
   final bool initiallyUnlocked;
@@ -154,6 +180,7 @@ class _PinGate extends StatefulWidget {
 
 class _PinGateState extends State<_PinGate> {
   late final AppLockController _lock;
+  late final SensitiveActionContinuationGuard _sensitiveActionGuard;
   final pin = TextEditingController();
 
   DateTime? retryAfter;
@@ -177,6 +204,7 @@ class _PinGateState extends State<_PinGate> {
     );
     _lastUnlocked = _lock.unlocked;
     _contentStarted = _lock.unlocked;
+    _sensitiveActionGuard=SensitiveActionContinuationGuard(_lock);
     _lock.addListener(_onLockChanged);
     _lock.start();
     _loadAuth();
@@ -245,6 +273,7 @@ class _PinGateState extends State<_PinGate> {
   @override
   void dispose() {
     _lock.removeListener(_onLockChanged);
+    _sensitiveActionGuard.dispose();
     _lock.dispose();
     pin.dispose();
     super.dispose();
@@ -326,7 +355,9 @@ class _PinGateState extends State<_PinGate> {
   Future<void> _useBiometric() async {
     try {
       if (await SecureAuth.authenticateBiometric()) {
+        if(!mounted)return;
         await SecureAuth.clearPinFailures();
+        if(!mounted)return;
         _lock.unlock();
       }
     } catch (e,stack) {
@@ -482,13 +513,16 @@ class _PinGateState extends State<_PinGate> {
       fit:StackFit.expand,
       children:[
         if(_contentStarted)
-          IgnorePointer(
-            ignoring:overlayActive,
-            child:ExcludeSemantics(
-              excluding:overlayActive,
-              child:ExcludeFocus(
+          _SensitiveActionGuardScope(
+            guard:_sensitiveActionGuard,
+            child:IgnorePointer(
+              ignoring:overlayActive,
+              child:ExcludeSemantics(
                 excluding:overlayActive,
-                child:widget.child,
+                child:ExcludeFocus(
+                  excluding:overlayActive,
+                  child:widget.child,
+                ),
               ),
             ),
           )

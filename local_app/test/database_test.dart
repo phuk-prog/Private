@@ -2192,6 +2192,35 @@ void main() {
     source.addAnchor(
       BalanceAnchor(date:DateTime(2026,9,2),totalCents:666600),
     );
+    source.addRecurring(
+      RecurringPayment(
+        name:'Preview rent',
+        amountCents:-90000,
+        frequency:'monthly',
+        dueDay:1,
+        startDate:DateTime(2026,1,1),
+      ),
+    );
+    final debtId=source.insertDebt(
+      'Preview loan',
+      500000,
+      50000,
+      paymentStartDate:DateTime(2026,10,1),
+    );
+    source.insertRepayment(
+      debtId,
+      DateTime(2026,10,1),
+      50000,
+    );
+    source.insertBalanceAccount(const FinanceAccount(
+      name:'Preview bank account',
+      accountType:'current',
+      accountKind:'cash',
+      sourceType:'connected',
+      providerKey:'preview-provider',
+      providerAccountRef:'preview-account',
+      connectionRef:'preview-connection',
+    ));
     final recovery=
         '${dir.path}${Platform.pathSeparator}preview-recovery.sqlite';
     await source.exportPortableCopy(
@@ -2213,6 +2242,15 @@ void main() {
       encryptionHexKey:liveKey,
     );
     expect(preview.anchors().single.totalCents,666600);
+    expect(preview.recurringPayments(),hasLength(1));
+    expect(preview.debts(),hasLength(1));
+    expect(preview.debts().single.repayments,hasLength(1));
+    final previewAccounts=preview.balanceAccounts(activeOnly:false);
+    expect(previewAccounts,hasLength(1));
+    expect(previewAccounts.single.sourceType,'manual');
+    expect(previewAccounts.single.connectionRef,isNull);
+    expect(previewAccounts.single.providerKey,'preview-provider');
+    expect(previewAccounts.single.providerAccountRef,'preview-account');
     preview.close();
 
     live=await LocalDatabase.openAtPath(

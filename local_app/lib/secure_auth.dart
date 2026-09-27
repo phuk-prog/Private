@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -62,6 +63,74 @@ DatabaseKeyResolution resolveDatabaseHexKey({
 bool securityChangeRequiresReauthentication({
   required bool pinEnabled,
 }) => pinEnabled;
+
+class SecurityStateTransitionException implements Exception {
+  final Object cause;
+  final bool recovered;
+  final Object? rollbackCause;
+
+  const SecurityStateTransitionException({
+    required this.cause,
+    required this.recovered,
+    this.rollbackCause,
+  });
+
+  @override
+  String toString() => recovered
+      ? 'Security state change failed; the previous protection state was restored.'
+      : 'Security state change failed and the previous protection state could not be verified.';
+}
+
+Future<void> performRecoverableSecurityStateTransition({
+  required FutureOr<void> Function() applySecureState,
+  required FutureOr<void> Function() applyDatabaseState,
+  required FutureOr<bool> Function() verifyAppliedState,
+  required FutureOr<void> Function() restoreSecureState,
+  required FutureOr<void> Function() restoreDatabaseState,
+  required FutureOr<bool> Function() verifyRestoredState,
+}) async {
+  try {
+    await applySecureState();
+    await applyDatabaseState();
+    if(!await verifyAppliedState()){
+      throw StateError('Security state verification failed.');
+    }
+  } catch (cause) {
+    final rollbackErrors=<Object>[];
+    try {
+      await restoreSecureState();
+    } catch (error) {
+      rollbackErrors.add(error);
+    }
+    try {
+      await restoreDatabaseState();
+    } catch (error) {
+      rollbackErrors.add(error);
+    }
+
+    var recovered=false;
+    try {
+      recovered=await verifyRestoredState();
+    } catch (error) {
+      rollbackErrors.add(error);
+    }
+    if(!recovered&&rollbackErrors.isEmpty){
+      rollbackErrors.add(
+        StateError('Previous security state verification failed.'),
+      );
+    }
+
+    throw SecurityStateTransitionException(
+      cause:cause,
+      recovered:recovered,
+      rollbackCause:rollbackErrors.isEmpty
+          ?null
+          :StateError(
+              rollbackErrors.map((error)=>error.runtimeType).join(', '),
+            ),
+    );
+  }
+}
 
 
 class SyncActorResolution {

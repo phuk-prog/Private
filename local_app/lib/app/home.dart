@@ -120,6 +120,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       allowedExtensions: const ['xlsx'],
     );
     if (file == null) return;
+    if(!await _guardSensitiveContinuation(context))return;
     final fileSize = file.lengthSync() ?? await file.length();
     if (fileSize == null || fileSize > 25 * 1024 * 1024) {
       if (mounted) {
@@ -141,6 +142,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       final prepared = await ExcelImporter.prepareMoneyCalendar(bytes);
       final preview = prepared.summary;
       if (!mounted) return;
+      if(!await _guardSensitiveContinuation(context))return;
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -167,12 +169,14 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         ),
       );
       if (ok != true) return;
+      if(!await _guardSensitiveContinuation(context))return;
 
       safetyPath = (await BackupService.createSafetyBackup(
         widget.store,
         reason: 'before-import',
       ))
           .path;
+      if(!await _guardSensitiveContinuation(context))return;
       final summary = prepared.apply(widget.store);
       _refresh();
       if (!mounted) return;

@@ -38,10 +38,12 @@ Priority order:
 - Manual import/export and encrypted backup/restore remain available as fallbacks.
 
 ## Current sync/banking status
-- Direct same-Wi-Fi Money Calendar sync is **approved but not yet enabled in the current build**.
-- The data model contains conflict-safe/stable record metadata for future sync.
-- When implemented, same-Wi-Fi pairing should use QR or a one-time code, authenticated/encrypted transport and conflict handling that never silently overwrites edits.
-- The sync engine should remain transport-independent so an optional encrypted online relay can be added later.
+- Direct same-Wi-Fi Money Calendar sync is **approved but not yet network-enabled in the current build**.
+- The local sync engine now includes causal version vectors, stable UID relationships, an idempotent journal, atomic apply/conflict handling, per-peer acknowledgements/tombstone retention, capability negotiation and deterministic two-database simulations.
+- A secure pairing core now uses a persistent Ed25519 installation identity, short-lived high-entropy invitations, mutual signed proof, replay-resistant one-use sessions and explicit peer revocation/re-pairing. The PIN, database key and Recovery Backup passphrase are never sync secrets.
+- Discovery and secure session transport are separate interfaces. Android 17+ should prefer the NsdManager system service picker over broad LAN permission where practical. Real NSD/QR/session transport remains deferred to final Work/device verification; the Android manifest still carries no general network permission.
+- Sync is foreground-only by policy with bounded timeouts/backoff. Settings can show peer trust/fingerprint/status and Forget device, but Sync now must not claim success until the reviewed transport is integrated.
+- The sync engine remains transport-independent so an optional encrypted online relay can be added later. See `docs/SAME_WIFI_SYNC_ARCHITECTURE.md`.
 - Read-only connected banking is an approved optional direction/foundation. Manual and connected accounts must coexist.
 - The first live bank connection remains read-only: balances, transactions and supported recurring-payment information; payment initiation is deferred.
 - Never collect or store the user's bank password or bank PIN. Provider/bank authorization must use the regulated provider flow.

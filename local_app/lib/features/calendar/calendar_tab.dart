@@ -548,7 +548,20 @@ class _CalendarTabState extends State<_CalendarTab> {
     final visible=upcoming.take(_forecastVisibleUpcomingCount).toList();
     final todayBalance=forecast.days.isEmpty?forecast.openingBalanceCents:forecast.days.first.closingBalanceCents;
     final firstLow=forecast.firstLowBalanceDate;
-    final hasProjection=forecast.days.any((d)=>d.closingBalanceCents!=null);
+    final projectedBalances=<int>[
+      for(final d in forecast.days)
+        if(d.closingBalanceCents!=null)d.closingBalanceCents!,
+    ];
+    int? projectedMin;
+    int? projectedMax;
+    for(final value in projectedBalances){
+      projectedMin=projectedMin==null||value<projectedMin?value:projectedMin;
+      projectedMax=projectedMax==null||value>projectedMax?value:projectedMax;
+    }
+    final resetCount=forecast.days
+        .where((d)=>d.events.any((e)=>e.kind=='balance_anchor'))
+        .length;
+    final hasProjection=projectedBalances.isNotEmpty;
     return ListView(
       padding:EdgeInsets.fromLTRB(10,10,10,28),
       children:[
@@ -645,7 +658,33 @@ class _CalendarTabState extends State<_CalendarTab> {
           child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text('Balance forecast',style:TextStyle(fontSize:16,fontWeight:FontWeight.w900)),
             SizedBox(height:2),
-            Text('Balance checks are marked where they reset the projection.',style:TextStyle(color:colors.muted,fontSize:11)),
+            Text(
+              hasProjection
+                ?'Projected range ${_money(projectedMin)} to ${_money(projectedMax)} • '
+                 'low-balance threshold ${_money(forecast.thresholdCents)} • '
+                 '$resetCount balance-check ${resetCount==1?'reset':'resets'}.'
+                :'Add a balance check to start forecasting.',
+              style:TextStyle(color:colors.muted),
+            ),
+            SizedBox(height:8),
+            Wrap(
+              spacing:7,
+              runSpacing:7,
+              children:[
+                const Chip(
+                  avatar:Icon(Icons.show_chart_rounded,size:17),
+                  label:Text('Projected closing balance'),
+                ),
+                Chip(
+                  avatar:const Icon(Icons.horizontal_rule_rounded,size:17),
+                  label:Text('Threshold ${_money(forecast.thresholdCents)}'),
+                ),
+                const Chip(
+                  avatar:Icon(Icons.tune_rounded,size:17),
+                  label:Text('Balance-check reset marker'),
+                ),
+              ],
+            ),
             SizedBox(height:12),
             SizedBox(height:220,child:_ForecastBalanceChart(projection:forecast)),
           ]),
@@ -2056,16 +2095,39 @@ class _ForecastBalanceChart extends StatelessWidget {
         style:TextStyle(color:scheme.onSurfaceVariant),
       ));
     }
-    return CustomPaint(
-      painter:_ForecastBalancePainter(
-        projection,
-        border:theme.dividerColor,
-        negative:scheme.error,
-        secondary:scheme.secondary,
-        positive:scheme.tertiary,
-        muted:scheme.onSurfaceVariant,
+    var minBalance=valid.first.closingBalanceCents!;
+    var maxBalance=minBalance;
+    var resetCount=0;
+    for(final d in valid){
+      final value=d.closingBalanceCents!;
+      if(value<minBalance)minBalance=value;
+      if(value>maxBalance)maxBalance=value;
+      if(d.events.any((e)=>e.kind=='balance_anchor'))resetCount++;
+    }
+    final semanticsLabel=
+        'Balance forecast from ${_dateText(projection.start)} to '
+        '${_dateText(projection.end)}. Projected closing balances range '
+        'from ${_money(minBalance)} to ${_money(maxBalance)}. '
+        'Low-balance threshold ${_money(projection.thresholdCents)}. '
+        '$resetCount balance-check ${resetCount==1?'reset':'resets'} marked.';
+
+    return Semantics(
+      container:true,
+      image:true,
+      label:semanticsLabel,
+      child:ExcludeSemantics(
+        child:CustomPaint(
+          painter:_ForecastBalancePainter(
+            projection,
+            border:theme.dividerColor,
+            negative:scheme.error,
+            secondary:scheme.secondary,
+            positive:scheme.tertiary,
+            muted:scheme.onSurfaceVariant,
+          ),
+          child:SizedBox.expand(),
+        ),
       ),
-      child:SizedBox.expand(),
     );
   }
 }

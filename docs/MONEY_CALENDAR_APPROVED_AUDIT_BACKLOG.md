@@ -412,7 +412,7 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-13 — Partial (implementation uploaded; checks pending):** Forecast now labels the first-day amount “Today’s projected closing balance,” matching the value actually shown. Keep open until deferred UI/widget checks pass.
 - [ ] **P1 — Make the Forecast chart interpretable without colour or visual inference.** Add labelled value scale/threshold, accessible text summary, low-balance markers and balance-reset descriptions. The current CustomPaint has start/end date labels and coloured lines but no numeric y-axis or semantic equivalent for screen-reader users.
 
-  **S08-14 — Partial:** A visual forecast chart exists; numeric scale and complete accessible textual equivalents remain.
+  **S08-14 — Partial (implementation uploaded; checks pending):** Forecast now provides a visible icon/text legend, numeric projected range, explicit low-balance threshold and reset count, plus a screen-reader chart description with date range, min/max balances, threshold and balance-check reset markers. Keep open until deferred accessibility/widget/contrast checks pass.
 - [ ] **P1 — Remove hard-coded white Forecast headline text.** `Projected available cash` currently uses `Colors.white` regardless of preset/brightness. Resolve foreground from the active theme/surface and add contrast tests across all 16 layouts, light/dark modes, user accents and high-contrast mode.
 
   **S08-15 — Partial (implementation uploaded; checks pending):** Forecast headline amount now uses the active theme’s on-surface colour instead of hard-coded white. Keep open until deferred contrast/theme checks pass.

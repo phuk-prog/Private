@@ -347,45 +347,56 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
             children: [
               for (var i = 0; i < navLabels.length; i++)
                 Expanded(
-                  child: InkWell(
-                    onTap: () => _selectTab(i),
-                    child: Container(
-                      height: layout.navExtent.clamp(48.0, 82.0).toDouble(),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: tab == i
-                                ? Theme.of(context).colorScheme.primary
-                                : Colors.transparent,
-                            width: 3,
+                  child:Semantics(
+                    button:true,
+                    selected:tab==i,
+                    label:'${navLabels[i]} tab',
+                    excludeSemantics:true,
+                    child:InkWell(
+                      canRequestFocus:true,
+                      focusColor:Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha:0.12),
+                      onTap: () => _selectTab(i),
+                      child: Container(
+                        height: layout.navExtent.clamp(48.0, 82.0).toDouble(),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: tab == i
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Colors.transparent,
+                              width: 3,
+                            ),
                           ),
                         ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            navIcons[i],
-                            size: 19,
-                            color: tab == i
-                                ? Theme.of(context).colorScheme.primary
-                                : colors.muted,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            navLabels[i],
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: tab == i
-                                  ? FontWeight.w900
-                                  : FontWeight.w600,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              navIcons[i],
+                              size: 19,
                               color: tab == i
                                   ? Theme.of(context).colorScheme.primary
                                   : colors.muted,
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 2),
+                            Text(
+                              navLabels[i],
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: tab == i
+                                    ? FontWeight.w900
+                                    : FontWeight.w600,
+                                color: tab == i
+                                    ? Theme.of(context).colorScheme.primary
+                                    : colors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

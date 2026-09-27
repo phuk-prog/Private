@@ -550,7 +550,7 @@ Evidence reviewed: [lib/layout_designs.dart](../local_app/lib/layout_designs.dar
   **S11-04 — Partial:** Money/import and some recovery fields show errors; PIN/passphrase and other forms still silently reject invalid input.
 - [ ] **P1 — Give custom navigation/control surfaces full selected/focus semantics.** The custom top navigation and layout-picker cards use `InkWell` rather than semantic navigation widgets. Expose role, selected state, label, keyboard focus and activation consistently.
 
-  **S11-05 — Partial:** Some Calendar/native controls expose semantics; custom navigation and preview-card selected/focus coverage is incomplete.
+  **S11-05 — Partial (implementation uploaded; checks pending):** The custom top-navigation preset now exposes explicit tab labels/selected state, removes duplicate child semantics, and keeps keyboard/switch focus enabled with a visible focus overlay; Flutter NavigationBar/Rail retain native semantics. Preview-card and other custom-control coverage still remains.
 - [ ] **P1 — Apply the preset component system to every control family.** Filled/Outlined buttons are themed, but TextButton, IconButton, PopupMenu, Dropdown, Switch, chips, date controls and segmented/mode controls should also inherit consistent preset geometry/contrast without losing usability.
 
   **S11-06 — Partial:** Theme styles some controls; all control families do not share a complete component system.
@@ -591,7 +591,7 @@ Evidence reviewed: [lib/app/accessibility_preferences.dart](../local_app/lib/app
   **S12-07 — Partial:** Some statuses have text/semantics; complete non-colour-only coverage is unverified.
 - [ ] **P1 — Add keyboard/switch-access focus support.** Interactive custom surfaces need visible focus, deterministic traversal and activation semantics on tablets/desktops/accessibility switches even though Android touch remains the primary platform.
 
-  **S12-08 — Open / unverified:** No complete keyboard/switch-access focus policy and tests are present.
+  **S12-08 — Partial (implementation uploaded; checks pending):** Custom top navigation now explicitly supports focus with visible focus feedback and semantic selected/tab state, while native bars/rails keep Flutter focus behavior. A complete deterministic focus traversal policy and tablet/switch-access test suite remains deferred.
 - [ ] **P2 — Announce important dynamic changes accessibly.** Save failures, backup completion, sync/update status, validation errors and financial recalculation results should be surfaced through semantic/live-region-friendly UI rather than transient visual-only snackbars where critical.
 
   **S12-09 — Partial:** Snackbars expose some feedback; critical live-region/validation/recalculation announcements are not comprehensively implemented.

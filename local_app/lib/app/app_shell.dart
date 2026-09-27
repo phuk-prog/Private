@@ -17,7 +17,7 @@ class MoneyCalendarApp extends StatefulWidget {
 class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
   late bool _onboardingComplete;
   bool _completedOnboardingThisSession = false;
-  int _recoveryEpoch = 0;
+  GlobalKey<NavigatorState> _rootNavigatorKey=GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -34,7 +34,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
 
   void _recoverUi() {
     if (!mounted) return;
-    setState(() => _recoveryEpoch++);
+    setState(() => _rootNavigatorKey=GlobalKey<NavigatorState>());
   }
 
   void refreshPreferences() => setState(() {});
@@ -43,7 +43,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
     setState(() {
       _onboardingComplete = true;
       _completedOnboardingThisSession = true;
-      _recoveryEpoch++;
+      _rootNavigatorKey=GlobalKey<NavigatorState>();
     });
   }
 
@@ -62,6 +62,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         : _accentFor(widget.store.accentColor);
     final compact = widget.store.layoutDensity == 'compact';
     return MaterialApp(
+      navigatorKey:_rootNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Money Calendar',
       theme: moneyLayoutTheme(
@@ -99,7 +100,6 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
           child: !_onboardingComplete
               ? child ?? const SizedBox.shrink()
               : _PinGate(
-                  key: ValueKey(_recoveryEpoch),
                   store: widget.store,
                   initiallyUnlocked: widget.initiallyUnlocked ||
                       _completedOnboardingThisSession,

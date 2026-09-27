@@ -116,6 +116,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Private financial dialog'),findsNothing);
     expect(find.text('Opening balance'),findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    LocalDiagnostics.requestUiRecovery();
+    await tester.pump();
+    expect(find.byKey(const Key('app-lock-overlay')),findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
     expect(tester.takeException(),isNull);
   });
 

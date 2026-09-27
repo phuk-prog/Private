@@ -1521,11 +1521,11 @@ void main() {
         );
       }else{
         source.db.execute(
-        'INSERT INTO balance_account_entries('
-        'account_id,anchor_date,account_type,account_name,amount_cents) '
-        'VALUES(999999,?,?,?,?)',
-        ['2026-09-27','current','Synthetic account',100],
-      );
+          'INSERT INTO balance_account_entries('
+          'account_id,anchor_date,account_type,account_name,amount_cents) '
+          'VALUES(999999,?,?,?,?)',
+          ['2026-09-27','current','Synthetic account',100],
+        );
       }
       source.close();
       final triggersBefore=store.db.select(

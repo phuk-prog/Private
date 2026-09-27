@@ -1456,6 +1456,87 @@ void main() {
   });
 
 
+  test('verified Safety Backup rejects truncation after verification', () async {
+    final livePath=
+        '${dir.path}${Platform.pathSeparator}truncated-live.sqlite';
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}truncated-safety.sqlite';
+    final key=List<String>.filled(64,'8').join();
+    final encrypted=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:key,
+    );
+    try{
+      encrypted.addAnchor(
+        BalanceAnchor(date:DateTime(2026,9,27),totalCents:123456),
+      );
+      await encrypted.exportEncryptedCopy(backupPath);
+      encrypted.verifyCreatedBackup(
+        backupPath,
+        allowCreatedState:true,
+      );
+      encrypted.markCreatedBackupVerified(backupPath);
+      encrypted.verifyCreatedBackup(backupPath);
+
+      final file=File(backupPath);
+      final bytes=file.readAsBytesSync();
+      file.writeAsBytesSync(
+        bytes.take(128).toList(growable:false),
+        flush:true,
+      );
+
+      expect(
+        ()=>encrypted.verifyCreatedBackup(backupPath),
+        throwsA(anything),
+      );
+    }finally{
+      encrypted.close();
+    }
+  });
+
+  test('verified Safety Backup rejects unsupported future schema', () async {
+    final livePath=
+        '${dir.path}${Platform.pathSeparator}future-schema-live.sqlite';
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}future-schema-safety.sqlite';
+    final key=List<String>.filled(64,'9').join();
+    final encrypted=await LocalDatabase.openAtPath(
+      livePath,
+      encryptionHexKey:key,
+    );
+    try{
+      await encrypted.exportEncryptedCopy(backupPath);
+      encrypted.verifyCreatedBackup(
+        backupPath,
+        allowCreatedState:true,
+      );
+      encrypted.markCreatedBackupVerified(backupPath);
+
+      final raw=sqlite3.open(backupPath);
+      try{
+        raw.execute("PRAGMA hexkey='$key'");
+        raw.execute(
+          'PRAGMA user_version = ${currentDatabaseSchemaVersion+1}',
+        );
+      }finally{
+        raw.close();
+      }
+
+      expect(
+        ()=>encrypted.verifyCreatedBackup(backupPath),
+        throwsA(
+          isA<FormatException>().having(
+            (error)=>error.toString(),
+            'message',
+            contains('does not match the current schema'),
+          ),
+        ),
+      );
+    }finally{
+      encrypted.close();
+    }
+  });
+
   test('migration rollback snapshot is a verified SQLite snapshot', () async {
     final path=store.path;
     store.addAnchor(

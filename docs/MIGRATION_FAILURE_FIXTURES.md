@@ -29,8 +29,27 @@ The suite also covers:
 - **late restore failure:** a version-8 restore source passes historical schema validation but contains an invalid account reference; validation fails after staging/copy and the live financial database is rolled back unchanged.
 - **verified rollback retention:** covered separately by the migration rollback retention tests.
 
+## Recovery and import safety coverage
+
+The same source test suite covers the chat-testable Section 4 recovery matrix:
+
+- verified encrypted Safety Backup creation and re-open verification,
+- truncated/corrupt Safety Backup rejection after it had previously verified,
+- wrong Recovery Backup passphrase rejection,
+- unsupported future-schema backup rejection,
+- atomic financial replacement rollback on an injected write failure,
+- late restore validation failure with the live database left unchanged,
+- failed pre-database Recovery staging with the live database left untouched,
+- generational retention selection across recent/daily/weekly generations,
+- Recovery Backup restore into a different database path,
+- portable-backup removal of live banking connection, consent, pending and sync-session state,
+- restored bank-linked history returning as disconnected/manual account context.
+
+Excel import preparation separately validates all ambiguous rows before apply, while
+the apply path uses the same atomic financial replacement transaction tested above.
+
 ## Device-level failure coverage still required
 
-True filesystem exhaustion, Android process death during native I/O, and storage-device write faults cannot be represented faithfully by an ordinary Dart unit test. Those remain required release-critical Android integration/failure-injection scenarios.
+True filesystem exhaustion, Android process death during native I/O, storage-device write faults, and a full uninstall/reinstall transfer on a real Android device cannot be represented faithfully by an ordinary Dart unit test. Those remain required release-critical Work/device integration and failure-injection scenarios.
 
 Do not replace those device tests with a fake exception and claim disk-full coverage.

@@ -337,7 +337,7 @@ class BackupService {
     return _dayGenerationKey(monday);
   }
 
-  static Set<String> _generationalKeepPaths(
+  static Set<String> selectGenerationalRetentionPaths(
     List<SafetyBackupEntry> entries, {
     required int recentCount,
     required int dailyCount,
@@ -378,13 +378,13 @@ class BackupService {
         .toList(growable:false);
 
     final keep=<String>{
-      ..._generationalKeepPaths(
+      ...selectGenerationalRetentionPaths(
         automatic,
         recentCount:_automaticRecentGenerations,
         dailyCount:_automaticDailyGenerations,
         weeklyCount:_automaticWeeklyGenerations,
       ),
-      ..._generationalKeepPaths(
+      ...selectGenerationalRetentionPaths(
         destructive,
         recentCount:_destructiveRecentGenerations,
         dailyCount:_destructiveDailyGenerations,

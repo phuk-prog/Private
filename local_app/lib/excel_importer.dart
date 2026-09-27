@@ -228,18 +228,40 @@ class ExcelImporter {
           );
           rowValid=false;
         }
-        if(frequency!=null&&frequency!='monthly'&&startDate==null){
-          errors.add(
-            'Recurring Payments row $displayRow: Start date is required '
-            'for $frequency.',
+
+        bool? active;
+        try{
+          active=parseImportedActive(
+            activeRaw,
+            sheet:'Recurring Payments',
+            row:displayRow,
           );
+        }catch(error){
+          recordError(error);
           rowValid=false;
+        }
+
+        if(frequency!=null){
+          try{
+            validateImportedRecurringSchedule(
+              frequency:frequency,
+              dueDay:dueDay,
+              dueDayProvided:dueDayRaw.isNotEmpty,
+              startDate:startDate,
+              sheet:'Recurring Payments',
+              row:displayRow,
+            );
+          }catch(error){
+            recordError(error);
+            rowValid=false;
+          }
         }
 
         if(rowValid &&
             amountCents!=null &&
             frequency!=null &&
-            working!=null){
+            working!=null &&
+            active!=null){
           recurring.add(
             RecurringPayment(
               name:name,
@@ -248,7 +270,7 @@ class ExcelImporter {
               dueDay:dueDay,
               startDate:startDate,
               workingDayRule:working,
-              active:activeRaw.toLowerCase()!='no',
+              active:active,
             ),
           );
         }
@@ -348,6 +370,7 @@ class ExcelImporter {
             sheet:'Repayments',
             row:3,
             field:'Default payment',
+            allowZero:false,
             allowNegative:false,
           );
           final repayments=<DebtRepayment>[];
@@ -437,7 +460,20 @@ class ExcelImporter {
     if (value == null) return null;
     final raw = value.toString().trim();
     final iso = DateTime.tryParse(raw);
-    if (iso != null) return DateTime(iso.year, iso.month, iso.day);
+    if (iso != null) {
+      final explicitDate=RegExp(r'^(\\d{4})-(\\d{2})-(\\d{2})').firstMatch(raw);
+      if(explicitDate!=null){
+        final expectedYear=int.parse(explicitDate.group(1)!);
+        final expectedMonth=int.parse(explicitDate.group(2)!);
+        final expectedDay=int.parse(explicitDate.group(3)!);
+        if(iso.year!=expectedYear||
+            iso.month!=expectedMonth||
+            iso.day!=expectedDay){
+          return null;
+        }
+      }
+      return DateTime(iso.year, iso.month, iso.day);
+    }
     final serial = double.tryParse(raw);
     if (serial != null && serial > 0) {
       return DateTime(1899, 12, 30).add(Duration(days: serial.floor()));

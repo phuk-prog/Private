@@ -1738,6 +1738,39 @@ class LocalDatabase {
   DateTime? get lastSuccessfulStartup { final v=db.select('SELECT last_successful_startup FROM settings WHERE id=1').first['last_successful_startup'] as String?; return v==null?null:DateTime.tryParse(v); }
   void markSuccessfulStartup(DateTime value) => db.execute('UPDATE settings SET last_successful_startup=? WHERE id=1',[value.toIso8601String()]);
   int get databaseSizeBytes { final file=File(path); return file.existsSync()?file.lengthSync():0; }
+  static List<String> _financialReferenceIssues(Database source) {
+    final issues=<String>[];
+    int orphanCount(String sql)=>
+        (source.select(sql).single['n'] as int?)??0;
+
+    final orphanDebtRows=
+        orphanCount(
+          'SELECT COUNT(*) AS n FROM debt_repayments r '
+          'LEFT JOIN debts d ON d.id=r.debt_id WHERE d.id IS NULL',
+        )+
+        orphanCount(
+          'SELECT COUNT(*) AS n FROM debt_payment_changes c '
+          'LEFT JOIN debts d ON d.id=c.debt_id WHERE d.id IS NULL',
+        )+
+        orphanCount(
+          'SELECT COUNT(*) AS n FROM debt_balance_anchors a '
+          'LEFT JOIN debts d ON d.id=a.debt_id WHERE d.id IS NULL',
+        );
+    if(orphanDebtRows!=0){
+      issues.add('$orphanDebtRows orphaned debt record(s)');
+    }
+
+    final orphanAccountEntries=orphanCount(
+      'SELECT COUNT(*) AS n FROM balance_account_entries e '
+      'LEFT JOIN balance_accounts a ON a.id=e.account_id '
+      'WHERE e.account_id IS NOT NULL AND a.id IS NULL',
+    );
+    if(orphanAccountEntries!=0){
+      issues.add('$orphanAccountEntries orphaned balance entry record(s)');
+    }
+    return issues;
+  }
+
   String verifyIntegrity() {
     final messages=<String>[];
     for(final row in db.select('PRAGMA integrity_check')){
@@ -1745,10 +1778,14 @@ class LocalDatabase {
     }
     final foreign=db.select('PRAGMA foreign_key_check');
     final sqliteOk=messages.length==1&&messages.first.toLowerCase()=='ok';
-    if(sqliteOk&&foreign.isEmpty)return 'ok';
+    final referenceIssues=_financialReferenceIssues(db);
+    if(sqliteOk&&foreign.isEmpty&&referenceIssues.isEmpty)return 'ok';
     final details=<String>[];
     if(!sqliteOk)details.add('SQLite: ${messages.join('; ')}');
     if(foreign.isNotEmpty)details.add('Foreign-key issues: ${foreign.length}');
+    if(referenceIssues.isNotEmpty){
+      details.add('Financial references: ${referenceIssues.join('; ')}');
+    }
     return details.join(' • ');
   }
   DateTime? get lastSyncAt { final v=db.select('SELECT last_sync_at FROM settings WHERE id=1').first['last_sync_at'] as String?; return v==null?null:DateTime.tryParse(v); }
@@ -3446,36 +3483,10 @@ class LocalDatabase {
         );
       }
 
-      int orphanCount(String sql)=>
-          (source.select(sql).single['n'] as int?)??0;
-
-      final orphanDebtRows=
-          orphanCount(
-            'SELECT COUNT(*) AS n FROM debt_repayments r '
-            'LEFT JOIN debts d ON d.id=r.debt_id WHERE d.id IS NULL',
-          )+
-          orphanCount(
-            'SELECT COUNT(*) AS n FROM debt_payment_changes c '
-            'LEFT JOIN debts d ON d.id=c.debt_id WHERE d.id IS NULL',
-          )+
-          orphanCount(
-            'SELECT COUNT(*) AS n FROM debt_balance_anchors a '
-            'LEFT JOIN debts d ON d.id=a.debt_id WHERE d.id IS NULL',
-          );
-      if(orphanDebtRows!=0){
+      final referenceIssues=_financialReferenceIssues(source);
+      if(referenceIssues.isNotEmpty){
         throw FormatException(
-          'Backup contains $orphanDebtRows orphaned debt record(s).',
-        );
-      }
-
-      final orphanAccountEntries=orphanCount(
-        'SELECT COUNT(*) AS n FROM balance_account_entries e '
-        'LEFT JOIN balance_accounts a ON a.id=e.account_id '
-        'WHERE e.account_id IS NOT NULL AND a.id IS NULL',
-      );
-      if(orphanAccountEntries!=0){
-        throw FormatException(
-          'Backup contains $orphanAccountEntries orphaned balance entry record(s).',
+          'Backup contains ${referenceIssues.join('; ')}.',
         );
       }
     } finally {

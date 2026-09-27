@@ -1824,17 +1824,33 @@ class LocalDatabase {
   }
 
   T replaceFinancialDataAtomically<T>(T Function() writer) {
+    final previousSnapshot=_financialSnapshot;
     db.execute('BEGIN IMMEDIATE');
     try {
+      _beginSyncWriteGroup();
       _clearFinancialDataRows();
       final result=writer();
+      final replacementSnapshot=_validatedFinancialSnapshot('Imported');
+      _endSyncWriteGroup();
       db.execute('COMMIT');
-      refreshFinancialSnapshot();
+      _financialSnapshot=replacementSnapshot;
       return result;
     } catch (_) {
       db.execute('ROLLBACK');
-      refreshFinancialSnapshot();
+      _financialSnapshot=previousSnapshot;
       rethrow;
+    }
+  }
+
+  FinancialSnapshot _validatedFinancialSnapshot(String sourceName) {
+    final health=verifyIntegrity();
+    if(health!='ok'){
+      throw FormatException('$sourceName financial validation failed: $health');
+    }
+    try {
+      return _loadFinancialSnapshot();
+    } catch (_) {
+      throw FormatException('$sourceName financial records could not be read.');
     }
   }
 
@@ -3301,18 +3317,9 @@ class LocalDatabase {
             );
           }
         }
-        final health=verifyIntegrity();
-        if(health!='ok'){
-          throw FormatException('Backup financial validation failed: $health');
-        }
         // Decode before committing: structurally valid SQLite values can still
         // be unusable by the app (for example text in an INTEGER money column).
-        late final FinancialSnapshot restoredSnapshot;
-        try {
-          restoredSnapshot=_loadFinancialSnapshot();
-        } catch (_) {
-          throw const FormatException('Backup financial records could not be read.');
-        }
+        final restoredSnapshot=_validatedFinancialSnapshot('Backup');
         _recreateAllSyncTriggers();
         _audit('restore','database','current-schema recovery');
         db.execute('COMMIT');

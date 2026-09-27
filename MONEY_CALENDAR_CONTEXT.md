@@ -164,6 +164,8 @@ Before handing over an Android APK:
 - Confirm the artifact exists and corresponds to the intended version/build.
 
 ## Development workflow
+- Latest user instruction (27 September 2026): upload all pending implementation before running checks. PR #23 is draft; draft audit-branch uploads skip CI jobs, and ready-for-review starts full validation. Other PRs and main/release checks remain enabled. Track uploaded/unverified work separately from verified completion; do not merge main.
+- Current unverified batch: pre-commit restore/import integrity and snapshot validation, transaction-safe restore triggers, import failure/retry tests, and UI recovery that resets root routes while retaining app-lock state. Run the complete suite after uploads before marking these follow-ups complete.
 - Inspect current `main` code before changing it; do not rely on remembered snippets.
 - Keep changes small, coherent and reversible where practical.
 - For financial-rule or stored-data changes, document user-visible effects, use migrations where required and add invariant/boundary tests.

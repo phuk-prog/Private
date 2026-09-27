@@ -44,6 +44,10 @@ Reviewed development branch: `audit-implementation-source-only`, source commit [
 
 Priority for continuation: unresolved P0 data-loss/security items, including restore/domain validation, sensitive async re-authentication and protected release controls. Do not reopen completed items without new evidence.
 
+## Batch-upload mode — 27 September 2026
+
+The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
+
 ## Completion rule
 
 After the approved audit backlog is implemented, run the complete 16-section full app audit again from the current GitHub `main` state. Re-check security/privacy, data safety, financial correctness, backup/restore, sync, startup, navigation, every page, layouts/themes, controls, accessibility, performance, dependencies, tests/CI and updates/releases. Do not treat implementation as complete until the re-audit is clean or every remaining finding is explicitly documented and prioritised.
@@ -90,7 +94,7 @@ Evidence reviewed: [lib/database.dart](../local_app/lib/database.dart), [lib/dat
   **S02-02 — Complete:** Financial upserts preserve row/sync identity. Linked debt corrections now commit debt, linked entries, audit and sync metadata in one transaction/change group. New and existing-anchor failure injection proves rollback and successful retry; existing identity tests cover repayment, balance-anchor and debt-payment-change paths.
 - [ ] **P0 — Make restore validation version-specific and strict.** Do not let a database claiming the current schema silently restore via generic common-column copying when required columns/constraints are missing. Validate exact expected schema for current backups, use explicit adapters for supported old schemas, run integrity/foreign-key/semantic checks, and fail without partial replacement on mismatch.
 
-  **S02-03 — Partial:** Current-schema signatures and version-specific required columns are checked; generic common-column restore and incomplete domain validation remain.
+  **S02-03 — Partial:** Current-schema signatures and version-specific required columns are checked. Uploaded follow-up validates references and decodes the financial snapshot before commit, with rollback tests for orphaned entries and malformed money. Sync triggers and audit are included in the restore transaction. Follow-up checks are deferred; explicit legacy adapters and complete domain validation remain.
 - [ ] **P1 — Strengthen relational integrity.** Add migration-safe foreign keys and/or explicit semantic constraints for critical account/transaction/debt references that are currently unconstrained, plus supporting indexes. Extend integrity checks because SQLite can only validate foreign keys that are actually declared.
 
   **S02-04 — Partial:** Existing foreign keys plus explicit orphan checks cover some references; complete migrated constraints/index coverage remains.
@@ -163,7 +167,7 @@ Evidence reviewed: [lib/backup_service.dart](../local_app/lib/backup_service.dar
   **S04-02 — Partial:** Import/restore now distinguish verified rollback from failure; an enforced recovery-required state and rollback-failure tests remain.
 - [ ] **P0 — Make Excel replacement import atomic.** `PreparedExcelImport.apply` currently commits `clearFinancialData()` before inserting imported records. Stage the entire import in a transaction or, preferably, a temporary/shadow database, validate the completed result, then atomically replace the live financial state. A mid-import failure must never leave a partially imported live database.
 
-  **S04-03 — Partial:** Replacement writes use one transaction; completed-result semantic validation and mid-import failure injection are not fully covered.
+  **S04-03 — Partial (implementation uploaded; checks pending):** Replacement now validates integrity/references and decodes the completed financial snapshot before committing. It retains the prior cache on rollback and groups import writes for sync. Added actual PreparedExcelImport.apply failure/retry cases for a mid-import write abort, orphan injection and malformed money. Do not close until the deferred full checks pass.
 - [ ] **P0 — Replace permissive Excel parsing with exact, row-level validation.** Remove binary floating-point money conversion and silent fallbacks such as invalid number → 0, unknown frequency → monthly, unknown working-day rule → exact, invalid/missing non-monthly anchor dates, and unchecked due days. Use the same exact minor-unit parser and domain invariants as normal app entry, report every rejected/ambiguous row, and require explicit user resolution before apply.
 
   **S04-04 — Partial:** Exact money parsing and accumulated row errors are implemented; complete domain invariants and malformed-input validation remain.

@@ -1,7 +1,12 @@
 part of '../main.dart';
 
 class MoneyCalendarBootstrap extends StatefulWidget {
-  const MoneyCalendarBootstrap({super.key});
+  final Directory? recoveryMarkerDirectory;
+
+  const MoneyCalendarBootstrap({
+    super.key,
+    this.recoveryMarkerDirectory,
+  });
 
   @override
   State<MoneyCalendarBootstrap> createState() => _MoneyCalendarBootstrapState();
@@ -39,7 +44,9 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       });
     }
     try {
-      final recoveryRequired=await LocalDiagnostics.readRecoveryRequired();
+      final recoveryRequired=await LocalDiagnostics.readRecoveryRequired(
+        directory:widget.recoveryMarkerDirectory,
+      );
       if(recoveryRequired!=null){
         if(!mounted)return;
         setState(() {
@@ -120,7 +127,9 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
 
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
       phase='recovery_finalize';
-      await LocalDiagnostics.clearRecoveryRequired();
+      await LocalDiagnostics.clearRecoveryRequired(
+        directory:widget.recoveryMarkerDirectory,
+      );
       if (!mounted) {
         db.close();
         return;

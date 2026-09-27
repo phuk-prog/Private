@@ -1234,7 +1234,11 @@ class _CalendarTabState extends State<_CalendarTab> {
     }
   }
 
-  Widget _dayDetails(BuildContext context,DayProjection d){
+  Widget _dayDetails(
+    BuildContext context,
+    DayProjection d, {
+    VoidCallback? onContentChanged,
+  }){
     final layout=moneyLayout(widget.store.layoutStyle);
     final colors=moneyLayoutColors(context,layout);
     final detailRadius=layout.id==0?14.0:layout.radius.clamp(4.0,28.0).toDouble();
@@ -1250,7 +1254,10 @@ class _CalendarTabState extends State<_CalendarTab> {
           Expanded(child:Text(_dateText(d.date),style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w900))),
           IconButton(
             tooltip:'Add transaction',
-            onPressed:()=>_showAddMenu(d.date),
+            onPressed:()async{
+              await _showAddMenu(d.date);
+              onContentChanged?.call();
+            },
             icon:Icon(Icons.add_circle_outline),
           ),
         ]),
@@ -1301,8 +1308,14 @@ class _CalendarTabState extends State<_CalendarTab> {
                     onSelected:(v)async{
                       final tx=_oneOffForEvent(e);
                       if(tx==null)return;
-                      if(v=='edit')await _showOneOffEditor(initialDate:tx.date,existing:tx);
+                      if(v=='edit'){
+                        await _showOneOffEditor(
+                          initialDate:tx.date,
+                          existing:tx,
+                        );
+                      }
                       if(v=='delete')await _deleteOneOff(tx);
+                      onContentChanged?.call();
                     },
                     itemBuilder:(context)=>const[
                       PopupMenuItem(value:'edit',child:Text('Edit')),
@@ -1376,12 +1389,35 @@ class _CalendarTabState extends State<_CalendarTab> {
   Future<void> _showDayDialog(DayProjection d) async {
     await showDialog<void>(
       context:context,
-      builder:(dialogContext)=>AlertDialog(
-        title:const Text('Day breakdown'),
-        content:SizedBox(width:480,child:SingleChildScrollView(child:_dayDetails(dialogContext,d))),
-        actions:[
-          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Close')),
-        ],
+      builder:(dialogContext)=>StatefulBuilder(
+        builder:(context,setDialogState){
+          var current=d;
+          for(final item in widget.projection.days){
+            if(sameDay(item.date,d.date)){
+              current=item;
+              break;
+            }
+          }
+          return AlertDialog(
+            title:const Text('Day breakdown'),
+            content:SizedBox(
+              width:480,
+              child:SingleChildScrollView(
+                child:_dayDetails(
+                  context,
+                  current,
+                  onContentChanged:()=>setDialogState((){}),
+                ),
+              ),
+            ),
+            actions:[
+              TextButton(
+                onPressed:()=>Navigator.pop(dialogContext),
+                child:const Text('Close'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

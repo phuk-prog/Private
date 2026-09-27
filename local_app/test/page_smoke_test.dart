@@ -67,6 +67,30 @@ void main() {
     expect(find.text('Closing balance'), findsOneWidget);
   });
 
+  testWidgets('calendar day cells expose accessible actions and tap targets', (tester) async {
+    await launch(tester);
+
+    final daySemantics=find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.button==true &&
+          widget.properties.hint==
+              'Tap to open day details. Long press for quick actions.' &&
+          (widget.properties.label??'').contains('End-of-day balance'),
+      description:'calendar day semantics',
+    );
+
+    expect(daySemantics,findsWidgets);
+    final label=tester.widget<Semantics>(daySemantics.first).properties.label??'';
+    expect(label,contains('event'));
+    expect(
+      label.contains('Net movement')||
+          label.contains('Balance check recorded'),
+      true,
+    );
+    await expectLater(tester,meetsGuideline(androidTapTargetGuideline));
+  });
+
   testWidgets('calendar zoom controls change and restore the view scale', (tester) async {
     await launch(tester);
 

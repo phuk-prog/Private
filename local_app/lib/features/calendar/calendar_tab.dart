@@ -34,7 +34,9 @@ class _CalendarTabState extends State<_CalendarTab> {
   String activityCategory='All';
   String activityStatus='recorded';
   final TransformationController _calendarTransform=TransformationController();
+  final Set<int> _calendarPointers=<int>{};
   double _calendarScale=1.0;
+  bool _calendarPageScrollLocked=false;
   bool _flashToday=false;
   static const double _calendarMinScale=1.0;
   static const double _calendarMaxScale=2.6;
@@ -43,6 +45,23 @@ class _CalendarTabState extends State<_CalendarTab> {
   void dispose(){
     _calendarTransform.dispose();
     super.dispose();
+  }
+
+  void _syncCalendarPageScrollLock(){
+    final locked=_calendarPointers.length>=2 ||
+        (_calendarScale>1.01&&_calendarPointers.isNotEmpty);
+    if(locked==_calendarPageScrollLocked||!mounted)return;
+    setState(()=>_calendarPageScrollLocked=locked);
+  }
+
+  void _calendarPointerDown(PointerDownEvent event){
+    _calendarPointers.add(event.pointer);
+    _syncCalendarPageScrollLock();
+  }
+
+  void _calendarPointerEnd(PointerEvent event){
+    _calendarPointers.remove(event.pointer);
+    _syncCalendarPageScrollLock();
   }
 
   @override
@@ -1583,7 +1602,12 @@ class _CalendarTabState extends State<_CalendarTab> {
             :layout.calendarStructure==MoneyCalendarStructure.planner
                 ?0.55
                 :0.53);
-    final content=ListView(padding:EdgeInsets.fromLTRB(10,10,10,86),children:[
+    final content=ListView(
+      physics:_calendarPageScrollLocked
+          ?const NeverScrollableScrollPhysics()
+          :null,
+      padding:EdgeInsets.fromLTRB(10,10,10,86),
+      children:[
       Container(
         padding:EdgeInsets.all(14),
         decoration:BoxDecoration(color:panelColor,borderRadius:BorderRadius.circular(panelRadius),border:Border.all(color:colors.border)),
@@ -1730,7 +1754,12 @@ class _CalendarTabState extends State<_CalendarTab> {
         return SizedBox(
           height:viewportHeight,
           child:ClipRect(
-            child:InteractiveViewer(
+            child:Listener(
+              behavior:HitTestBehavior.translucent,
+              onPointerDown:_calendarPointerDown,
+              onPointerUp:_calendarPointerEnd,
+              onPointerCancel:_calendarPointerEnd,
+              child:InteractiveViewer(
               transformationController:_calendarTransform,
               minScale:_calendarMinScale,
               maxScale:_calendarMaxScale,
@@ -1972,6 +2001,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                     ),
                   ),
                 ]),
+              ),
               ),
             ),
           ),

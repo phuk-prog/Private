@@ -103,6 +103,11 @@ Next three-item wide/focus/contrast batch uploads S10-07, S11-07 and S12-06:
 counter. Wide presets gain a pinned landscape workspace, rail/drawer focus groups
 are explicit, and rendered high-contrast checks cover all 16 presets. Checks remain deferred.
 
+Next three-item Calendar interaction/matrix batch uploads S08-05, S08-07 and S08-18:
+**70 not yet implemented / 167 not yet verified** on the implementation-upload
+counter. Production pinch/page-scroll ownership is explicit and the synthetic
+Calendar matrix now spans all presets, core balance states, month shapes and zoom ownership. Checks remain deferred.
+
 ## Batch-upload mode — 27 September 2026
 
 The user requested all pending implementation uploads before checks. PR #23 is draft. The workflow skips automatic CI only for draft PRs from `audit-implementation-source-only`; marking this PR ready for review triggers the full pipeline. Other PRs, main pushes and manual dispatches retain checks. Keep uploaded-but-unverified items unchecked and separate from the 33 verified completions. Do not merge main or publish a release.
@@ -444,13 +449,13 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-04 — Complete:** Bank balance corrections route to read-only details instead of the manual correction editor; policy tests pass.
 - [ ] **P1 — Complete draft PR #22 with production gesture arbitration before merge.** The current draft contains only the intentionally failing pinch regression test. Implement and test the final rule: one-finger vertical page scroll remains natural at fit scale, two-pointer pinch owns the gesture while scaling, panning works once zoomed, pointer cancellation/end restores outer scrolling, and no stuck-scroll state occurs. Rebase on current `main` and do not merge the intentionally red test-only commit by itself.
 
-  **S08-05 — Partial:** PR #22 remains draft; its complete production gesture arbitration and acceptance tests are not integrated here.
+  **S08-05 — Partial (implementation uploaded; checks pending):** Production Calendar now tracks active pointers around the InteractiveViewer: fit-scale one-finger page scrolling stays enabled, two-pointer pinch locks the outer Calendar ListView, and one-pointer panning stays owned by the zoomed Calendar until pointer up/cancel restores page scrolling. The PR #22 pinch regression is integrated and expanded with fit-scroll, zoomed-pan and cancellation cases. PR #22 remains draft/unmerged; deferred Flutter/device gesture checks remain.
 - [ ] **P1 — Make Calendar layout presets structurally real rather than mostly cosmetic.** The 16 presets declare 11 `MoneyCalendarStructure` values, but the production Calendar currently has special handling only for ledger, bento, planner and minimal; summary-first, calendar-first, dashboard, glass and insights do not materially rearrange Calendar composition. Implement genuinely different information hierarchy/order/density for the approved structures while retaining the same financial semantics and always-visible daily EOD total.
 
   **S08-06 — Partial:** Preset structures exist, but several still share the same Calendar composition.
 - [ ] **P1 — Preserve the approved Calendar invariants across every layout.** Keep the daily end-of-day balance visibly anchored at the bottom of every day cell, keep the low-balance threshold control below the calendar grid, and keep monthly closing balance at the bottom of the Calendar page. Add tests that enforce those invariants across all 16 presets, portrait/wide modes and long currency values.
 
-  **S08-07 — Partial:** Core balances/threshold are present; all-16-layout, wide and long-value invariant tests are missing.
+  **S08-07 — Partial (implementation uploaded; checks pending):** Added all-16-preset Calendar invariant coverage at compact-phone and wide sizes with a long opening balance: every layout must retain day-cell EOD labels, the low-balance threshold below the grid and monthly closing balance at the page bottom. Wide-focused presets retain their pinned detail workspace without hiding those invariants. Deferred Flutter/device execution remains.
 - [ ] **P1 — Remove hard-coded micro-text from day cells.** Default phone cells use labels around 6.5–8 logical pixels for EOD/event/detail text. Replace fixed micro-type with a responsive information-density strategy: prioritise date + EOD at fit scale, progressively reveal event detail at zoom, and maintain a readable minimum text size rather than depending on pinch zoom to make essential financial information legible.
 
   **S08-08 — Partial (implementation uploaded; checks pending):** Calendar day-cell labels, event details, movement text and EOD text no longer use 6.5–8 point micro-text; the compact floor is now 9 logical pixels and still participates in the platform/app text scaler. Keep open until deferred phone/large-text visual checks confirm no clipping across presets.
@@ -483,7 +488,7 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-17 — Partial (implementation uploaded; checks pending):** Activity already explains preserved history, and Forecast now refuses null recurring-source navigation with a clear preserved-history message instead of attempting to open a missing rule. Keep open until deferred widget/navigation checks pass.
 - [ ] **P1 — Add a complete Calendar visual/interaction test matrix.** Cover every preset at representative phone/tablet/wide sizes; February/31-day months; first-day Sunday/Monday arrangements; no balance, zero balance, negative balance and very large values; empty/busy days; anchors; bank records; low-balance states; 1.0–2.6 zoom; large text; high contrast; reduced motion; orientation changes; and Calendar/Forecast/Activity state preservation.
 
-  **S08-18 — Partial:** Default Calendar smoke/zoom tests exist; the requested all-preset/data/gesture/accessibility matrix is missing.
+  **S08-18 — Partial (implementation uploaded; checks pending):** Added a broader synthetic Calendar matrix covering all 16 presets at phone/wide sizes, unknown/zero/negative/large balances, low-balance semantics, busy-day event context, repeated 1.0→2.5 zoom, fit reset, pinch ownership/cancellation, and February/31-day month navigation. Bank-record, full orientation/process and golden/device visual coverage still remain.
 - [ ] **P2 — Replace the fixed first-80 Forecast truncation with explicit paging/expansion.** A long 12-month forecast can contain more than 80 upcoming movements; provide “Show more”/pagination or grouped dates so the list does not silently hide later items while still displaying the total count.
 
   **S08-19 — Partial (implementation uploaded; checks pending):** Forecast Upcoming now starts with 80 items and provides explicit 80-item incremental expansion instead of silently truncating the remainder; changing the forecast range resets the page size. Keep open until deferred widget/analyze checks pass.

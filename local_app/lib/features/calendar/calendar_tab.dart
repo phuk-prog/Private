@@ -27,6 +27,7 @@ class _CalendarTabState extends State<_CalendarTab> {
   bool showingForecast=false;
   bool showingActivity=false;
   int forecastMonths=1;
+  int _forecastVisibleUpcomingCount=80;
   DateTime activityMonth=DateTime(DateTime.now().year,DateTime.now().month,1);
   String activitySearch='';
   String activityFilter='all';
@@ -505,7 +506,7 @@ class _CalendarTabState extends State<_CalendarTab> {
 
     final forecast=_forecastProjection();
     final upcoming=forecast.upcoming;
-    final visible=upcoming.take(80).toList();
+    final visible=upcoming.take(_forecastVisibleUpcomingCount).toList();
     final todayBalance=forecast.days.isEmpty?forecast.openingBalanceCents:forecast.days.first.closingBalanceCents;
     final firstLow=forecast.firstLowBalanceDate;
     final hasProjection=forecast.days.any((d)=>d.closingBalanceCents!=null);
@@ -519,7 +520,10 @@ class _CalendarTabState extends State<_CalendarTab> {
               ChoiceChip(
                 label:Text(m==1?'1M':'${m}M'),
                 selected:forecastMonths==m,
-                onSelected:(_)=>setState(()=>forecastMonths=m),
+                onSelected:(_)=>setState((){
+                  forecastMonths=m;
+                  _forecastVisibleUpcomingCount=80;
+                }),
               ),
           ]),
         ]),
@@ -649,9 +653,18 @@ class _CalendarTabState extends State<_CalendarTab> {
                   ),
               ),
             if(upcoming.length>visible.length)
-              Padding(
-                padding:EdgeInsets.only(top:8),
-                child:Text('Showing first ${visible.length} of ${upcoming.length} items.',style:TextStyle(color:colors.muted,fontSize:11)),
+              Align(
+                alignment:Alignment.centerLeft,
+                child:TextButton.icon(
+                  onPressed:()=>setState((){
+                    _forecastVisibleUpcomingCount+=80;
+                  }),
+                  icon:const Icon(Icons.expand_more),
+                  label:Text(
+                    'Show next ${(upcoming.length-visible.length)>80?80:(upcoming.length-visible.length)} '
+                    'of ${upcoming.length-visible.length} remaining',
+                  ),
+                ),
               ),
           ]),
         )),

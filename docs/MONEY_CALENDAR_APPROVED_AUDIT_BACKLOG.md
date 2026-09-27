@@ -427,7 +427,7 @@ Evidence reviewed: [lib/features/calendar/calendar_tab.dart](../local_app/lib/fe
   **S08-18 — Partial:** Default Calendar smoke/zoom tests exist; the requested all-preset/data/gesture/accessibility matrix is missing.
 - [ ] **P2 — Replace the fixed first-80 Forecast truncation with explicit paging/expansion.** A long 12-month forecast can contain more than 80 upcoming movements; provide “Show more”/pagination or grouped dates so the list does not silently hide later items while still displaying the total count.
 
-  **S08-19 — Open / unverified:** Forecast still truncates upcoming events with take(80).
+  **S08-19 — Partial (implementation uploaded; checks pending):** Forecast Upcoming now starts with 80 items and provides explicit 80-item incremental expansion instead of silently truncating the remainder; changing the forecast range resets the page size. Keep open until deferred widget/analyze checks pass.
 
 ### Section 9 — Other app pages: Recurring, Balance, Debts & Settings
 

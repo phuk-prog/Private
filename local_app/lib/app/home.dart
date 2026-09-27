@@ -207,7 +207,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       }
 
       if(!stateVerified){
-        LocalDiagnostics.requireRecovery(
+        await LocalDiagnostics.requireRecovery(
           operation:'Excel import',
           message:'Import failed and the live database could not be verified '
               'after the Safety Backup rollback attempt.',

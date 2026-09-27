@@ -505,6 +505,36 @@ class Debt {
     this.paymentChanges = const [],
     this.balanceAnchors = const [],
   });
+
+  Debt copyWith({
+    int? id,
+    String? name,
+    int? originalBalanceCents,
+    int? defaultPaymentCents,
+    String? paymentFrequency,
+    DateTime? paymentStartDate,
+    int? customEvery,
+    bool clearCustomEvery=false,
+    String? customUnit,
+    bool clearCustomUnit=false,
+    bool? active,
+    List<DebtRepayment>? repayments,
+    List<DebtPaymentChange>? paymentChanges,
+    List<DebtBalanceAnchor>? balanceAnchors,
+  }) => Debt(
+    id:id??this.id,
+    name:name??this.name,
+    originalBalanceCents:originalBalanceCents??this.originalBalanceCents,
+    defaultPaymentCents:defaultPaymentCents??this.defaultPaymentCents,
+    paymentFrequency:paymentFrequency??this.paymentFrequency,
+    paymentStartDate:paymentStartDate??this.paymentStartDate,
+    customEvery:clearCustomEvery?null:(customEvery??this.customEvery),
+    customUnit:clearCustomUnit?null:(customUnit??this.customUnit),
+    active:active??this.active,
+    repayments:repayments??this.repayments,
+    paymentChanges:paymentChanges??this.paymentChanges,
+    balanceAnchors:balanceAnchors??this.balanceAnchors,
+  );
 }
 
 class DebtPaymentProjection {

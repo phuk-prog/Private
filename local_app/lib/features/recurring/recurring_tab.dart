@@ -36,7 +36,26 @@ class _RecurringTabState extends State<_RecurringTab> {
 
   void duplicate(RecurringPayment r){
     name.text='${r.name} copy'; amount.text=formatFinancialAmount(r.amountCents.abs()); customEvery.text=(r.customEvery??1).toString();
-    setState((){editingId=null;editingActive=true;dueDay=r.dueDay??1;frequency=r.frequency;direction=r.direction;category=r.category;iconKey=r.iconKey;rule=defaultWorkingDayRuleForDirection(r.direction);customUnit=r.customUnit??'days';startDate=DateTime.now();endDate=r.endDate;});
+    setState((){
+      editingId=null;
+      editingActive=r.active;
+      dueDay=r.dueDay??1;
+      frequency=r.frequency;
+      direction=r.direction;
+      category=r.category;
+      iconKey=r.iconKey;
+      rule=r.workingDayRule;
+      customUnit=r.customUnit??'days';
+      startDate=r.startDate;
+      endDate=r.endDate;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content:Text(
+          'Schedule copied exactly. Review the name and dates before saving the duplicate.',
+        ),
+      ),
+    );
   }
 
   void reset(){name.clear();amount.clear();customEvery.text='1';setState((){editingId=null;editingActive=true;dueDay=1;frequency='monthly';direction='out';category='Other';iconKey='repeat';rule='next_working_day';customUnit='days';startDate=null;endDate=null;});}
@@ -63,12 +82,12 @@ class _RecurringTabState extends State<_RecurringTab> {
     final amountResult=parseFinancialAmount(amount.text);
     final p=amountResult.minorUnits, ce=int.tryParse(customEvery.text.trim());
     if(name.text.trim().isEmpty||p==null) return null;
-    if(frequency!='monthly'&&startDate==null) return null;
+    if(startDate==null) return null;
     if((frequency=='custom'||frequency=='other')&&(ce==null||ce<=0)) return null;
     return RecurringPayment(
       id:editingId,name:name.text.trim(),amountCents:signedPaymentAmount(p,direction),
       direction:direction,category:category,iconKey:iconKey,frequency:frequency,
-      dueDay:frequency=='monthly'?dueDay:null,startDate:frequency=='monthly'?(startDate??DateTime.now()):startDate,
+      dueDay:frequency=='monthly'?dueDay:null,startDate:startDate,
       endDate:endDate,workingDayRule:rule,customEvery:(frequency=='custom'||frequency=='other')?ce:null,customUnit:(frequency=='custom'||frequency=='other')?customUnit:null,active:editingActive,
     );
   }
@@ -120,6 +139,14 @@ class _RecurringTabState extends State<_RecurringTab> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
         financialInputErrorText(amountResult.error,fieldName:'Amount'),
       )));
+      return;
+    }
+    if(startDate==null){
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:Text('Choose the first/effective payment date.'),
+        ),
+      );
       return;
     }
     final item=draftRule();
@@ -241,7 +268,15 @@ class _RecurringTabState extends State<_RecurringTab> {
         }),
         SizedBox(height:8),DropdownButtonFormField<String>(value:frequency,decoration:InputDecoration(labelText:'Repeat'),items:[for(final e in freqs.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>setState(()=>frequency=v!)),
         if(frequency=='monthly')DropdownButtonFormField<int>(value:dueDay,decoration:InputDecoration(labelText:'Due day'),items:[for(var i=1;i<=31;i++)DropdownMenuItem(value:i,child:Text('Day $i'))],onChanged:(v)=>setState(()=>dueDay=v!)),
-        if(frequency!='monthly')OutlinedButton.icon(onPressed:pickStart,icon:Icon(Icons.calendar_today),label:Text(startDate==null?'Choose known / first payment date':'First payment: ${_dateText(startDate!)}')),
+        OutlinedButton.icon(
+          onPressed:pickStart,
+          icon:Icon(Icons.calendar_today),
+          label:Text(
+            startDate==null
+              ?'Choose first / effective payment date'
+              :'First / effective date: ${_dateText(startDate!)}',
+          ),
+        ),
         if(frequency=='custom'||frequency=='other')...[
           SizedBox(height:8),
           Row(children:[Expanded(child:TextField(controller:customEvery,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'Every'),onChanged:(_)=>setState((){}))),SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:customUnit,decoration:InputDecoration(labelText:'Unit'),items:const[DropdownMenuItem(value:'days',child:Text('Days')),DropdownMenuItem(value:'weeks',child:Text('Weeks')),DropdownMenuItem(value:'months',child:Text('Months'))],onChanged:(v)=>setState(()=>customUnit=v!)))])

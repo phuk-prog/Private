@@ -768,9 +768,22 @@ class _SettingsTabState extends State<_SettingsTab>{
         subtitle:const Text('Off by default. Turn this on to block Android screenshots/screen recording where supported and mask financial details in app previews.'),
         value:widget.store.screenPrivacyEnabled,
         onChanged:(value)async{
-          widget.store.setScreenPrivacyEnabled(value);
-          await ScreenPrivacy.setSecure(value);
-          if(mounted)setState((){});
+          try{
+            await ScreenPrivacy.setSecureVerified(value);
+            widget.store.setScreenPrivacyEnabled(value);
+            if(mounted)setState((){});
+          }catch(e,stack){
+            await LocalDiagnostics.record(e,stack);
+            if(mounted){
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content:Text(
+                    'Screen privacy was not changed because Android could not confirm the secure-window setting.',
+                  ),
+                ),
+              );
+            }
+          }
         },
       ),
       if(widget.store.pinEnabled)FutureBuilder<bool>(
@@ -781,14 +794,29 @@ class _SettingsTabState extends State<_SettingsTab>{
           subtitle:const Text('Optional. Your PIN always remains available as the fallback.'),
           value:snapshot.data??false,
           onChanged:(value)async{
+            if(!await _reauthenticateSecurityChange())return;
             if(value&&!await SecureAuth.biometricAvailable()){
               if(mounted)ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content:Text('Biometric unlock is not available on this device.')),
               );
               return;
             }
-            await SecureAuth.setBiometricEnabled(value);
-            if(mounted)setState((){});
+            try{
+              await SecureAuth.setBiometricEnabled(value);
+              if(mounted)setState((){});
+            }catch(e,stack){
+              await LocalDiagnostics.record(e,stack);
+              if(mounted){
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content:Text(
+                      'Biometric unlock was not changed because secure storage could not confirm the update.',
+                    ),
+                  ),
+                );
+                setState((){});
+              }
+            }
           },
         ),
       ),

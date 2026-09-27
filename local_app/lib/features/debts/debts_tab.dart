@@ -201,29 +201,46 @@ class _DebtsTabState extends State<_DebtsTab>{
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('There are no future payments to change.')));
       return;
     }
-    final choices=plan.take(24).toList();
-    var effectiveDate=choices.first.date;
-    final amount=TextEditingController(text:formatFinancialAmount(choices.first.amountCents));
+    var effectiveDate=plan.first.date;
+    final amount=TextEditingController(text:formatFinancialAmount(plan.first.amountCents));
     final saved=await showDialog<bool>(
       context:context,
       builder:(dialogContext)=>StatefulBuilder(builder:(context,setD)=>AlertDialog(
         title:Text('Change future payment • ${d.name}'),
         content:Column(mainAxisSize:MainAxisSize.min,children:[
-          DropdownButtonFormField<DateTime>(
-            value:effectiveDate,
-            decoration:const InputDecoration(labelText:'Apply from payment date'),
-            items:[
-              for(final p in choices)
-                DropdownMenuItem(value:p.date,child:Text('${_dateText(p.date)} • ${_money(p.amountCents)}'))
-            ],
-            onChanged:(v){
-              if(v==null)return;
-              setD((){
-                effectiveDate=v;
-                final selected=choices.firstWhere((x)=>sameDay(x.date,v));
-                amount.text=formatFinancialAmount(selected.amountCents);
-              });
-            },
+          SizedBox(
+            width:double.infinity,
+            child:OutlinedButton.icon(
+              onPressed:()async{
+                final validDates=<int,DebtPaymentProjection>{
+                  for(final payment in plan)
+                    payment.date.year*10000+payment.date.month*100+payment.date.day:
+                        payment,
+                };
+                final picked=await showDatePicker(
+                  context:dialogContext,
+                  firstDate:plan.first.date,
+                  lastDate:plan.last.date,
+                  initialDate:effectiveDate,
+                  selectableDayPredicate:(date)=>validDates.containsKey(
+                    date.year*10000+date.month*100+date.day,
+                  ),
+                );
+                if(picked==null)return;
+                final selected=validDates[
+                  picked.year*10000+picked.month*100+picked.day
+                ];
+                if(selected==null)return;
+                setD((){
+                  effectiveDate=selected.date;
+                  amount.text=formatFinancialAmount(selected.amountCents);
+                });
+              },
+              icon:const Icon(Icons.calendar_month_outlined),
+              label:Text(
+                'Apply from ${_dateText(effectiveDate)}',
+              ),
+            ),
           ),
           const SizedBox(height:10),
           TextField(
@@ -336,6 +353,50 @@ class _DebtsTabState extends State<_DebtsTab>{
     }
   }
 
+  void _setDebtActive(Debt debt,bool active){
+    widget.store.updateDebt(debt.copyWith(active:active));
+    widget.onChanged();
+    if(mounted){
+      setState((){});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content:Text(active?'Debt reopened.':'Debt archived. Future projections stopped.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteDebtBalanceCorrection(
+    Debt debt,
+    DebtBalanceAnchor anchor,
+  ) async {
+    if(debt.id==null)return;
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('Delete balance correction?'),
+        content:Text(
+          '${_dateText(anchor.date)} • ${_money(anchor.balanceCents)}\n'
+          'Later debt projections will be recalculated from the remaining history.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('Delete correction'),
+          ),
+        ],
+      ),
+    );
+    if(ok!=true)return;
+    widget.store.deleteDebtBalanceAnchor(debt.id!,anchor.date);
+    widget.onChanged();
+    if(mounted)setState((){});
+  }
+
   Future<void> deleteRecordedDebtPayment(Debt d,DebtRepayment p) async {
     if(d.id==null)return;
     final ok=await showDialog<bool>(
@@ -378,7 +439,8 @@ class _DebtsTabState extends State<_DebtsTab>{
         IconButton(icon:Icon(Icons.edit_outlined),tooltip:'Edit debt',onPressed:()=>editDebt(d)),
         IconButton(icon:Icon(Icons.delete_outline),tooltip:'Delete debt',onPressed:()=>deleteDebt(d)),
       ]),
-      if(p.outstandingCents==0)Chip(label:Text('Paid off')),
+      if(!d.active)const Chip(label:Text('Archived — future payments paused')),
+      if(d.active&&p.outstandingCents==0)const Chip(label:Text('Paid off')),
       Row(children:[Text('Current amount owed: '),_moneyValue(context,p.outstandingCents)]),
       if(latestAnchor!=null)
         Text('Balance last corrected ${_dateText(latestAnchor.date)}',style:TextStyle(fontSize:11,color:colors.muted)),
@@ -388,7 +450,19 @@ class _DebtsTabState extends State<_DebtsTab>{
           value:d.originalBalanceCents<=0?0.0:(repaid/d.originalBalanceCents).clamp(0.0,1.0).toDouble(),
         ),
       ),
-      Row(children:[_moneyValue(context,repaid),Text(' recorded reduction from ${_money(d.originalBalanceCents)}')]),
+      Row(children:[
+        _moneyValue(context,repaid),
+        Text(
+          latestAnchor==null
+            ?' recorded reduction from ${_money(d.originalBalanceCents)}'
+            :' change from opening balance after payments/corrections',
+        ),
+      ]),
+      if(latestAnchor!=null)
+        Text(
+          'A lender balance correction is included, so this is not a pure repayment total.',
+          style:TextStyle(fontSize:11,color:colors.muted),
+        ),
       SizedBox(height:4),
       Row(children:[Text('Base regular payment: '),_moneyValue(context,d.defaultPaymentCents),Text(' • ${_debtFrequencyText(d.paymentFrequency)}')]),
       Text('Future planned payments: ${p.futurePayments.length}'),
@@ -400,7 +474,7 @@ class _DebtsTabState extends State<_DebtsTab>{
         style:TextStyle(fontSize:11,color:colors.muted),
       ),
       SizedBox(height:10),
-      if(p.outstandingCents>0)Wrap(spacing:8,runSpacing:8,children:[
+      if(p.outstandingCents>0&&d.active)Wrap(spacing:8,runSpacing:8,children:[
         FilledButton.tonalIcon(
           onPressed:()=>recordDebtPayment(d),
           icon:Icon(Icons.check_circle_outline),
@@ -422,6 +496,39 @@ class _DebtsTabState extends State<_DebtsTab>{
           label:Text('Update current balance'),
         ),
       ]),
+      if(p.outstandingCents>0)
+        Align(
+          alignment:Alignment.centerLeft,
+          child:TextButton.icon(
+            onPressed:()=>_setDebtActive(d,!d.active),
+            icon:Icon(d.active?Icons.archive_outlined:Icons.unarchive_outlined),
+            label:Text(d.active?'Archive debt':'Reopen debt'),
+          ),
+        ),
+      if(d.balanceAnchors.isNotEmpty)ExpansionTile(
+        title:Text('Balance corrections (${d.balanceAnchors.length})'),
+        children:[
+          for(final anchor in ([...d.balanceAnchors]
+            ..sort((a,b)=>b.date.compareTo(a.date))))
+            ListTile(
+              dense:true,
+              leading:const Icon(Icons.tune_rounded,size:18),
+              title:Text(_dateText(anchor.date)),
+              subtitle:Text(anchor.note??'Debt balance correction'),
+              trailing:Row(
+                mainAxisSize:MainAxisSize.min,
+                children:[
+                  _moneyValue(context,anchor.balanceCents),
+                  IconButton(
+                    tooltip:'Delete balance correction',
+                    onPressed:()=>_deleteDebtBalanceCorrection(d,anchor),
+                    icon:const Icon(Icons.delete_outline),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
       if(recorded.isNotEmpty)ExpansionTile(
         title:Text('Recorded payments (${recorded.length})'),
         children:[
@@ -484,8 +591,9 @@ class _DebtsTabState extends State<_DebtsTab>{
     final projections=<Debt,DebtPayoffProjection>{
       for(final debt in ds) debt:projectDebt(debt,now),
     };
-    final active=ds.where((d)=>projections[d]!.outstandingCents>0).toList();
-    final paid=ds.where((d)=>projections[d]!.outstandingCents==0).toList();
+    final active=ds.where((d)=>d.active&&projections[d]!.outstandingCents>0).toList();
+    final paid=ds.where((d)=>d.active&&projections[d]!.outstandingCents==0).toList();
+    final archived=ds.where((d)=>!d.active).toList();
     return ListView(padding:const EdgeInsets.all(12),children:[
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(editingId==null?'Add a debt':'Edit debt',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
@@ -527,6 +635,11 @@ class _DebtsTabState extends State<_DebtsTab>{
         initiallyExpanded:false,
         title:Text('Paid off debts (${paid.length})',style:const TextStyle(fontWeight:FontWeight.bold)),
         children:[for(final d in paid)debtCard(d,projection:projections[d])]
+      ),
+      if(archived.isNotEmpty)ExpansionTile(
+        initiallyExpanded:false,
+        title:Text('Archived debts (${archived.length})',style:const TextStyle(fontWeight:FontWeight.bold)),
+        children:[for(final d in archived)debtCard(d,projection:projections[d])]
       )
     ]);
   }

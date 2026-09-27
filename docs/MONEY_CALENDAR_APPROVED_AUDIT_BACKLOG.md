@@ -62,7 +62,7 @@ Evidence reviewed: [lib/secure_auth.dart](../local_app/lib/secure_auth.dart), [l
 
 - [ ] **P0 — Strengthen Recovery/Safety Backup verification.** Reopen every created backup independently, run SQLite integrity and foreign-key checks, validate supported schema and critical data semantics, calculate a checksum, and only then mark the backup successful.
 
-  **S01-02 — Partial:** Created copies are reopened, checked and checksummed; complete financial-domain/schema validation remains incomplete.
+  **S01-02 — Partial (implementation uploaded; checks pending):** Created copies are reopened and checksummed, now reuse the strict current-schema restore contract and independently decode financial records before a backup is accepted. Added regressions for incomplete current schema and unreadable money values. Complete financial-domain invariant validation and deferred full checks remain.
 - [x] **P1 — Upgrade legacy PIN verifiers after successful authentication.** When a `sha256-v0` verifier is successfully used, immediately replace it with a fresh Argon2id verifier and salt in secure storage.
 
   **S01-03 — Complete:** Successful legacy authentication upgrades the secure verifier to Argon2id; secure_auth_test covers the upgrade.
@@ -161,7 +161,7 @@ Evidence reviewed: [lib/backup_service.dart](../local_app/lib/backup_service.dar
 
 - [ ] **P0 — Gate every destructive workflow on a verified Safety Backup.** Import, restore, reset and update installation must not proceed merely because a backup file was written. Reopen the new Safety Backup independently, run integrity/foreign-key/schema/semantic checks, and refuse the destructive operation if verification fails. This operationalises the Section 1 backup-verification requirement across every destructive entry point.
 
-  **S04-01 — Partial:** Import, restore, reset and update await independently verified Safety Backups; full domain validation and destructive-entry failure tests remain.
+  **S04-01 — Partial (implementation uploaded; checks pending):** Import, restore, reset and update await independently verified Safety Backups. Created-backup verification now also enforces the strict current-schema contract and financial decoding before success. Complete domain-invariant validation, destructive-entry failure coverage and deferred full checks remain.
 - [ ] **P0 — Never claim recovery unless rollback was actually verified.** Restore currently swallows a failed Safety Backup rollback and still tells the user “previous data was recovered”; import has a similarly ambiguous success-of-rollback message. Track primary failure and rollback result separately, verify the recovered live database, and enter a clear recovery-required state if rollback fails.
 
   **S04-02 — Partial:** Import/restore now distinguish verified rollback from failure; an enforced recovery-required state and rollback-failure tests remain.

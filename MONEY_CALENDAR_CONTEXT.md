@@ -91,6 +91,13 @@ These must not change silently.
 - Debt repayments must never exceed the remaining debt; the final projected payment is capped.
 - Balance corrections are reconciliation/reset events, not income or spending.
 - Cash/available-cash reconciliation and liability/debt reconciliation must not double-count the same liability against Calendar cash.
+- Month-based schedules preserve an immutable anchor day. Short months may clamp 29/30/31 temporarily, but later months return to the original anchor when that day exists.
+- Debt projections require an explicit as-of date. An unrecorded payment due today remains planned; the pure finance engine does not read the device wall clock internally.
+- A same-day bank balance correction keeps unmatched date-only recurring/debt items due after the snapshot, while later booked bank movements are applied using provider time/sync ordering.
+- A booked bank transaction matched to a recurring occurrence suppresses that occurrence even after recurring history is frozen, edited or the live rule is deleted.
+- Once debt financial history exists, the opening balance is not rewritten as a current balance. Current lender balances use dated debt balance corrections.
+- Automatic connected-cash correction requires a complete snapshot of the active connected-cash scope and fails closed on partial/mixed scope.
+- Persisted directed amounts must agree with their Money in/out direction, and debt repayment/change amounts must be positive. Live integrity and backup/restore validation reject contradictory financial amount semantics.
 - Interactive money-entry paths use exact decimal-to-minor-unit parsing (`local_app/lib/finance/financial_input.dart`) rather than binary floating-point conversion. Values with too many fractional digits are rejected rather than silently rounded. The legacy Excel importer remains unchanged until the approved Import Centre migration work.
 
 ## Calendar and planning

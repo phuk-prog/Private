@@ -84,6 +84,31 @@ void main() {
     expect(find.text('100%'), findsOneWidget);
   });
 
+  testWidgets('lazy primary tabs survive repeated first-open navigation', (tester) async {
+    await launch(tester);
+
+    const sequence=<({String label,int index})>[
+      (label:'Recurring',index:1),
+      (label:'Balance',index:2),
+      (label:'Debts',index:3),
+      (label:'Settings',index:4),
+      (label:'Calendar',index:0),
+    ];
+
+    for(var pass=0;pass<2;pass++){
+      for(final target in sequence){
+        await tester.tap(find.text(target.label).last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds:50));
+        expect(
+          tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          target.index,
+        );
+        expect(tester.takeException(),isNull);
+      }
+    }
+  });
+
   testWidgets('recurring page renders its data-entry form', (tester) async {
     await launch(tester);
 

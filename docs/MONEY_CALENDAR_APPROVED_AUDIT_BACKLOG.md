@@ -306,7 +306,7 @@ Evidence reviewed: [lib/app/bootstrap.dart](../local_app/lib/app/bootstrap.dart)
   **S06-15 — Open / unverified:** MaterialApp still reads separate synchronous settings getters.
 - [ ] **P2 — Keep and expand the lazy-tab startup architecture that fixed the historical Android main-shell crash.** Preserve Calendar-first lazy construction of Recurring/Balance/Debts/Settings, and add a regression test that repeatedly opens/closes all primary destinations after cold start so future layout/navigation refactors cannot accidentally reintroduce eager heavy-tab construction.
 
-  **S06-16 — Partial:** Calendar-first lazy tabs and page smoke tests are retained; repeated all-tab cold-start regression coverage remains.
+  **S06-16 — Partial (implementation uploaded; checks pending):** The lazy Calendar-first shell now has a deterministic widget regression that opens all five primary tabs twice with bounded pumps and asserts navigation state/no exceptions, in addition to the existing per-page smoke tests. Repeated real cold-start/device coverage remains deferred.
 - [ ] **P2 — Preserve the historical layout-picker and startup failure evidence in regression documentation/tests.** Record the known failure modes (eager five-tab startup termination, layout-picker rebuild freeze, startup test frame-settling timeout) as named regression scenarios so later refactors can distinguish old fixed issues from new performance problems instead of guessing.
 
   **S06-17 — Partial (implementation uploaded; checks pending):** `docs/STARTUP_LAYOUT_REGRESSIONS.md` now preserves the three named historical scenarios—eager five-tab startup termination, layout-picker rebuild freeze, and startup frame-settling timeout—with invariants, current source/test protection and required Android follow-up. Keep open until deferred device/profile regression runs complete.
@@ -687,7 +687,7 @@ Evidence reviewed: [pubspec.yaml](../local_app/pubspec.yaml), [test/page_smoke_t
   **S15-09 — Partial (implementation uploaded; checks pending):** CI now captures and uploads privacy-safe Dart-format, Flutter-analysis and unit/widget-test logs on failure with short retention. Integration/golden/performance screenshots and timelines remain to be added when those suites exist. Keep open pending deferred workflow validation.
 - [ ] **P2 — Add stress/flakiness runs for lifecycle/navigation/gesture tests.** Repeat the historically fragile startup, lock/background, layout switch and pinch/scroll cases under deterministic clocks rather than masking flakes with automatic retries.
 
-  **S15-10 — Open / unverified:** No deterministic repeated lifecycle/navigation/gesture stress suite exists.
+  **S15-10 — Partial (implementation uploaded; checks pending):** A deterministic repeated primary-navigation stress case now cycles all five tabs twice using bounded pumps instead of retries. Lifecycle, layout-switch and gesture/pinch repetition still require the deferred Flutter/Android suite.
 - [ ] **P2 — Keep PR #22 draft/red until production pinch logic lands.** Rebase it onto current `main`, add the actual fix and passing regression tests, then merge only when the normal CI and new gesture acceptance criteria are green.
 
   **S15-11 — Partial:** PR #22 is still draft and unmerged; production pinch changes and passing acceptance checks are not integrated.

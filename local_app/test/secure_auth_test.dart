@@ -194,4 +194,109 @@ void main(){
     expect(invalid.shouldPersist,true);
   });
 
+  test('cross-store security transition restores verifier after database failure', ()async{
+    final oldSalt=PinSecurity.newSalt();
+    final oldHash=await PinSecurity.hashPin('123456',oldSalt);
+    await SecureAuth.saveVerifier(
+      oldHash,
+      oldSalt,
+      PinSecurity.currentAlgorithm,
+    );
+    store.setPinEnabled();
+
+    final newSalt=PinSecurity.newSalt();
+    final newHash=await PinSecurity.hashPin('654321',newSalt);
+    store.db.execute('''
+      CREATE TRIGGER fail_pin_state_change
+      BEFORE UPDATE OF pin_enabled ON settings
+      BEGIN
+        SELECT RAISE(ABORT,'synthetic pin state failure');
+      END
+    ''');
+
+    SecurityStateTransitionException? failure;
+    try{
+      await performRecoverableSecurityStateTransition(
+        applySecureState:()=>SecureAuth.saveVerifier(
+          newHash,
+          newSalt,
+          PinSecurity.currentAlgorithm,
+        ),
+        applyDatabaseState:()=>store.clearPin(),
+        verifyAppliedState:()async=>false,
+        restoreSecureState:()=>SecureAuth.saveVerifier(
+          oldHash,
+          oldSalt,
+          PinSecurity.currentAlgorithm,
+        ),
+        restoreDatabaseState:()=>store.setPinEnabled(),
+        verifyRestoredState:()async{
+          final verifier=await SecureAuth.readVerifier();
+          return store.pinEnabled&&
+              verifier?['hash']==oldHash&&
+              verifier?['salt']==oldSalt&&
+              verifier?['algorithm']==PinSecurity.currentAlgorithm;
+        },
+      );
+    }on SecurityStateTransitionException catch(e){
+      failure=e;
+    }finally{
+      store.db.execute('DROP TRIGGER fail_pin_state_change');
+    }
+
+    expect(failure,isNotNull);
+    expect(failure!.recovered,true);
+    expect(store.pinEnabled,true);
+    final verifier=await SecureAuth.readVerifier();
+    expect(verifier?['hash'],oldHash);
+    expect(verifier?['salt'],oldSalt);
+  });
+
+  test('security transition reports when compensation cannot be verified', ()async{
+    var secureState='old';
+    var databaseState='old';
+
+    SecurityStateTransitionException? failure;
+    try{
+      await performRecoverableSecurityStateTransition(
+        applySecureState:()async=>secureState='new',
+        applyDatabaseState:()async{
+          databaseState='new';
+          throw StateError('synthetic database failure');
+        },
+        verifyAppliedState:()=>false,
+        restoreSecureState:()async{
+          throw StateError('synthetic secure rollback failure');
+        },
+        restoreDatabaseState:()async=>databaseState='old',
+        verifyRestoredState:()=>secureState=='old'&&databaseState=='old',
+      );
+    }on SecurityStateTransitionException catch(e){
+      failure=e;
+    }
+
+    expect(failure,isNotNull);
+    expect(failure!.recovered,false);
+    expect(failure.rollbackCause,isNotNull);
+    expect(databaseState,'old');
+    expect(secureState,'new');
+  });
+
+  test('security transition verifies successful applied state', ()async{
+    var secureState='old';
+    var databaseState='old';
+
+    await performRecoverableSecurityStateTransition(
+      applySecureState:()async=>secureState='new',
+      applyDatabaseState:()async=>databaseState='new',
+      verifyAppliedState:()=>secureState=='new'&&databaseState=='new',
+      restoreSecureState:()async=>secureState='old',
+      restoreDatabaseState:()async=>databaseState='old',
+      verifyRestoredState:()=>secureState=='old'&&databaseState=='old',
+    );
+
+    expect(secureState,'new');
+    expect(databaseState,'new');
+  });
+
 }

@@ -191,7 +191,7 @@ Evidence reviewed: [lib/backup_service.dart](../local_app/lib/backup_service.dar
   **S04-10 — Open / unverified:** Recovery export still reads the complete file and duplicates it with Uint8List.fromList under a 250 MiB limit.
 - [ ] **P1 — Warn explicitly that CSV export is plaintext financial data.** The CSV report contains balances, recurring-payment names/amounts and debt information. Add a privacy warning/confirmation and make clear that CSV is a readable report, not an encrypted backup.
 
-  **S04-11 — Open / unverified:** CSV export is still a direct save action without the requested plaintext privacy confirmation.
+  **S04-11 — Partial (implementation uploaded; checks pending):** CSV export now requires an explicit warning/confirmation that the report is unencrypted plaintext containing readable financial information before the save action starts. Keep open until deferred widget/device export checks pass.
 - [ ] **P1 — Add end-to-end recovery and import failure tests.** Cover verified Safety Backup creation, truncated/corrupt backup, wrong key/passphrase, unsupported schema, failure halfway through restore/import, rollback failure, low-disk/write failure, automatic-retention behavior, reinstall/device-transfer Recovery Backup restore, and proof that live banking consent/credentials never reappear.
 
   **S04-12 — Partial:** Encrypted backup, schema rejection and recovery staging tests exist; complete device-transfer, low-disk, rollback and retention failure coverage remains.

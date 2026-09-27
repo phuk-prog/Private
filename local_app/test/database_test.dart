@@ -1471,6 +1471,38 @@ void main() {
     );
   });
 
+  test('created backup verification rejects incomplete current schema', () async {
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}incomplete-backup.sqlite';
+    final backup=await LocalDatabase.openAtPath(backupPath);
+    backup.close();
+
+    final raw=sqlite3.open(backupPath);
+    raw.execute('DROP TABLE sync_write_context');
+    raw.dispose();
+
+    expect(
+      ()=>store.verifyCreatedBackup(backupPath),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  test('created backup verification rejects unreadable financial values', () async {
+    final backupPath=
+        '${dir.path}${Platform.pathSeparator}invalid-money-backup.sqlite';
+    final backup=await LocalDatabase.openAtPath(backupPath);
+    backup.db.execute(
+      'INSERT INTO balance_anchors(anchor_date,total_cents) VALUES(?,?)',
+      ['2026-09-27','invalid money'],
+    );
+    backup.close();
+
+    expect(
+      ()=>store.verifyCreatedBackup(backupPath),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
 
   test('migration rollback snapshot is a verified SQLite snapshot', () async {
     final path=store.path;

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'app/app_destination.dart';
-import 'app/route_policy.dart';
 
 part 'layout_designs_picker.dart';
 

@@ -109,9 +109,12 @@ jobs:
       - name: Dart format check
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           mkdir -p local_app/build/diagnostics
-          dart format --output=none --set-exit-if-changed local_app/lib local_app/test             2>&1 | tee local_app/build/diagnostics/dart-format.log
+          dart format local_app/lib local_app/test \
+            2>&1 | tee local_app/build/diagnostics/dart-format.log
+          git diff -- local_app/lib local_app/test
+          git diff --exit-code -- local_app/lib local_app/test
 
       - name: Static analysis
         working-directory: local_app

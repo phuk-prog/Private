@@ -169,9 +169,7 @@ void main() {
     testWidgets(
       '${scenario.family} navigation opens the matching destination',
       (tester) async {
-        final directory = Directory.systemTemp.createTempSync(
-          'destinations_',
-        );
+        final directory = Directory.systemTemp.createTempSync('destinations_');
         final store = (await tester.runAsync<LocalDatabase>(
           () => LocalDatabase.openAtPath('${directory.path}/test.sqlite'),
         ))!;

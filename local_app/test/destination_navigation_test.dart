@@ -150,7 +150,7 @@ void main() {
     await _pumpUi(tester);
     expect(find.byType(NavigationDrawer), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await _pumpUi(tester);
 
     expect(find.byType(NavigationDrawer), findsNothing);
@@ -287,7 +287,7 @@ void main() {
       await _pumpUi(tester);
       expect(find.text('Accounts & Balance'), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await _pumpUi(tester);
       expect(find.text('Opening balance'), findsOneWidget);
       expect(
@@ -329,7 +329,7 @@ void main() {
         await tester.enterText(field, 'Protected draft');
         await tester.pump();
 
-        await tester.pageBack();
+        await tester.binding.handlePopRoute();
         await _pumpUi(tester);
         expect(find.text('Discard unsaved changes?'), findsOneWidget);
 
@@ -340,7 +340,7 @@ void main() {
           'Protected draft',
         );
 
-        await tester.pageBack();
+        await tester.binding.handlePopRoute();
         await _pumpUi(tester);
         await tester.tap(find.text('Discard'));
         await _pumpUi(tester);

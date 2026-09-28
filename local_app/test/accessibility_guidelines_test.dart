@@ -110,33 +110,33 @@ void main() {
   testWidgets(
     'onboarding runs Flutter accessibility guidelines',
     (tester) async {
-    print('A11Y TRACE onboarding test body start');
-    final directory = Directory.systemTemp.createTempSync(
-      'money_calendar_a11y_onboarding_',
-    );
-    print('A11Y TRACE onboarding database open start');
-    final store = await _openDatabaseForWidgetTest(
-      tester,
-      '${directory.path}${Platform.pathSeparator}onboarding.sqlite',
-    );
-    print('A11Y TRACE onboarding database open done');
-    _phoneSurface(tester);
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      store.close();
-      if (directory.existsSync()) directory.deleteSync(recursive: true);
-      _resetSurface(tester);
-    });
+      print('A11Y TRACE onboarding test body start');
+      final directory = Directory.systemTemp.createTempSync(
+        'money_calendar_a11y_onboarding_',
+      );
+      print('A11Y TRACE onboarding database open start');
+      final store = await _openDatabaseForWidgetTest(
+        tester,
+        '${directory.path}${Platform.pathSeparator}onboarding.sqlite',
+      );
+      print('A11Y TRACE onboarding database open done');
+      _phoneSurface(tester);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        store.close();
+        if (directory.existsSync()) directory.deleteSync(recursive: true);
+        _resetSurface(tester);
+      });
 
-    print('A11Y TRACE onboarding pumpWidget start');
-    await tester.pumpWidget(MoneyCalendarApp(store: store));
-    print('A11Y TRACE onboarding pumpWidget done');
-    print('A11Y TRACE onboarding readiness start');
-    await _pumpUntilVisible(tester, find.text('Welcome to Money Calendar'));
-    print('A11Y TRACE onboarding readiness done');
+      print('A11Y TRACE onboarding pumpWidget start');
+      await tester.pumpWidget(MoneyCalendarApp(store: store));
+      print('A11Y TRACE onboarding pumpWidget done');
+      print('A11Y TRACE onboarding readiness start');
+      await _pumpUntilVisible(tester, find.text('Welcome to Money Calendar'));
+      print('A11Y TRACE onboarding readiness done');
 
-    expect(find.text('Welcome to Money Calendar'), findsOneWidget);
-    await _expectAccessibilityGuidelines(tester, 'Onboarding');
+      expect(find.text('Welcome to Money Calendar'), findsOneWidget);
+      await _expectAccessibilityGuidelines(tester, 'Onboarding');
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
@@ -144,43 +144,43 @@ void main() {
   testWidgets(
     'locked app surface runs Flutter accessibility guidelines',
     (tester) async {
-    print('A11Y TRACE locked test body start');
-    FlutterSecureStorage.setMockInitialValues(<String, String>{});
-    await SecureAuth.saveVerifier(
-      'synthetic-verifier-not-used-by-this-test',
-      'synthetic-salt',
-      'sha256-v0',
-    );
-    final directory = Directory.systemTemp.createTempSync(
-      'money_calendar_a11y_lock_',
-    );
-    print('A11Y TRACE locked database open start');
-    final store = await _openDatabaseForWidgetTest(
-      tester,
-      '${directory.path}${Platform.pathSeparator}lock.sqlite',
-    );
-    print('A11Y TRACE locked database open done');
-    store.setOnboardingComplete(true);
-    store.setPinEnabled();
-    _phoneSurface(tester);
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      store.close();
+      print('A11Y TRACE locked test body start');
       FlutterSecureStorage.setMockInitialValues(<String, String>{});
-      if (directory.existsSync()) directory.deleteSync(recursive: true);
-      _resetSurface(tester);
-    });
+      await SecureAuth.saveVerifier(
+        'synthetic-verifier-not-used-by-this-test',
+        'synthetic-salt',
+        'sha256-v0',
+      );
+      final directory = Directory.systemTemp.createTempSync(
+        'money_calendar_a11y_lock_',
+      );
+      print('A11Y TRACE locked database open start');
+      final store = await _openDatabaseForWidgetTest(
+        tester,
+        '${directory.path}${Platform.pathSeparator}lock.sqlite',
+      );
+      print('A11Y TRACE locked database open done');
+      store.setOnboardingComplete(true);
+      store.setPinEnabled();
+      _phoneSurface(tester);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        store.close();
+        FlutterSecureStorage.setMockInitialValues(<String, String>{});
+        if (directory.existsSync()) directory.deleteSync(recursive: true);
+        _resetSurface(tester);
+      });
 
-    print('A11Y TRACE locked pumpWidget start');
-    await tester.pumpWidget(MoneyCalendarApp(store: store));
-    print('A11Y TRACE locked pumpWidget done');
-    print('A11Y TRACE locked readiness start');
-    await _pumpUntilVisible(tester, find.text('Unlock'));
-    print('A11Y TRACE locked readiness done');
+      print('A11Y TRACE locked pumpWidget start');
+      await tester.pumpWidget(MoneyCalendarApp(store: store));
+      print('A11Y TRACE locked pumpWidget done');
+      print('A11Y TRACE locked readiness start');
+      await _pumpUntilVisible(tester, find.text('Unlock'));
+      print('A11Y TRACE locked readiness done');
 
-    expect(find.text('Unlock'), findsOneWidget);
-    expect(find.text('PIN'), findsOneWidget);
-    await _expectAccessibilityGuidelines(tester, 'Locked app');
+      expect(find.text('Unlock'), findsOneWidget);
+      expect(find.text('PIN'), findsOneWidget);
+      await _expectAccessibilityGuidelines(tester, 'Locked app');
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
@@ -188,39 +188,39 @@ void main() {
   testWidgets(
     'all presets meet rendered text contrast in high-contrast mode',
     (tester) async {
-    final directory = Directory.systemTemp.createTempSync(
-      'money_calendar_a11y_contrast_',
-    );
-    final store = await _openDatabaseForWidgetTest(
-      tester,
-      '${directory.path}${Platform.pathSeparator}contrast.sqlite',
-    );
-    store.setOnboardingComplete(true);
-    store.setHighContrast(true);
-    _phoneSurface(tester);
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      store.close();
-      if (directory.existsSync()) directory.deleteSync(recursive: true);
-      _resetSurface(tester);
-    });
-
-    for (final layout in moneyLayouts) {
-      store.setLayoutStyle(layout.id);
-      await tester.pumpWidget(
-        MoneyCalendarApp(store: store, initiallyUnlocked: true),
+      final directory = Directory.systemTemp.createTempSync(
+        'money_calendar_a11y_contrast_',
       );
-      await _pumpUntilVisible(tester, find.text('Opening balance'));
-      print('A11Y [${layout.name}] high-contrast textContrast start');
-      await expectLater(
+      final store = await _openDatabaseForWidgetTest(
         tester,
-        meetsGuideline(textContrastGuideline),
-        reason:
-            '${layout.name} high-contrast Calendar must meet rendered text contrast.',
+        '${directory.path}${Platform.pathSeparator}contrast.sqlite',
       );
-      print('A11Y [${layout.name}] high-contrast textContrast done');
-      expect(tester.takeException(), isNull);
-    }
+      store.setOnboardingComplete(true);
+      store.setHighContrast(true);
+      _phoneSurface(tester);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        store.close();
+        if (directory.existsSync()) directory.deleteSync(recursive: true);
+        _resetSurface(tester);
+      });
+
+      for (final layout in moneyLayouts) {
+        store.setLayoutStyle(layout.id);
+        await tester.pumpWidget(
+          MoneyCalendarApp(store: store, initiallyUnlocked: true),
+        );
+        await _pumpUntilVisible(tester, find.text('Opening balance'));
+        print('A11Y [${layout.name}] high-contrast textContrast start');
+        await expectLater(
+          tester,
+          meetsGuideline(textContrastGuideline),
+          reason:
+              '${layout.name} high-contrast Calendar must meet rendered text contrast.',
+        );
+        print('A11Y [${layout.name}] high-contrast textContrast done');
+        expect(tester.takeException(), isNull);
+      }
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );

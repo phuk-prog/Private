@@ -615,9 +615,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
       children: [
         Text(
           'Accounts & Balance',
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w900,
             color: moneyReadableForeground(colors.canvas),
           ),

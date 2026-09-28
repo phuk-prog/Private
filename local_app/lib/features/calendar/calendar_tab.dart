@@ -2794,7 +2794,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                     child: Container(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 6,
-                                        vertical: wide ? 6 : 5,
+                                        vertical: wide ? 6 : 4,
                                       ),
                                       decoration: BoxDecoration(
                                         color: low

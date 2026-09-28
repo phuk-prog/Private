@@ -885,9 +885,12 @@ class _DebtsTabState extends State<_DebtsTab> {
               const Chip(label: Text('Archived • future projections paused'))
             else if (p.outstandingCents == 0)
               Chip(label: Text('Paid off')),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
-                Text('Current amount owed: '),
+                Text('Current amount owed:'),
                 _moneyValue(context, p.outstandingCents),
               ],
             ),
@@ -906,29 +909,38 @@ class _DebtsTabState extends State<_DebtsTab> {
                           .toDouble(),
               ),
             ),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
                 _moneyValue(context, balanceReduction),
                 Text(
-                  ' balance reduction from opening ${_money(d.originalBalanceCents)}',
+                  'balance reduction from opening ${_money(d.originalBalanceCents)}',
                 ),
               ],
             ),
             SizedBox(height: 4),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
-                Text('Base regular payment: '),
+                Text('Base regular payment:'),
                 _moneyValue(context, d.defaultPaymentCents),
-                Text(' • ${_debtFrequencyText(d.paymentFrequency)}'),
+                Text('• ${_debtFrequencyText(d.paymentFrequency)}'),
               ],
             ),
             Text('Future planned payments: ${p.futurePayments.length}'),
             Text(
               'Estimated payoff: ${p.payoffDate == null ? '—' : '${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}',
             ),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
-                Text('Estimated final payment: '),
+                Text('Estimated final payment:'),
                 _moneyValue(context, last),
               ],
             ),

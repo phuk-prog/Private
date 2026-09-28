@@ -123,7 +123,7 @@ void main() {
       find.textContaining('End-of-day balance • Low balance'),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsWidgets);
   });
 
   testWidgets('calendar zoom controls change and restore the view scale', (

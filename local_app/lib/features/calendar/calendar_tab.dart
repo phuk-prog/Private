@@ -2138,6 +2138,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
                         Icons.tune_rounded,
@@ -2145,9 +2146,11 @@ class _CalendarTabState extends State<_CalendarTab> {
                         size: 19,
                       ),
                       SizedBox(width: 7),
-                      Text(
-                        'Balance check resets this day',
-                        style: TextStyle(fontWeight: FontWeight.w900),
+                      Expanded(
+                        child: Text(
+                          'Balance check resets this day',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
                       ),
                     ],
                   ),
@@ -2157,46 +2160,41 @@ class _CalendarTabState extends State<_CalendarTab> {
                     style: TextStyle(color: colors.muted, fontSize: 11),
                   ),
                   SizedBox(height: 7),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Saved balance',
-                          style: TextStyle(
-                            color: colors.muted,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        _money(anchor.totalCents),
-                        style: TextStyle(
-                          color: colors.secondary,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (anchorAdjustment != null)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Reconciliation difference',
-                            style: TextStyle(color: colors.muted, fontSize: 11),
-                          ),
-                        ),
-                        Text(
-                          '${anchorAdjustment >= 0 ? '+' : ''}${_money(anchorAdjustment)}',
-                          style: TextStyle(
-                            color: anchorAdjustment >= 0
-                                ? colors.positive
-                                : colors.negative,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
+                  Text(
+                    'Saved balance',
+                    style: TextStyle(
+                      color: colors.muted,
+                      fontWeight: FontWeight.w700,
                     ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      _money(anchor.totalCents),
+                      style: TextStyle(
+                        color: colors.secondary,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  if (anchorAdjustment != null) ...[
+                    Text(
+                      'Reconciliation difference',
+                      style: TextStyle(color: colors.muted, fontSize: 11),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${anchorAdjustment >= 0 ? '+' : ''}${_money(anchorAdjustment)}',
+                        style: TextStyle(
+                          color: anchorAdjustment >= 0
+                              ? colors.positive
+                              : colors.negative,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -2213,30 +2211,40 @@ class _CalendarTabState extends State<_CalendarTab> {
                 color: d.lowBalance ? const Color(0xFFF2C94C) : colors.positive,
               ),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(
-                  d.lowBalance
-                      ? Icons.warning_amber_rounded
-                      : Icons.check_circle_outline_rounded,
-                  size: 20,
-                  color: d.lowBalance ? colors.negative : colors.positive,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      d.lowBalance
+                          ? Icons.warning_amber_rounded
+                          : Icons.check_circle_outline_rounded,
+                      size: 20,
+                      color: d.lowBalance ? colors.negative : colors.positive,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        d.lowBalance
+                            ? 'End-of-day balance • Low balance'
+                            : 'End-of-day balance • Above threshold',
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 7),
-                Expanded(
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
                   child: Text(
-                    d.lowBalance
-                        ? 'End-of-day balance • Low balance'
-                        : 'End-of-day balance • Above threshold',
-                    style: const TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                ),
-                Text(
-                  _money(end),
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    color: d.lowBalance ? colors.negative : colors.positive,
+                    _money(end),
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      color: d.lowBalance ? colors.negative : colors.positive,
+                    ),
                   ),
                 ),
               ],
@@ -2371,7 +2379,7 @@ class _CalendarTabState extends State<_CalendarTab> {
     final gridItemCount = (firstWeekday - 1) + projection.days.length;
     final gridRows = (gridItemCount / 7).ceil();
     final gridAspectRatio = wide
-        ? 1.02
+        ? 0.84
         : (layout.calendarStructure == MoneyCalendarStructure.bento
               ? 0.52
               : layout.calendarStructure == MoneyCalendarStructure.planner
@@ -2620,7 +2628,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                 .toDouble();
             final cellWidth = available / 7;
             final effectiveGridAspectRatio = largeCalendarText
-                ? gridAspectRatio * 0.82
+                ? gridAspectRatio * 0.68
                 : gridAspectRatio;
             final gridHeight =
                 (gridRows * (cellWidth / effectiveGridAspectRatio)) +
@@ -2855,9 +2863,21 @@ class _CalendarTabState extends State<_CalendarTab> {
                                                       : colors.onSurface,
                                                 ),
                                               ),
-                                              Spacer(),
-                                              if (events.isNotEmpty)
-                                                Container(
+                                              const SizedBox(width: 2),
+                                              Expanded(
+                                                child: Align(
+                                                  alignment:
+                                                      Alignment.centerRight,
+                                                  child: FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    alignment:
+                                                        Alignment.centerRight,
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        if (events.isNotEmpty)
+                                                          Container(
                                                   padding: EdgeInsets.symmetric(
                                                     horizontal: 4,
                                                     vertical: 1,
@@ -2890,14 +2910,19 @@ class _CalendarTabState extends State<_CalendarTab> {
                                                   color: colors.secondary,
                                                 ),
                                               ],
-                                              if (low) ...[
-                                                SizedBox(width: 3),
-                                                Icon(
-                                                  Icons.circle,
-                                                  size: 7,
-                                                  color: lowWarning,
+                                                        if (low) ...[
+                                                          SizedBox(width: 3),
+                                                          Icon(
+                                                            Icons.circle,
+                                                            size: 7,
+                                                            color: lowWarning,
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
+                                                  ),
                                                 ),
-                                              ],
+                                              ),
                                             ],
                                           ),
                                           if (shown.isEmpty) ...[

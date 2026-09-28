@@ -387,10 +387,17 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
     PreferredSizeWidget? topNavigation;
     if (layout.navigation == MoneyLayoutNav.top) {
+      final topNavBaseHeight = layout.navExtent.clamp(56.0, 82.0).toDouble();
+      final topNavTextScale =
+          (MediaQuery.textScalerOf(context).scale(10) / 10)
+              .clamp(1.0, 2.0)
+              .toDouble();
+      final topNavHeight =
+          (topNavBaseHeight + ((topNavTextScale - 1.0) * 56.0))
+              .clamp(topNavBaseHeight, 140.0)
+              .toDouble();
       topNavigation = PreferredSize(
-        preferredSize: Size.fromHeight(
-          layout.navExtent.clamp(56.0, 82.0).toDouble(),
-        ),
+        preferredSize: Size.fromHeight(topNavHeight),
         child: Material(
           color: Theme.of(context).colorScheme.surface,
           child: FocusTraversalGroup(
@@ -413,9 +420,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                           ).colorScheme.primary.withValues(alpha: 0.12),
                           onTap: () => _selectDestination(target),
                           child: Container(
-                            height: layout.navExtent
-                                .clamp(56.0, 82.0)
-                                .toDouble(),
+                            height: topNavHeight,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               border: Border(
@@ -441,6 +446,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                                 const SizedBox(height: 2),
                                 Text(
                                   target.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: destination == target

@@ -2628,9 +2628,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                 .toDouble();
             final cellWidth = available / 7;
             final paneAdjustedGridAspectRatio = wide
-                ? (cellWidth / 96.0)
-                      .clamp(0.50, gridAspectRatio)
-                      .toDouble()
+                ? (cellWidth / 96.0).clamp(0.50, gridAspectRatio).toDouble()
                 : gridAspectRatio;
             final effectiveGridAspectRatio = largeCalendarText
                 ? paneAdjustedGridAspectRatio * 0.68

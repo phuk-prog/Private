@@ -15,6 +15,18 @@ Future<void> _expectAccessibilityGuidelines(WidgetTester tester) async {
   await expectLater(tester, meetsGuideline(textContrastGuideline));
 }
 
+Future<void> _pumpUntilVisible(
+  WidgetTester tester,
+  Finder finder, {
+  int maxPumps = 40,
+}) async {
+  for (var pump = 0; pump < maxPumps; pump++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  fail('UI did not become ready for $finder after $maxPumps bounded pumps.');
+}
+
 void _phoneSurface(WidgetTester tester) {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
@@ -47,17 +59,18 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.text('Opening balance'));
 
       await _expectAccessibilityGuidelines(tester);
-      for (final destination in const [
-        'Recurring',
-        'Balance',
-        'Debts',
-        'Settings',
-      ]) {
-        await tester.tap(find.text(destination).last);
-        await tester.pumpAndSettle();
+      const destinations = <String, String>{
+        'Recurring': 'Add recurring payment',
+        'Balance': 'Accounts & Balance',
+        'Debts': 'Add a debt',
+        'Settings': 'Appearance & display',
+      };
+      for (final destination in destinations.entries) {
+        await tester.tap(find.text(destination.key).last);
+        await _pumpUntilVisible(tester, find.text(destination.value));
         await _expectAccessibilityGuidelines(tester);
       }
     },
@@ -81,7 +94,7 @@ void main() {
     });
 
     await tester.pumpWidget(MoneyCalendarApp(store: store));
-    await tester.pumpAndSettle();
+    await _pumpUntilVisible(tester, find.text('Welcome to Money Calendar'));
 
     expect(find.text('Welcome to Money Calendar'), findsOneWidget);
     await _expectAccessibilityGuidelines(tester);
@@ -114,7 +127,7 @@ void main() {
     });
 
     await tester.pumpWidget(MoneyCalendarApp(store: store));
-    await tester.pumpAndSettle();
+    await _pumpUntilVisible(tester, find.text('Unlock'));
 
     expect(find.text('Unlock'), findsOneWidget);
     expect(find.text('PIN'), findsOneWidget);
@@ -145,7 +158,7 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.text('Opening balance'));
       await expectLater(
         tester,
         meetsGuideline(textContrastGuideline),
@@ -177,9 +190,9 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.text('Opening balance'));
       await tester.tap(find.text('Settings').last);
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.text('Appearance & display'));
 
       final settingsScroll = find.byType(Scrollable).hitTestable().first;
       await tester.scrollUntilVisible(
@@ -188,12 +201,12 @@ void main() {
         scrollable: settingsScroll,
       );
       await tester.tap(find.text('Backup & sync'));
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.text('Create Recovery Backup'));
       expect(find.text('Create Recovery Backup'), findsOneWidget);
       expect(find.text('Restore Recovery Backup'), findsOneWidget);
       await _expectAccessibilityGuidelines(tester);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.text('Backup & sync'));
 
       await tester.scrollUntilVisible(
         find.text('Appearance & display'),
@@ -201,11 +214,11 @@ void main() {
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
       await tester.tap(find.text('Appearance & display').last);
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.text('Restore preset defaults'));
       await _expectAccessibilityGuidelines(tester);
 
       await tester.tap(find.widgetWithText(OutlinedButton, 'Change'));
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.byType(MoneyLayoutPicker));
       expect(find.byType(MoneyLayoutPicker), findsOneWidget);
       await _expectAccessibilityGuidelines(tester);
     },

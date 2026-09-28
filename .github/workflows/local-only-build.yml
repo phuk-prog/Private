@@ -24,9 +24,6 @@ permissions:
 
 jobs:
   android-ci:
-    # Batch audit uploads while PR #23 is draft; ready-for-review runs all checks.
-    # Other PRs, main pushes and manual dispatches retain their existing checks.
-    if: github.event_name != 'pull_request' || github.head_ref != 'audit-implementation-source-only' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 35
 

@@ -107,9 +107,9 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
-  testWidgets('onboarding runs Flutter accessibility guidelines', (
-    tester,
-  ) async {
+  testWidgets(
+    'onboarding runs Flutter accessibility guidelines',
+    (tester) async {
     print('A11Y TRACE onboarding test body start');
     final directory = Directory.systemTemp.createTempSync(
       'money_calendar_a11y_onboarding_',
@@ -137,11 +137,13 @@ void main() {
 
     expect(find.text('Welcome to Money Calendar'), findsOneWidget);
     await _expectAccessibilityGuidelines(tester, 'Onboarding');
-  }, timeout: const Timeout(Duration(minutes: 2)));
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  testWidgets('locked app surface runs Flutter accessibility guidelines', (
-    tester,
-  ) async {
+  testWidgets(
+    'locked app surface runs Flutter accessibility guidelines',
+    (tester) async {
     print('A11Y TRACE locked test body start');
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
     await SecureAuth.saveVerifier(
@@ -179,11 +181,13 @@ void main() {
     expect(find.text('Unlock'), findsOneWidget);
     expect(find.text('PIN'), findsOneWidget);
     await _expectAccessibilityGuidelines(tester, 'Locked app');
-  }, timeout: const Timeout(Duration(minutes: 2)));
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  testWidgets('all presets meet rendered text contrast in high-contrast mode', (
-    tester,
-  ) async {
+  testWidgets(
+    'all presets meet rendered text contrast in high-contrast mode',
+    (tester) async {
     final directory = Directory.systemTemp.createTempSync(
       'money_calendar_a11y_contrast_',
     );
@@ -217,7 +221,9 @@ void main() {
       print('A11Y [${layout.name}] high-contrast textContrast done');
       expect(tester.takeException(), isNull);
     }
-  }, timeout: const Timeout(Duration(minutes: 2)));
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   testWidgets(
     'backup settings and layout picker run Flutter accessibility guidelines',

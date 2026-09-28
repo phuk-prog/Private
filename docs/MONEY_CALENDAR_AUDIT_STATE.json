@@ -205,5 +205,9 @@
     "S16-11": "uploaded",
     "S16-12": "uploaded"
   },
-  "audit_item_state_source": "Migrated from approved backlog; routine state updates belong here."
+  "audit_item_state_source": "Migrated from approved backlog; routine state updates belong here.",
+  "latest_implementation_commit": "2ffa23f87c32041d4e228668801a10d4c47570f4",
+  "modularisation": {
+    "calendar_forecast_module": "uploaded_unverified"
+  }
 }

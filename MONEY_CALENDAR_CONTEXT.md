@@ -8,13 +8,13 @@ This is the single current handoff document for Money Calendar. Historical branc
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
 - Current visible app version: **0.05**
-- Current Android versionCode/build code: **5**
+- Local/source fallback Android build code: **5**; successful same-repository CI builds use the GitHub Actions run number as the Android versionCode.
 - Flutter package version: `0.0.5+5`
 - Version source of truth for the UI: `local_app/lib/app/app_metadata.dart`
 - Android CI/build workflow: `.github/workflows/local-only-build.yml`
 - Flutter dependency resolution is pinned by the committed `local_app/pubspec.lock`; CI must use it without rewriting it.
 - Approved full-audit roadmap: `docs/MONEY_CALENDAR_APPROVED_ROADMAP.md` (approved/planned work; it is not a claim that every item is already implemented).
-- Future installable releases advance together: **0.06/build 6, 0.07/build 7, 0.08/build 8, ...**
+- The visible app version remains **0.05** until deliberately changed; every successful same-repository CI build gets a monotonically increasing run-number Android versionCode and a protected signed APK.
 - Obsolete branch labels may still exist remotely, but they are not development sources. Use `main` only.
 
 ## Product goal
@@ -74,11 +74,13 @@ Priority order:
 ## Android signing and updates
 - Money Calendar now has a permanent Android signing identity for official releases.
 - The private keystore and passwords must never be committed.
-- CI consumes signing material only through protected GitHub secrets.
-- CI verifies the official release signer against the pinned public certificate fingerprint before publishing an official artifact.
-- If protected signing secrets are unavailable, CI may build for verification but must not publish that debug build as an official Money Calendar release.
+- CI consumes signing material only through the protected `release-signing` environment.
+- Every successful same-repository CI build creates a real release APK/AAB, uses the workflow run number as Android versionCode, signs the exact verified candidate with the permanent release identity, and uploads a downloadable trusted release artifact.
+- Pull requests from another repository/fork never receive release signing material.
+- CI verifies the official release signer against the pinned public certificate fingerprint before publishing the signed artifact.
+- If protected signing is unavailable, the signing/release job must stop rather than publish an unsigned or differently signed APK as official.
 - Keep the Android package id and signing identity stable so future APKs can update in place without losing local data.
-- The app's manual Android updater verifies package identity, signer and a newer build code before opening the selected APK.
+- The app's manual Android updater verifies package identity, signer and compares the candidate versionCode with the actually installed package versionCode before opening the selected APK.
 
 ## Core financial invariants
 These must not change silently.
@@ -196,7 +198,7 @@ Before handing over an Android APK:
 
 ```dart
 const String appDisplayVersion = '0.05';
-const int androidBuildCode = 5;
+// Android versionCode is assigned by CI and read from the installed package at runtime.
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';
 const int currentDatabaseSchemaVersion = 8;
 ```

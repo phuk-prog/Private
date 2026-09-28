@@ -84,7 +84,8 @@ jobs:
             echo "Disallowed network/telemetry/remote-service code detected."
             exit 1
           fi
-          if ! grep -Fq 'versionName = "0.05"' local_app/android/app/build.gradle.kts \
+          if ! grep -Fq 'versionCode = flutter.versionCode' local_app/android/app/build.gradle.kts \
+             || ! grep -Fq 'versionName = "0.05"' local_app/android/app/build.gradle.kts \
              || ! grep -Fq "const String appDisplayVersion = '0.05';" local_app/lib/app/app_metadata.dart \
              || ! grep -Fq 'version: 0.0.5+5' local_app/pubspec.yaml; then
             echo "App version declarations are out of sync."
@@ -164,8 +165,8 @@ jobs:
         run: |
           set -euo pipefail
           unset ANDROID_KEYSTORE_PATH ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
-          flutter build apk --release
-          flutter build appbundle --release
+          flutter build apk --release --build-number "$GITHUB_RUN_NUMBER"
+          flutter build appbundle --release --build-number "$GITHUB_RUN_NUMBER"
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
@@ -181,7 +182,7 @@ jobs:
 
           "$AAPT" dump badging "$APK" | tee /tmp/release-apk-badging.txt
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/release-apk-badging.txt
-          grep -q "versionCode='5'" /tmp/release-apk-badging.txt
+          grep -q "versionCode='$GITHUB_RUN_NUMBER'" /tmp/release-apk-badging.txt
           grep -q "versionName='0.05'" /tmp/release-apk-badging.txt
           grep -q "application-label:'Money Calendar'" /tmp/release-apk-badging.txt
 
@@ -226,7 +227,7 @@ jobs:
           cp build/diagnostics/money-calendar.cdx.json build/release-candidate/money-calendar.cdx.json
           {
             echo "Money Calendar 0.05"
-            echo "Android build code: 5"
+            echo "Android build code: $GITHUB_RUN_NUMBER"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: unsigned-release-candidate"
             echo "Unsigned APK SHA-256:"
@@ -262,7 +263,7 @@ jobs:
           retention-days: 7
 
       - name: Upload unsigned release input for protected signing
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: money-calendar-unsigned-release-input
@@ -292,7 +293,7 @@ jobs:
           retention-days: 7
 
   sign-release:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: android-ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -396,6 +397,7 @@ jobs:
       - name: Upload trusted signed release
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: money-calendar-android-0.05-build5-release
+          name: money-calendar-android-0.05-build${{ github.run_number }}-release
           path: signed/
           if-no-files-found: error
+          retention-days: 90

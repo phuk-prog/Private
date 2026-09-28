@@ -8,12 +8,13 @@ void main() {
   const channel = MethodChannel('money_calendar/apk');
   Map<String, Object?>? candidate;
   String? installedSigner;
+  int installedVersionCode = 684;
 
   setUp(() {
     candidate = <String, Object?>{
       'packageName': androidPackageId,
       'versionName': '99.0.0',
-      'versionCode': androidBuildCode + 1,
+      'versionCode': installedVersionCode + 1,
       'signingSha256': 'AABBCC',
     };
     installedSigner = 'aabbcc';
@@ -24,6 +25,8 @@ void main() {
               return candidate;
             case 'currentSigningSha256':
               return installedSigner;
+            case 'currentVersionCode':
+              return installedVersionCode;
             default:
               throw PlatformException(code: 'unexpected');
           }
@@ -54,7 +57,7 @@ void main() {
       candidate = <String, Object?>{
         'packageName': 'example.other',
         'versionName': '2.0.0',
-        'versionCode': androidBuildCode + 1,
+        'versionCode': installedVersionCode + 1,
         'signingSha256': 'aabbcc',
       };
       await expectLater(
@@ -76,7 +79,7 @@ void main() {
       candidate = <String, Object?>{
         'packageName': androidPackageId,
         'versionName': '2.0.0',
-        'versionCode': androidBuildCode + 1,
+        'versionCode': installedVersionCode + 1,
         'signingSha256': 'deadbeef',
       };
       await expectLater(
@@ -87,7 +90,20 @@ void main() {
       candidate = <String, Object?>{
         'packageName': androidPackageId,
         'versionName': appDisplayVersion,
-        'versionCode': androidBuildCode,
+        'versionCode': installedVersionCode + 1,
+        'signingSha256': 'aabbcc',
+      };
+      installedVersionCode = 0;
+      await expectLater(
+        ApkUpdateVerifier.verify('/tmp/update.apk'),
+        throwsA(isA<FormatException>()),
+      );
+
+      installedVersionCode = 684;
+      candidate = <String, Object?>{
+        'packageName': androidPackageId,
+        'versionName': appDisplayVersion,
+        'versionCode': installedVersionCode,
         'signingSha256': 'aabbcc',
       };
       await expectLater(
@@ -101,7 +117,7 @@ void main() {
     final verified = await ApkUpdateVerifier.verify('/tmp/UPDATE.APK');
     expect(verified.path, '/tmp/UPDATE.APK');
     expect(verified.versionName, '99.0.0');
-    expect(verified.versionCode, androidBuildCode + 1);
+    expect(verified.versionCode, installedVersionCode + 1);
     expect(verified.signingSha256, 'aabbcc');
   });
 }

@@ -17,7 +17,7 @@ android {
         applicationId = "uk.local.moneycalendar.money_calendar"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
-        versionCode = 5
+        versionCode = flutter.versionCode
         versionName = "0.05"
     }
 

@@ -40,6 +40,8 @@ class ApkUpdateVerifier {
     final installedSigner =
         ((await _channel.invokeMethod<String>('currentSigningSha256')) ?? '')
             .toLowerCase();
+    final installedVersionCode =
+        (await _channel.invokeMethod<num>('currentVersionCode'))?.toInt() ?? -1;
 
     if (packageName != androidPackageId) {
       throw const FormatException('This APK is not a Money Calendar update.');
@@ -54,7 +56,12 @@ class ApkUpdateVerifier {
         'This APK was not signed by the installed Money Calendar identity.',
       );
     }
-    if (versionCode <= androidBuildCode) {
+    if (installedVersionCode < 1) {
+      throw const FormatException(
+        'Android could not read the installed Money Calendar version.',
+      );
+    }
+    if (versionCode <= installedVersionCode) {
       throw FormatException(
         'This APK is not newer than Money Calendar $appDisplayVersion.',
       );

@@ -43,6 +43,10 @@ class MainActivity : FlutterFragmentActivity() {
                         val info = packageInfo(packageName)
                         result.success(info?.let(::signingSha256))
                     }
+                    "currentVersionCode" -> {
+                        val info = packageInfo(packageName)
+                        result.success(info?.let(::versionCode))
+                    }
                     "inspectApk" -> {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {

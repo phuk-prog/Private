@@ -264,10 +264,7 @@ void main() {
       await _expectAccessibilityGuidelines(tester, 'Backup & sync');
       await tester.pageBack();
       await _pumpUntilVisible(tester, find.text('Backup & sync'));
-      await _pumpUntilVisible(
-        tester,
-        find.byType(Scrollable).hitTestable(),
-      );
+      await _pumpUntilVisible(tester, find.byType(Scrollable).hitTestable());
 
       await tester.scrollUntilVisible(
         find.text('Appearance & display'),

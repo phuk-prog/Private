@@ -1122,7 +1122,10 @@ ThemeData moneyLayoutTheme({
       style: FilledButton.styleFrom(
         backgroundColor: primary,
         foregroundColor: onPrimary,
-        minimumSize: Size(0, layout.buttonHeight),
+        minimumSize: Size(
+          0,
+          layout.buttonHeight < 48 ? 48 : layout.buttonHeight,
+        ),
         padding: EdgeInsets.symmetric(
           horizontal: tokens.controlHorizontalPadding,
         ),
@@ -1133,9 +1136,15 @@ ThemeData moneyLayoutTheme({
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: primary,
-        side: BorderSide(color: primary, width: 1.2),
-        minimumSize: Size(0, layout.buttonHeight),
+        foregroundColor: highContrast ? onSurface : primary,
+        side: BorderSide(
+          color: highContrast ? border : primary,
+          width: highContrast ? 1.6 : 1.2,
+        ),
+        minimumSize: Size(
+          0,
+          layout.buttonHeight < 48 ? 48 : layout.buttonHeight,
+        ),
         padding: EdgeInsets.symmetric(
           horizontal: tokens.controlHorizontalPadding,
         ),
@@ -1146,7 +1155,7 @@ ThemeData moneyLayoutTheme({
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: primary,
+        foregroundColor: highContrast ? onSurface : primary,
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: RoundedRectangleBorder(

@@ -2589,7 +2589,9 @@ class _CalendarTabState extends State<_CalendarTab> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   TextButton.icon(
-                    style: TextButton.styleFrom(foregroundColor: colors.onSurface),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onSurface,
+                    ),
                     onPressed: _fitCalendar,
                     icon: Icon(Icons.fit_screen_rounded, size: 18),
                     label: Text('Fit'),

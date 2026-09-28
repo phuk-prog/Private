@@ -45,12 +45,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 80));
   }
 
-  Finder calendarScroll() => find
-      .ancestor(
-        of: find.byType(InteractiveViewer),
-        matching: find.byType(ListView),
-      )
-      .first;
+  Finder calendarScroll() {
+    final pageList = find
+        .ancestor(
+          of: find.byType(InteractiveViewer),
+          matching: find.byType(ListView),
+        )
+        .first;
+    return find
+        .descendant(of: pageList, matching: find.byType(Scrollable))
+        .first;
+  }
 
   Finder daySemantics() => find.byWidgetPredicate(
     (widget) =>
@@ -137,6 +142,8 @@ void main() {
     );
     store.setLowBalanceThresholdCents(0);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
     await launch(tester);
     final labels = <String>[
       for (final element in daySemantics().evaluate())
@@ -172,9 +179,7 @@ void main() {
       await launch(tester);
 
       for (var i = 0; i < 6; i++) {
-        final zoom = find.byTooltip('Zoom in');
-        if (tester.widget<IconButton>(zoom).onPressed == null) break;
-        await tester.tap(zoom);
+        await tester.tap(find.byTooltip('Zoom in'));
         await tester.pump();
       }
       expect(find.text('250%'), findsOneWidget);

@@ -14,6 +14,9 @@ Future<void> _pumpUntilVisible(
   for (var pump = 0; pump < maxPumps; pump++) {
     await tester.pump(const Duration(milliseconds: 50));
     if (finder.evaluate().isNotEmpty) return;
+    await tester.runAsync<void>(
+      () => Future<void>.delayed(const Duration(milliseconds: 1)),
+    );
   }
   fail('UI did not become ready for $finder after $maxPumps bounded pumps.');
 }
@@ -161,11 +164,13 @@ void main() {
         if (markerDir.existsSync()) markerDir.deleteSync(recursive: true);
       });
 
-      await LocalDiagnostics.requireRecovery(
-        operation: 'Excel import',
-        message: 'The live database could not be verified.',
-        failureType: 'SyntheticFailure',
-        directory: markerDir,
+      await tester.runAsync<void>(
+        () => LocalDiagnostics.requireRecovery(
+          operation: 'Excel import',
+          message: 'The live database could not be verified.',
+          failureType: 'SyntheticFailure',
+          directory: markerDir,
+        ),
       );
       LocalDiagnostics.clearRecoveryRequiredForTesting();
 
@@ -217,11 +222,13 @@ void main() {
     await _pumpUntilVisible(tester, find.text('Opening balance'));
     expect(find.text('Opening balance'), findsOneWidget);
 
-    await LocalDiagnostics.requireRecovery(
-      operation: 'Synthetic rollback failure',
-      message: 'The live database could not be verified.',
-      failureType: 'SyntheticFailure',
-      directory: dir,
+    await tester.runAsync<void>(
+      () => LocalDiagnostics.requireRecovery(
+        operation: 'Synthetic rollback failure',
+        message: 'The live database could not be verified.',
+        failureType: 'SyntheticFailure',
+        directory: dir,
+      ),
     );
     await _pumpUntilVisible(tester, find.text('Recovery required'));
 

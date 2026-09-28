@@ -2378,13 +2378,13 @@ class _CalendarTabState extends State<_CalendarTab> {
         selectedMonth.year == now.year && selectedMonth.month == now.month;
     final gridItemCount = (firstWeekday - 1) + projection.days.length;
     final gridRows = (gridItemCount / 7).ceil();
-    final gridAspectRatio = wide
-        ? 0.84
-        : (layout.calendarStructure == MoneyCalendarStructure.bento
-              ? 0.52
-              : layout.calendarStructure == MoneyCalendarStructure.planner
-              ? 0.55
-              : 0.53);
+    final compactGridAspectRatio =
+        layout.calendarStructure == MoneyCalendarStructure.bento
+        ? 0.52
+        : layout.calendarStructure == MoneyCalendarStructure.planner
+        ? 0.55
+        : 0.53;
+    final gridAspectRatio = wide ? 0.84 : compactGridAspectRatio;
     final content = ListView(
       physics: _calendarPageScrollLocked
           ? const NeverScrollableScrollPhysics()
@@ -2627,9 +2627,14 @@ class _CalendarTabState extends State<_CalendarTab> {
                 .clamp(1.0, double.infinity)
                 .toDouble();
             final cellWidth = available / 7;
-            final effectiveGridAspectRatio = largeCalendarText
-                ? gridAspectRatio * 0.68
+            final paneAdjustedGridAspectRatio = wide
+                ? (cellWidth / 84.0)
+                      .clamp(compactGridAspectRatio, gridAspectRatio)
+                      .toDouble()
                 : gridAspectRatio;
+            final effectiveGridAspectRatio = largeCalendarText
+                ? paneAdjustedGridAspectRatio * 0.68
+                : paneAdjustedGridAspectRatio;
             final gridHeight =
                 (gridRows * (cellWidth / effectiveGridAspectRatio)) +
                 ((gridRows - 1) * 4);

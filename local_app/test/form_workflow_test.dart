@@ -104,7 +104,10 @@ void main() {
     expect(store.recurringPayments(), hasLength(1));
 
     final savedPaymentMenu = find.byType(PopupMenuButton<String>).last;
-    await tester.ensureVisible(savedPaymentMenu);
+    await Scrollable.ensureVisible(
+      savedPaymentMenu.evaluate().single,
+      alignment: 0.5,
+    );
     await tester.pumpAndSettle();
     await tester.tap(savedPaymentMenu);
     await tester.pumpAndSettle();

@@ -682,6 +682,25 @@ class MoneyThemeBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final nativeBrightness =
+        layout.dark == (theme.brightness == Brightness.dark);
+    final backdropStart = nativeBrightness
+        ? layout.backdropStart
+        : theme.scaffoldBackgroundColor;
+    final backdropCanvas = nativeBrightness
+        ? layout.canvas
+        : theme.scaffoldBackgroundColor;
+    final backdropEnd = nativeBrightness
+        ? layout.backdropEnd
+        : theme.colorScheme.surfaceContainerLow;
+    final primaryMotif = nativeBrightness
+        ? layout.primary
+        : theme.colorScheme.primary;
+    final secondaryMotif = nativeBrightness
+        ? layout.secondary
+        : theme.colorScheme.secondary;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final motifSize = (constraints.maxWidth * 0.70)
@@ -692,7 +711,7 @@ class MoneyThemeBackdrop extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [layout.backdropStart, layout.canvas, layout.backdropEnd],
+              colors: [backdropStart, backdropCanvas, backdropEnd],
             ),
           ),
           child: Stack(
@@ -705,7 +724,7 @@ class MoneyThemeBackdrop extends StatelessWidget {
                   child: Icon(
                     layout.motifIcon,
                     size: motifSize,
-                    color: layout.primary.withValues(
+                    color: primaryMotif.withValues(
                       alpha: layout.backdropOpacity,
                     ),
                   ),
@@ -718,7 +737,7 @@ class MoneyThemeBackdrop extends StatelessWidget {
                   child: Icon(
                     layout.motifIcon,
                     size: motifSize * 0.72,
-                    color: layout.secondary.withValues(
+                    color: secondaryMotif.withValues(
                       alpha: layout.backdropOpacity * 0.72,
                     ),
                   ),
@@ -950,6 +969,7 @@ ThemeData moneyLayoutTheme({
     accent,
     surface,
     alternateBackground: canvas,
+    minimumRatio: highContrast ? 5.0 : 4.5,
   );
   final secondary = moneyReadableHighlight(
     nativeBrightness ? layout.secondary : seeded.secondary,

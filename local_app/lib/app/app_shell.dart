@@ -523,7 +523,7 @@ class _PinGateState extends State<_PinGate> {
     );
   }
 
-  Widget _lockedOverlay() => Material(
+  Widget _lockedOverlay({bool controlsEnabled = true}) => Material(
     key: const Key('app-lock-overlay'),
     child: SafeArea(
       child: Center(
@@ -544,20 +544,36 @@ class _PinGateState extends State<_PinGate> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: pin,
-                    autofocus: true,
+                    enabled: controlsEnabled,
+                    autofocus: controlsEnabled,
                     obscureText: true,
                     maxLength: 6,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: 'PIN'),
-                    onSubmitted: (_) => check(),
+                    onSubmitted: controlsEnabled ? (_) => check() : null,
                   ),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed: check,
+                      onPressed: controlsEnabled ? check : null,
                       child: const Text('Unlock'),
                     ),
                   ),
+                  if (!controlsEnabled) ...[
+                    const SizedBox(height: 8),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        SizedBox(width: 8),
+                        Text('Preparing secure unlock…'),
+                      ],
+                    ),
+                  ],
                   if (biometric)
                     TextButton.icon(
                       onPressed: _useBiometric,
@@ -584,12 +600,12 @@ class _PinGateState extends State<_PinGate> {
     Widget? overlay;
     if (_lock.privacyHidden) {
       overlay = _privacyOverlay();
-    } else if (!authReady) {
-      overlay = _loadingOverlay();
     } else if (authLoadError != null) {
       overlay = _authErrorOverlay();
     } else if (!_lock.unlocked) {
-      overlay = _lockedOverlay();
+      overlay = _lockedOverlay(controlsEnabled: authReady);
+    } else if (!authReady) {
+      overlay = _loadingOverlay();
     }
 
     return Stack(

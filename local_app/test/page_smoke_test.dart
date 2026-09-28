@@ -95,9 +95,10 @@ void main() {
     tester,
   ) async {
     store.setLowBalanceThresholdCents(1);
+    final now = DateTime.now();
     store.addAnchor(
       BalanceAnchor(
-        date: DateTime.now(),
+        date: DateTime(now.year, now.month, 1),
         totalCents: 0,
         note: 'Synthetic low-balance fixture',
       ),
@@ -113,6 +114,8 @@ void main() {
       description: 'low balance calendar day',
     );
     expect(daySemantics, findsWidgets);
+    await tester.ensureVisible(daySemantics.first);
+    await tester.pumpAndSettle();
     await tester.tap(daySemantics.first);
     await tester.pumpAndSettle();
 

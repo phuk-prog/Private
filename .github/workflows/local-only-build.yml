@@ -365,7 +365,28 @@ jobs:
             exit 1
           fi
 
-          jarsigner -verify -strict -certs signed/app-release.aab
+          AAB_SIGNATURE_BLOCKS=$(unzip -Z1 signed/app-release.aab | awk '
+            toupper($0) ~ /^META-INF\/[^/]+\.(RSA|DSA|EC)$/ { count++ }
+            END { print count + 0 }
+          ')
+          AAB_SIGNATURE_FILES=$(unzip -Z1 signed/app-release.aab | awk '
+            toupper($0) ~ /^META-INF\/[^/]+\.SF$/ { count++ }
+            END { print count + 0 }
+          ')
+          if [ "$AAB_SIGNATURE_BLOCKS" -ne 1 ] || [ "$AAB_SIGNATURE_FILES" -ne 1 ]; then
+            echo "Release AAB must contain exactly one signer."
+            exit 1
+          fi
+
+          jarsigner \
+            -verify \
+            -strict \
+            -verbose:summary \
+            -certs \
+            -keystore /tmp/money-calendar-release.jks \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            signed/app-release.aab \
+            "$ANDROID_KEY_ALIAS" | tee /tmp/aab-signing.txt
 
           APKANALYZER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer"
           if [ -x "$APKANALYZER" ]; then

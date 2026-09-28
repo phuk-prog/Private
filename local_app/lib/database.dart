@@ -72,6 +72,14 @@ class LocalDatabase {
 
   LocalDatabase._(this.db, this.path, this.encryptionHexKey, this.syncActorId);
 
+  static const bool _traceDatabaseOpen = bool.fromEnvironment(
+    'MONEY_CALENDAR_DB_OPEN_TRACE',
+  );
+
+  static void _traceOpen(String stage) {
+    if (_traceDatabaseOpen) stderr.writeln('DB OPEN TRACE $stage');
+  }
+
   static Future<String> defaultPath() async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
@@ -233,10 +241,15 @@ class LocalDatabase {
     String? encryptionHexKey,
     String? syncActorId,
   }) async {
+    _traceOpen('entry');
     final actorId = _validateSyncActorId(syncActorId ?? _newSyncActorId());
+    _traceOpen('actor-ready');
     final source = File(path);
+    _traceOpen('parent-create-start');
     await source.parent.create(recursive: true);
+    _traceOpen('parent-create-done');
     final hadDatabase = await source.exists() && await source.length() > 0;
+    _traceOpen('source-state-ready');
     final rollback = File(
       '${source.parent.path}${Platform.pathSeparator}money_calendar.pre_migration.sqlite',
     );
@@ -244,7 +257,9 @@ class LocalDatabase {
     Database? opened;
     var migrationBackupCreated = false;
     try {
+      _traceOpen('sqlite-open-start');
       opened = sqlite3.open(path);
+      _traceOpen('sqlite-open-done');
       if (encryptionHexKey != null) {
         if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(encryptionHexKey)) {
           throw const FormatException('Invalid database encryption key.');
@@ -261,12 +276,18 @@ class LocalDatabase {
         }
       }
 
+      _traceOpen('runtime-profile-start');
       _applyRuntimeProfile(opened);
+      _traceOpen('runtime-profile-done');
       final store = LocalDatabase._(opened, path, encryptionHexKey, actorId);
+      _traceOpen('schema-version-start');
       final version = store.schemaVersion;
+      _traceOpen('schema-version-done');
 
       if (!hadDatabase) {
+        _traceOpen('create-schema-start');
         store._createCurrentSchema();
+        _traceOpen('create-schema-done');
       } else if (version == 0) {
         throw StateError(
           'This database belongs to an older Money Calendar line. '
@@ -287,9 +308,12 @@ class LocalDatabase {
         store._migrateFrom(version);
       }
 
+      _traceOpen('snapshot-load-start');
       store.refreshFinancialSnapshot();
+      _traceOpen('snapshot-load-done');
       return store;
     } catch (_) {
+      _traceOpen('error');
       try {
         opened?.close();
       } catch (_) {}

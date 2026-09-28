@@ -429,10 +429,11 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   target.icon,
-                                  size: 19,
+                                  size: 18,
                                   color: destination == target
                                       ? Theme.of(context).colorScheme.primary
                                       : colors.muted,

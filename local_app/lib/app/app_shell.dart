@@ -517,6 +517,12 @@ class _PinGateState extends State<_PinGate> {
     ),
   );
 
+  Widget _hostLockOverlay(Widget child) => Overlay(
+    initialEntries: <OverlayEntry>[
+      OverlayEntry(builder: (_) => child),
+    ],
+  );
+
   Widget _lockedOverlay() => Material(
     key: const Key('app-lock-overlay'),
     child: SafeArea(
@@ -605,7 +611,7 @@ class _PinGateState extends State<_PinGate> {
           )
         else
           const SizedBox.expand(),
-        if (overlay != null) overlay,
+        if (overlay != null) _hostLockOverlay(overlay),
       ],
     );
   }

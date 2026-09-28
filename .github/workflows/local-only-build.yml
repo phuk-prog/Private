@@ -50,6 +50,16 @@ jobs:
           unzip -q /tmp/gradle-9.3.1-bin.zip -d /tmp
           echo "/tmp/gradle-9.3.1/bin" >> "$GITHUB_PATH"
 
+      - name: Restore Gradle dependency and build caches
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: money-calendar-gradle-${{ runner.os }}-9.3.1-${{ hashFiles('local_app/android/**/*.gradle*', 'local_app/android/gradle.properties', 'local_app/pubspec.lock') }}
+          restore-keys: |
+            money-calendar-gradle-${{ runner.os }}-9.3.1-
+
       - name: Validate offline Android project
         shell: bash
         run: |
@@ -147,75 +157,6 @@ jobs:
           set -euo pipefail
           python3 tool/quality_gates.py coverage coverage/lcov.info |
             tee build/diagnostics/coverage-summary.json
-
-      - name: Upload CI failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: money-calendar-ci-failure-diagnostics
-          path: local_app/build/diagnostics/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload code and coverage evidence
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: money-calendar-quality-evidence
-          path: |
-            local_app/coverage/lcov.info
-            local_app/build/diagnostics/*-summary.json
-            local_app/build/diagnostics/money-calendar.cdx.json
-          if-no-files-found: ignore
-          retention-days: 7
-
-  release-candidate:
-    needs: android-ci
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-
-    steps:
-      - name: Checkout verified source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Flutter 3.47.5
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: '3.47.5'
-          cache: true
-
-      - name: Install pinned Gradle 9.3.1
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 \
-            --output /tmp/gradle-9.3.1-bin.zip \
-            https://services.gradle.org/distributions/gradle-9.3.1-bin.zip
-          echo "b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06  /tmp/gradle-9.3.1-bin.zip" \
-            | sha256sum --check -
-          unzip -q /tmp/gradle-9.3.1-bin.zip -d /tmp
-          echo "/tmp/gradle-9.3.1/bin" >> "$GITHUB_PATH"
-
-      - name: Resolve locked build dependencies
-        working-directory: local_app
-        run: |
-          set -euo pipefail
-          flutter pub get --enforce-lockfile
-          git diff --exit-code -- pubspec.lock
-
-      - name: Verify release dependencies and generate SBOM
-        working-directory: local_app
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p build/diagnostics
-          python3 tool/dependency_gates.py pubspec.yaml pubspec.lock \
-            --policy tool/dependency_policy.json \
-            --sbom build/diagnostics/money-calendar.cdx.json |
-            tee build/diagnostics/dependency-summary.json
 
       - name: Build unsigned release candidate APK and AAB
         working-directory: local_app
@@ -329,9 +270,30 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Upload CI failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: money-calendar-ci-failure-diagnostics
+          path: local_app/build/diagnostics/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload code and coverage evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: money-calendar-quality-evidence
+          path: |
+            local_app/coverage/lcov.info
+            local_app/build/diagnostics/*-summary.json
+            local_app/build/diagnostics/money-calendar.cdx.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   sign-release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: release-candidate
+    needs: android-ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release-signing

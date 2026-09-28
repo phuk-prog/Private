@@ -368,6 +368,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
               selectedIndex: destination.index,
               onDestinationSelected: _selectNavigationIndex,
               labelType: NavigationRailLabelType.all,
+              scrollable: true,
               destinations: [
                 for (final target in AppDestination.values)
                   NavigationRailDestination(

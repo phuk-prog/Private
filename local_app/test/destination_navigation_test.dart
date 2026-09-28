@@ -244,7 +244,11 @@ void main() {
         );
         await select('Calendar');
         expect(find.text('Opening balance'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${scenario.family} navigation must not overflow.',
+        );
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );

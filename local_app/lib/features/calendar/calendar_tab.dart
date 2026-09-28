@@ -2628,8 +2628,8 @@ class _CalendarTabState extends State<_CalendarTab> {
                 .toDouble();
             final cellWidth = available / 7;
             final paneAdjustedGridAspectRatio = wide
-                ? (cellWidth / 84.0)
-                      .clamp(compactGridAspectRatio, gridAspectRatio)
+                ? (cellWidth / 96.0)
+                      .clamp(0.50, gridAspectRatio)
                       .toDouble()
                 : gridAspectRatio;
             final effectiveGridAspectRatio = largeCalendarText
@@ -3153,17 +3153,24 @@ class _CalendarTabState extends State<_CalendarTab> {
                   ],
                 ),
               ),
-              Text(
-                _money(projection.closingBalanceCents),
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  color:
-                      projection.closingBalanceCents != null &&
-                          projection.closingBalanceCents! <
-                              projection.thresholdCents
-                      ? colors.negative
-                      : colors.positive,
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: wide ? 260 : 150),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    _money(projection.closingBalanceCents),
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color:
+                          projection.closingBalanceCents != null &&
+                              projection.closingBalanceCents! <
+                                  projection.thresholdCents
+                          ? colors.negative
+                          : colors.positive,
+                    ),
+                  ),
                 ),
               ),
               if (layout.addPlacement == MoneyAddPlacement.closingCard) ...[

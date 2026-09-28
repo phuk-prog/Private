@@ -106,7 +106,12 @@ void main() {
             scrollable: scroll,
           );
           expect(find.text('Closing balance'), findsOneWidget);
-          expect(tester.takeException(), isNull);
+          expect(
+            tester.takeException(),
+            isNull,
+            reason:
+                '${layout.name} at ${size.width.toInt()}×${size.height.toInt()} must not overflow.',
+          );
         }
       }
     },

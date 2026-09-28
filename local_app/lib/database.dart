@@ -2430,15 +2430,13 @@ class LocalDatabase {
   List<BalanceAccountEntry> accountEntriesForDate(DateTime date) =>
       financialSnapshot.entriesFor(date);
 
-  int availableCashForDate(DateTime date) =>
-      accountEntriesForDate(date)
-          .where((e) => !e.isLiability)
-          .fold<int>(0, (sum, e) => sum + e.amountCents);
+  int availableCashForDate(DateTime date) => accountEntriesForDate(
+    date,
+  ).where((e) => !e.isLiability).fold<int>(0, (sum, e) => sum + e.amountCents);
 
-  int liabilitiesForDate(DateTime date) =>
-      accountEntriesForDate(date)
-          .where((e) => e.isLiability)
-          .fold<int>(0, (sum, e) => sum + e.amountCents.abs());
+  int liabilitiesForDate(DateTime date) => accountEntriesForDate(date)
+      .where((e) => e.isLiability)
+      .fold<int>(0, (sum, e) => sum + e.amountCents.abs());
 
   int netPositionForDate(DateTime date) =>
       availableCashForDate(date) - liabilitiesForDate(date);

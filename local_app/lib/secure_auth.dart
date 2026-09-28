@@ -20,7 +20,8 @@ class SecureVerifierResolution {
 class DatabaseKeyUnavailableException implements Exception {
   final String message;
   const DatabaseKeyUnavailableException([
-    this.message = 'The encrypted database exists but its installation key is unavailable.',
+    this.message =
+        'The encrypted database exists but its installation key is unavailable.',
   ]);
 
   @override

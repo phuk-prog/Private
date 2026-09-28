@@ -145,82 +145,85 @@ void main() {
     );
   });
 
-  test('default disconnect preserves history and converts selected account to manual', () {
-    final connectedId = store.insertBalanceAccount(
-      const FinanceAccount(
-        name: 'Connected current',
-        accountType: 'current',
-        accountKind: 'cash',
-        sourceType: 'connected',
-        providerKey: 'moneyhub',
-        providerAccountRef: 'acct-connected',
-        connectionRef: 'conn-1',
-      ),
-    );
-    final manualId = store.insertBalanceAccount(
-      const FinanceAccount(
-        name: 'Manual savings',
-        accountType: 'savings',
-        accountKind: 'cash',
-      ),
-    );
-    store.upsertBankConnectionState(
-      const BankConnectionState(
-        connectionRef: 'conn-1',
-        providerKey: 'moneyhub',
-      ),
-    );
-    store.upsertBankPendingTransaction(
-      BankPendingTransaction(
-        accountId: connectedId,
-        externalReference: 'pending-1',
-        date: DateTime(2026, 9, 25),
-        name: 'Pending',
-        amountCents: -100,
-        direction: 'out',
-        observedAt: DateTime.utc(2026, 9, 25, 8),
-      ),
-    );
-    store.addOneOff(
-      OneOffTransaction(
-        date: DateTime(2026, 9, 20),
-        name: 'Imported',
-        amountCents: -1000,
-        sourceType: 'bank',
-        accountId: connectedId,
-        externalReference: 'tx-1',
-      ),
-    );
-    store.recordBalanceReconciliation(
-      BalanceReconciliationRecord(
-        date: DateTime(2026, 9, 20),
-        accountId: connectedId,
-        accountKind: 'cash',
-        calculatedCents: 100000,
-        reportedCents: 99000,
-        correctionCents: -1000,
-        syncBatchId: 1,
-        balanceType: 'interim_booked',
-      ),
-    );
+  test(
+    'default disconnect preserves history and converts selected account to manual',
+    () {
+      final connectedId = store.insertBalanceAccount(
+        const FinanceAccount(
+          name: 'Connected current',
+          accountType: 'current',
+          accountKind: 'cash',
+          sourceType: 'connected',
+          providerKey: 'moneyhub',
+          providerAccountRef: 'acct-connected',
+          connectionRef: 'conn-1',
+        ),
+      );
+      final manualId = store.insertBalanceAccount(
+        const FinanceAccount(
+          name: 'Manual savings',
+          accountType: 'savings',
+          accountKind: 'cash',
+        ),
+      );
+      store.upsertBankConnectionState(
+        const BankConnectionState(
+          connectionRef: 'conn-1',
+          providerKey: 'moneyhub',
+        ),
+      );
+      store.upsertBankPendingTransaction(
+        BankPendingTransaction(
+          accountId: connectedId,
+          externalReference: 'pending-1',
+          date: DateTime(2026, 9, 25),
+          name: 'Pending',
+          amountCents: -100,
+          direction: 'out',
+          observedAt: DateTime.utc(2026, 9, 25, 8),
+        ),
+      );
+      store.addOneOff(
+        OneOffTransaction(
+          date: DateTime(2026, 9, 20),
+          name: 'Imported',
+          amountCents: -1000,
+          sourceType: 'bank',
+          accountId: connectedId,
+          externalReference: 'tx-1',
+        ),
+      );
+      store.recordBalanceReconciliation(
+        BalanceReconciliationRecord(
+          date: DateTime(2026, 9, 20),
+          accountId: connectedId,
+          accountKind: 'cash',
+          calculatedCents: 100000,
+          reportedCents: 99000,
+          correctionCents: -1000,
+          syncBatchId: 1,
+          balanceType: 'interim_booked',
+        ),
+      );
 
-    lifecycle.disconnect('conn-1');
+      lifecycle.disconnect('conn-1');
 
-    final accounts = store.balanceAccounts(activeOnly: false);
-    final connected = accounts.firstWhere((a) => a.id == connectedId);
-    final manual = accounts.firstWhere((a) => a.id == manualId);
-    expect(connected.sourceType, 'manual');
-    expect(connected.providerKey, isNull);
-    expect(connected.providerAccountRef, isNull);
-    expect(connected.connectionRef, isNull);
-    expect(manual.sourceType, 'manual');
-    expect(store.oneOffs().single.externalReference, 'tx-1');
-    expect(store.balanceReconciliations(), hasLength(1));
-    expect(store.bankPendingTransactions(), isEmpty);
-    final state = store.bankConnectionState('conn-1')!;
-    expect(state.status, 'disconnected');
-    expect(state.nextRetryAt, isNull);
-  });
+      final accounts = store.balanceAccounts(activeOnly: false);
+      final connected = accounts.firstWhere((a) => a.id == connectedId);
+      final manual = accounts.firstWhere((a) => a.id == manualId);
+      expect(connected.sourceType, 'manual');
+      expect(connected.providerKey, isNull);
+      expect(connected.providerAccountRef, isNull);
+      expect(connected.connectionRef, isNull);
+      expect(manual.sourceType, 'manual');
+      expect(store.oneOffs().single.externalReference, 'tx-1');
+      expect(store.balanceReconciliations(), hasLength(1));
+      expect(store.bankPendingTransactions(), isEmpty);
+      final state = store.bankConnectionState('conn-1')!;
+      expect(state.status, 'disconnected');
+      expect(state.nextRetryAt, isNull);
+    },
+  );
 
   test(
     'destructive disconnect deletes only selected connection bank history',

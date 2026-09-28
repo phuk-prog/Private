@@ -214,8 +214,9 @@ class _DebtsTabState extends State<_DebtsTab> {
     }
     widget.onChanged();
     reset();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Saved')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Saved')));
   }
 
   Future<void> deleteDebt(Debt d) async {
@@ -455,7 +456,8 @@ class _DebtsTabState extends State<_DebtsTab> {
                 ),
                 decoration: InputDecoration(
                   labelText: 'New regular payment $_currencySymbol',
-                  helperText: 'This amount applies from the selected date onward. Recorded earlier payments are unchanged.',
+                  helperText:
+                      'This amount applies from the selected date onward. Recorded earlier payments are unchanged.',
                 ),
               ),
             ],
@@ -535,7 +537,8 @@ class _DebtsTabState extends State<_DebtsTab> {
                 ),
                 decoration: InputDecoration(
                   labelText: 'Amount currently owed $_currencySymbol',
-                  helperText: 'Use the lender’s real balance. This resets the debt calculation from this date.',
+                  helperText:
+                      'Use the lender’s real balance. This resets the debt calculation from this date.',
                 ),
               ),
               const SizedBox(height: 10),
@@ -852,8 +855,9 @@ class _DebtsTabState extends State<_DebtsTab> {
                 Expanded(
                   child: Text(
                     d.name,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -1117,8 +1121,9 @@ class _DebtsTabState extends State<_DebtsTab> {
               children: [
                 Text(
                   editingId == null ? 'Add a debt' : 'Edit debt',
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 if (_validationSummary != null) ...[
                   const SizedBox(height: 8),

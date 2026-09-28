@@ -163,23 +163,26 @@ void main() {
     );
   });
 
-  test('currency can be chosen before money exists but cannot relabel stored money', () {
-    store.setCurrencyCode('EUR');
-    expect(store.currencyCode, 'EUR');
-    expect(store.currencySymbol, '€');
+  test(
+    'currency can be chosen before money exists but cannot relabel stored money',
+    () {
+      store.setCurrencyCode('EUR');
+      expect(store.currencyCode, 'EUR');
+      expect(store.currencySymbol, '€');
 
-    store.addOneOff(
-      OneOffTransaction(
-        date: DateTime(2026, 9, 26),
-        name: 'Existing amount',
-        amountCents: -1000,
-      ),
-    );
+      store.addOneOff(
+        OneOffTransaction(
+          date: DateTime(2026, 9, 26),
+          name: 'Existing amount',
+          amountCents: -1000,
+        ),
+      );
 
-    expect(() => store.setCurrencyCode('USD'), throwsA(isA<StateError>()));
-    expect(store.currencyCode, 'EUR');
-    expect(store.currencySymbol, '€');
-  });
+      expect(() => store.setCurrencyCode('USD'), throwsA(isA<StateError>()));
+      expect(store.currencyCode, 'EUR');
+      expect(store.currencySymbol, '€');
+    },
+  );
 
   test('backup reminder and automatic safety backup are independent', () {
     store.setBackupReminderDays(60);
@@ -458,82 +461,86 @@ void main() {
     expect(store.anchors().single.totalCents, 777700);
   });
 
-  test('encrypted database and passphrase transfer hide SQLite headers and remain recoverable', () async {
-    store.close();
-    final encryptedPath =
-        '${dir.path}${Platform.pathSeparator}encrypted.sqlite';
-    final key = List.filled(64, '1').join();
-    store = await LocalDatabase.openAtPath(
-      encryptedPath,
-      encryptionHexKey: key,
-    );
-    store.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 21), totalCents: 123400),
-    );
-    store.close();
+  test(
+    'encrypted database and passphrase transfer hide SQLite headers and remain recoverable',
+    () async {
+      store.close();
+      final encryptedPath =
+          '${dir.path}${Platform.pathSeparator}encrypted.sqlite';
+      final key = List.filled(64, '1').join();
+      store = await LocalDatabase.openAtPath(
+        encryptedPath,
+        encryptionHexKey: key,
+      );
+      store.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 21), totalCents: 123400),
+      );
+      store.close();
 
-    final header = File(encryptedPath).readAsBytesSync().take(16).toList();
-    final plainHeader = 'SQLite format 3'.codeUnits;
-    expect(header.take(plainHeader.length).toList(), isNot(plainHeader));
+      final header = File(encryptedPath).readAsBytesSync().take(16).toList();
+      final plainHeader = 'SQLite format 3'.codeUnits;
+      expect(header.take(plainHeader.length).toList(), isNot(plainHeader));
 
-    store = await LocalDatabase.openAtPath(
-      encryptedPath,
-      encryptionHexKey: key,
-    );
-    final portable = '${dir.path}${Platform.pathSeparator}portable.sqlite';
-    await store.exportPortableCopy(portable, 'correct horse battery staple');
-    final portableHeader = File(portable).readAsBytesSync().take(16).toList();
-    expect(
-      portableHeader.take(plainHeader.length).toList(),
-      isNot(plainHeader),
-    );
+      store = await LocalDatabase.openAtPath(
+        encryptedPath,
+        encryptionHexKey: key,
+      );
+      final portable = '${dir.path}${Platform.pathSeparator}portable.sqlite';
+      await store.exportPortableCopy(portable, 'correct horse battery staple');
+      final portableHeader = File(portable).readAsBytesSync().take(16).toList();
+      expect(
+        portableHeader.take(plainHeader.length).toList(),
+        isNot(plainHeader),
+      );
 
-    final profileDb = sqlite3.open(portable, mode: OpenMode.readOnly);
-    profileDb.execute("PRAGMA cipher='chacha20'");
-    profileDb.execute('PRAGMA legacy=0');
-    profileDb.execute('PRAGMA kdf_iter=64007');
-    profileDb.execute('PRAGMA plaintext_header_size=0');
-    profileDb.execute("PRAGMA key='correct horse battery staple'");
-    final profile = profileDb
-        .select(
-          'SELECT profile_version,cipher,kdf_iter,legacy_mode,'
-          'plaintext_header_size,manifest_version,app_version,build_code,'
-          'package_id,schema_version,excludes_pin_verifier,'
-          'excludes_live_banking '
-          'FROM recovery_backup_metadata WHERE id=1',
-        )
-        .single;
-    expect(profile['profile_version'], 1);
-    expect(profile['cipher'], 'chacha20');
-    expect(profile['kdf_iter'], 64007);
-    expect(profile['legacy_mode'], 0);
-    expect(profile['plaintext_header_size'], 0);
-    expect(profile['manifest_version'], 1);
-    expect(profile['app_version'], appDisplayVersion);
-    expect(profile['build_code'], androidBuildCode);
-    expect(profile['package_id'], androidPackageId);
-    expect(profile['schema_version'], currentDatabaseSchemaVersion);
-    expect(profile['excludes_pin_verifier'], 1);
-    expect(profile['excludes_live_banking'], 1);
-    profileDb.close();
+      final profileDb = sqlite3.open(portable, mode: OpenMode.readOnly);
+      profileDb.execute("PRAGMA cipher='chacha20'");
+      profileDb.execute('PRAGMA legacy=0');
+      profileDb.execute('PRAGMA kdf_iter=64007');
+      profileDb.execute('PRAGMA plaintext_header_size=0');
+      profileDb.execute("PRAGMA key='correct horse battery staple'");
+      final profile = profileDb
+          .select(
+            'SELECT profile_version,cipher,kdf_iter,legacy_mode,'
+            'plaintext_header_size,manifest_version,app_version,build_code,'
+            'package_id,schema_version,excludes_pin_verifier,'
+            'excludes_live_banking '
+            'FROM recovery_backup_metadata WHERE id=1',
+          )
+          .single;
+      expect(profile['profile_version'], 1);
+      expect(profile['cipher'], 'chacha20');
+      expect(profile['kdf_iter'], 64007);
+      expect(profile['legacy_mode'], 0);
+      expect(profile['plaintext_header_size'], 0);
+      expect(profile['manifest_version'], 1);
+      expect(profile['app_version'], appDisplayVersion);
+      expect(profile['build_code'], androidBuildCode);
+      expect(profile['package_id'], androidPackageId);
+      expect(profile['schema_version'], currentDatabaseSchemaVersion);
+      expect(profile['excludes_pin_verifier'], 1);
+      expect(profile['excludes_live_banking'], 1);
+      profileDb.close();
 
-    final restoredPath = '${dir.path}${Platform.pathSeparator}restored.sqlite';
-    final restored = await LocalDatabase.openAtPath(restoredPath);
-    expect(
-      () => restored.inspectBackupCounts(
+      final restoredPath =
+          '${dir.path}${Platform.pathSeparator}restored.sqlite';
+      final restored = await LocalDatabase.openAtPath(restoredPath);
+      expect(
+        () => restored.inspectBackupCounts(
+          portable,
+          passphrase: 'wrong passphrase',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      restored.restoreFromBackup(
         portable,
-        passphrase: 'wrong passphrase',
-      ),
-      throwsA(isA<FormatException>()),
-    );
-    restored.restoreFromBackup(
-      portable,
-      passphrase: 'correct horse battery staple',
-    );
-    expect(restored.anchors().single.totalCents, 123400);
-    expect(restored.pinEnabled, false);
-    restored.close();
-  });
+        passphrase: 'correct horse battery staple',
+      );
+      expect(restored.anchors().single.totalCents, 123400);
+      expect(restored.pinEnabled, false);
+      restored.close();
+    },
+  );
 
   test('portable backup strips live banking operational state', () async {
     store.close();
@@ -1369,106 +1376,112 @@ void main() {
     },
   );
 
-  test('linked liability balance check updates debt without reducing calendar cash twice', () {
-    final debtId = store.insertDebt(
-      'Card debt',
-      90000,
-      10000,
-      paymentStartDate: DateTime(2026, 10, 1),
-    );
-    final currentId = store.insertBalanceAccount(
-      const FinanceAccount(
-        name: 'Current',
-        accountType: 'current',
-        accountKind: 'cash',
-      ),
-    );
-    final cardId = store.insertBalanceAccount(
-      FinanceAccount(
-        name: 'Credit card',
-        accountType: 'credit_card',
-        accountKind: 'liability',
-        linkedDebtId: debtId,
-      ),
-    );
-    final d = DateTime(2026, 9, 22);
-    store.saveBalanceCheck(d, [
-      BalanceAccountEntry(
-        accountId: currentId,
-        date: d,
-        accountType: 'current',
-        accountName: 'Current',
-        accountKind: 'cash',
-        amountCents: 200000,
-      ),
-      BalanceAccountEntry(
-        accountId: cardId,
-        date: d,
-        accountType: 'credit_card',
-        accountName: 'Credit card',
-        accountKind: 'liability',
-        amountCents: -75000,
-      ),
-    ]);
+  test(
+    'linked liability balance check updates debt without reducing calendar cash twice',
+    () {
+      final debtId = store.insertDebt(
+        'Card debt',
+        90000,
+        10000,
+        paymentStartDate: DateTime(2026, 10, 1),
+      );
+      final currentId = store.insertBalanceAccount(
+        const FinanceAccount(
+          name: 'Current',
+          accountType: 'current',
+          accountKind: 'cash',
+        ),
+      );
+      final cardId = store.insertBalanceAccount(
+        FinanceAccount(
+          name: 'Credit card',
+          accountType: 'credit_card',
+          accountKind: 'liability',
+          linkedDebtId: debtId,
+        ),
+      );
+      final d = DateTime(2026, 9, 22);
+      store.saveBalanceCheck(d, [
+        BalanceAccountEntry(
+          accountId: currentId,
+          date: d,
+          accountType: 'current',
+          accountName: 'Current',
+          accountKind: 'cash',
+          amountCents: 200000,
+        ),
+        BalanceAccountEntry(
+          accountId: cardId,
+          date: d,
+          accountType: 'credit_card',
+          accountName: 'Credit card',
+          accountKind: 'liability',
+          amountCents: -75000,
+        ),
+      ]);
 
-    final debt = store.debts().single;
-    expect(debt.balanceAnchors.single.balanceCents, 75000);
-    expect(store.anchors().single.totalCents, 200000);
-    expect(store.netPositionForDate(d), 125000);
-  });
+      final debt = store.debts().single;
+      expect(debt.balanceAnchors.single.balanceCents, 75000);
+      expect(store.anchors().single.totalCents, 200000);
+      expect(store.netPositionForDate(d), 125000);
+    },
+  );
 
-  test('debt balance correction updates linked liability entry but not cash anchor', () {
-    final debtId = store.insertDebt(
-      'Loan',
-      120000,
-      10000,
-      paymentStartDate: DateTime(2026, 10, 1),
-    );
-    final cashId = store.insertBalanceAccount(
-      const FinanceAccount(
-        name: 'Current',
-        accountType: 'current',
-        accountKind: 'cash',
-      ),
-    );
-    final loanId = store.insertBalanceAccount(
-      FinanceAccount(
-        name: 'Loan balance',
-        accountType: 'loan',
-        accountKind: 'liability',
-        linkedDebtId: debtId,
-      ),
-    );
-    final d = DateTime(2026, 9, 22);
-    store.saveBalanceCheck(d, [
-      BalanceAccountEntry(
-        accountId: cashId,
-        date: d,
-        accountType: 'current',
-        accountName: 'Current',
-        accountKind: 'cash',
-        amountCents: 180000,
-      ),
-      BalanceAccountEntry(
-        accountId: loanId,
-        date: d,
-        accountType: 'loan',
-        accountName: 'Loan balance',
-        accountKind: 'liability',
-        amountCents: -120000,
-      ),
-    ]);
-    store.upsertDebtBalanceAnchor(
-      debtId,
-      d,
-      100000,
-      note: 'Manual current balance',
-    );
+  test(
+    'debt balance correction updates linked liability entry but not cash anchor',
+    () {
+      final debtId = store.insertDebt(
+        'Loan',
+        120000,
+        10000,
+        paymentStartDate: DateTime(2026, 10, 1),
+      );
+      final cashId = store.insertBalanceAccount(
+        const FinanceAccount(
+          name: 'Current',
+          accountType: 'current',
+          accountKind: 'cash',
+        ),
+      );
+      final loanId = store.insertBalanceAccount(
+        FinanceAccount(
+          name: 'Loan balance',
+          accountType: 'loan',
+          accountKind: 'liability',
+          linkedDebtId: debtId,
+        ),
+      );
+      final d = DateTime(2026, 9, 22);
+      store.saveBalanceCheck(d, [
+        BalanceAccountEntry(
+          accountId: cashId,
+          date: d,
+          accountType: 'current',
+          accountName: 'Current',
+          accountKind: 'cash',
+          amountCents: 180000,
+        ),
+        BalanceAccountEntry(
+          accountId: loanId,
+          date: d,
+          accountType: 'loan',
+          accountName: 'Loan balance',
+          accountKind: 'liability',
+          amountCents: -120000,
+        ),
+      ]);
+      store.upsertDebtBalanceAnchor(
+        debtId,
+        d,
+        100000,
+        note: 'Manual current balance',
+      );
 
-    expect(store.anchors().single.totalCents, 180000);
-    expect(store.liabilitiesForDate(d), 100000);
-    expect(store.netPositionForDate(d), 80000);
-  });
+      expect(store.anchors().single.totalCents, 180000);
+      expect(store.liabilitiesForDate(d), 100000);
+      expect(store.netPositionForDate(d), 80000);
+    },
+  );
 
   test('archiving an account preserves historical balance entries', () {
     final id = store.insertBalanceAccount(
@@ -1615,98 +1628,101 @@ void main() {
     }
   });
 
-  test('schema 2 backup restores into schema 3 without authenticated banking state', () async {
-    final sourcePath =
-        '${dir.path}${Platform.pathSeparator}schema2-restore.sqlite';
-    final source = await LocalDatabase.openAtPath(sourcePath);
-    final accountId = source.insertBalanceAccount(
-      const FinanceAccount(
-        name: 'Legacy connected',
-        accountType: 'current',
-        accountKind: 'cash',
-        sourceType: 'connected',
-        providerKey: 'moneyhub',
-        providerAccountRef: 'legacy-acct',
-        connectionRef: 'legacy-conn',
-      ),
-    );
-    source.addOneOff(
-      OneOffTransaction(
-        date: DateTime(2026, 9, 1),
-        name: 'Legacy booked history',
-        amountCents: -321,
-        sourceType: 'bank',
-        accountId: accountId,
-        externalReference: 'legacy-booked-1',
-      ),
-    );
-    source.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 123400),
-    );
-    source.close();
+  test(
+    'schema 2 backup restores into schema 3 without authenticated banking state',
+    () async {
+      final sourcePath =
+          '${dir.path}${Platform.pathSeparator}schema2-restore.sqlite';
+      final source = await LocalDatabase.openAtPath(sourcePath);
+      final accountId = source.insertBalanceAccount(
+        const FinanceAccount(
+          name: 'Legacy connected',
+          accountType: 'current',
+          accountKind: 'cash',
+          sourceType: 'connected',
+          providerKey: 'moneyhub',
+          providerAccountRef: 'legacy-acct',
+          connectionRef: 'legacy-conn',
+        ),
+      );
+      source.addOneOff(
+        OneOffTransaction(
+          date: DateTime(2026, 9, 1),
+          name: 'Legacy booked history',
+          amountCents: -321,
+          sourceType: 'bank',
+          accountId: accountId,
+          externalReference: 'legacy-booked-1',
+        ),
+      );
+      source.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 123400),
+      );
+      source.close();
 
-    final raw = sqlite3.open(sourcePath);
-    void dropColumnIfExists(String table, String column) {
-      final columns = raw
-          .select('PRAGMA table_info($table)')
-          .map((r) => r['name'].toString())
-          .toSet();
-      if (columns.contains(column)) {
-        // These fixtures deliberately reconstruct an older schema from a
-        // current database. Current sync triggers capture the full row payload,
-        // so they must be removed before dropping columns they reference.
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
-        raw.execute('ALTER TABLE $table DROP COLUMN $column');
+      final raw = sqlite3.open(sourcePath);
+      void dropColumnIfExists(String table, String column) {
+        final columns = raw
+            .select('PRAGMA table_info($table)')
+            .map((r) => r['name'].toString())
+            .toSet();
+        if (columns.contains(column)) {
+          // These fixtures deliberately reconstruct an older schema from a
+          // current database. Current sync triggers capture the full row payload,
+          // so they must be removed before dropping columns they reference.
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
+          raw.execute('ALTER TABLE $table DROP COLUMN $column');
+        }
       }
-    }
 
-    raw.execute('DROP INDEX IF EXISTS idx_bank_pending_account');
-    raw.execute('DROP INDEX IF EXISTS idx_bank_sync_connection');
-    raw.execute('DROP TABLE IF EXISTS bank_pending_transactions');
-    raw.execute('DROP TABLE IF EXISTS bank_connection_states');
-    raw.execute('DROP TABLE IF EXISTS bank_sync_batches');
-    for (final item in const <(String, String)>[
-      ('one_off_transactions', 'provider_status'),
-      ('one_off_transactions', 'observed_at'),
-      ('one_off_transactions', 'provider_booked_at'),
-      ('one_off_transactions', 'sync_batch_id'),
-      ('balance_anchors', 'effective_at'),
-      ('balance_anchors', 'source_sync_batch_id'),
-      ('balance_account_entries', 'source_type'),
-      ('balance_account_entries', 'source_sync_batch_id'),
-      ('balance_reconciliations', 'effective_at'),
-      ('balance_reconciliations', 'observed_at'),
-      ('balance_reconciliations', 'sync_batch_id'),
-      ('balance_reconciliations', 'balance_type'),
-      ('balance_reconciliations', 'provider_key'),
-    ]) {
-      dropColumnIfExists(item.$1, item.$2);
-    }
-    raw.execute('PRAGMA user_version = 2');
-    raw.dispose();
+      raw.execute('DROP INDEX IF EXISTS idx_bank_pending_account');
+      raw.execute('DROP INDEX IF EXISTS idx_bank_sync_connection');
+      raw.execute('DROP TABLE IF EXISTS bank_pending_transactions');
+      raw.execute('DROP TABLE IF EXISTS bank_connection_states');
+      raw.execute('DROP TABLE IF EXISTS bank_sync_batches');
+      for (final item in const <(String, String)>[
+        ('one_off_transactions', 'provider_status'),
+        ('one_off_transactions', 'observed_at'),
+        ('one_off_transactions', 'provider_booked_at'),
+        ('one_off_transactions', 'sync_batch_id'),
+        ('balance_anchors', 'effective_at'),
+        ('balance_anchors', 'source_sync_batch_id'),
+        ('balance_account_entries', 'source_type'),
+        ('balance_account_entries', 'source_sync_batch_id'),
+        ('balance_reconciliations', 'effective_at'),
+        ('balance_reconciliations', 'observed_at'),
+        ('balance_reconciliations', 'sync_batch_id'),
+        ('balance_reconciliations', 'balance_type'),
+        ('balance_reconciliations', 'provider_key'),
+      ]) {
+        dropColumnIfExists(item.$1, item.$2);
+      }
+      raw.execute('PRAGMA user_version = 2');
+      raw.dispose();
 
-    store.restoreFromBackup(sourcePath);
+      store.restoreFromBackup(sourcePath);
 
-    expect(store.schemaVersion, currentDatabaseSchemaVersion);
-    expect(store.anchors().single.totalCents, 123400);
-    expect(store.bankConnectionStates(), isEmpty);
-    expect(store.bankPendingTransactions(), isEmpty);
-    expect(
-      store.db
-          .select('SELECT COUNT(*) AS n FROM bank_sync_batches')
-          .single['n'],
-      0,
-    );
-    final restored = store.balanceAccounts(activeOnly: false).single;
-    expect(restored.sourceType, 'manual');
-    expect(restored.connectionRef, isNull);
-    expect(restored.providerKey, 'moneyhub');
-    expect(restored.providerAccountRef, 'legacy-acct');
-    expect(store.oneOffs().single.externalReference, 'legacy-booked-1');
-    expect(store.oneOffs().single.sourceType, 'bank');
-  });
+      expect(store.schemaVersion, currentDatabaseSchemaVersion);
+      expect(store.anchors().single.totalCents, 123400);
+      expect(store.bankConnectionStates(), isEmpty);
+      expect(store.bankPendingTransactions(), isEmpty);
+      expect(
+        store.db
+            .select('SELECT COUNT(*) AS n FROM bank_sync_batches')
+            .single['n'],
+        0,
+      );
+      final restored = store.balanceAccounts(activeOnly: false).single;
+      expect(restored.sourceType, 'manual');
+      expect(restored.connectionRef, isNull);
+      expect(restored.providerKey, 'moneyhub');
+      expect(restored.providerAccountRef, 'legacy-acct');
+      expect(store.oneOffs().single.externalReference, 'legacy-booked-1');
+      expect(store.oneOffs().single.sourceType, 'bank');
+    },
+  );
 
   test('schema 3 migration turns screenshot protection off once', () async {
     final path = store.path;
@@ -1725,143 +1741,152 @@ void main() {
     expect(store.screenPrivacyEnabled, true);
   });
 
-  test('schema 2 database migrates to schema 3 without losing finance data', () async {
-    final path = store.path;
-    store.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 123400),
-    );
-    store.close();
+  test(
+    'schema 2 database migrates to schema 3 without losing finance data',
+    () async {
+      final path = store.path;
+      store.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 123400),
+      );
+      store.close();
 
-    final raw = sqlite3.open(path);
-    void dropColumnIfExists(String table, String column) {
-      final columns = raw
-          .select('PRAGMA table_info($table)')
+      final raw = sqlite3.open(path);
+      void dropColumnIfExists(String table, String column) {
+        final columns = raw
+            .select('PRAGMA table_info($table)')
+            .map((r) => r['name'].toString())
+            .toSet();
+        if (columns.contains(column)) {
+          // These fixtures deliberately reconstruct an older schema from a
+          // current database. Current sync triggers capture the full row payload,
+          // so they must be removed before dropping columns they reference.
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
+          raw.execute('ALTER TABLE $table DROP COLUMN $column');
+        }
+      }
+
+      raw.execute('DROP INDEX IF EXISTS idx_bank_pending_account');
+      raw.execute('DROP INDEX IF EXISTS idx_bank_sync_connection');
+      raw.execute('DROP TABLE IF EXISTS bank_pending_transactions');
+      raw.execute('DROP TABLE IF EXISTS bank_connection_states');
+      raw.execute('DROP TABLE IF EXISTS bank_sync_batches');
+
+      for (final item in const <(String, String)>[
+        ('one_off_transactions', 'provider_status'),
+        ('one_off_transactions', 'observed_at'),
+        ('one_off_transactions', 'provider_booked_at'),
+        ('one_off_transactions', 'sync_batch_id'),
+        ('balance_anchors', 'effective_at'),
+        ('balance_anchors', 'source_sync_batch_id'),
+        ('balance_account_entries', 'source_type'),
+        ('balance_account_entries', 'source_sync_batch_id'),
+        ('balance_reconciliations', 'effective_at'),
+        ('balance_reconciliations', 'observed_at'),
+        ('balance_reconciliations', 'sync_batch_id'),
+        ('balance_reconciliations', 'balance_type'),
+        ('balance_reconciliations', 'provider_key'),
+      ]) {
+        dropColumnIfExists(item.$1, item.$2);
+      }
+      raw.execute('PRAGMA user_version = 2');
+      raw.dispose();
+
+      store = await LocalDatabase.openAtPath(path);
+
+      expect(store.schemaVersion, currentDatabaseSchemaVersion);
+      expect(store.anchors().single.totalCents, 123400);
+
+      final tables = store.db
+          .select("SELECT name FROM sqlite_master WHERE type='table'")
           .map((r) => r['name'].toString())
           .toSet();
-      if (columns.contains(column)) {
-        // These fixtures deliberately reconstruct an older schema from a
-        // current database. Current sync triggers capture the full row payload,
-        // so they must be removed before dropping columns they reference.
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
-        raw.execute('ALTER TABLE $table DROP COLUMN $column');
+      expect(
+        tables,
+        containsAll(<String>{
+          'bank_pending_transactions',
+          'bank_connection_states',
+          'bank_sync_batches',
+        }),
+      );
+    },
+  );
+
+  test(
+    'schema 1 database migrates to current schema without losing finance data',
+    () async {
+      final path = store.path;
+      store.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 123400),
+      );
+      store.close();
+
+      final raw = sqlite3.open(path);
+      void dropColumnIfExists(String table, String column) {
+        final columns = raw
+            .select('PRAGMA table_info($table)')
+            .map((r) => r['name'].toString())
+            .toSet();
+        if (columns.contains(column)) {
+          // These fixtures deliberately reconstruct an older schema from a
+          // current database. Current sync triggers capture the full row payload,
+          // so they must be removed before dropping columns they reference.
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
+          raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
+          raw.execute('ALTER TABLE $table DROP COLUMN $column');
+        }
       }
-    }
 
-    raw.execute('DROP INDEX IF EXISTS idx_bank_pending_account');
-    raw.execute('DROP INDEX IF EXISTS idx_bank_sync_connection');
-    raw.execute('DROP TABLE IF EXISTS bank_pending_transactions');
-    raw.execute('DROP TABLE IF EXISTS bank_connection_states');
-    raw.execute('DROP TABLE IF EXISTS bank_sync_batches');
-
-    for (final item in const <(String, String)>[
-      ('one_off_transactions', 'provider_status'),
-      ('one_off_transactions', 'observed_at'),
-      ('one_off_transactions', 'provider_booked_at'),
-      ('one_off_transactions', 'sync_batch_id'),
-      ('balance_anchors', 'effective_at'),
-      ('balance_anchors', 'source_sync_batch_id'),
-      ('balance_account_entries', 'source_type'),
-      ('balance_account_entries', 'source_sync_batch_id'),
-      ('balance_reconciliations', 'effective_at'),
-      ('balance_reconciliations', 'observed_at'),
-      ('balance_reconciliations', 'sync_batch_id'),
-      ('balance_reconciliations', 'balance_type'),
-      ('balance_reconciliations', 'provider_key'),
-    ]) {
-      dropColumnIfExists(item.$1, item.$2);
-    }
-    raw.execute('PRAGMA user_version = 2');
-    raw.dispose();
-
-    store = await LocalDatabase.openAtPath(path);
-
-    expect(store.schemaVersion, currentDatabaseSchemaVersion);
-    expect(store.anchors().single.totalCents, 123400);
-
-    final tables = store.db
-        .select("SELECT name FROM sqlite_master WHERE type='table'")
-        .map((r) => r['name'].toString())
-        .toSet();
-    expect(
-      tables,
-      containsAll(<String>{
-        'bank_pending_transactions',
-        'bank_connection_states',
-        'bank_sync_batches',
-      }),
-    );
-  });
-
-  test('schema 1 database migrates to current schema without losing finance data', () async {
-    final path = store.path;
-    store.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 123400),
-    );
-    store.close();
-
-    final raw = sqlite3.open(path);
-    void dropColumnIfExists(String table, String column) {
-      final columns = raw
-          .select('PRAGMA table_info($table)')
-          .map((r) => r['name'].toString())
-          .toSet();
-      if (columns.contains(column)) {
-        // These fixtures deliberately reconstruct an older schema from a
-        // current database. Current sync triggers capture the full row payload,
-        // so they must be removed before dropping columns they reference.
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_insert');
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_update');
-        raw.execute('DROP TRIGGER IF EXISTS sync_${table}_delete');
-        raw.execute('ALTER TABLE $table DROP COLUMN $column');
+      raw.execute('DROP INDEX IF EXISTS idx_bank_pending_account');
+      raw.execute('DROP INDEX IF EXISTS idx_bank_sync_connection');
+      raw.execute('DROP TABLE IF EXISTS bank_pending_transactions');
+      raw.execute('DROP TABLE IF EXISTS bank_connection_states');
+      raw.execute('DROP TABLE IF EXISTS bank_sync_batches');
+      for (final item in const <(String, String)>[
+        ('one_off_transactions', 'provider_status'),
+        ('one_off_transactions', 'observed_at'),
+        ('one_off_transactions', 'provider_booked_at'),
+        ('one_off_transactions', 'sync_batch_id'),
+        ('balance_anchors', 'effective_at'),
+        ('balance_anchors', 'source_sync_batch_id'),
+        ('balance_account_entries', 'source_type'),
+        ('balance_account_entries', 'source_sync_batch_id'),
+      ]) {
+        dropColumnIfExists(item.$1, item.$2);
       }
-    }
 
-    raw.execute('DROP INDEX IF EXISTS idx_bank_pending_account');
-    raw.execute('DROP INDEX IF EXISTS idx_bank_sync_connection');
-    raw.execute('DROP TABLE IF EXISTS bank_pending_transactions');
-    raw.execute('DROP TABLE IF EXISTS bank_connection_states');
-    raw.execute('DROP TABLE IF EXISTS bank_sync_batches');
-    for (final item in const <(String, String)>[
-      ('one_off_transactions', 'provider_status'),
-      ('one_off_transactions', 'observed_at'),
-      ('one_off_transactions', 'provider_booked_at'),
-      ('one_off_transactions', 'sync_batch_id'),
-      ('balance_anchors', 'effective_at'),
-      ('balance_anchors', 'source_sync_batch_id'),
-      ('balance_account_entries', 'source_type'),
-      ('balance_account_entries', 'source_sync_batch_id'),
-    ]) {
-      dropColumnIfExists(item.$1, item.$2);
-    }
+      raw.execute('DROP INDEX IF EXISTS idx_bank_transaction_external');
+      raw.execute('DROP INDEX IF EXISTS idx_balance_reconciliation_date');
+      raw.execute('DROP TABLE IF EXISTS balance_reconciliations');
+      dropColumnIfExists('settings', 'bank_balance_correction_threshold_cents');
+      dropColumnIfExists('one_off_transactions', 'source_type');
+      dropColumnIfExists('one_off_transactions', 'account_id');
+      dropColumnIfExists('one_off_transactions', 'external_reference');
+      dropColumnIfExists('one_off_transactions', 'match_state');
+      dropColumnIfExists(
+        'one_off_transactions',
+        'matched_recurring_payment_id',
+      );
+      dropColumnIfExists('one_off_transactions', 'matched_scheduled_date');
+      dropColumnIfExists('balance_anchors', 'source_type');
+      dropColumnIfExists('balance_anchors', 'correction_cents');
+      dropColumnIfExists('balance_anchors', 'source_account_id');
+      dropColumnIfExists('balance_accounts', 'source_type');
+      dropColumnIfExists('balance_accounts', 'provider_key');
+      dropColumnIfExists('balance_accounts', 'provider_account_ref');
+      dropColumnIfExists('balance_accounts', 'connection_ref');
+      raw.execute('PRAGMA user_version = 1');
+      raw.dispose();
 
-    raw.execute('DROP INDEX IF EXISTS idx_bank_transaction_external');
-    raw.execute('DROP INDEX IF EXISTS idx_balance_reconciliation_date');
-    raw.execute('DROP TABLE IF EXISTS balance_reconciliations');
-    dropColumnIfExists('settings', 'bank_balance_correction_threshold_cents');
-    dropColumnIfExists('one_off_transactions', 'source_type');
-    dropColumnIfExists('one_off_transactions', 'account_id');
-    dropColumnIfExists('one_off_transactions', 'external_reference');
-    dropColumnIfExists('one_off_transactions', 'match_state');
-    dropColumnIfExists('one_off_transactions', 'matched_recurring_payment_id');
-    dropColumnIfExists('one_off_transactions', 'matched_scheduled_date');
-    dropColumnIfExists('balance_anchors', 'source_type');
-    dropColumnIfExists('balance_anchors', 'correction_cents');
-    dropColumnIfExists('balance_anchors', 'source_account_id');
-    dropColumnIfExists('balance_accounts', 'source_type');
-    dropColumnIfExists('balance_accounts', 'provider_key');
-    dropColumnIfExists('balance_accounts', 'provider_account_ref');
-    dropColumnIfExists('balance_accounts', 'connection_ref');
-    raw.execute('PRAGMA user_version = 1');
-    raw.dispose();
-
-    store = await LocalDatabase.openAtPath(path);
-    expect(store.schemaVersion, currentDatabaseSchemaVersion);
-    expect(store.anchors().single.totalCents, 123400);
-    expect(store.anchors().single.sourceType, 'manual');
-    expect(store.bankBalanceCorrectionThresholdCents, 1);
-  });
+      store = await LocalDatabase.openAtPath(path);
+      expect(store.schemaVersion, currentDatabaseSchemaVersion);
+      expect(store.anchors().single.totalCents, 123400);
+      expect(store.anchors().single.sourceType, 'manual');
+      expect(store.bankBalanceCorrectionThresholdCents, 1);
+    },
+  );
 
   test('created backup passes strict verification', () async {
     final backupPath =
@@ -2058,63 +2083,71 @@ void main() {
     );
   }
 
-  test('current-schema restore rejects invalid financial semantics before replacement', () async {
-    store.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 20), totalCents: 111100),
-    );
-    final sourcePath =
-        '${dir.path}${Platform.pathSeparator}invalid-domain-restore.sqlite';
-    final source = await LocalDatabase.openAtPath(sourcePath);
-    final debtId = source.insertDebt(
-      'Invalid loan',
-      100000,
-      10000,
-      paymentStartDate: DateTime(2026, 10, 1),
-    );
-    source.db.execute('UPDATE debts SET default_payment_cents=0 WHERE id=?', [
-      debtId,
-    ]);
-    source.close();
+  test(
+    'current-schema restore rejects invalid financial semantics before replacement',
+    () async {
+      store.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 20), totalCents: 111100),
+      );
+      final sourcePath =
+          '${dir.path}${Platform.pathSeparator}invalid-domain-restore.sqlite';
+      final source = await LocalDatabase.openAtPath(sourcePath);
+      final debtId = source.insertDebt(
+        'Invalid loan',
+        100000,
+        10000,
+        paymentStartDate: DateTime(2026, 10, 1),
+      );
+      source.db.execute('UPDATE debts SET default_payment_cents=0 WHERE id=?', [
+        debtId,
+      ]);
+      source.close();
 
-    expect(
-      () => store.restoreFromBackup(sourcePath),
-      throwsA(isA<FormatException>()),
-    );
-    expect(store.anchors().single.totalCents, 111100);
-    expect(store.verifyIntegrity(), 'ok');
-  });
+      expect(
+        () => store.restoreFromBackup(sourcePath),
+        throwsA(isA<FormatException>()),
+      );
+      expect(store.anchors().single.totalCents, 111100);
+      expect(store.verifyIntegrity(), 'ok');
+    },
+  );
 
-  test('current-schema restore rejects a structurally incomplete backup before replacement', () async {
-    store.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 20), totalCents: 111100),
-    );
+  test(
+    'current-schema restore rejects a structurally incomplete backup before replacement',
+    () async {
+      store.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 20), totalCents: 111100),
+      );
 
-    final sourcePath =
-        '${dir.path}${Platform.pathSeparator}malformed-current.sqlite';
-    final source = await LocalDatabase.openAtPath(sourcePath);
-    source.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 21), totalCents: 999900),
-    );
-    source.close();
+      final sourcePath =
+          '${dir.path}${Platform.pathSeparator}malformed-current.sqlite';
+      final source = await LocalDatabase.openAtPath(sourcePath);
+      source.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 21), totalCents: 999900),
+      );
+      source.close();
 
-    final raw = sqlite3.open(sourcePath);
-    raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_insert');
-    raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_update');
-    raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_delete');
-    raw.execute('ALTER TABLE one_off_transactions DROP COLUMN provider_status');
-    expect(
-      raw.select('PRAGMA user_version').single['user_version'],
-      currentDatabaseSchemaVersion,
-    );
-    raw.close();
+      final raw = sqlite3.open(sourcePath);
+      raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_insert');
+      raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_update');
+      raw.execute('DROP TRIGGER IF EXISTS sync_one_off_transactions_delete');
+      raw.execute(
+        'ALTER TABLE one_off_transactions DROP COLUMN provider_status',
+      );
+      expect(
+        raw.select('PRAGMA user_version').single['user_version'],
+        currentDatabaseSchemaVersion,
+      );
+      raw.close();
 
-    expect(
-      () => store.restoreFromBackup(sourcePath),
-      throwsA(isA<FormatException>()),
-    );
-    expect(store.anchors().map((a) => a.totalCents), contains(111100));
-    expect(store.anchors().map((a) => a.totalCents), isNot(contains(999900)));
-  });
+      expect(
+        () => store.restoreFromBackup(sourcePath),
+        throwsA(isA<FormatException>()),
+      );
+      expect(store.anchors().map((a) => a.totalCents), contains(111100));
+      expect(store.anchors().map((a) => a.totalCents), isNot(contains(999900)));
+    },
+  );
 
   test('recurring delete and undo preserve row and sync identity', () {
     store.addRecurring(
@@ -2223,34 +2256,93 @@ void main() {
     expect(store.paymentOccurrences().single.name, 'Old rent');
   });
 
-  test('matched booked transaction still suppresses frozen history after recurring edit', () {
-    store.addRecurring(
-      RecurringPayment(
-        name: 'Rent',
-        amountCents: -10000,
-        frequency: 'monthly',
-        dueDay: 1,
-        startDate: DateTime(2026, 1, 1),
-      ),
-    );
-    final original = store.recurringPayments().single;
-    final date = DateTime(2026, 8, 1);
-    store.addOneOff(
-      OneOffTransaction(
-        date: date,
-        name: 'Booked rent',
-        amountCents: -10000,
-        sourceType: 'bank',
-        matchState: 'matched',
-        matchedRecurringPaymentId: original.id,
-        matchedScheduledDate: date,
-      ),
-    );
+  test(
+    'matched booked transaction still suppresses frozen history after recurring edit',
+    () {
+      store.addRecurring(
+        RecurringPayment(
+          name: 'Rent',
+          amountCents: -10000,
+          frequency: 'monthly',
+          dueDay: 1,
+          startDate: DateTime(2026, 1, 1),
+        ),
+      );
+      final original = store.recurringPayments().single;
+      final date = DateTime(2026, 8, 1);
+      store.addOneOff(
+        OneOffTransaction(
+          date: date,
+          name: 'Booked rent',
+          amountCents: -10000,
+          sourceType: 'bank',
+          matchState: 'matched',
+          matchedRecurringPaymentId: original.id,
+          matchedScheduledDate: date,
+        ),
+      );
 
-    store.updateRecurringWithFrozenHistory(
-      original,
-      original.copyWith(name: 'Rent updated'),
-      [
+      store.updateRecurringWithFrozenHistory(
+        original,
+        original.copyWith(name: 'Rent updated'),
+        [
+          PaymentOccurrence(
+            recurringPaymentId: original.id,
+            date: date,
+            name: original.name,
+            amountCents: original.amountCents,
+            direction: original.direction,
+            category: original.category,
+            iconKey: original.iconKey,
+          ),
+        ],
+        DateTime(2026, 8, 31),
+      );
+
+      final events = generateEvents(
+        recurring: store.recurringPayments(),
+        oneOffs: store.oneOffs(),
+        debts: store.debts(),
+        paymentOccurrences: store.paymentOccurrences(),
+        holidays: <DateTime>{},
+        start: date,
+        end: date,
+      );
+      expect(
+        events.where((event) => event.kind == 'actual_recurring'),
+        isEmpty,
+      );
+      expect(events.where((event) => event.kind == 'one_off').length, 1);
+    },
+  );
+
+  test(
+    'matched booked transaction still suppresses frozen history after recurring delete',
+    () {
+      store.addRecurring(
+        RecurringPayment(
+          name: 'Rent',
+          amountCents: -10000,
+          frequency: 'monthly',
+          dueDay: 1,
+          startDate: DateTime(2026, 1, 1),
+        ),
+      );
+      final original = store.recurringPayments().single;
+      final date = DateTime(2026, 8, 1);
+      store.addOneOff(
+        OneOffTransaction(
+          date: date,
+          name: 'Booked rent',
+          amountCents: -10000,
+          sourceType: 'bank',
+          matchState: 'matched',
+          matchedRecurringPaymentId: original.id,
+          matchedScheduledDate: date,
+        ),
+      );
+
+      store.deleteRecurringWithFrozenHistory(original, [
         PaymentOccurrence(
           recurringPaymentId: original.id,
           date: date,
@@ -2260,71 +2352,24 @@ void main() {
           category: original.category,
           iconKey: original.iconKey,
         ),
-      ],
-      DateTime(2026, 8, 31),
-    );
+      ], DateTime(2026, 8, 31));
 
-    final events = generateEvents(
-      recurring: store.recurringPayments(),
-      oneOffs: store.oneOffs(),
-      debts: store.debts(),
-      paymentOccurrences: store.paymentOccurrences(),
-      holidays: <DateTime>{},
-      start: date,
-      end: date,
-    );
-    expect(events.where((event) => event.kind == 'actual_recurring'), isEmpty);
-    expect(events.where((event) => event.kind == 'one_off').length, 1);
-  });
-
-  test('matched booked transaction still suppresses frozen history after recurring delete', () {
-    store.addRecurring(
-      RecurringPayment(
-        name: 'Rent',
-        amountCents: -10000,
-        frequency: 'monthly',
-        dueDay: 1,
-        startDate: DateTime(2026, 1, 1),
-      ),
-    );
-    final original = store.recurringPayments().single;
-    final date = DateTime(2026, 8, 1);
-    store.addOneOff(
-      OneOffTransaction(
-        date: date,
-        name: 'Booked rent',
-        amountCents: -10000,
-        sourceType: 'bank',
-        matchState: 'matched',
-        matchedRecurringPaymentId: original.id,
-        matchedScheduledDate: date,
-      ),
-    );
-
-    store.deleteRecurringWithFrozenHistory(original, [
-      PaymentOccurrence(
-        recurringPaymentId: original.id,
-        date: date,
-        name: original.name,
-        amountCents: original.amountCents,
-        direction: original.direction,
-        category: original.category,
-        iconKey: original.iconKey,
-      ),
-    ], DateTime(2026, 8, 31));
-
-    final events = generateEvents(
-      recurring: store.recurringPayments(),
-      oneOffs: store.oneOffs(),
-      debts: store.debts(),
-      paymentOccurrences: store.paymentOccurrences(),
-      holidays: <DateTime>{},
-      start: date,
-      end: date,
-    );
-    expect(events.where((event) => event.kind == 'actual_recurring'), isEmpty);
-    expect(events.where((event) => event.kind == 'one_off').length, 1);
-  });
+      final events = generateEvents(
+        recurring: store.recurringPayments(),
+        oneOffs: store.oneOffs(),
+        debts: store.debts(),
+        paymentOccurrences: store.paymentOccurrences(),
+        holidays: <DateTime>{},
+        start: date,
+        end: date,
+      );
+      expect(
+        events.where((event) => event.kind == 'actual_recurring'),
+        isEmpty,
+      );
+      expect(events.where((event) => event.kind == 'one_off').length, 1);
+    },
+  );
 
   test('debt opening balance is immutable once financial history exists', () {
     final debtId = store.insertDebt(
@@ -2787,167 +2832,183 @@ void main() {
     );
   });
 
-  test('pre-database recovery stages, verifies, and preserves failed live database', () async {
-    store.close();
+  test(
+    'pre-database recovery stages, verifies, and preserves failed live database',
+    () async {
+      store.close();
 
-    final livePath = '${dir.path}${Platform.pathSeparator}failed-live.sqlite';
-    final liveKey = List.filled(64, '7').join();
-    var live = await LocalDatabase.openAtPath(
-      livePath,
-      encryptionHexKey: liveKey,
-    );
-    live.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 111100),
-    );
-    live.close();
+      final livePath = '${dir.path}${Platform.pathSeparator}failed-live.sqlite';
+      final liveKey = List.filled(64, '7').join();
+      var live = await LocalDatabase.openAtPath(
+        livePath,
+        encryptionHexKey: liveKey,
+      );
+      live.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 111100),
+      );
+      live.close();
 
-    final sourcePath =
-        '${dir.path}${Platform.pathSeparator}recovery-source.sqlite';
-    final sourceKey = List.filled(64, '8').join();
-    final source = await LocalDatabase.openAtPath(
-      sourcePath,
-      encryptionHexKey: sourceKey,
-    );
-    source.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 2), totalCents: 222200),
-    );
-    final recovery =
-        '${dir.path}${Platform.pathSeparator}recovery-portable.sqlite';
-    await source.exportPortableCopy(recovery, 'correct horse battery staple');
-    source.close();
+      final sourcePath =
+          '${dir.path}${Platform.pathSeparator}recovery-source.sqlite';
+      final sourceKey = List.filled(64, '8').join();
+      final source = await LocalDatabase.openAtPath(
+        sourcePath,
+        encryptionHexKey: sourceKey,
+      );
+      source.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 2), totalCents: 222200),
+      );
+      final recovery =
+          '${dir.path}${Platform.pathSeparator}recovery-portable.sqlite';
+      await source.exportPortableCopy(recovery, 'correct horse battery staple');
+      source.close();
 
-    final staged = await LocalDatabase.stagePortableRecovery(
-      livePath: livePath,
-      backupPath: recovery,
-      passphrase: 'correct horse battery staple',
-      encryptionHexKey: liveKey,
-    );
+      final staged = await LocalDatabase.stagePortableRecovery(
+        livePath: livePath,
+        backupPath: recovery,
+        passphrase: 'correct horse battery staple',
+        encryptionHexKey: liveKey,
+      );
 
-    live = await LocalDatabase.openAtPath(livePath, encryptionHexKey: liveKey);
-    expect(live.anchors().single.totalCents, 111100);
-    live.close();
+      live = await LocalDatabase.openAtPath(
+        livePath,
+        encryptionHexKey: liveKey,
+      );
+      expect(live.anchors().single.totalCents, 111100);
+      live.close();
 
-    final preserved = await LocalDatabase.commitStagedRecovery(
-      staged,
-      now: DateTime.utc(2026, 9, 26, 12),
-    );
-    expect(preserved, isNotNull);
-    expect(File(preserved!).existsSync(), true);
+      final preserved = await LocalDatabase.commitStagedRecovery(
+        staged,
+        now: DateTime.utc(2026, 9, 26, 12),
+      );
+      expect(preserved, isNotNull);
+      expect(File(preserved!).existsSync(), true);
 
-    final restored = await LocalDatabase.openAtPath(
-      livePath,
-      encryptionHexKey: liveKey,
-    );
-    expect(restored.anchors().single.totalCents, 222200);
-    restored.close();
+      final restored = await LocalDatabase.openAtPath(
+        livePath,
+        encryptionHexKey: liveKey,
+      );
+      expect(restored.anchors().single.totalCents, 222200);
+      restored.close();
 
-    final old = await LocalDatabase.openAtPath(
-      preserved,
-      encryptionHexKey: liveKey,
-    );
-    expect(old.anchors().single.totalCents, 111100);
-    old.close();
+      final old = await LocalDatabase.openAtPath(
+        preserved,
+        encryptionHexKey: liveKey,
+      );
+      expect(old.anchors().single.totalCents, 111100);
+      old.close();
 
-    store = await LocalDatabase.openAtPath(
-      '${dir.path}${Platform.pathSeparator}test.sqlite',
-    );
-  });
+      store = await LocalDatabase.openAtPath(
+        '${dir.path}${Platform.pathSeparator}test.sqlite',
+      );
+    },
+  );
 
-  test('verified Recovery Backup preview staging can be discarded without touching live data', () async {
-    store.close();
+  test(
+    'verified Recovery Backup preview staging can be discarded without touching live data',
+    () async {
+      store.close();
 
-    final livePath = '${dir.path}${Platform.pathSeparator}preview-live.sqlite';
-    final liveKey = List.filled(64, 'b').join();
-    var live = await LocalDatabase.openAtPath(
-      livePath,
-      encryptionHexKey: liveKey,
-    );
-    live.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 555500),
-    );
-    live.close();
+      final livePath =
+          '${dir.path}${Platform.pathSeparator}preview-live.sqlite';
+      final liveKey = List.filled(64, 'b').join();
+      var live = await LocalDatabase.openAtPath(
+        livePath,
+        encryptionHexKey: liveKey,
+      );
+      live.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 555500),
+      );
+      live.close();
 
-    final sourcePath =
-        '${dir.path}${Platform.pathSeparator}preview-source.sqlite';
-    final sourceKey = List.filled(64, 'c').join();
-    final source = await LocalDatabase.openAtPath(
-      sourcePath,
-      encryptionHexKey: sourceKey,
-    );
-    source.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 2), totalCents: 666600),
-    );
-    source.addRecurring(
-      RecurringPayment(
-        name: 'Preview rent',
-        amountCents: -90000,
-        frequency: 'monthly',
-        dueDay: 1,
-        startDate: DateTime(2026, 1, 1),
-      ),
-    );
-    final debtId = source.insertDebt(
-      'Preview loan',
-      500000,
-      50000,
-      paymentStartDate: DateTime(2026, 10, 1),
-    );
-    source.insertRepayment(debtId, DateTime(2026, 10, 1), 50000);
-    source.insertBalanceAccount(
-      const FinanceAccount(
-        name: 'Preview bank account',
-        accountType: 'current',
-        accountKind: 'cash',
-        sourceType: 'connected',
-        providerKey: 'preview-provider',
-        providerAccountRef: 'preview-account',
-        connectionRef: 'preview-connection',
-      ),
-    );
-    final recovery =
-        '${dir.path}${Platform.pathSeparator}preview-recovery.sqlite';
-    await source.exportPortableCopy(recovery, 'correct horse battery staple');
-    source.close();
+      final sourcePath =
+          '${dir.path}${Platform.pathSeparator}preview-source.sqlite';
+      final sourceKey = List.filled(64, 'c').join();
+      final source = await LocalDatabase.openAtPath(
+        sourcePath,
+        encryptionHexKey: sourceKey,
+      );
+      source.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 2), totalCents: 666600),
+      );
+      source.addRecurring(
+        RecurringPayment(
+          name: 'Preview rent',
+          amountCents: -90000,
+          frequency: 'monthly',
+          dueDay: 1,
+          startDate: DateTime(2026, 1, 1),
+        ),
+      );
+      final debtId = source.insertDebt(
+        'Preview loan',
+        500000,
+        50000,
+        paymentStartDate: DateTime(2026, 10, 1),
+      );
+      source.insertRepayment(debtId, DateTime(2026, 10, 1), 50000);
+      source.insertBalanceAccount(
+        const FinanceAccount(
+          name: 'Preview bank account',
+          accountType: 'current',
+          accountKind: 'cash',
+          sourceType: 'connected',
+          providerKey: 'preview-provider',
+          providerAccountRef: 'preview-account',
+          connectionRef: 'preview-connection',
+        ),
+      );
+      final recovery =
+          '${dir.path}${Platform.pathSeparator}preview-recovery.sqlite';
+      await source.exportPortableCopy(recovery, 'correct horse battery staple');
+      source.close();
 
-    final staged = await LocalDatabase.stagePortableRecovery(
-      livePath: livePath,
-      backupPath: recovery,
-      passphrase: 'correct horse battery staple',
-      encryptionHexKey: liveKey,
-    );
-    expect(File(staged.stagingPath).existsSync(), true);
+      final staged = await LocalDatabase.stagePortableRecovery(
+        livePath: livePath,
+        backupPath: recovery,
+        passphrase: 'correct horse battery staple',
+        encryptionHexKey: liveKey,
+      );
+      expect(File(staged.stagingPath).existsSync(), true);
 
-    final preview = await LocalDatabase.openAtPath(
-      staged.stagingPath,
-      encryptionHexKey: liveKey,
-    );
-    expect(preview.anchors().single.totalCents, 666600);
-    expect(preview.recurringPayments(), hasLength(1));
-    expect(preview.debts(), hasLength(1));
-    expect(preview.debts().single.repayments, hasLength(1));
-    final previewAccounts = preview.balanceAccounts(activeOnly: false);
-    expect(previewAccounts, hasLength(1));
-    expect(previewAccounts.single.sourceType, 'manual');
-    expect(previewAccounts.single.connectionRef, isNull);
-    expect(previewAccounts.single.providerKey, 'preview-provider');
-    expect(previewAccounts.single.providerAccountRef, 'preview-account');
-    preview.close();
+      final preview = await LocalDatabase.openAtPath(
+        staged.stagingPath,
+        encryptionHexKey: liveKey,
+      );
+      expect(preview.anchors().single.totalCents, 666600);
+      expect(preview.recurringPayments(), hasLength(1));
+      expect(preview.debts(), hasLength(1));
+      expect(preview.debts().single.repayments, hasLength(1));
+      final previewAccounts = preview.balanceAccounts(activeOnly: false);
+      expect(previewAccounts, hasLength(1));
+      expect(previewAccounts.single.sourceType, 'manual');
+      expect(previewAccounts.single.connectionRef, isNull);
+      expect(previewAccounts.single.providerKey, 'preview-provider');
+      expect(previewAccounts.single.providerAccountRef, 'preview-account');
+      preview.close();
 
-    live = await LocalDatabase.openAtPath(livePath, encryptionHexKey: liveKey);
-    expect(live.anchors().single.totalCents, 555500);
-    live.close();
+      live = await LocalDatabase.openAtPath(
+        livePath,
+        encryptionHexKey: liveKey,
+      );
+      expect(live.anchors().single.totalCents, 555500);
+      live.close();
 
-    await LocalDatabase.discardStagedRecovery(staged);
-    expect(File(staged.stagingPath).existsSync(), false);
+      await LocalDatabase.discardStagedRecovery(staged);
+      expect(File(staged.stagingPath).existsSync(), false);
 
-    live = await LocalDatabase.openAtPath(livePath, encryptionHexKey: liveKey);
-    expect(live.anchors().single.totalCents, 555500);
-    live.close();
+      live = await LocalDatabase.openAtPath(
+        livePath,
+        encryptionHexKey: liveKey,
+      );
+      expect(live.anchors().single.totalCents, 555500);
+      live.close();
 
-    store = await LocalDatabase.openAtPath(
-      '${dir.path}${Platform.pathSeparator}test.sqlite',
-    );
-  });
+      store = await LocalDatabase.openAtPath(
+        '${dir.path}${Platform.pathSeparator}test.sqlite',
+      );
+    },
+  );
 
   test(
     'failed pre-database recovery staging leaves live database untouched',

@@ -146,16 +146,19 @@ void main() {
     },
   );
 
-  test('existing encrypted database fails closed when stored database key is invalid', () {
-    expect(
-      () => resolveDatabaseHexKey(
-        storedKey: 'not-a-valid-key',
-        databaseExists: true,
-        generateKey: () => throw StateError('must not generate'),
-      ),
-      throwsA(isA<DatabaseKeyUnavailableException>()),
-    );
-  });
+  test(
+    'existing encrypted database fails closed when stored database key is invalid',
+    () {
+      expect(
+        () => resolveDatabaseHexKey(
+          storedKey: 'not-a-valid-key',
+          databaseExists: true,
+          generateKey: () => throw StateError('must not generate'),
+        ),
+        throwsA(isA<DatabaseKeyUnavailableException>()),
+      );
+    },
+  );
 
   test('fresh install creates and persists a database key', () {
     const generated =

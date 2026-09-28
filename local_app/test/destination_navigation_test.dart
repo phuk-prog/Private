@@ -345,8 +345,9 @@ void main() {
     );
 
     test('Android manifest explicitly enables predictive Back callback', () {
-      final manifest = File('android/app/src/main/AndroidManifest.xml')
-          .readAsStringSync();
+      final manifest = File(
+        'android/app/src/main/AndroidManifest.xml',
+      ).readAsStringSync();
       expect(manifest, contains('android:enableOnBackInvokedCallback="true"'));
     });
   }

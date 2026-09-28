@@ -220,9 +220,12 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
       _ => 'Add an opening balance',
     };
     final subtitle = switch (_step) {
-      0 => 'Private, local-first planning for the money you have and the money coming next.',
-      1 => 'Security is optional. If you use biometrics, your PIN always remains the fallback.',
-      2 => 'Region controls UK bank-holiday working-day rules. No GPS permission is used.',
+      0 =>
+        'Private, local-first planning for the money you have and the money coming next.',
+      1 =>
+        'Security is optional. If you use biometrics, your PIN always remains the fallback.',
+      2 =>
+        'Region controls UK bank-holiday working-day rules. No GPS permission is used.',
       _ => 'You can start with a real balance now or set it up later.',
     };
 
@@ -239,8 +242,9 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
                 const SizedBox(height: 24),
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.w900),
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(subtitle),
@@ -538,37 +542,43 @@ class _TutorialFlowState extends State<TutorialFlow> {
                   _tutorialPage(
                     icon: Icons.calendar_month,
                     title: 'Calendar',
-                    subtitle: 'Every visible day shows its end-of-day available-cash balance.',
+                    subtitle:
+                        'Every visible day shows its end-of-day available-cash balance.',
                     child: _calendarDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.show_chart,
                     title: 'Forecast & Activity',
-                    subtitle: 'Forecast looks ahead using the same rules as Calendar. Activity explains what was entered or recorded.',
+                    subtitle:
+                        'Forecast looks ahead using the same rules as Calendar. Activity explains what was entered or recorded.',
                     child: _forecastDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.repeat,
                     title: 'Recurring',
-                    subtitle: 'Schedule income and bills once. Working-day rules decide where dates land.',
+                    subtitle:
+                        'Schedule income and bills once. Working-day rules decide where dates land.',
                     child: _recurringDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.account_balance_wallet,
                     title: 'Accounts & Balance',
-                    subtitle: 'Balance checks reset the Calendar from a real confirmed available-cash figure.',
+                    subtitle:
+                        'Balance checks reset the Calendar from a real confirmed available-cash figure.',
                     child: _balanceDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.payments,
                     title: 'Debts',
-                    subtitle: 'Recorded payments reduce debt; future payments remain projections and the final one is capped.',
+                    subtitle:
+                        'Recorded payments reduce debt; future payments remain projections and the final one is capped.',
                     child: _debtDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.settings,
                     title: 'Settings & backups',
-                    subtitle: 'Security, appearance, recovery backups and optional automatic safety backups live here.',
+                    subtitle:
+                        'Security, appearance, recovery backups and optional automatic safety backups live here.',
                     child: _settingsDemo(),
                   ),
                 ],
@@ -621,8 +631,9 @@ class _TutorialFlowState extends State<TutorialFlow> {
         Text(
           title,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w900),
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 6),
         Text(subtitle, textAlign: TextAlign.center),

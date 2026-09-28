@@ -479,7 +479,8 @@ class BankingFoundationService {
           reportedCents: reported,
           correctionCents: correction,
           applied: false,
-          note: 'Informational bank balance; not trusted for automatic correction',
+          note:
+              'Informational bank balance; not trusted for automatic correction',
           effectiveAt: effectiveAt,
           observedAt: observedAt,
           syncBatchId: syncBatchId,
@@ -574,7 +575,8 @@ class BankingFoundationService {
           reportedCents: reported,
           correctionCents: correction,
           applied: false,
-          note: 'Informational liability balance; not trusted for automatic correction',
+          note:
+              'Informational liability balance; not trusted for automatic correction',
           effectiveAt: effectiveAt,
           observedAt: observedAt,
           syncBatchId: syncBatchId,

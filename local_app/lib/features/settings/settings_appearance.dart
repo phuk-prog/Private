@@ -103,8 +103,9 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
         padding: const EdgeInsets.only(top: 16, bottom: 8),
         child: Text(
           label,
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(fontWeight: FontWeight.w900),
+          style: Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900),
         ),
       ),
     );
@@ -113,8 +114,9 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
       if (!mounted) return;
       widget.onAppSettingsChanged();
       setState(() {});
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Appearance applied.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Appearance applied.')));
     }
 
     final activeLayout = moneyLayout(widget.store.layoutStyle);

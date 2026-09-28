@@ -354,8 +354,9 @@ class _RecurringTabState extends State<_RecurringTab> {
     }
     widget.onChanged();
     reset();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Saved')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Saved')));
   }
 
   Future<void> remove(RecurringPayment r) async {
@@ -453,8 +454,9 @@ class _RecurringTabState extends State<_RecurringTab> {
                   editingId == null
                       ? 'Add recurring payment'
                       : 'Edit recurring payment',
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 if (_validationSummary != null) ...[
                   const SizedBox(height: 8),

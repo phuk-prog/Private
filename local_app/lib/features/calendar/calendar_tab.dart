@@ -618,8 +618,9 @@ class _CalendarTabState extends State<_CalendarTab> {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final scaledLabelHeight = MediaQuery.textScalerOf(context)
-                .scale(14);
+            final scaledLabelHeight = MediaQuery.textScalerOf(
+              context,
+            ).scale(14);
             final stack =
                 constraints.maxWidth < 390 || scaledLabelHeight > 17.5;
             final calendarButton = modeButton(
@@ -715,8 +716,9 @@ class _CalendarTabState extends State<_CalendarTab> {
             Expanded(
               child: Text(
                 _forecastRangeLabel(),
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w900),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
               ),
             ),
             Wrap(
@@ -1544,8 +1546,9 @@ class _CalendarTabState extends State<_CalendarTab> {
               child: Text(
                 _monthName(activityMonth),
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w900),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
               ),
             ),
             IconButton(
@@ -1970,8 +1973,9 @@ class _CalendarTabState extends State<_CalendarTab> {
               Expanded(
                 child: Text(
                   _dateText(d.date),
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w900),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
                 ),
               ),
               IconButton(
@@ -2772,7 +2776,8 @@ class _CalendarTabState extends State<_CalendarTab> {
                                   button: true,
                                   selected: selected,
                                   label: semantics.toString(),
-                                  hint: 'Tap to open day details. Long press for quick actions.',
+                                  hint:
+                                      'Tap to open day details. Long press for quick actions.',
                                   child: InkWell(
                                     key: ValueKey(
                                       'calendar-day-${d.date.year}-${d.date.month}-${d.date.day}',

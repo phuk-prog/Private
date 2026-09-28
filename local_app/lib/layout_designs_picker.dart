@@ -821,8 +821,9 @@ class _DemoList extends StatelessWidget {
     children: [
       Text(
         title,
-        style: Theme.of(context).textTheme.headlineSmall
-            ?.copyWith(fontWeight: FontWeight.w900),
+        style: Theme.of(
+          context,
+        ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
       ),
       const SizedBox(height: 10),
       for (final row in rows)

@@ -138,28 +138,31 @@ void main() {
     expect(events.map((e) => e.date.day).toList(), [1, 8, 15]);
   });
 
-  test('recorded debt payment reduces outstanding and later payments remain capped', () {
-    final debt = Debt(
-      name: 'Loan',
-      originalBalanceCents: 100000,
-      defaultPaymentCents: 20000,
-      paymentStartDate: DateTime(2026, 1, 1),
-      repayments: [
-        DebtRepayment(
-          date: DateTime(2026, 1, 1),
-          amountCents: 50000,
-          status: 'recorded',
-        ),
-      ],
-    );
-    final projection = projectDebt(debt, DateTime(2026, 1, 2));
-    expect(projection.outstandingCents, 50000);
-    expect(projection.futurePayments.map((p) => p.amountCents).toList(), [
-      20000,
-      20000,
-      10000,
-    ]);
-  });
+  test(
+    'recorded debt payment reduces outstanding and later payments remain capped',
+    () {
+      final debt = Debt(
+        name: 'Loan',
+        originalBalanceCents: 100000,
+        defaultPaymentCents: 20000,
+        paymentStartDate: DateTime(2026, 1, 1),
+        repayments: [
+          DebtRepayment(
+            date: DateTime(2026, 1, 1),
+            amountCents: 50000,
+            status: 'recorded',
+          ),
+        ],
+      );
+      final projection = projectDebt(debt, DateTime(2026, 1, 2));
+      expect(projection.outstandingCents, 50000);
+      expect(projection.futurePayments.map((p) => p.amountCents).toList(), [
+        20000,
+        20000,
+        10000,
+      ]);
+    },
+  );
 
   test('smaller recorded debt payment extends future schedule', () {
     final debt = Debt(
@@ -377,35 +380,38 @@ void main() {
     ]);
   });
 
-  test('debt balance correction resets outstanding and same-day payments are not double counted', () {
-    final debt = Debt(
-      name: 'Card',
-      originalBalanceCents: 100000,
-      defaultPaymentCents: 10000,
-      paymentStartDate: DateTime(2026, 1, 1),
-      repayments: [
-        DebtRepayment(
-          date: DateTime(2026, 1, 15),
-          amountCents: 20000,
-          status: 'recorded',
-        ),
-        DebtRepayment(
-          date: DateTime(2026, 2, 15),
-          amountCents: 10000,
-          status: 'recorded',
-        ),
-        DebtRepayment(
-          date: DateTime(2026, 3, 1),
-          amountCents: 5000,
-          status: 'recorded',
-        ),
-      ],
-      balanceAnchors: [
-        DebtBalanceAnchor(date: DateTime(2026, 2, 15), balanceCents: 85000),
-      ],
-    );
-    expect(debtOutstandingAt(debt, DateTime(2026, 3, 2)), 80000);
-  });
+  test(
+    'debt balance correction resets outstanding and same-day payments are not double counted',
+    () {
+      final debt = Debt(
+        name: 'Card',
+        originalBalanceCents: 100000,
+        defaultPaymentCents: 10000,
+        paymentStartDate: DateTime(2026, 1, 1),
+        repayments: [
+          DebtRepayment(
+            date: DateTime(2026, 1, 15),
+            amountCents: 20000,
+            status: 'recorded',
+          ),
+          DebtRepayment(
+            date: DateTime(2026, 2, 15),
+            amountCents: 10000,
+            status: 'recorded',
+          ),
+          DebtRepayment(
+            date: DateTime(2026, 3, 1),
+            amountCents: 5000,
+            status: 'recorded',
+          ),
+        ],
+        balanceAnchors: [
+          DebtBalanceAnchor(date: DateTime(2026, 2, 15), balanceCents: 85000),
+        ],
+      );
+      expect(debtOutstandingAt(debt, DateTime(2026, 3, 2)), 80000);
+    },
+  );
 
   test(
     'forecast uses later balance checks as resets and reports period totals',

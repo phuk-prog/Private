@@ -365,8 +365,9 @@ class _SettingsTabState extends State<_SettingsTab>
 
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('PIN saved securely')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('PIN saved securely')));
       }
     } finally {
       _pinChangeBusy = false;
@@ -467,8 +468,9 @@ class _SettingsTabState extends State<_SettingsTab>
           );
         } catch (e) {
           if (mounted)
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text('Backup rejected: $e')));
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('Backup rejected: $e')));
           return;
         }
       }
@@ -554,8 +556,9 @@ class _SettingsTabState extends State<_SettingsTab>
               ? 'Restore failed. The verified Safety Backup was restored.'
               : 'Restore failed and rollback could not be verified. '
                     'Recovery is now required before normal use can continue.';
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(message)));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
         }
         return;
       }
@@ -720,8 +723,9 @@ class _SettingsTabState extends State<_SettingsTab>
                 decoration: BoxDecoration(
                   color:
                       (iconBackground ??
-                      Theme.of(context).colorScheme.secondary
-                          .withValues(alpha: 0.10)),
+                      Theme.of(
+                        context,
+                      ).colorScheme.secondary.withValues(alpha: 0.10)),
                   borderRadius: BorderRadius.circular(iconRadius),
                   border: Border.all(color: colors.border),
                 ),
@@ -749,8 +753,9 @@ class _SettingsTabState extends State<_SettingsTab>
                       subtitle,
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: Theme.of(context).colorScheme.onSurface
-                            .withValues(alpha: 0.68),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.68),
                       ),
                     ),
                   ],
@@ -868,7 +873,8 @@ class _SettingsTabState extends State<_SettingsTab>
                       ),
                       decoration: InputDecoration(
                         labelText: 'Amount $_currencySymbol',
-                        helperText: 'One app-wide threshold for all connected accounts.',
+                        helperText:
+                            'One app-wide threshold for all connected accounts.',
                       ),
                     ),
                     actions: [
@@ -927,8 +933,9 @@ class _SettingsTabState extends State<_SettingsTab>
             ],
             onChanged: (v) async {
               if (v == null || v == widget.store.region) return;
-              final through = day(DateTime.now())
-                  .subtract(const Duration(days: 1));
+              final through = day(
+                DateTime.now(),
+              ).subtract(const Duration(days: 1));
               final frozen = buildRegionHistoryFreeze(
                 recurring: widget.store.recurringPayments(),
                 oldRegion: widget.store.region,
@@ -1252,24 +1259,23 @@ class _SettingsTabState extends State<_SettingsTab>
               onPressed: _asyncActions.isRunning(_safetyBackupAction)
                   ? null
                   : () async {
-                      await _asyncActions.run<void>(
-                        _safetyBackupAction,
-                        () async {
-                          await BackupService.createSafetyBackup(
-                            widget.store,
-                            reason: 'manual-safety',
-                          );
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Safety Backup created inside this installation.',
-                                ),
+                      await _asyncActions.run<
+                        void
+                      >(_safetyBackupAction, () async {
+                        await BackupService.createSafetyBackup(
+                          widget.store,
+                          reason: 'manual-safety',
+                        );
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Safety Backup created inside this installation.',
                               ),
-                            );
-                          }
-                        },
-                      );
+                            ),
+                          );
+                        }
+                      });
                     },
               icon: const Icon(Icons.shield_outlined),
               label: Text(
@@ -1309,7 +1315,9 @@ class _SettingsTabState extends State<_SettingsTab>
             leading: const Icon(Icons.restore_page_outlined),
             title: const Text('Restore Recovery Backup'),
             subtitle: Text(
-              _asyncActions.isRunning(_restoreAction) ? 'Restore in progress…' : 'Inspect the encrypted backup before replacing current financial data.',
+              _asyncActions.isRunning(_restoreAction)
+                  ? 'Restore in progress…'
+                  : 'Inspect the encrypted backup before replacing current financial data.',
             ),
             trailing: _asyncActions.isRunning(_restoreAction)
                 ? const SizedBox.square(
@@ -1809,15 +1817,17 @@ class _SettingsTabState extends State<_SettingsTab>
       children: [
         Text(
           'Settings',
-          style: Theme.of(context).textTheme.headlineMedium
-              ?.copyWith(fontWeight: FontWeight.w900),
+          style: Theme.of(
+            context,
+          ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
         ),
         SizedBox(height: 4),
         Text(
           'Manage your app, keep your data safe and make Money Calendar work for you.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurface
-                .withValues(alpha: 0.70),
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.70),
           ),
         ),
         SizedBox(height: 12),
@@ -1837,8 +1847,9 @@ class _SettingsTabState extends State<_SettingsTab>
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary
-                          .withValues(alpha: 0.12),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(statusIconRadius),
                     ),
                     child: Icon(

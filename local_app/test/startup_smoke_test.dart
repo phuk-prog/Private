@@ -87,12 +87,14 @@ void main() {
     expect(
       identical(db.financialSnapshot, startupSnapshot),
       true,
-      reason: 'Home startup must reuse the snapshot already loaded by database open.',
+      reason:
+          'Home startup must reuse the snapshot already loaded by database open.',
     );
     expect(
       db.financialSnapshotLoadCountForTesting,
       1,
-      reason: 'The first usable Calendar frame must not decode a second full snapshot.',
+      reason:
+          'The first usable Calendar frame must not decode a second full snapshot.',
     );
     expect(tester.takeException(), isNull);
   });

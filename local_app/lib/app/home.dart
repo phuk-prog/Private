@@ -319,8 +319,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
               ? 'Import failed. Existing financial data remains intact.'
               : 'Import failed and the live database could not be verified. '
                     'Recovery is now required before normal use can continue.';
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(message)));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
         }
       }
     });
@@ -407,8 +408,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                         excludeSemantics: true,
                         child: InkWell(
                           canRequestFocus: true,
-                          focusColor: Theme.of(context).colorScheme.primary
-                              .withValues(alpha: 0.12),
+                          focusColor: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: 0.12),
                           onTap: () => _selectDestination(target),
                           child: Container(
                             height: layout.navExtent
@@ -531,8 +533,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
-                  color: Theme.of(context).colorScheme.onSurface
-                      .withValues(alpha: 0.68),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.68),
                 ),
               ),
             ],

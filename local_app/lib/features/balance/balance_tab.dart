@@ -365,8 +365,9 @@ class _ReconcileTabState extends State<_ReconcileTab> {
     );
     if (ok == true) {
       if (requiresBankDisconnect(account)) {
-        BankingLifecycleService(widget.store)
-            .disconnect(account.connectionRef!, deleteImportedHistory: false);
+        BankingLifecycleService(
+          widget.store,
+        ).disconnect(account.connectionRef!, deleteImportedHistory: false);
       }
       widget.store.archiveBalanceAccount(account.id!);
       final controller = _values.remove(account.id!);
@@ -591,8 +592,9 @@ class _ReconcileTabState extends State<_ReconcileTab> {
     widget.onChanged();
     if (mounted) {
       setState(() {});
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Balance check saved')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Balance check saved')));
     }
   }
 
@@ -613,8 +615,9 @@ class _ReconcileTabState extends State<_ReconcileTab> {
       children: [
         Text(
           'Accounts & Balance',
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w900),
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
         ),
         SizedBox(height: 4),
         Text(
@@ -901,8 +904,9 @@ class _ReconcileTabState extends State<_ReconcileTab> {
 
         Text(
           'Balance check history',
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w900),
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
         ),
         for (final anchor in widget.store.anchors().reversed)
           ListTile(

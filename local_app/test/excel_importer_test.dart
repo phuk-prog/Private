@@ -85,7 +85,8 @@ void main() {
             "INSERT INTO balance_account_entries(account_id,anchor_date,"
                 "account_type,account_name,amount_cents) "
                 "VALUES(999999,'2026-09-27','current','Synthetic account',100);",
-          _ => "UPDATE recurring_payments SET amount_cents='invalid money' WHERE id=NEW.id;",
+          _ =>
+            "UPDATE recurring_payments SET amount_cents='invalid money' WHERE id=NEW.id;",
         };
         store.db.execute('''CREATE TEMP TRIGGER fail_replacement_import
         AFTER INSERT ON recurring_payments WHEN NEW.name='Second'

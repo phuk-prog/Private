@@ -187,7 +187,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 0,
     name: 'Ocean Tide',
-    description: 'Airy coastal glass with a permanent side rail and wave-inspired surfaces.',
+    description:
+        'Airy coastal glass with a permanent side rail and wave-inspired surfaces.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.side,
@@ -217,7 +218,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 1,
     name: 'Sun Glow',
-    description: 'Warm sunrise dashboard with generous cards and a large centre add action.',
+    description:
+        'Warm sunrise dashboard with generous cards and a large centre add action.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.bottom,
@@ -246,7 +248,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 2,
     name: 'Forest Cabin',
-    description: 'Deep woodland planner with sturdy side controls and natural card textures.',
+    description:
+        'Deep woodland planner with sturdy side controls and natural card textures.',
     dark: true,
     wideFocused: false,
     navigation: MoneyLayoutNav.side,
@@ -275,7 +278,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 3,
     name: 'Desert Ledger',
-    description: 'Structured finance-book layout with square controls and desert warmth.',
+    description:
+        'Structured finance-book layout with square controls and desert warmth.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.top,
@@ -304,7 +308,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 4,
     name: 'Sakura Pastel',
-    description: 'Notebook-like cherry blossom theme with soft side navigation and rounded controls.',
+    description:
+        'Notebook-like cherry blossom theme with soft side navigation and rounded controls.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.side,
@@ -333,7 +338,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 5,
     name: 'Tropical Bento',
-    description: 'Bright modular finance tiles, strong colour blocks and large top-level actions.',
+    description:
+        'Bright modular finance tiles, strong colour blocks and large top-level actions.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.top,
@@ -362,7 +368,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 6,
     name: 'Aurora Glass',
-    description: 'Translucent violet-blue panels over an aurora-inspired midnight background.',
+    description:
+        'Translucent violet-blue panels over an aurora-inspired midnight background.',
     dark: true,
     wideFocused: false,
     navigation: MoneyLayoutNav.side,
@@ -392,7 +399,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 7,
     name: 'Mountain Scenic',
-    description: 'Quiet alpine layout with restrained monochrome controls and scenic breathing room.',
+    description:
+        'Quiet alpine layout with restrained monochrome controls and scenic breathing room.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.top,
@@ -421,7 +429,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 8,
     name: 'Midnight Neon',
-    description: 'High-energy city-night dashboard with glowing dock controls and a centre action.',
+    description:
+        'High-energy city-night dashboard with glowing dock controls and a centre action.',
     dark: true,
     wideFocused: false,
     navigation: MoneyLayoutNav.floating,
@@ -451,7 +460,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 9,
     name: 'Coastal Breeze',
-    description: 'Landscape-first coastal workspace with permanent navigation and day details.',
+    description:
+        'Landscape-first coastal workspace with permanent navigation and day details.',
     dark: false,
     wideFocused: true,
     navigation: MoneyLayoutNav.rail,
@@ -480,7 +490,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 10,
     name: 'Sunset Copper',
-    description: 'Copper sunset finance dashboard with a strong side menu and insight-heavy cards.',
+    description:
+        'Copper sunset finance dashboard with a strong side menu and insight-heavy cards.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.drawer,
@@ -509,7 +520,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 11,
     name: 'Garden Mint',
-    description: 'Fresh botanical layout with oversized round controls and soft mint cards.',
+    description:
+        'Fresh botanical layout with oversized round controls and soft mint cards.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.floating,
@@ -538,7 +550,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 12,
     name: 'Arctic Blue',
-    description: 'Icy sidebar card stack with crisp blue totals and compact planning controls.',
+    description:
+        'Icy sidebar card stack with crisp blue totals and compact planning controls.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.side,
@@ -567,7 +580,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 13,
     name: 'Vintage Ledger',
-    description: 'Retro finance-book styling with compact rectangular controls and paper warmth.',
+    description:
+        'Retro finance-book styling with compact rectangular controls and paper warmth.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.drawer,
@@ -596,7 +610,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 14,
     name: 'Lavender Mist',
-    description: 'Soft lavender interface with pill controls, airy spacing and calm rounded panels.',
+    description:
+        'Soft lavender interface with pill controls, airy spacing and calm rounded panels.',
     dark: false,
     wideFocused: false,
     navigation: MoneyLayoutNav.top,
@@ -625,7 +640,8 @@ const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
     id: 15,
     name: 'Slate Executive',
-    description: 'Dark landscape executive workspace with restrained gold accents and strong panels.',
+    description:
+        'Dark landscape executive workspace with restrained gold accents and strong panels.',
     dark: true,
     wideFocused: true,
     navigation: MoneyLayoutNav.rail,

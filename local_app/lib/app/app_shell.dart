@@ -427,8 +427,9 @@ class _PinGateState extends State<_PinGate> {
         ? 'Incorrect PIN'
         : 'Incorrect PIN. Try again in '
               '${retryAfter!.difference(DateTime.now()).inSeconds + 1} seconds.';
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _useBiometric() async {
@@ -495,7 +496,8 @@ class _PinGateState extends State<_PinGate> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    authLoadError ?? 'Money Calendar could not read secure app-lock storage.',
+                    authLoadError ??
+                        'Money Calendar could not read secure app-lock storage.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),

@@ -417,9 +417,9 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
                               Text(
                                 recoveryMessage!,
                                 textAlign: TextAlign.center,
-                                style: Theme.of(errorContext)
-                                    .textTheme
-                                    .bodyMedium,
+                                style: Theme.of(
+                                  errorContext,
+                                ).textTheme.bodyMedium,
                               ),
                             ],
                             const SizedBox(height: 18),
@@ -556,8 +556,9 @@ class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
             ? 'Incorrect PIN'
             : 'Incorrect PIN. Try again in '
                   '${retryAfter!.difference(DateTime.now()).inSeconds + 1} seconds.';
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
         return;
       }
       await SecureAuth.clearPinFailures();

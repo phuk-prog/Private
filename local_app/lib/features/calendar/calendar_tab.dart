@@ -2775,7 +2775,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                 }
                                 if (low)
                                   semantics.write(
-                                    ' Below low balance threshold.',
+                                    ' Low balance: below threshold.',
                                   );
                                 return Semantics(
                                   container: true,

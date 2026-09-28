@@ -257,6 +257,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Backup & sync'));
       await _pumpUntilVisible(tester, find.text('Create Recovery Backup'));
+      await tester.pumpAndSettle();
       expect(find.text('Create Recovery Backup'), findsOneWidget);
       expect(find.text('Restore Recovery Backup'), findsOneWidget);
       await _expectAccessibilityGuidelines(tester, 'Backup & sync');
@@ -273,10 +274,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Appearance & display').last);
       await _pumpUntilVisible(tester, find.text('Restore preset defaults'));
+      await tester.pumpAndSettle();
       await _expectAccessibilityGuidelines(tester, 'Appearance & display');
 
       await tester.tap(find.widgetWithText(OutlinedButton, 'Change'));
       await _pumpUntilVisible(tester, find.byType(MoneyLayoutPicker));
+      await tester.pumpAndSettle();
       expect(find.byType(MoneyLayoutPicker), findsOneWidget);
       await _expectAccessibilityGuidelines(tester, 'Layout picker');
     },

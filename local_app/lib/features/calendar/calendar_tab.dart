@@ -2896,14 +2896,17 @@ class _CalendarTabState extends State<_CalendarTab> {
                                           ),
                                           if (shown.isEmpty) ...[
                                             Spacer(),
-                                            Text(
-                                              'Change',
-                                              style: TextStyle(
-                                                fontSize: 9,
-                                                color: colors.muted,
-                                                fontWeight: FontWeight.w700,
+                                            if (wide)
+                                              Text(
+                                                'Change',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 9,
+                                                  color: colors.muted,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
                                               ),
-                                            ),
                                             Text(
                                               '${movement >= 0 ? '+' : ''}${_money(movement)}',
                                               maxLines: 1,

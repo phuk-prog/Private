@@ -1037,7 +1037,12 @@ ThemeData moneyLayoutTheme({
     useMaterial3: true,
     pageTransitionsTheme: transitionTheme,
     materialTapTargetSize: MaterialTapTargetSize.padded,
-    visualDensity: compact ? VisualDensity.compact : VisualDensity.comfortable,
+    // Keep compact presets horizontally dense without shrinking vertical
+    // touch targets below the 48dp Android accessibility minimum.
+    visualDensity: VisualDensity(
+      horizontal: compact ? -2 : -1,
+      vertical: 0,
+    ),
     textTheme: presetTextTheme,
     iconTheme: IconThemeData(size: tokens.iconSize, color: onSurface),
     scaffoldBackgroundColor: canvas,

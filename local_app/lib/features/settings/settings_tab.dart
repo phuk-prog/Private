@@ -1404,7 +1404,7 @@ class _SettingsTabState extends State<_SettingsTab>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Current: $appDisplayVersion • build $androidBuildCode',
+                                    'Current: $appDisplayVersion • build $appBuildCode',
                                   ),
                                   Text(
                                     'Candidate: ${verified.versionName} • '

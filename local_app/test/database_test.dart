@@ -515,7 +515,7 @@ void main() {
       expect(profile['plaintext_header_size'], 0);
       expect(profile['manifest_version'], 1);
       expect(profile['app_version'], appDisplayVersion);
-      expect(profile['build_code'], androidBuildCode);
+      expect(profile['build_code'], appBuildCode);
       expect(profile['package_id'], androidPackageId);
       expect(profile['schema_version'], currentDatabaseSchemaVersion);
       expect(profile['excludes_pin_verifier'], 1);

@@ -8,7 +8,7 @@ This is the single current handoff document for Money Calendar. Historical branc
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
 - Current visible app version: **0.05**
-- Local/source fallback Android build code: **5**; successful same-repository CI builds use the GitHub Actions run number as the Android versionCode.
+- Local/source fallback Android build code is **5**. `appBuildCode` reads `MONEY_CALENDAR_BUILD_CODE` at compile time, and successful same-repository CI builds set it to the same GitHub Actions run number used as Android versionCode.
 - Flutter package version: `0.0.5+5`
 - Version source of truth for the UI: `local_app/lib/app/app_metadata.dart`
 - Android CI/build workflow: `.github/workflows/local-only-build.yml`
@@ -198,7 +198,7 @@ Before handing over an Android APK:
 
 ```dart
 const String appDisplayVersion = '0.05';
-// Android versionCode is assigned by CI and read from the installed package at runtime.
+const int appBuildCode = int.fromEnvironment('MONEY_CALENDAR_BUILD_CODE', defaultValue: 5);
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';
 const int currentDatabaseSchemaVersion = 8;
 ```

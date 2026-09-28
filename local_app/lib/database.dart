@@ -4392,7 +4392,7 @@ class LocalDatabase {
     final valid =
         row['manifest_version'] == recoveryBackupManifestVersion &&
         row['app_version'] == appDisplayVersion &&
-        row['build_code'] == androidBuildCode &&
+        row['build_code'] == appBuildCode &&
         row['package_id'] == androidPackageId &&
         row['schema_version'] == currentDatabaseSchemaVersion &&
         row['excludes_pin_verifier'] == 1 &&
@@ -4727,7 +4727,7 @@ class LocalDatabase {
           recoveryBackupPlaintextHeaderSize,
           recoveryBackupManifestVersion,
           appDisplayVersion,
-          androidBuildCode,
+          appBuildCode,
           androidPackageId,
           currentDatabaseSchemaVersion,
           1,

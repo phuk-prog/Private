@@ -87,6 +87,7 @@ jobs:
           if ! grep -Fq 'versionCode = flutter.versionCode' local_app/android/app/build.gradle.kts \
              || ! grep -Fq 'versionName = "0.05"' local_app/android/app/build.gradle.kts \
              || ! grep -Fq "const String appDisplayVersion = '0.05';" local_app/lib/app/app_metadata.dart \
+             || ! grep -Fq "'MONEY_CALENDAR_BUILD_CODE'" local_app/lib/app/app_metadata.dart \
              || ! grep -Fq 'version: 0.0.5+5' local_app/pubspec.yaml; then
             echo "App version declarations are out of sync."
             exit 1
@@ -165,8 +166,12 @@ jobs:
         run: |
           set -euo pipefail
           unset ANDROID_KEYSTORE_PATH ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
-          flutter build apk --release --build-number "$GITHUB_RUN_NUMBER"
-          flutter build appbundle --release --build-number "$GITHUB_RUN_NUMBER"
+          flutter build apk --release \
+            --build-number "$GITHUB_RUN_NUMBER" \
+            --dart-define=MONEY_CALENDAR_BUILD_CODE="$GITHUB_RUN_NUMBER"
+          flutter build appbundle --release \
+            --build-number "$GITHUB_RUN_NUMBER" \
+            --dart-define=MONEY_CALENDAR_BUILD_CODE="$GITHUB_RUN_NUMBER"
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"

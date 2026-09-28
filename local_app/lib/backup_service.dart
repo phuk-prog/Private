@@ -3,11 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
-
 import 'app/app_metadata.dart';
 import 'database.dart';
+import 'services/backup_io.dart';
 
 class BackupPreview {
   final DateTime modified;
@@ -66,8 +64,9 @@ class BackupService {
     LocalDatabase store,
     String passphrase, {
     String? name,
+    BackupIo io = const SystemBackupIo(),
   }) async {
-    final temp = await getTemporaryDirectory();
+    final temp = await io.temporaryDirectory();
     final file = File(
       '${temp.path}${Platform.pathSeparator}${name ?? 'money-calendar-recovery.sqlite'}',
     );
@@ -79,12 +78,14 @@ class BackupService {
 
   static Future<Uri?> exportRecoveryBackup(
     LocalDatabase store,
-    String passphrase,
-  ) async {
+    String passphrase, {
+    BackupIo io = const SystemBackupIo(),
+  }) async {
     final source = await _portableCopy(
       store,
       passphrase,
       name: 'money-calendar-recovery.sqlite',
+      io: io,
     );
     try {
       if (await source.length() > maxRestoreBytes) {
@@ -96,7 +97,7 @@ class BackupService {
       final now = DateTime.now();
       final name =
           'money-calendar-recovery-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.sqlite';
-      final uri = await FilePicker.saveFile(
+      final uri = await io.saveFile(
         fileName: name,
         // File.readAsBytes already returns Uint8List. Reuse it rather than
         // allocating a second full encrypted-backup buffer.
@@ -117,13 +118,9 @@ class BackupService {
     String passphrase,
   ) => exportRecoveryBackup(store, passphrase);
 
-  static Future<String?> chooseRestoreFile() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['sqlite', 'db'],
-    );
-    return file?.path;
-  }
+  static Future<String?> chooseRestoreFile({
+    BackupIo io = const SystemBackupIo(),
+  }) => io.pickRestoreFile();
 
   static BackupPreview inspectBackup(
     LocalDatabase store,
@@ -159,8 +156,8 @@ class BackupService {
     );
   }
 
-  static Future<Directory> _safetyDirectory() async {
-    final dir = await getApplicationSupportDirectory();
+  static Future<Directory> _safetyDirectory(BackupIo io) async {
+    final dir = await io.applicationSupportDirectory();
     final safety = Directory(
       '${dir.path}${Platform.pathSeparator}safety_backups',
     );
@@ -171,8 +168,9 @@ class BackupService {
   static Future<File> createSafetyBackup(
     LocalDatabase store, {
     String reason = 'manual-safety',
+    BackupIo io = const SystemBackupIo(),
   }) async {
-    final backupDir = await _safetyDirectory();
+    final backupDir = await _safetyDirectory(io);
     final now = DateTime.now();
     final stamp =
         '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
@@ -198,7 +196,10 @@ class BackupService {
     return target;
   }
 
-  static Future<void> createAutomaticBackupIfDue(LocalDatabase store) async {
+  static Future<void> createAutomaticBackupIfDue(
+    LocalDatabase store, {
+    BackupIo io = const SystemBackupIo(),
+  }) async {
     final days = store.automaticBackupDays;
     if (days <= 0) return;
     final last = store.lastAutomaticBackupAt;
@@ -210,7 +211,7 @@ class BackupService {
         'Automatic Safety Backup skipped: database integrity failed ($integrity).',
       );
     }
-    await createSafetyBackup(store, reason: 'auto');
+    await createSafetyBackup(store, reason: 'auto', io: io);
   }
 
   static Future<void> _retainLatest(
@@ -250,9 +251,11 @@ class BackupService {
   static Future<Uri?> exportStartupDiagnosticReport({
     required String phase,
     String? failureType,
+    String? databasePath,
+    BackupIo io = const SystemBackupIo(),
   }) async {
     final now = DateTime.now();
-    final path = await LocalDatabase.defaultPath();
+    final path = databasePath ?? await LocalDatabase.defaultPath();
     final database = File(path);
     final exists = await database.exists();
     final size = exists ? await database.length() : 0;
@@ -272,13 +275,16 @@ class BackupService {
         'passphrases and encryption keys.',
       );
     final bytes = Uint8List.fromList(utf8.encode(b.toString()));
-    return FilePicker.saveFile(
+    return io.saveFile(
       fileName: 'money-calendar-startup-diagnostics.txt',
       bytes: bytes,
     );
   }
 
-  static Future<Uri?> exportDiagnosticReport(LocalDatabase store) async {
+  static Future<Uri?> exportDiagnosticReport(
+    LocalDatabase store, {
+    BackupIo io = const SystemBackupIo(),
+  }) async {
     final now = DateTime.now();
     final integrity = store.verifyIntegrity();
     final b = StringBuffer()
@@ -315,13 +321,16 @@ class BackupService {
         'transaction names, PIN data and encryption keys.',
       );
     final bytes = Uint8List.fromList(utf8.encode(b.toString()));
-    return FilePicker.saveFile(
+    return io.saveFile(
       fileName: 'money-calendar-diagnostics.txt',
       bytes: bytes,
     );
   }
 
-  static Future<Uri?> exportCsvReport(LocalDatabase store) async {
+  static Future<Uri?> exportCsvReport(
+    LocalDatabase store, {
+    BackupIo io = const SystemBackupIo(),
+  }) async {
     String esc(Object? value) {
       final x = (value ?? '').toString().replaceAll('"', '""');
       return '"$x"';
@@ -363,7 +372,7 @@ class BackupService {
       );
     }
     final bytes = Uint8List.fromList(utf8.encode(b.toString()));
-    return FilePicker.saveFile(
+    return io.saveFile(
       fileName: 'money-calendar-report.csv',
       bytes: bytes,
     );

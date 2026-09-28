@@ -127,8 +127,8 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/diagnostics
-          timeout --signal=TERM --kill-after=10s 90s \
-            flutter test test/accessibility_guidelines_test.dart --reporter expanded \
+          timeout --signal=TERM --kill-after=10s 120s \
+            flutter test --coverage --reporter expanded \
             2>&1 | tee build/diagnostics/accessibility-diagnostic.log
 
       - name: Unit and widget tests

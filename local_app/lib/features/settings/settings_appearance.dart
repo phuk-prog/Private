@@ -2,7 +2,11 @@ part of '../../main.dart';
 
 // Appearance/display settings are kept separate from Settings orchestration so
 // future theme/layout changes do not require rewriting the full Settings file.
-extension _SettingsAppearanceModule on _SettingsTabState {
+mixin _SettingsAppearanceModule on State<_SettingsTab> {
+  bool _appearanceDefaultsBusy=false;
+
+  Future<void> _showSettingsSection(String title,Widget child);
+
   Future<void> _chooseAppLayout() async {
     final current=widget.store.layoutStyle.clamp(0,moneyLayouts.length-1).toInt();
     final chosen=await showDialog<int>(

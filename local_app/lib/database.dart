@@ -2069,7 +2069,7 @@ class LocalDatabase {
     if(current.isNotEmpty)return null;
     return _tombstonedIntegerLocalId(
       entityType:'balance_anchor',
-      predicateSql:"json_extract(j.payload_json,'$.anchor_date')=?",
+      predicateSql:r"json_extract(j.payload_json,'$.anchor_date')=?",
       arguments:[dateKey],
     );
   }
@@ -2082,8 +2082,8 @@ class LocalDatabase {
     if(current.isNotEmpty)return null;
     return _tombstonedIntegerLocalId(
       entityType:'debt_payment_change',
-      predicateSql:"json_extract(j.payload_json,'$.debt_id')=? AND "
-          "json_extract(j.payload_json,'$.effective_date')=?",
+      predicateSql:r"json_extract(j.payload_json,'$.debt_id')=? AND "
+          r"json_extract(j.payload_json,'$.effective_date')=?",
       arguments:[debtId,dateKey],
     );
   }
@@ -2096,8 +2096,8 @@ class LocalDatabase {
     if(current.isNotEmpty)return null;
     return _tombstonedIntegerLocalId(
       entityType:'debt_balance_anchor',
-      predicateSql:"json_extract(j.payload_json,'$.debt_id')=? AND "
-          "json_extract(j.payload_json,'$.anchor_date')=?",
+      predicateSql:r"json_extract(j.payload_json,'$.debt_id')=? AND "
+          r"json_extract(j.payload_json,'$.anchor_date')=?",
       arguments:[debtId,dateKey],
     );
   }

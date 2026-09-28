@@ -43,6 +43,8 @@ void main() {
   ) async {
     await launch(tester);
     final viewer = find.byType(InteractiveViewer);
+    await tester.ensureVisible(viewer);
+    await tester.pump();
     final list = pageList(viewer);
     expect(
       tester.widget<ListView>(list).physics,
@@ -63,6 +65,8 @@ void main() {
   ) async {
     await launch(tester);
     final viewer = find.byType(InteractiveViewer);
+    await tester.ensureVisible(viewer);
+    await tester.pump();
     final list = pageList(viewer);
     final center = tester.getCenter(viewer);
     final first = await tester.startGesture(
@@ -103,6 +107,8 @@ void main() {
       expect(find.text('125%'), findsOneWidget);
 
       final viewer = find.byType(InteractiveViewer);
+      await tester.ensureVisible(viewer);
+      await tester.pump();
       final list = pageList(viewer);
       final gesture = await tester.startGesture(
         tester.getCenter(viewer),

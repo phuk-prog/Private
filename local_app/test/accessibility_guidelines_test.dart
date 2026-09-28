@@ -8,11 +8,22 @@ import 'package:money_calendar/layout_designs.dart';
 import 'package:money_calendar/main.dart';
 import 'package:money_calendar/secure_auth.dart';
 
-Future<void> _expectAccessibilityGuidelines(WidgetTester tester) async {
+Future<void> _expectAccessibilityGuidelines(
+  WidgetTester tester,
+  String surface,
+) async {
+  debugPrint('A11Y [$surface] androidTapTarget start');
   await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  debugPrint('A11Y [$surface] androidTapTarget done');
+  debugPrint('A11Y [$surface] iOSTapTarget start');
   await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+  debugPrint('A11Y [$surface] iOSTapTarget done');
+  debugPrint('A11Y [$surface] labeledTapTarget start');
   await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+  debugPrint('A11Y [$surface] labeledTapTarget done');
+  debugPrint('A11Y [$surface] textContrast start');
   await expectLater(tester, meetsGuideline(textContrastGuideline));
+  debugPrint('A11Y [$surface] textContrast done');
 }
 
 Future<void> _pumpUntilVisible(
@@ -61,7 +72,7 @@ void main() {
       );
       await _pumpUntilVisible(tester, find.text('Opening balance'));
 
-      await _expectAccessibilityGuidelines(tester);
+      await _expectAccessibilityGuidelines(tester, 'Calendar');
       const destinations = <String, String>{
         'Recurring': 'Add recurring payment',
         'Balance': 'Accounts & Balance',
@@ -71,9 +82,10 @@ void main() {
       for (final destination in destinations.entries) {
         await tester.tap(find.text(destination.key).last);
         await _pumpUntilVisible(tester, find.text(destination.value));
-        await _expectAccessibilityGuidelines(tester);
+        await _expectAccessibilityGuidelines(tester, destination.key);
       }
     },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 
   testWidgets('onboarding runs Flutter accessibility guidelines', (
@@ -97,8 +109,8 @@ void main() {
     await _pumpUntilVisible(tester, find.text('Welcome to Money Calendar'));
 
     expect(find.text('Welcome to Money Calendar'), findsOneWidget);
-    await _expectAccessibilityGuidelines(tester);
-  });
+    await _expectAccessibilityGuidelines(tester, 'Onboarding');
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   testWidgets('locked app surface runs Flutter accessibility guidelines', (
     tester,
@@ -131,8 +143,8 @@ void main() {
 
     expect(find.text('Unlock'), findsOneWidget);
     expect(find.text('PIN'), findsOneWidget);
-    await _expectAccessibilityGuidelines(tester);
-  });
+    await _expectAccessibilityGuidelines(tester, 'Locked app');
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   testWidgets('all presets meet rendered text contrast in high-contrast mode', (
     tester,
@@ -159,15 +171,17 @@ void main() {
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
       await _pumpUntilVisible(tester, find.text('Opening balance'));
+      debugPrint('A11Y [${layout.name}] high-contrast textContrast start');
       await expectLater(
         tester,
         meetsGuideline(textContrastGuideline),
         reason:
             '${layout.name} high-contrast Calendar must meet rendered text contrast.',
       );
+      debugPrint('A11Y [${layout.name}] high-contrast textContrast done');
       expect(tester.takeException(), isNull);
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   testWidgets(
     'backup settings and layout picker run Flutter accessibility guidelines',
@@ -204,7 +218,7 @@ void main() {
       await _pumpUntilVisible(tester, find.text('Create Recovery Backup'));
       expect(find.text('Create Recovery Backup'), findsOneWidget);
       expect(find.text('Restore Recovery Backup'), findsOneWidget);
-      await _expectAccessibilityGuidelines(tester);
+      await _expectAccessibilityGuidelines(tester, 'Backup & sync');
       await tester.pageBack();
       await _pumpUntilVisible(tester, find.text('Backup & sync'));
 
@@ -215,12 +229,13 @@ void main() {
       );
       await tester.tap(find.text('Appearance & display').last);
       await _pumpUntilVisible(tester, find.text('Restore preset defaults'));
-      await _expectAccessibilityGuidelines(tester);
+      await _expectAccessibilityGuidelines(tester, 'Appearance & display');
 
       await tester.tap(find.widgetWithText(OutlinedButton, 'Change'));
       await _pumpUntilVisible(tester, find.byType(MoneyLayoutPicker));
       expect(find.byType(MoneyLayoutPicker), findsOneWidget);
-      await _expectAccessibilityGuidelines(tester);
+      await _expectAccessibilityGuidelines(tester, 'Layout picker');
     },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 }

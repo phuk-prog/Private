@@ -372,9 +372,6 @@ class BackupService {
       );
     }
     final bytes = Uint8List.fromList(utf8.encode(b.toString()));
-    return io.saveFile(
-      fileName: 'money-calendar-report.csv',
-      bytes: bytes,
-    );
+    return io.saveFile(fileName: 'money-calendar-report.csv', bytes: bytes);
   }
 }

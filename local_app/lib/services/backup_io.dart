@@ -9,10 +9,7 @@ abstract interface class BackupIo {
 
   Future<Directory> temporaryDirectory();
   Future<Directory> applicationSupportDirectory();
-  Future<Uri?> saveFile({
-    required String fileName,
-    required Uint8List bytes,
-  });
+  Future<Uri?> saveFile({required String fileName, required Uint8List bytes});
   Future<String?> pickRestoreFile();
 }
 
@@ -27,10 +24,8 @@ class SystemBackupIo implements BackupIo {
       getApplicationSupportDirectory();
 
   @override
-  Future<Uri?> saveFile({
-    required String fileName,
-    required Uint8List bytes,
-  }) => FilePicker.saveFile(fileName: fileName, bytes: bytes);
+  Future<Uri?> saveFile({required String fileName, required Uint8List bytes}) =>
+      FilePicker.saveFile(fileName: fileName, bytes: bytes);
 
   @override
   Future<String?> pickRestoreFile() async {

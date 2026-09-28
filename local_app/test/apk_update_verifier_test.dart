@@ -42,57 +42,60 @@ void main() {
     );
   });
 
-  test('rejects unreadable, wrong-package, invalid-version, signer, and old APKs', () async {
-    candidate = null;
-    await expectLater(
-      ApkUpdateVerifier.verify('/tmp/update.apk'),
-      throwsA(isA<FormatException>()),
-    );
+  test(
+    'rejects unreadable, wrong-package, invalid-version, signer, and old APKs',
+    () async {
+      candidate = null;
+      await expectLater(
+        ApkUpdateVerifier.verify('/tmp/update.apk'),
+        throwsA(isA<FormatException>()),
+      );
 
-    candidate = <String, Object?>{
-      'packageName': 'example.other',
-      'versionName': '2.0.0',
-      'versionCode': androidBuildCode + 1,
-      'signingSha256': 'aabbcc',
-    };
-    await expectLater(
-      ApkUpdateVerifier.verify('/tmp/update.apk'),
-      throwsA(isA<FormatException>()),
-    );
+      candidate = <String, Object?>{
+        'packageName': 'example.other',
+        'versionName': '2.0.0',
+        'versionCode': androidBuildCode + 1,
+        'signingSha256': 'aabbcc',
+      };
+      await expectLater(
+        ApkUpdateVerifier.verify('/tmp/update.apk'),
+        throwsA(isA<FormatException>()),
+      );
 
-    candidate = <String, Object?>{
-      'packageName': androidPackageId,
-      'versionName': '',
-      'versionCode': 0,
-      'signingSha256': 'aabbcc',
-    };
-    await expectLater(
-      ApkUpdateVerifier.verify('/tmp/update.apk'),
-      throwsA(isA<FormatException>()),
-    );
+      candidate = <String, Object?>{
+        'packageName': androidPackageId,
+        'versionName': '',
+        'versionCode': 0,
+        'signingSha256': 'aabbcc',
+      };
+      await expectLater(
+        ApkUpdateVerifier.verify('/tmp/update.apk'),
+        throwsA(isA<FormatException>()),
+      );
 
-    candidate = <String, Object?>{
-      'packageName': androidPackageId,
-      'versionName': '2.0.0',
-      'versionCode': androidBuildCode + 1,
-      'signingSha256': 'deadbeef',
-    };
-    await expectLater(
-      ApkUpdateVerifier.verify('/tmp/update.apk'),
-      throwsA(isA<FormatException>()),
-    );
+      candidate = <String, Object?>{
+        'packageName': androidPackageId,
+        'versionName': '2.0.0',
+        'versionCode': androidBuildCode + 1,
+        'signingSha256': 'deadbeef',
+      };
+      await expectLater(
+        ApkUpdateVerifier.verify('/tmp/update.apk'),
+        throwsA(isA<FormatException>()),
+      );
 
-    candidate = <String, Object?>{
-      'packageName': androidPackageId,
-      'versionName': appDisplayVersion,
-      'versionCode': androidBuildCode,
-      'signingSha256': 'aabbcc',
-    };
-    await expectLater(
-      ApkUpdateVerifier.verify('/tmp/update.apk'),
-      throwsA(isA<FormatException>()),
-    );
-  });
+      candidate = <String, Object?>{
+        'packageName': androidPackageId,
+        'versionName': appDisplayVersion,
+        'versionCode': androidBuildCode,
+        'signingSha256': 'aabbcc',
+      };
+      await expectLater(
+        ApkUpdateVerifier.verify('/tmp/update.apk'),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
 
   test('accepts a newer APK only when package and signer match', () async {
     final verified = await ApkUpdateVerifier.verify('/tmp/UPDATE.APK');

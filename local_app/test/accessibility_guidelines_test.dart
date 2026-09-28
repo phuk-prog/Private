@@ -48,6 +48,17 @@ void _resetSurface(WidgetTester tester) {
   tester.view.resetDevicePixelRatio();
 }
 
+Future<LocalDatabase> _openDatabaseForWidgetTest(
+  WidgetTester tester,
+  String path,
+) async {
+  late LocalDatabase store;
+  await tester.runAsync(() async {
+    store = await _openDatabaseForWidgetTest(tester, path);
+  });
+  return store;
+}
+
 void main() {
   testWidgets(
     'all five primary destinations run Flutter accessibility guidelines',
@@ -57,7 +68,7 @@ void main() {
         'money_calendar_a11y_primary_',
       );
       print('A11Y TRACE primary database open start');
-      final store = await LocalDatabase.openAtPath(
+      final store = await _openDatabaseForWidgetTest(tester, 
         '${directory.path}${Platform.pathSeparator}primary.sqlite',
       );
       print('A11Y TRACE primary database open done');
@@ -103,7 +114,7 @@ void main() {
       'money_calendar_a11y_onboarding_',
     );
     print('A11Y TRACE onboarding database open start');
-    final store = await LocalDatabase.openAtPath(
+    final store = await _openDatabaseForWidgetTest(tester, 
       '${directory.path}${Platform.pathSeparator}onboarding.sqlite',
     );
     print('A11Y TRACE onboarding database open done');
@@ -140,7 +151,7 @@ void main() {
       'money_calendar_a11y_lock_',
     );
     print('A11Y TRACE locked database open start');
-    final store = await LocalDatabase.openAtPath(
+    final store = await _openDatabaseForWidgetTest(tester, 
       '${directory.path}${Platform.pathSeparator}lock.sqlite',
     );
     print('A11Y TRACE locked database open done');
@@ -173,7 +184,7 @@ void main() {
     final directory = Directory.systemTemp.createTempSync(
       'money_calendar_a11y_contrast_',
     );
-    final store = await LocalDatabase.openAtPath(
+    final store = await _openDatabaseForWidgetTest(tester, 
       '${directory.path}${Platform.pathSeparator}contrast.sqlite',
     );
     store.setOnboardingComplete(true);
@@ -210,7 +221,7 @@ void main() {
       final directory = Directory.systemTemp.createTempSync(
         'money_calendar_a11y_settings_',
       );
-      final store = await LocalDatabase.openAtPath(
+      final store = await _openDatabaseForWidgetTest(tester, 
         '${directory.path}${Platform.pathSeparator}settings.sqlite',
       );
       store.setOnboardingComplete(true);

@@ -2878,38 +2878,43 @@ class _CalendarTabState extends State<_CalendarTab> {
                                                       children: [
                                                         if (events.isNotEmpty)
                                                           Container(
-                                                  padding: EdgeInsets.symmetric(
-                                                    horizontal: 4,
-                                                    vertical: 1,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: colors.primary
-                                                        .withValues(
-                                                          alpha: 0.12,
-                                                        ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          10,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    '${events.length}',
-                                                    style: TextStyle(
-                                                      fontSize: 9,
-                                                      fontWeight:
-                                                          FontWeight.w900,
-                                                      color: colors.primary,
-                                                    ),
-                                                  ),
-                                                ),
-                                              if (hasAnchor) ...[
-                                                SizedBox(width: 3),
-                                                Icon(
-                                                  Icons.tune_rounded,
-                                                  size: 10,
-                                                  color: colors.secondary,
-                                                ),
-                                              ],
+                                                            padding:
+                                                                EdgeInsets.symmetric(
+                                                                  horizontal: 4,
+                                                                  vertical: 1,
+                                                                ),
+                                                            decoration: BoxDecoration(
+                                                              color: colors
+                                                                  .primary
+                                                                  .withValues(
+                                                                    alpha: 0.12,
+                                                                  ),
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    10,
+                                                                  ),
+                                                            ),
+                                                            child: Text(
+                                                              '${events.length}',
+                                                              style: TextStyle(
+                                                                fontSize: 9,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w900,
+                                                                color: colors
+                                                                    .primary,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        if (hasAnchor) ...[
+                                                          SizedBox(width: 3),
+                                                          Icon(
+                                                            Icons.tune_rounded,
+                                                            size: 10,
+                                                            color: colors
+                                                                .secondary,
+                                                          ),
+                                                        ],
                                                         if (low) ...[
                                                           SizedBox(width: 3),
                                                           Icon(

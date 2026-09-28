@@ -388,14 +388,12 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     PreferredSizeWidget? topNavigation;
     if (layout.navigation == MoneyLayoutNav.top) {
       final topNavBaseHeight = layout.navExtent.clamp(56.0, 82.0).toDouble();
-      final topNavTextScale =
-          (MediaQuery.textScalerOf(context).scale(10) / 10)
-              .clamp(1.0, 2.0)
-              .toDouble();
-      final topNavHeight =
-          (topNavBaseHeight + ((topNavTextScale - 1.0) * 56.0))
-              .clamp(topNavBaseHeight, 140.0)
-              .toDouble();
+      final topNavTextScale = (MediaQuery.textScalerOf(context).scale(10) / 10)
+          .clamp(1.0, 2.0)
+          .toDouble();
+      final topNavHeight = (topNavBaseHeight + ((topNavTextScale - 1.0) * 56.0))
+          .clamp(topNavBaseHeight, 140.0)
+          .toDouble();
       topNavigation = PreferredSize(
         preferredSize: Size.fromHeight(topNavHeight),
         child: Material(

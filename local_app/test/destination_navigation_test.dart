@@ -59,7 +59,7 @@ void main() {
 
         await tester.pumpWidget(const SizedBox.shrink());
         store.close();
-        await directory.delete(recursive: true);
+        directory.deleteSync(recursive: true);
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       }
@@ -69,12 +69,12 @@ void main() {
   testWidgets(
     'wide rail collapses to phone navigation without losing destination or draft',
     (tester) async {
-      final directory = await Directory.systemTemp.createTemp(
+      final directory = Directory.systemTemp.createTempSync(
         'navigation_resize_',
       );
-      final store = await LocalDatabase.openAtPath(
-        '${directory.path}/test.sqlite',
-      );
+      final store = (await tester.runAsync<LocalDatabase>(
+        () => LocalDatabase.openAtPath('${directory.path}/test.sqlite'),
+      ))!;
       store.setOnboardingComplete(true);
       store.setLayoutStyle(9);
       tester.view.devicePixelRatio = 1;
@@ -82,7 +82,7 @@ void main() {
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         store.close();
-        await directory.delete(recursive: true);
+        directory.deleteSync(recursive: true);
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
@@ -90,14 +90,14 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationRail),
           matching: find.text('Recurring'),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       final paymentName = find.byWidgetPredicate(
         (widget) =>
@@ -107,7 +107,7 @@ void main() {
       await tester.enterText(paymentName, 'Resize draft');
 
       tester.view.physicalSize = const Size(390, 844);
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.byType(NavigationBar), findsOneWidget);
@@ -126,10 +126,10 @@ void main() {
   testWidgets('drawer Back closes navigation before leaving app content', (
     tester,
   ) async {
-    final directory = await Directory.systemTemp.createTemp('navigation_back_');
-    final store = await LocalDatabase.openAtPath(
-      '${directory.path}/test.sqlite',
-    );
+    final directory = Directory.systemTemp.createTempSync('navigation_back_');
+    final store = (await tester.runAsync<LocalDatabase>(
+      () => LocalDatabase.openAtPath('${directory.path}/test.sqlite'),
+    ))!;
     store.setOnboardingComplete(true);
     store.setLayoutStyle(10);
     tester.view.devicePixelRatio = 1;
@@ -137,7 +137,7 @@ void main() {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       store.close();
-      await directory.delete(recursive: true);
+      directory.deleteSync(recursive: true);
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
@@ -145,13 +145,13 @@ void main() {
     await tester.pumpWidget(
       MoneyCalendarApp(store: store, initiallyUnlocked: true),
     );
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
     await tester.tap(find.byTooltip('Open navigation menu'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
     expect(find.byType(NavigationDrawer), findsOneWidget);
 
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(find.byType(NavigationDrawer), findsNothing);
     expect(find.text('Opening balance'), findsOneWidget);
@@ -169,19 +169,19 @@ void main() {
     testWidgets(
       '${scenario.family} navigation opens the matching destination',
       (tester) async {
-        final directory = await Directory.systemTemp.createTemp(
+        final directory = Directory.systemTemp.createTempSync(
           'destinations_',
         );
-        final store = await LocalDatabase.openAtPath(
-          '${directory.path}/test.sqlite',
-        );
+        final store = (await tester.runAsync<LocalDatabase>(
+          () => LocalDatabase.openAtPath('${directory.path}/test.sqlite'),
+        ))!;
         store.setOnboardingComplete(true);
         store.setLayoutStyle(scenario.layout);
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(scenario.width, 1000);
         addTearDown(() async {
           store.close();
-          await directory.delete(recursive: true);
+          directory.deleteSync(recursive: true);
           tester.view.resetPhysicalSize();
           tester.view.resetDevicePixelRatio();
         });
@@ -189,11 +189,11 @@ void main() {
         await tester.pumpWidget(
           MoneyCalendarApp(store: store, initiallyUnlocked: true),
         );
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         Future<void> select(String label) async {
           if (scenario.family == 'drawer') {
             await tester.tap(find.byTooltip('Open navigation menu'));
-            await tester.pumpAndSettle();
+            await _pumpUi(tester);
             await tester.tap(
               find.descendant(
                 of: find.byType(NavigationDrawer),
@@ -222,7 +222,7 @@ void main() {
               ),
             );
           }
-          await tester.pumpAndSettle();
+          await _pumpUi(tester);
         }
 
         await select('Recurring');
@@ -254,17 +254,17 @@ void main() {
     testWidgets('contextual Balance jump returns to Calendar on Back', (
       tester,
     ) async {
-      final directory = await Directory.systemTemp.createTemp('context_back_');
-      final store = await LocalDatabase.openAtPath(
-        '${directory.path}/test.sqlite',
-      );
+      final directory = Directory.systemTemp.createTempSync('context_back_');
+      final store = (await tester.runAsync<LocalDatabase>(
+        () => LocalDatabase.openAtPath('${directory.path}/test.sqlite'),
+      ))!;
       store.setOnboardingComplete(true);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         store.close();
-        await directory.delete(recursive: true);
+        directory.deleteSync(recursive: true);
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
@@ -272,7 +272,7 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
 
       final day = find
           .byWidgetPredicate(
@@ -284,13 +284,13 @@ void main() {
           )
           .first;
       await tester.longPress(day);
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       await tester.tap(find.text('Balance check'));
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       expect(find.text('Accounts & Balance'), findsOneWidget);
 
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _pumpUi(tester);
       expect(find.text('Opening balance'), findsOneWidget);
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
@@ -301,17 +301,17 @@ void main() {
     testWidgets(
       'Back protects unsaved recurring draft and keeps it on cancel',
       (tester) async {
-        final directory = await Directory.systemTemp.createTemp('dirty_back_');
-        final store = await LocalDatabase.openAtPath(
-          '${directory.path}/test.sqlite',
-        );
+        final directory = Directory.systemTemp.createTempSync('dirty_back_');
+        final store = (await tester.runAsync<LocalDatabase>(
+          () => LocalDatabase.openAtPath('${directory.path}/test.sqlite'),
+        ))!;
         store.setOnboardingComplete(true);
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(390, 844);
         addTearDown(() async {
           await tester.pumpWidget(const SizedBox.shrink());
           store.close();
-          await directory.delete(recursive: true);
+          directory.deleteSync(recursive: true);
           tester.view.resetPhysicalSize();
           tester.view.resetDevicePixelRatio();
         });
@@ -319,9 +319,9 @@ void main() {
         await tester.pumpWidget(
           MoneyCalendarApp(store: store, initiallyUnlocked: true),
         );
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         await tester.tap(find.text('Recurring').last);
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         final field = find.byWidgetPredicate(
           (widget) =>
@@ -332,20 +332,20 @@ void main() {
         await tester.pump();
 
         await tester.pageBack();
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(find.text('Discard unsaved changes?'), findsOneWidget);
 
         await tester.tap(find.text('Keep editing'));
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(
           tester.widget<TextField>(field).controller?.text,
           'Protected draft',
         );
 
         await tester.pageBack();
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         await tester.tap(find.text('Discard'));
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
         expect(tester.widget<TextField>(field).controller?.text, '');
       },
     );

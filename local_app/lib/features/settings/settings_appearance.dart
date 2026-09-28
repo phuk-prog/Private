@@ -103,9 +103,12 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
         padding: const EdgeInsets.only(top: 16, bottom: 8),
         child: Text(
           label,
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900),
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w900,
+            color: moneyReadableForeground(
+              Theme.of(context).scaffoldBackgroundColor,
+            ),
+          ),
         ),
       ),
     );
@@ -161,6 +164,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           ),
           groupTitle('Colour & Brightness'),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: widget.store.themeMode,
             decoration: const InputDecoration(labelText: 'Theme mode'),
             items: const [
@@ -177,6 +181,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<int>(
+            isExpanded: true,
             value: widget.store.brightnessLevel,
             decoration: const InputDecoration(labelText: 'App brightness'),
             items: const [
@@ -193,6 +198,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: widget.store.accentColor,
             decoration: const InputDecoration(labelText: 'Accent colour'),
             items: const [
@@ -223,6 +229,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           ),
           groupTitle('Layout & Navigation'),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: widget.store.layoutDensity,
             decoration: const InputDecoration(labelText: 'Layout density'),
             items: const [
@@ -241,6 +248,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           ),
           groupTitle('Calendar Display'),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: widget.store.currencyCode,
             decoration: const InputDecoration(labelText: 'Currency'),
             items: const [
@@ -267,6 +275,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
             ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: widget.store.dateFormat,
             decoration: const InputDecoration(labelText: 'Date format'),
             items: const [
@@ -283,6 +292,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           ),
           groupTitle('Accessibility'),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             value: widget.store.textSize,
             decoration: const InputDecoration(labelText: 'Text size'),
             items: const [

@@ -103,7 +103,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.recurringPayments(), hasLength(1));
 
-    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    final savedPaymentMenu = find.byType(PopupMenuButton<String>).last;
+    await tester.ensureVisible(savedPaymentMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(savedPaymentMenu);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();

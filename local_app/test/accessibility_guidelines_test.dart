@@ -171,6 +171,8 @@ void main() {
 
     print('A11Y TRACE locked pumpWidget start');
     await tester.pumpWidget(MoneyCalendarApp(store: store));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
     print('A11Y TRACE locked pumpWidget done');
     print('A11Y TRACE locked readiness start');
     await _pumpUntilVisible(tester, find.text('Unlock'));

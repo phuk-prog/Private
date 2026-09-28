@@ -851,6 +851,7 @@ MoneyLayoutColors moneyLayoutColors(
     scheme.primary,
     surface,
     alternateBackground: canvas,
+    minimumRatio: 4.8,
   );
   final secondary = moneyReadableHighlight(
     nativeBrightness ? layout.secondary : scheme.secondary,

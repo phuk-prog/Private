@@ -128,7 +128,7 @@ jobs:
           set -o pipefail
           mkdir -p build/diagnostics
           timeout --signal=TERM --kill-after=10s 120s \
-            flutter test --coverage --reporter expanded \
+            flutter test test/accessibility_guidelines_test.dart --coverage --reporter expanded \
             --dart-define=MONEY_CALENDAR_DB_OPEN_TRACE=true \
             2>&1 | tee build/diagnostics/accessibility-diagnostic.log
 
@@ -383,7 +383,7 @@ jobs:
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
             --key-pass env:ANDROID_KEY_PASSWORD \
-            --out signed/app-release.apk \
+            --out "signed/money Calendar.apk" \
             unsigned/app-release-unsigned.apk
 
           jarsigner \
@@ -394,7 +394,7 @@ jobs:
             unsigned/app-release-unsigned.aab \
             "$ANDROID_KEY_ALIAS"
 
-          "$APKSIGNER" verify --verbose --print-certs signed/app-release.apk | tee /tmp/apk-signing.txt
+          "$APKSIGNER" verify --verbose --print-certs "signed/money Calendar.apk" | tee /tmp/apk-signing.txt
           EXPECTED_SIGNER_SHA256="f947892a5ae8d061f3b064f15af5c9db58ced07200a82dfad62586f3e25aeac7"
           ACTUAL_SIGNER_SHA256=$(sed -nE 's/^.*certificate SHA-256 digest: ([0-9A-Fa-f]+)$/\1/p' /tmp/apk-signing.txt | head -1 | tr 'A-F' 'a-f')
           test -n "$ACTUAL_SIGNER_SHA256"
@@ -407,7 +407,7 @@ jobs:
 
           APKANALYZER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer"
           if [ -x "$APKANALYZER" ]; then
-            "$APKANALYZER" manifest permissions signed/app-release.apk | tee /tmp/release-permissions.txt
+            "$APKANALYZER" manifest permissions "signed/money Calendar.apk" | tee /tmp/release-permissions.txt
             if ! grep -Fq 'android.permission.REQUEST_INSTALL_PACKAGES' /tmp/release-permissions.txt; then
               echo "Release APK is missing the verified-update installer permission."
               exit 1
@@ -426,7 +426,7 @@ jobs:
             echo "Signing mode: protected-release-environment"
             echo "Signer SHA-256: $ACTUAL_SIGNER_SHA256"
             echo "Signed APK SHA-256:"
-            sha256sum signed/app-release.apk
+            sha256sum "signed/money Calendar.apk"
             echo "Signed AAB SHA-256:"
             sha256sum signed/app-release.aab
             echo "Release SBOM SHA-256:"

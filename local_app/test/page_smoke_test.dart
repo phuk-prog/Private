@@ -94,6 +94,14 @@ void main() {
     tester,
   ) async {
     store.setLowBalanceThresholdCents(1);
+    store.addAnchor(
+      BalanceAnchor(
+        date: DateTime.now(),
+        totalCents: 0,
+        note: 'Synthetic low-balance fixture',
+      ),
+    );
+    store.refreshFinancialSnapshot();
     await launch(tester);
 
     final daySemantics = find.byWidgetPredicate(

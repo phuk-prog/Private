@@ -5,6 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/main.dart';
 
+Future<void> _pumpUi(WidgetTester tester, {int frames = 8}) async {
+  for (var frame = 0; frame < frames; frame++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 void main() {
   testWidgets(
     'rail and drawer navigation participate in deterministic focus groups',
@@ -13,12 +19,12 @@ void main() {
         (layout: 9, width: 1100, family: 'rail'),
         (layout: 10, width: 390, family: 'drawer'),
       ]) {
-        final directory = await Directory.systemTemp.createTemp(
+        final directory = Directory.systemTemp.createTempSync(
           'focus_navigation_',
         );
-        final store = await LocalDatabase.openAtPath(
-          '${directory.path}/test.sqlite',
-        );
+        final store = (await tester.runAsync<LocalDatabase>(
+          () => LocalDatabase.openAtPath('${directory.path}/test.sqlite'),
+        ))!;
         store.setOnboardingComplete(true);
         store.setLayoutStyle(scenario.layout);
         tester.view.devicePixelRatio = 1;
@@ -27,11 +33,11 @@ void main() {
         await tester.pumpWidget(
           MoneyCalendarApp(store: store, initiallyUnlocked: true),
         );
-        await tester.pumpAndSettle();
+        await _pumpUi(tester);
 
         if (scenario.family == 'drawer') {
           await tester.tap(find.byTooltip('Open navigation menu'));
-          await tester.pumpAndSettle();
+          await _pumpUi(tester);
           expect(
             find.ancestor(
               of: find.byType(NavigationDrawer),
@@ -40,7 +46,7 @@ void main() {
             findsWidgets,
           );
           Navigator.of(tester.element(find.byType(NavigationDrawer))).pop();
-          await tester.pumpAndSettle();
+          await _pumpUi(tester);
         } else {
           expect(
             find.ancestor(

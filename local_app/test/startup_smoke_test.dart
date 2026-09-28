@@ -6,6 +6,18 @@ import 'package:money_calendar/database.dart';
 import 'package:money_calendar/main.dart';
 import 'package:money_calendar/services/local_diagnostics.dart';
 
+Future<void> _pumpUntilVisible(
+  WidgetTester tester,
+  Finder finder, {
+  int maxPumps = 80,
+}) async {
+  for (var pump = 0; pump < maxPumps; pump++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  fail('UI did not become ready for $finder after $maxPumps bounded pumps.');
+}
+
 void main() {
   testWidgets('fresh database starts with onboarding', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -128,6 +140,8 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.ensureVisible(find.text('Verify & preview'));
+      await tester.pump();
       await tester.tap(find.text('Verify & preview'));
       await tester.pump();
       expect(find.text('Choose a Recovery Backup first.'), findsOneWidget);
@@ -158,7 +172,7 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarBootstrap(recoveryMarkerDirectory: markerDir),
       );
-      await tester.pumpAndSettle();
+      await _pumpUntilVisible(tester, find.text('Recovery Mode'));
 
       expect(find.text('Recovery Mode'), findsOneWidget);
       expect(
@@ -200,7 +214,7 @@ void main() {
     await tester.pumpWidget(
       MoneyCalendarApp(store: db, initiallyUnlocked: true),
     );
-    await tester.pumpAndSettle();
+    await _pumpUntilVisible(tester, find.text('Opening balance'));
     expect(find.text('Opening balance'), findsOneWidget);
 
     await LocalDiagnostics.requireRecovery(
@@ -209,14 +223,14 @@ void main() {
       failureType: 'SyntheticFailure',
       directory: dir,
     );
-    await tester.pumpAndSettle();
+    await _pumpUntilVisible(tester, find.text('Recovery required'));
 
     expect(find.text('Recovery required'), findsOneWidget);
     expect(find.text('Opening balance'), findsNothing);
     expect(find.text('Export privacy-safe diagnostics'), findsOneWidget);
 
     LocalDiagnostics.requestUiRecovery();
-    await tester.pumpAndSettle();
+    await _pumpUntilVisible(tester, find.text('Recovery required'));
     expect(find.text('Recovery required'), findsOneWidget);
     expect(find.text('Opening balance'), findsNothing);
   });

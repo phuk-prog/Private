@@ -87,7 +87,7 @@ void main() {
       expect(find.text('Synthetic rapid debt'), findsWidgets);
 
       final deleteButton = tester.widget<IconButton>(
-        find.byTooltip('Delete debt'),
+        find.widgetWithIcon(IconButton, Icons.delete_outline).last,
       );
       deleteButton.onPressed!();
       deleteButton.onPressed!();

@@ -60,8 +60,6 @@ void main() {
     description: 'calendar day semantics',
   );
 
-  addTearDown(() {});
-
   testWidgets(
     'all presets preserve EOD threshold and closing balance at phone and wide sizes',
     (tester) async {
@@ -146,7 +144,7 @@ void main() {
     ];
     expect(labels.any((label) => label.contains('1 event')), true);
     expect(
-      labels.any((label) => label.contains('Below low balance threshold')),
+      labels.any((label) => label.contains('Low balance: below threshold')),
       true,
     );
     expect(labels.any((label) => label.contains('End-of-day balance')), true);

@@ -129,6 +129,7 @@ jobs:
           mkdir -p build/diagnostics
           timeout --signal=TERM --kill-after=10s 120s \
             flutter test --coverage --reporter expanded \
+            --dart-define=MONEY_CALENDAR_DB_OPEN_TRACE=true \
             2>&1 | tee build/diagnostics/accessibility-diagnostic.log
 
       - name: Unit and widget tests

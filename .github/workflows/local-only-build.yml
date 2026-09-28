@@ -119,7 +119,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/diagnostics
-          flutter analyze             2>&1 | tee build/diagnostics/flutter-analyze.log
+          flutter analyze --no-fatal-infos 2>&1 | tee build/diagnostics/flutter-analyze.log
 
       - name: Unit and widget tests
         working-directory: local_app

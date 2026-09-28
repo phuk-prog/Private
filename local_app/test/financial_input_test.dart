@@ -44,18 +44,12 @@ void main() {
     });
 
     test('supports currencies with different minor-unit digits', () {
-      expect(
-        parseFinancialAmount('123', minorUnitDigits: 0).minorUnits,
-        123,
-      );
+      expect(parseFinancialAmount('123', minorUnitDigits: 0).minorUnits, 123);
       expect(
         parseFinancialAmount('1.234', minorUnitDigits: 3).minorUnits,
         1234,
       );
-      expect(
-        parseFinancialAmount('1.2', minorUnitDigits: 3).minorUnits,
-        1200,
-      );
+      expect(parseFinancialAmount('1.2', minorUnitDigits: 3).minorUnits, 1200);
       expect(
         parseFinancialAmount('123.0', minorUnitDigits: 0).error,
         FinancialInputError.tooManyFractionDigits,

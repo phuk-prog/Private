@@ -53,10 +53,10 @@ class BackupService {
     File file, {
     String? passphrase,
   }) async {
-    store.verifyCreatedBackup(file.path,passphrase:passphrase);
-    final digest=await sha256.bind(file.openRead()).first;
-    final checksum=digest.toString();
-    if(checksum.length!=64){
+    store.verifyCreatedBackup(file.path, passphrase: passphrase);
+    final digest = await sha256.bind(file.openRead()).first;
+    final checksum = digest.toString();
+    if (checksum.length != 64) {
       throw StateError('Backup checksum generation failed.');
     }
     return checksum;
@@ -73,7 +73,7 @@ class BackupService {
     );
     if (await file.exists()) await file.delete();
     await store.exportPortableCopy(file.path, passphrase);
-    await _verifyCreatedBackup(store,file,passphrase:passphrase);
+    await _verifyCreatedBackup(store, file, passphrase: passphrase);
     return file;
   }
 
@@ -95,7 +95,7 @@ class BackupService {
       final bytes = await source.readAsBytes();
       final now = DateTime.now();
       final name =
-          'money-calendar-recovery-${now.year}-${now.month.toString().padLeft(2,'0')}-${now.day.toString().padLeft(2,'0')}.sqlite';
+          'money-calendar-recovery-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.sqlite';
       final uri = await FilePicker.saveFile(
         fileName: name,
         // File.readAsBytes already returns Uint8List. Reuse it rather than
@@ -115,8 +115,7 @@ class BackupService {
   static Future<Uri?> exportPortableDatabase(
     LocalDatabase store,
     String passphrase,
-  ) =>
-      exportRecoveryBackup(store, passphrase);
+  ) => exportRecoveryBackup(store, passphrase);
 
   static Future<String?> chooseRestoreFile() async {
     final file = await FilePicker.pickFile(
@@ -136,7 +135,9 @@ class BackupService {
       throw const FormatException('Backup file does not exist.');
     }
     if (file.lengthSync() > maxRestoreBytes) {
-      throw const FormatException('Backup file is too large to inspect safely.');
+      throw const FormatException(
+        'Backup file is too large to inspect safely.',
+      );
     }
     final counts = store.inspectBackupCounts(path, passphrase: passphrase);
     return BackupPreview(
@@ -174,15 +175,15 @@ class BackupService {
     final backupDir = await _safetyDirectory();
     final now = DateTime.now();
     final stamp =
-        '${now.year}${now.month.toString().padLeft(2,'0')}${now.day.toString().padLeft(2,'0')}-${now.hour.toString().padLeft(2,'0')}${now.minute.toString().padLeft(2,'0')}${now.second.toString().padLeft(2,'0')}';
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
     final target = File(
       '${backupDir.path}${Platform.pathSeparator}money-calendar-${reason}-${stamp}.sqlite',
     );
     await store.exportEncryptedCopy(target.path);
-    final checksum=await _verifyCreatedBackup(store,target);
+    final checksum = await _verifyCreatedBackup(store, target);
     await File('${target.path}.sha256').writeAsString(
       '$checksum  ${target.uri.pathSegments.last}\n',
-      flush:true,
+      flush: true,
     );
     if (reason == 'auto') {
       await _retainLatest(backupDir, 2, prefix: 'money-calendar-auto-');
@@ -192,11 +193,7 @@ class BackupService {
       // user-created/manual Safety Backups and passphrase Recovery Backups.
       // Keep a deeper local rollback window without allowing stale copies to
       // grow without bound.
-      await _retainLatest(
-        backupDir,
-        10,
-        prefix: 'money-calendar-before-',
-      );
+      await _retainLatest(backupDir, 10, prefix: 'money-calendar-before-');
     }
     return target;
   }
@@ -209,7 +206,9 @@ class BackupService {
     if (last != null && now.difference(last).inDays < days) return;
     final integrity = store.verifyIntegrity();
     if (integrity != 'ok') {
-      throw StateError('Automatic Safety Backup skipped: database integrity failed ($integrity).');
+      throw StateError(
+        'Automatic Safety Backup skipped: database integrity failed ($integrity).',
+      );
     }
     await createSafetyBackup(store, reason: 'auto');
   }
@@ -221,16 +220,20 @@ class BackupService {
   }) async {
     final files = await dir
         .list()
-        .where((entry) =>
-            entry is File &&
-            entry.path.endsWith('.sqlite') &&
-            (prefix == null ||
-                entry.uri.pathSegments.last.startsWith(prefix)))
+        .where(
+          (entry) =>
+              entry is File &&
+              entry.path.endsWith('.sqlite') &&
+              (prefix == null ||
+                  entry.uri.pathSegments.last.startsWith(prefix)),
+        )
         .cast<File>()
         .toList();
 
     final withTimes = await Future.wait(
-      files.map((file) async => (file: file, modified: await file.lastModified())),
+      files.map(
+        (file) async => (file: file, modified: await file.lastModified()),
+      ),
     );
     withTimes.sort((a, b) => b.modified.compareTo(a.modified));
     for (final item in withTimes.skip(count)) {
@@ -238,8 +241,8 @@ class BackupService {
         await item.file.delete();
       } catch (_) {}
       try {
-        final checksum=File('${item.file.path}.sha256');
-        if(await checksum.exists())await checksum.delete();
+        final checksum = File('${item.file.path}.sha256');
+        if (await checksum.exists()) await checksum.delete();
       } catch (_) {}
     }
   }
@@ -248,12 +251,12 @@ class BackupService {
     required String phase,
     String? failureType,
   }) async {
-    final now=DateTime.now();
-    final path=await LocalDatabase.defaultPath();
-    final database=File(path);
-    final exists=await database.exists();
-    final size=exists?await database.length():0;
-    final b=StringBuffer()
+    final now = DateTime.now();
+    final path = await LocalDatabase.defaultPath();
+    final database = File(path);
+    final exists = await database.exists();
+    final size = exists ? await database.length() : 0;
+    final b = StringBuffer()
       ..writeln('Money Calendar startup diagnostic report')
       ..writeln('Generated: ${now.toIso8601String()}')
       ..writeln('App: $appDisplayVersion')
@@ -268,10 +271,10 @@ class BackupService {
         'values, account names, transaction names, PIN data, backup '
         'passphrases and encryption keys.',
       );
-    final bytes=Uint8List.fromList(utf8.encode(b.toString()));
+    final bytes = Uint8List.fromList(utf8.encode(b.toString()));
     return FilePicker.saveFile(
-      fileName:'money-calendar-startup-diagnostics.txt',
-      bytes:bytes,
+      fileName: 'money-calendar-startup-diagnostics.txt',
+      bytes: bytes,
     );
   }
 
@@ -327,31 +330,37 @@ class BackupService {
     final b = StringBuffer();
     b.writeln('section,date,name,amount,details');
     for (final anchor in store.anchors()) {
-      b.writeln([
-        'balance',
-        anchor.date.toIso8601String().split('T').first,
-        '',
-        anchor.totalCents / 100,
-        anchor.note ?? '',
-      ].map(esc).join(','));
+      b.writeln(
+        [
+          'balance',
+          anchor.date.toIso8601String().split('T').first,
+          '',
+          anchor.totalCents / 100,
+          anchor.note ?? '',
+        ].map(esc).join(','),
+      );
     }
     for (final recurring in store.recurringPayments()) {
-      b.writeln([
-        'recurring',
-        recurring.startDate?.toIso8601String().split('T').first ?? '',
-        recurring.name,
-        recurring.amountCents / 100,
-        recurring.frequency,
-      ].map(esc).join(','));
+      b.writeln(
+        [
+          'recurring',
+          recurring.startDate?.toIso8601String().split('T').first ?? '',
+          recurring.name,
+          recurring.amountCents / 100,
+          recurring.frequency,
+        ].map(esc).join(','),
+      );
     }
     for (final debt in store.debts()) {
-      b.writeln([
-        'debt',
-        debt.paymentStartDate.toIso8601String().split('T').first,
-        debt.name,
-        debt.originalBalanceCents / 100,
-        'default ${debt.defaultPaymentCents / 100} ${debt.paymentFrequency}',
-      ].map(esc).join(','));
+      b.writeln(
+        [
+          'debt',
+          debt.paymentStartDate.toIso8601String().split('T').first,
+          debt.name,
+          debt.originalBalanceCents / 100,
+          'default ${debt.defaultPaymentCents / 100} ${debt.paymentFrequency}',
+        ].map(esc).join(','),
+      );
     }
     final bytes = Uint8List.fromList(utf8.encode(b.toString()));
     return FilePicker.saveFile(

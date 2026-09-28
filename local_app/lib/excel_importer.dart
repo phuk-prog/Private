@@ -59,13 +59,12 @@ class PreparedExcelImport {
   });
 
   ImportSummary get summary => ImportSummary(
-        recurring: recurring.length,
-        anchors: anchors.length,
-        holidays: holidays.length,
-        debts: debts.length,
-        repayments:
-            debts.fold<int>(0, (sum, debt) => sum + debt.repayments.length),
-      );
+    recurring: recurring.length,
+    anchors: anchors.length,
+    holidays: holidays.length,
+    debts: debts.length,
+    repayments: debts.fold<int>(0, (sum, debt) => sum + debt.repayments.length),
+  );
 
   ImportSummary apply(LocalDatabase store) {
     return store.replaceFinancialDataAtomically(() {
@@ -102,13 +101,13 @@ class PreparedExcelImport {
 }
 
 class ExcelImporter {
-  static const int maxWorkbookBytes=25*1024*1024;
-  static const int maxExpandedWorkbookBytes=128*1024*1024;
-  static const int maxZipEntries=4096;
-  static const int maxWorksheets=32;
-  static const int maxRowsPerSheet=20000;
-  static const int maxColumnsPerSheet=128;
-  static const int maxWorkbookCells=500000;
+  static const int maxWorkbookBytes = 25 * 1024 * 1024;
+  static const int maxExpandedWorkbookBytes = 128 * 1024 * 1024;
+  static const int maxZipEntries = 4096;
+  static const int maxWorksheets = 32;
+  static const int maxRowsPerSheet = 20000;
+  static const int maxColumnsPerSheet = 128;
+  static const int maxWorkbookCells = 500000;
 
   static Future<PreparedExcelImport> prepareMoneyCalendar(
     Uint8List bytes,
@@ -120,80 +119,78 @@ class ExcelImporter {
   }
 
   static void _preflightContainer(Uint8List bytes) {
-    if(bytes.isEmpty||bytes.length>maxWorkbookBytes){
+    if (bytes.isEmpty || bytes.length > maxWorkbookBytes) {
       throw const FormatException(
         'Workbook exceeds the safe compressed-size limit.',
       );
     }
 
     Archive archive;
-    try{
-      archive=ZipDecoder().decodeBytes(bytes);
-    }catch(_){
-      throw const FormatException(
-        'Workbook is not a readable XLSX container.',
-      );
+    try {
+      archive = ZipDecoder().decodeBytes(bytes);
+    } catch (_) {
+      throw const FormatException('Workbook is not a readable XLSX container.');
     }
 
-    try{
-      if(archive.length>maxZipEntries){
+    try {
+      if (archive.length > maxZipEntries) {
         throw const FormatException(
           'Workbook contains too many internal files to import safely.',
         );
       }
 
-      var expanded=0;
-      final names=<String>{};
-      for(final entry in archive){
+      var expanded = 0;
+      final names = <String>{};
+      for (final entry in archive) {
         names.add(entry.name);
-        if(!entry.isFile)continue;
-        if(entry.size<0||entry.size>maxExpandedWorkbookBytes){
+        if (!entry.isFile) continue;
+        if (entry.size < 0 || entry.size > maxExpandedWorkbookBytes) {
           throw const FormatException(
             'Workbook contains an oversized internal file.',
           );
         }
-        expanded+=entry.size;
-        if(expanded>maxExpandedWorkbookBytes){
+        expanded += entry.size;
+        if (expanded > maxExpandedWorkbookBytes) {
           throw const FormatException(
             'Workbook expands beyond the safe import limit.',
           );
         }
       }
 
-      if(!names.contains('[Content_Types].xml')||
-          !names.contains('xl/workbook.xml')){
+      if (!names.contains('[Content_Types].xml') ||
+          !names.contains('xl/workbook.xml')) {
         throw const FormatException(
           'Workbook is missing required XLSX structure.',
         );
       }
-    }finally{
+    } finally {
       archive.clearSync();
     }
   }
 
   static void _validateWorkbookShape(Excel excel) {
-    if(excel.tables.length>maxWorksheets){
+    if (excel.tables.length > maxWorksheets) {
       throw const FormatException(
         'Workbook contains too many worksheets to import safely.',
       );
     }
 
-    var totalCells=0;
-    for(final entry in excel.tables.entries){
-      final rows=entry.value.maxRows;
-      final columns=entry.value.maxColumns;
-      if(rows>maxRowsPerSheet){
+    var totalCells = 0;
+    for (final entry in excel.tables.entries) {
+      final rows = entry.value.maxRows;
+      final columns = entry.value.maxColumns;
+      if (rows > maxRowsPerSheet) {
         throw FormatException(
           'Worksheet "${entry.key}" contains too many rows.',
         );
       }
-      if(columns>maxColumnsPerSheet){
+      if (columns > maxColumnsPerSheet) {
         throw FormatException(
           'Worksheet "${entry.key}" contains too many columns.',
         );
       }
-      totalCells+=rows*columns;
-      if(totalCells>maxWorkbookCells){
+      totalCells += rows * columns;
+      if (totalCells > maxWorkbookCells) {
         throw const FormatException(
           'Workbook contains too many populated cells to import safely.',
         );
@@ -206,164 +203,170 @@ class ExcelImporter {
     final anchors = <BalanceAnchor>[];
     final holidays = <_HolidayImport>[];
     final debts = <_DebtImport>[];
-    final errors=<String>[];
+    final errors = <String>[];
 
-    void recordError(Object error){
+    void recordError(Object error) {
       errors.add(error.toString());
     }
 
     final recurringSheet = excel.tables['Recurring Payments'];
     if (recurringSheet != null) {
       for (var row = 4; row < recurringSheet.maxRows; row++) {
-        final displayRow=row+1;
+        final displayRow = row + 1;
         final name = _text(
           recurringSheet
               .cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row))
               .value,
         );
-        final amountRaw=_text(
+        final amountRaw = _text(
           recurringSheet
-              .cell(CellIndex.indexByColumnRow(columnIndex:1,rowIndex:row))
+              .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: row))
               .value,
         );
-        final frequencyRaw=_text(
+        final frequencyRaw = _text(
           recurringSheet
-              .cell(CellIndex.indexByColumnRow(columnIndex:2,rowIndex:row))
+              .cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: row))
               .value,
         );
-        final dueDayRaw=_text(
+        final dueDayRaw = _text(
           recurringSheet
-              .cell(CellIndex.indexByColumnRow(columnIndex:3,rowIndex:row))
+              .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: row))
               .value,
         );
-        final startValue=recurringSheet
-            .cell(CellIndex.indexByColumnRow(columnIndex:4,rowIndex:row))
+        final startValue = recurringSheet
+            .cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: row))
             .value;
-        final startRaw=_text(startValue);
-        final workingRaw=_text(
+        final startRaw = _text(startValue);
+        final workingRaw = _text(
           recurringSheet
-              .cell(CellIndex.indexByColumnRow(columnIndex:5,rowIndex:row))
+              .cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: row))
               .value,
         );
-        final activeRaw=_text(
+        final activeRaw = _text(
           recurringSheet
-              .cell(CellIndex.indexByColumnRow(columnIndex:6,rowIndex:row))
+              .cell(CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: row))
               .value,
         );
 
-        final rowHasData=<String>[
-          name,amountRaw,frequencyRaw,dueDayRaw,startRaw,workingRaw,activeRaw,
-        ].any((value)=>value.isNotEmpty);
-        if(!rowHasData)continue;
-        var rowValid=true;
-        if(name.isEmpty){
+        final rowHasData = <String>[
+          name,
+          amountRaw,
+          frequencyRaw,
+          dueDayRaw,
+          startRaw,
+          workingRaw,
+          activeRaw,
+        ].any((value) => value.isNotEmpty);
+        if (!rowHasData) continue;
+        var rowValid = true;
+        if (name.isEmpty) {
           errors.add(
             'Recurring Payments row $displayRow: Payment name is required.',
           );
-          rowValid=false;
+          rowValid = false;
         }
 
         int? amountCents;
-        try{
-          amountCents=parseImportedMoney(
+        try {
+          amountCents = parseImportedMoney(
             amountRaw,
-            sheet:'Recurring Payments',
-            row:displayRow,
-            field:'Amount',
-            allowZero:false,
+            sheet: 'Recurring Payments',
+            row: displayRow,
+            field: 'Amount',
+            allowZero: false,
           );
-        }catch(error){
+        } catch (error) {
           recordError(error);
-          rowValid=false;
+          rowValid = false;
         }
 
         String? frequency;
-        try{
-          frequency=normalizeImportedFrequency(
+        try {
+          frequency = normalizeImportedFrequency(
             frequencyRaw,
-            sheet:'Recurring Payments',
-            row:displayRow,
+            sheet: 'Recurring Payments',
+            row: displayRow,
           );
-        }catch(error){
+        } catch (error) {
           recordError(error);
-          rowValid=false;
+          rowValid = false;
         }
 
         String? working;
-        try{
-          working=normalizeImportedWorkingRule(
+        try {
+          working = normalizeImportedWorkingRule(
             workingRaw,
-            sheet:'Recurring Payments',
-            row:displayRow,
+            sheet: 'Recurring Payments',
+            row: displayRow,
           );
-        }catch(error){
+        } catch (error) {
           recordError(error);
-          rowValid=false;
+          rowValid = false;
         }
 
         int? dueDay;
-        try{
-          dueDay=parseImportedDueDay(
+        try {
+          dueDay = parseImportedDueDay(
             dueDayRaw,
-            sheet:'Recurring Payments',
-            row:displayRow,
-            required:frequency=='monthly',
+            sheet: 'Recurring Payments',
+            row: displayRow,
+            required: frequency == 'monthly',
           );
-        }catch(error){
+        } catch (error) {
           recordError(error);
-          rowValid=false;
+          rowValid = false;
         }
 
-        final startDate=_dateValue(startValue);
-        if(startRaw.isNotEmpty&&startDate==null){
+        final startDate = _dateValue(startValue);
+        if (startRaw.isNotEmpty && startDate == null) {
           errors.add(
             'Recurring Payments row $displayRow: Start date is invalid.',
           );
-          rowValid=false;
+          rowValid = false;
         }
 
         bool? active;
-        try{
-          active=parseImportedActive(
+        try {
+          active = parseImportedActive(
             activeRaw,
-            sheet:'Recurring Payments',
-            row:displayRow,
+            sheet: 'Recurring Payments',
+            row: displayRow,
           );
-        }catch(error){
+        } catch (error) {
           recordError(error);
-          rowValid=false;
+          rowValid = false;
         }
 
-        if(frequency!=null){
-          try{
+        if (frequency != null) {
+          try {
             validateImportedRecurringSchedule(
-              frequency:frequency,
-              dueDay:dueDay,
-              dueDayProvided:dueDayRaw.isNotEmpty,
-              startDate:startDate,
-              sheet:'Recurring Payments',
-              row:displayRow,
+              frequency: frequency,
+              dueDay: dueDay,
+              dueDayProvided: dueDayRaw.isNotEmpty,
+              startDate: startDate,
+              sheet: 'Recurring Payments',
+              row: displayRow,
             );
-          }catch(error){
+          } catch (error) {
             recordError(error);
-            rowValid=false;
+            rowValid = false;
           }
         }
 
-        if(rowValid &&
-            amountCents!=null &&
-            frequency!=null &&
-            working!=null &&
-            active!=null){
+        if (rowValid &&
+            amountCents != null &&
+            frequency != null &&
+            working != null &&
+            active != null) {
           recurring.add(
             RecurringPayment(
-              name:name,
-              amountCents:amountCents,
-              frequency:frequency,
-              dueDay:dueDay,
-              startDate:startDate,
-              workingDayRule:working,
-              active:active,
+              name: name,
+              amountCents: amountCents,
+              frequency: frequency,
+              dueDay: dueDay,
+              startDate: startDate,
+              workingDayRule: working,
+              active: active,
             ),
           );
         }
@@ -373,38 +376,38 @@ class ExcelImporter {
     final correctionSheet = excel.tables['Balance Correction'];
     if (correctionSheet != null) {
       for (var row = 4; row < correctionSheet.maxRows; row++) {
-        final displayRow=row+1;
-        final dateValue=correctionSheet
-            .cell(CellIndex.indexByColumnRow(columnIndex:0,rowIndex:row))
+        final displayRow = row + 1;
+        final dateValue = correctionSheet
+            .cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row))
             .value;
-        final dateRaw=_text(dateValue);
-        final amountRaw=_text(
+        final dateRaw = _text(dateValue);
+        final amountRaw = _text(
           correctionSheet
-              .cell(CellIndex.indexByColumnRow(columnIndex:3,rowIndex:row))
+              .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: row))
               .value,
         );
-        if(dateRaw.isEmpty&&amountRaw.isEmpty)continue;
-        try{
-          final date=_dateValue(dateValue);
-          if(date==null){
+        if (dateRaw.isEmpty && amountRaw.isEmpty) continue;
+        try {
+          final date = _dateValue(dateValue);
+          if (date == null) {
             throw ImportFieldException(
               'Balance Correction row $displayRow: date is invalid.',
             );
           }
-          final totalCents=parseImportedMoney(
+          final totalCents = parseImportedMoney(
             amountRaw,
-            sheet:'Balance Correction',
-            row:displayRow,
-            field:'Combined balance',
+            sheet: 'Balance Correction',
+            row: displayRow,
+            field: 'Combined balance',
           );
           anchors.add(
             BalanceAnchor(
-              date:date,
-              totalCents:totalCents,
-              note:'Imported from original Money Calendar',
+              date: date,
+              totalCents: totalCents,
+              note: 'Imported from original Money Calendar',
             ),
           );
-        }catch(error){
+        } catch (error) {
           recordError(error);
         }
       }
@@ -413,134 +416,137 @@ class ExcelImporter {
     final holidaySheet = excel.tables['Bank Holidays'];
     if (holidaySheet != null) {
       for (var row = 2; row < holidaySheet.maxRows; row++) {
-        final displayRow=row+1;
-        final dateValue=holidaySheet
-            .cell(CellIndex.indexByColumnRow(columnIndex:0,rowIndex:row))
+        final displayRow = row + 1;
+        final dateValue = holidaySheet
+            .cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row))
             .value;
-        final dateRaw=_text(dateValue);
-        final name=_text(
+        final dateRaw = _text(dateValue);
+        final name = _text(
           holidaySheet
-              .cell(CellIndex.indexByColumnRow(columnIndex:1,rowIndex:row))
+              .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: row))
               .value,
         );
-        if(dateRaw.isEmpty&&name.isEmpty)continue;
-        final date=_dateValue(dateValue);
-        if(date==null){
+        if (dateRaw.isEmpty && name.isEmpty) continue;
+        final date = _dateValue(dateValue);
+        if (date == null) {
           errors.add('Bank Holidays row $displayRow: date is invalid.');
           continue;
         }
-        holidays.add(_HolidayImport(
-          date,
-          name.isEmpty?'Bank holiday':name,
-        ));
+        holidays.add(
+          _HolidayImport(date, name.isEmpty ? 'Bank holiday' : name),
+        );
       }
     }
 
     final repaymentSheet = excel.tables['Repayments'];
     if (repaymentSheet != null) {
-      final totalRaw=_text(
+      final totalRaw = _text(
         repaymentSheet
-            .cell(CellIndex.indexByColumnRow(columnIndex:1,rowIndex:2))
+            .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 2))
             .value,
       );
-      final defaultRaw=_text(
+      final defaultRaw = _text(
         repaymentSheet
-            .cell(CellIndex.indexByColumnRow(columnIndex:3,rowIndex:2))
+            .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: 2))
             .value,
       );
-      if(totalRaw.isNotEmpty||defaultRaw.isNotEmpty){
-        try{
-          final totalBorrowed=parseImportedMoney(
+      if (totalRaw.isNotEmpty || defaultRaw.isNotEmpty) {
+        try {
+          final totalBorrowed = parseImportedMoney(
             totalRaw,
-            sheet:'Repayments',
-            row:3,
-            field:'Total borrowed',
-            allowZero:false,
-            allowNegative:false,
+            sheet: 'Repayments',
+            row: 3,
+            field: 'Total borrowed',
+            allowZero: false,
+            allowNegative: false,
           );
-          final defaultPayment=parseImportedMoney(
+          final defaultPayment = parseImportedMoney(
             defaultRaw,
-            sheet:'Repayments',
-            row:3,
-            field:'Default payment',
-            allowZero:false,
-            allowNegative:false,
+            sheet: 'Repayments',
+            row: 3,
+            field: 'Default payment',
+            allowZero: false,
+            allowNegative: false,
           );
-          final repayments=<DebtRepayment>[];
-          for(var row=7;row<repaymentSheet.maxRows;row++){
-            final displayRow=row+1;
-            final dateValue=repaymentSheet
-                .cell(CellIndex.indexByColumnRow(columnIndex:0,rowIndex:row))
+          final repayments = <DebtRepayment>[];
+          for (var row = 7; row < repaymentSheet.maxRows; row++) {
+            final displayRow = row + 1;
+            final dateValue = repaymentSheet
+                .cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row))
                 .value;
-            final dateRaw=_text(dateValue);
-            final amountRaw=_text(
+            final dateRaw = _text(dateValue);
+            final amountRaw = _text(
               repaymentSheet
-                  .cell(CellIndex.indexByColumnRow(columnIndex:1,rowIndex:row))
+                  .cell(
+                    CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: row),
+                  )
                   .value,
             );
-            if(dateRaw.isEmpty&&amountRaw.isEmpty)continue;
-            try{
-              final date=_dateValue(dateValue);
-              if(date==null){
+            if (dateRaw.isEmpty && amountRaw.isEmpty) continue;
+            try {
+              final date = _dateValue(dateValue);
+              if (date == null) {
                 throw ImportFieldException(
                   'Repayments row $displayRow: payment date is invalid.',
                 );
               }
-              final amountCents=parseImportedMoney(
+              final amountCents = parseImportedMoney(
                 amountRaw,
-                sheet:'Repayments',
-                row:displayRow,
-                field:'Payment amount',
-                allowZero:false,
-                allowNegative:false,
+                sheet: 'Repayments',
+                row: displayRow,
+                field: 'Payment amount',
+                allowZero: false,
+                allowNegative: false,
               );
               repayments.add(
-                DebtRepayment(
-                  date:date,
-                  amountCents:amountCents,
-                ),
+                DebtRepayment(date: date, amountCents: amountCents),
               );
-            }catch(error){
+            } catch (error) {
               recordError(error);
             }
           }
-          if(errors.where((error)=>error.startsWith('Repayments row ')).isEmpty){
-            final start=repayments.isNotEmpty
-                ?repayments.first.date
-                :DateTime.now();
+          if (errors
+              .where((error) => error.startsWith('Repayments row '))
+              .isEmpty) {
+            final start = repayments.isNotEmpty
+                ? repayments.first.date
+                : DateTime.now();
             debts.add(
               _DebtImport(
-                name:'Borrowed balance',
-                originalBalanceCents:totalBorrowed,
-                defaultPaymentCents:defaultPayment,
-                paymentStartDate:start,
-                repayments:repayments,
+                name: 'Borrowed balance',
+                originalBalanceCents: totalBorrowed,
+                defaultPaymentCents: defaultPayment,
+                paymentStartDate: start,
+                repayments: repayments,
               ),
             );
           }
-        }catch(error){
+        } catch (error) {
           recordError(error);
         }
       }
     }
 
-    if(errors.isNotEmpty){
+    if (errors.isNotEmpty) {
       throw FormatException(
-        'Import validation failed:\n- '+errors.join('\n- '),
+        'Import validation failed:\n- ' + errors.join('\n- '),
       );
     }
 
-    if(recurring.isEmpty&&anchors.isEmpty&&holidays.isEmpty&&debts.isEmpty){
+    if (recurring.isEmpty &&
+        anchors.isEmpty &&
+        holidays.isEmpty &&
+        debts.isEmpty) {
       throw const FormatException(
         'No recognised Money Calendar data was found in this workbook.',
       );
     }
 
     return PreparedExcelImport(
-      recurring:recurring,
-      anchors:anchors,
-      holidays:holidays,
-      debts:debts,
+      recurring: recurring,
+      anchors: anchors,
+      holidays: holidays,
+      debts: debts,
     );
   }
 
@@ -554,14 +560,14 @@ class ExcelImporter {
     final raw = value.toString().trim();
     final iso = DateTime.tryParse(raw);
     if (iso != null) {
-      final explicitDate=RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
-      if(explicitDate!=null){
-        final expectedYear=int.parse(explicitDate.group(1)!);
-        final expectedMonth=int.parse(explicitDate.group(2)!);
-        final expectedDay=int.parse(explicitDate.group(3)!);
-        if(iso.year!=expectedYear||
-            iso.month!=expectedMonth||
-            iso.day!=expectedDay){
+      final explicitDate = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
+      if (explicitDate != null) {
+        final expectedYear = int.parse(explicitDate.group(1)!);
+        final expectedMonth = int.parse(explicitDate.group(2)!);
+        final expectedDay = int.parse(explicitDate.group(3)!);
+        if (iso.year != expectedYear ||
+            iso.month != expectedMonth ||
+            iso.day != expectedDay) {
           return null;
         }
       }
@@ -573,6 +579,4 @@ class ExcelImporter {
     }
     return null;
   }
-
-
 }

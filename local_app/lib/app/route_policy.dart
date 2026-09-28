@@ -8,7 +8,4 @@ import 'package:flutter/material.dart';
 Route<T> moneyPageRoute<T>({
   required WidgetBuilder builder,
   RouteSettings? settings,
-}) => MaterialPageRoute<T>(
-  builder:builder,
-  settings:settings,
-);
+}) => MaterialPageRoute<T>(builder: builder, settings: settings);

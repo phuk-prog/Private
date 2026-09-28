@@ -23,11 +23,11 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   final GlobalKey<_DebtsTabState> _debtsKey = GlobalKey<_DebtsTabState>();
 
   AppDestination destination = AppDestination.calendar;
-  final List<AppDestination> _contextHistory=<AppDestination>[];
+  final List<AppDestination> _contextHistory = <AppDestination>[];
   late MonthProjection projection;
-  final AsyncActionGuard _asyncActions=AsyncActionGuard();
-  static const _importAction='excel-import';
-  bool get busy=>_asyncActions.isRunning(_importAction);
+  final AsyncActionGuard _asyncActions = AsyncActionGuard();
+  static const _importAction = 'excel-import';
+  bool get busy => _asyncActions.isRunning(_importAction);
   bool _startupReported = false;
   final Set<AppDestination> _loadedTabs = {AppDestination.calendar};
 
@@ -41,12 +41,12 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterUsableFrame());
   }
 
-  void _asyncActionChanged(){
-    if(mounted)setState((){});
+  void _asyncActionChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
-  void dispose(){
+  void dispose() {
     _asyncActions.removeListener(_asyncActionChanged);
     _asyncActions.dispose();
     super.dispose();
@@ -90,7 +90,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   }
 
   void _selectDestination(AppDestination next) {
-    if(next==destination)return;
+    if (next == destination) return;
     setState(() {
       _contextHistory.clear();
       destination = next;
@@ -99,7 +99,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   }
 
   void _selectContextualDestination(AppDestination next) {
-    if(next==destination)return;
+    if (next == destination) return;
     setState(() {
       _contextHistory.add(destination);
       destination = next;
@@ -112,15 +112,14 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     _selectDestination(AppDestination.values[index]);
   }
 
-  bool get _hasUnsavedFinancialDraft => switch(destination) {
+  bool get _hasUnsavedFinancialDraft => switch (destination) {
     AppDestination.recurring =>
       _recurringKey.currentState?.hasUnsavedDraft ?? false,
-    AppDestination.debts =>
-      _debtsKey.currentState?.hasUnsavedDraft ?? false,
+    AppDestination.debts => _debtsKey.currentState?.hasUnsavedDraft ?? false,
     _ => false,
   };
 
-  Future<bool> _confirmDiscardDraftForBack() async => switch(destination) {
+  Future<bool> _confirmDiscardDraftForBack() async => switch (destination) {
     AppDestination.recurring =>
       await (_recurringKey.currentState?.confirmDiscardDraftForBack() ??
           Future<bool>.value(true)),
@@ -131,18 +130,18 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   };
 
   Future<void> _handleInterceptedBack() async {
-    if(!await _confirmDiscardDraftForBack())return;
-    if(!mounted)return;
-    if(_contextHistory.isNotEmpty){
+    if (!await _confirmDiscardDraftForBack()) return;
+    if (!mounted) return;
+    if (_contextHistory.isNotEmpty) {
       setState(() {
-        destination=_contextHistory.removeLast();
+        destination = _contextHistory.removeLast();
         _loadedTabs.add(destination);
       });
     }
   }
 
-  void _draftStateChanged(){
-    if(mounted)setState((){});
+  void _draftStateChanged() {
+    if (mounted) setState(() {});
   }
 
   void _openBalanceCheckFor(DateTime date) {
@@ -175,156 +174,155 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if (!_loadedTabs.contains(target)) return const SizedBox.shrink();
     return switch (target) {
       AppDestination.calendar => _CalendarTab(
-          store: widget.store,
-          projection: projection,
-          selectedMonth: selectedMonth,
-          onChanged: _refresh,
-          onMonthChanged: (month) {
-            selectedMonth = month;
-            _refresh();
-          },
-          onBalanceCheckRequested: _openBalanceCheckFor,
-          onRecurringRequested: _openRecurringSource,
-          onDebtRequested: _openDebtSource,
-        ),
+        store: widget.store,
+        projection: projection,
+        selectedMonth: selectedMonth,
+        onChanged: _refresh,
+        onMonthChanged: (month) {
+          selectedMonth = month;
+          _refresh();
+        },
+        onBalanceCheckRequested: _openBalanceCheckFor,
+        onRecurringRequested: _openRecurringSource,
+        onDebtRequested: _openDebtSource,
+      ),
       AppDestination.recurring => _RecurringTab(
-          key: _recurringKey,
-          store: widget.store,
-          onChanged: _refresh,
-          onDraftStateChanged:_draftStateChanged,
-        ),
+        key: _recurringKey,
+        store: widget.store,
+        onChanged: _refresh,
+        onDraftStateChanged: _draftStateChanged,
+      ),
       AppDestination.balance => _ReconcileTab(
-          key: _balanceKey,
-          store: widget.store,
-          onChanged: _refresh,
-        ),
+        key: _balanceKey,
+        store: widget.store,
+        onChanged: _refresh,
+      ),
       AppDestination.debts => _DebtsTab(
-          key: _debtsKey,
-          store: widget.store,
-          onChanged: _refresh,
-          onDraftStateChanged:_draftStateChanged,
-        ),
+        key: _debtsKey,
+        store: widget.store,
+        onChanged: _refresh,
+        onDraftStateChanged: _draftStateChanged,
+      ),
       AppDestination.settings => _SettingsTab(
-          store: widget.store,
-          onImport: _importExcel,
-          onChanged: _refresh,
-          onAppSettingsChanged: widget.onAppSettingsChanged,
-        ),
+        store: widget.store,
+        onImport: _importExcel,
+        onChanged: _refresh,
+        onAppSettingsChanged: widget.onAppSettingsChanged,
+      ),
     };
   }
 
   Future<void> _importExcel() async {
-    await _asyncActions.run<void>(_importAction,()async{
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['xlsx'],
-    );
-    if (file == null) return;
-    if(!await _guardSensitiveContinuation(context))return;
-    final fileSize = file.lengthSync() ?? await file.length();
-    if (fileSize == null || fileSize > ExcelImporter.maxWorkbookBytes) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+    await _asyncActions.run<void>(_importAction, () async {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['xlsx'],
+      );
+      if (file == null) return;
+      if (!await _guardSensitiveContinuation(context)) return;
+      final fileSize = file.lengthSync() ?? await file.length();
+      if (fileSize == null || fileSize > ExcelImporter.maxWorkbookBytes) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'That workbook is too large, or its size could not be verified safely.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      String? safetyPath;
+      try {
+        final bytes = await file.readAsBytes();
+        final prepared = await ExcelImporter.prepareMoneyCalendar(bytes);
+        final preview = prepared.summary;
+        if (!mounted) return;
+        if (!await _guardSensitiveContinuation(context)) return;
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Import preview'),
             content: Text(
-              'That workbook is too large, or its size could not be verified safely.',
+              'Recurring payments: ${preview.recurring}\n'
+              'Balance checks: ${preview.anchors}\n'
+              'Debts: ${preview.debts}\n'
+              'Repayments: ${preview.repayments}\n'
+              'Bank holidays: ${preview.holidays}\n\n'
+              'Importing replaces the current financial records. '
+              'A Safety Backup will be made first.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Import'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        if (!await _guardSensitiveContinuation(context)) return;
+
+        safetyPath = (await BackupService.createSafetyBackup(
+          widget.store,
+          reason: 'before-import',
+        )).path;
+        if (!await _guardSensitiveContinuation(context)) return;
+        final summary = prepared.apply(widget.store);
+        _refresh();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Imported ${summary.recurring} recurring payments, '
+              '${summary.anchors} balance checks, '
+              '${summary.repayments} repayments and '
+              '${summary.holidays} bank holidays.',
             ),
           ),
         );
-      }
-      return;
-    }
+      } catch (e, stack) {
+        await LocalDiagnostics.record(e, stack);
+        var stateVerified = widget.store.verifyIntegrity() == 'ok';
+        var restoredFromSafety = false;
 
-    String? safetyPath;
-    try {
-      final bytes = await file.readAsBytes();
-      final prepared = await ExcelImporter.prepareMoneyCalendar(bytes);
-      final preview = prepared.summary;
-      if (!mounted) return;
-      if(!await _guardSensitiveContinuation(context))return;
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Import preview'),
-          content: Text(
-            'Recurring payments: ${preview.recurring}\n'
-            'Balance checks: ${preview.anchors}\n'
-            'Debts: ${preview.debts}\n'
-            'Repayments: ${preview.repayments}\n'
-            'Bank holidays: ${preview.holidays}\n\n'
-            'Importing replaces the current financial records. '
-            'A Safety Backup will be made first.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Import'),
-            ),
-          ],
-        ),
-      );
-      if (ok != true) return;
-      if(!await _guardSensitiveContinuation(context))return;
+        if (!stateVerified && safetyPath != null) {
+          try {
+            widget.store.restoreFromBackup(safetyPath);
+            widget.store.refreshFinancialSnapshot();
+            restoredFromSafety = widget.store.verifyIntegrity() == 'ok';
+            stateVerified = restoredFromSafety;
+          } catch (restoreError, restoreStack) {
+            await LocalDiagnostics.record(restoreError, restoreStack);
+          }
+        }
 
-      safetyPath = (await BackupService.createSafetyBackup(
-        widget.store,
-        reason: 'before-import',
-      ))
-          .path;
-      if(!await _guardSensitiveContinuation(context))return;
-      final summary = prepared.apply(widget.store);
-      _refresh();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Imported ${summary.recurring} recurring payments, '
-            '${summary.anchors} balance checks, '
-            '${summary.repayments} repayments and '
-            '${summary.holidays} bank holidays.',
-          ),
-        ),
-      );
-    } catch (e, stack) {
-      await LocalDiagnostics.record(e, stack);
-      var stateVerified=widget.store.verifyIntegrity()=='ok';
-      var restoredFromSafety=false;
-
-      if(!stateVerified&&safetyPath!=null){
-        try{
-          widget.store.restoreFromBackup(safetyPath);
-          widget.store.refreshFinancialSnapshot();
-          restoredFromSafety=widget.store.verifyIntegrity()=='ok';
-          stateVerified=restoredFromSafety;
-        }catch(restoreError,restoreStack){
-          await LocalDiagnostics.record(restoreError,restoreStack);
+        if (!stateVerified) {
+          await LocalDiagnostics.requireRecovery(
+            operation: 'Excel import',
+            message:
+                'Import failed and the live database could not be verified '
+                'after the Safety Backup rollback attempt.',
+            failureType: e.runtimeType.toString(),
+          );
+        }
+        if (mounted) {
+          final message = restoredFromSafety
+              ? 'Import failed. The verified Safety Backup was restored.'
+              : stateVerified
+              ? 'Import failed. Existing financial data remains intact.'
+              : 'Import failed and the live database could not be verified. '
+                    'Recovery is now required before normal use can continue.';
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(message)));
         }
       }
-
-      if(!stateVerified){
-        await LocalDiagnostics.requireRecovery(
-          operation:'Excel import',
-          message:'Import failed and the live database could not be verified '
-              'after the Safety Backup rollback attempt.',
-          failureType:e.runtimeType.toString(),
-        );
-      }
-      if(mounted){
-        final message=restoredFromSafety
-          ?'Import failed. The verified Safety Backup was restored.'
-          :stateVerified
-            ?'Import failed. Existing financial data remains intact.'
-            :'Import failed and the live database could not be verified. '
-              'Recovery is now required before normal use can continue.';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content:Text(message)),
-        );
-      }
-    }
     });
   }
 
@@ -361,8 +359,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       );
     } else if (useRail) {
       body = FocusTraversalGroup(
-        policy:ReadingOrderTraversalPolicy(),
-        child:Row(
+        policy: ReadingOrderTraversalPolicy(),
+        child: Row(
           children: [
             NavigationRail(
               minWidth: layout.navExtent.clamp(64.0, 92.0).toDouble(),
@@ -394,65 +392,65 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         ),
         child: Material(
           color: Theme.of(context).colorScheme.surface,
-          child:FocusTraversalGroup(
-            policy:OrderedTraversalPolicy(),
-            child:Row(
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: Row(
               children: [
                 for (final target in AppDestination.values)
                   Expanded(
-                    child:FocusTraversalOrder(
-                      order:NumericFocusOrder(target.index.toDouble()),
-                      child:Semantics(
-                        button:true,
-                        selected:destination==target,
-                        label:'${target.label} tab',
-                        excludeSemantics:true,
-                        child:InkWell(
-                          canRequestFocus:true,
-                          focusColor:Theme.of(context)
-                              .colorScheme
-                              .primary
-                              .withValues(alpha:0.12),
+                    child: FocusTraversalOrder(
+                      order: NumericFocusOrder(target.index.toDouble()),
+                      child: Semantics(
+                        button: true,
+                        selected: destination == target,
+                        label: '${target.label} tab',
+                        excludeSemantics: true,
+                        child: InkWell(
+                          canRequestFocus: true,
+                          focusColor: Theme.of(context).colorScheme.primary
+                              .withValues(alpha: 0.12),
                           onTap: () => _selectDestination(target),
-                      child: Container(
-                        height: layout.navExtent.clamp(48.0, 82.0).toDouble(),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: destination == target
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Colors.transparent,
-                              width: 3,
-                            ),
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              target.icon,
-                              size: 19,
-                              color: destination == target
-                                  ? Theme.of(context).colorScheme.primary
-                                  : colors.muted,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              target.label,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: destination == target
-                                    ? FontWeight.w900
-                                    : FontWeight.w600,
-                                color: destination == target
-                                    ? Theme.of(context).colorScheme.primary
-                                    : colors.muted,
+                          child: Container(
+                            height: layout.navExtent
+                                .clamp(48.0, 82.0)
+                                .toDouble(),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: destination == target
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Colors.transparent,
+                                  width: 3,
+                                ),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  target.icon,
+                                  size: 19,
+                                  color: destination == target
+                                      ? Theme.of(context).colorScheme.primary
+                                      : colors.muted,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  target.label,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: destination == target
+                                        ? FontWeight.w900
+                                        : FontWeight.w600,
+                                    color: destination == target
+                                        ? Theme.of(context).colorScheme.primary
+                                        : colors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -474,10 +472,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         onDestinationSelected: _selectNavigationIndex,
         destinations: [
           for (final target in AppDestination.values)
-            NavigationDestination(
-              icon: Icon(target.icon),
-              label: target.label,
-            ),
+            NavigationDestination(icon: Icon(target.icon), label: target.label),
         ],
       );
       bottomNavigation = layout.navigation == MoneyLayoutNav.floating
@@ -505,103 +500,104 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     body = MoneyThemeBackdrop(layout: layout, child: body);
 
     return PopScope<Object?>(
-      canPop:_contextHistory.isEmpty&&!_hasUnsavedFinancialDraft,
-      onPopInvokedWithResult:(didPop,result)async{
-        if(!didPop)await _handleInterceptedBack();
+      canPop: _contextHistory.isEmpty && !_hasUnsavedFinancialDraft,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (!didPop) await _handleInterceptedBack();
       },
-      child:Scaffold(
-      appBar: AppBar(
-        toolbarHeight: layout.calendarStructure == MoneyCalendarStructure.minimal
-            ? 68
-            : layout.calendarStructure == MoneyCalendarStructure.planner
-                ? 90
-                : 82,
-        titleSpacing: 16,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Money Calendar',
-              style: TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.5,
+      child: Scaffold(
+        appBar: AppBar(
+          toolbarHeight:
+              layout.calendarStructure == MoneyCalendarStructure.minimal
+              ? 68
+              : layout.calendarStructure == MoneyCalendarStructure.planner
+              ? 90
+              : 82,
+          titleSpacing: 16,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Money Calendar',
+                style: TextStyle(
+                  fontSize: 25,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.5,
+                ),
               ),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              'Plan today. A calmer tomorrow.',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.68),
+              const SizedBox(height: 1),
+              Text(
+                'Plan today. A calmer tomorrow.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.68),
+                ),
+              ),
+            ],
+          ),
+          bottom: topNavigation,
+          actions: [
+            Container(
+              margin: const EdgeInsets.fromLTRB(4, 15, 10, 15),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(
+                  (layout.buttonRadius + 8).clamp(4.0, 34.0).toDouble(),
+                ),
+                border: Border.all(color: colors.secondary, width: 1.2),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.bolt_rounded, size: 15, color: colors.secondary),
+                  const SizedBox(width: 4),
+                  Text(
+                    'LOCAL',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
+                      color: colors.secondary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
-        bottom: topNavigation,
-        actions: [
-          Container(
-            margin: const EdgeInsets.fromLTRB(4, 15, 10, 15),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(
-                (layout.buttonRadius + 8).clamp(4.0, 34.0).toDouble(),
-              ),
-              border: Border.all(color: colors.secondary, width: 1.2),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.bolt_rounded, size: 15, color: colors.secondary),
-                const SizedBox(width: 4),
-                Text(
-                  'LOCAL',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w900,
-                    color: colors.secondary,
-                  ),
+        drawer: layout.navigation == MoneyLayoutNav.drawer
+            ? FocusTraversalGroup(
+                policy: ReadingOrderTraversalPolicy(),
+                child: NavigationDrawer(
+                  selectedIndex: destination.index,
+                  onDestinationSelected: (index) {
+                    Navigator.of(context).pop();
+                    _selectNavigationIndex(index);
+                  },
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(28, 20, 16, 10),
+                      child: Text(
+                        'Money Calendar',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    for (final target in AppDestination.values)
+                      NavigationDrawerDestination(
+                        icon: Icon(target.icon),
+                        label: Text(target.label),
+                      ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ],
+              )
+            : null,
+        body: body,
+        bottomNavigationBar: bottomNavigation,
       ),
-      drawer: layout.navigation == MoneyLayoutNav.drawer
-          ? FocusTraversalGroup(
-              policy:ReadingOrderTraversalPolicy(),
-              child:NavigationDrawer(
-                selectedIndex: destination.index,
-                onDestinationSelected: (index) {
-                  Navigator.of(context).pop();
-                  _selectNavigationIndex(index);
-                },
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(28, 20, 16, 10),
-                    child: Text(
-                      'Money Calendar',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                  for (final target in AppDestination.values)
-                    NavigationDrawerDestination(
-                      icon: Icon(target.icon),
-                      label: Text(target.label),
-                    ),
-                ],
-              ),
-            )
-          : null,
-      body: body,
-      bottomNavigationBar: bottomNavigation,
-    ),
     );
   }
 }
-

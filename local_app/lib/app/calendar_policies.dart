@@ -5,18 +5,18 @@ DateTime calendarDefaultAddDate({
   required DateTime visibleMonth,
   required DateTime today,
 }) {
-  DateTime normalized(DateTime value)=>
-      DateTime(value.year,value.month,value.day);
-  bool inVisibleMonth(DateTime value)=>
-      value.year==visibleMonth.year&&value.month==visibleMonth.month;
+  DateTime normalized(DateTime value) =>
+      DateTime(value.year, value.month, value.day);
+  bool inVisibleMonth(DateTime value) =>
+      value.year == visibleMonth.year && value.month == visibleMonth.month;
 
-  if(selectedDay!=null&&inVisibleMonth(selectedDay)){
+  if (selectedDay != null && inVisibleMonth(selectedDay)) {
     return normalized(selectedDay);
   }
-  if(inVisibleMonth(today)){
+  if (inVisibleMonth(today)) {
     return normalized(today);
   }
-  return DateTime(visibleMonth.year,visibleMonth.month,1);
+  return DateTime(visibleMonth.year, visibleMonth.month, 1);
 }
 
 bool canMutateCalendarTransaction(OneOffTransaction transaction) =>

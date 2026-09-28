@@ -35,16 +35,14 @@ class ApkUpdateVerifier {
     final packageName = candidate['packageName']?.toString();
     final versionName = candidate['versionName']?.toString() ?? '';
     final versionCode = (candidate['versionCode'] as num?)?.toInt() ?? -1;
-    final candidateSigner =
-        (candidate['signingSha256']?.toString() ?? '').toLowerCase();
+    final candidateSigner = (candidate['signingSha256']?.toString() ?? '')
+        .toLowerCase();
     final installedSigner =
         ((await _channel.invokeMethod<String>('currentSigningSha256')) ?? '')
             .toLowerCase();
 
     if (packageName != androidPackageId) {
-      throw const FormatException(
-        'This APK is not a Money Calendar update.',
-      );
+      throw const FormatException('This APK is not a Money Calendar update.');
     }
     if (versionName.isEmpty || versionCode < 1) {
       throw const FormatException('This APK has invalid version information.');

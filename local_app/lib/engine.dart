@@ -14,7 +14,6 @@ DateTime addMonths(DateTime d, int months) {
   return DateTime(first.year, first.month, d.day.clamp(1, maxDay).toInt());
 }
 
-
 DateTime advanceFrequency(
   DateTime from,
   String frequency, {
@@ -24,21 +23,24 @@ DateTime advanceFrequency(
 }) {
   final f = frequency.toLowerCase().replaceAll(' ', '_');
   DateTime addAnchoredMonths(int months) {
-    final first=DateTime(from.year,from.month+months,1);
-    final maxDay=lastDayOfMonth(first.year,first.month).day;
-    final targetDay=(anchorDay??from.day).clamp(1,maxDay).toInt();
-    return DateTime(first.year,first.month,targetDay);
+    final first = DateTime(from.year, from.month + months, 1);
+    final maxDay = lastDayOfMonth(first.year, first.month).day;
+    final targetDay = (anchorDay ?? from.day).clamp(1, maxDay).toInt();
+    return DateTime(first.year, first.month, targetDay);
   }
 
   if (f == 'weekly') return from.add(const Duration(days: 7));
-  if (f == 'every_2_weeks' || f == 'two_weekly' || f == 'fortnightly') return from.add(const Duration(days: 14));
-  if (f == 'every_4_weeks' || f == '4_weeks' || f == 'four_weekly') return from.add(const Duration(days: 28));
+  if (f == 'every_2_weeks' || f == 'two_weekly' || f == 'fortnightly')
+    return from.add(const Duration(days: 14));
+  if (f == 'every_4_weeks' || f == '4_weeks' || f == 'four_weekly')
+    return from.add(const Duration(days: 28));
   if (f == 'monthly') return addAnchoredMonths(1);
   if (f == 'quarterly') return addAnchoredMonths(3);
   if (f == 'yearly' || f == 'annually') return addAnchoredMonths(12);
   if (f == 'custom' || f == 'other') {
     final n = customEvery ?? 0;
-    if (n <= 0) throw ArgumentError('Custom interval must be greater than zero');
+    if (n <= 0)
+      throw ArgumentError('Custom interval must be greater than zero');
     final u = (customUnit ?? '').toLowerCase();
     if (u == 'days' || u == 'day') return from.add(Duration(days: n));
     if (u == 'weeks' || u == 'week') return from.add(Duration(days: n * 7));
@@ -47,7 +49,8 @@ DateTime advanceFrequency(
   throw ArgumentError('Unsupported frequency: $frequency');
 }
 
-bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+bool sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 
 DateTime _nthWeekday(int year, int month, int weekday, int n) {
   var d = DateTime(year, month, 1);
@@ -85,7 +88,9 @@ DateTime _easterSunday(int year) {
 
 DateTime _substituteIfWeekend(DateTime d, Set<DateTime> used) {
   var x = d;
-  while (x.weekday == DateTime.saturday || x.weekday == DateTime.sunday || used.any((u)=>sameDay(u,x))) {
+  while (x.weekday == DateTime.saturday ||
+      x.weekday == DateTime.sunday ||
+      used.any((u) => sameDay(u, x))) {
     x = x.add(const Duration(days: 1));
   }
   return x;
@@ -125,9 +130,14 @@ Set<DateTime> regionalBankHolidays(int year, String region) {
   return out;
 }
 
-Set<DateTime> holidaysForRange(DateTime start, DateTime end, String region, Set<DateTime> custom) {
+Set<DateTime> holidaysForRange(
+  DateTime start,
+  DateTime end,
+  String region,
+  Set<DateTime> custom,
+) {
   final out = <DateTime>{...custom};
-  for (var y=start.year-1; y<=end.year+1; y++) {
+  for (var y = start.year - 1; y <= end.year + 1; y++) {
     out.addAll(regionalBankHolidays(y, region));
   }
   return out;
@@ -135,7 +145,8 @@ Set<DateTime> holidaysForRange(DateTime start, DateTime end, String region, Set<
 
 bool isWorkingDay(DateTime d, Set<DateTime> holidays) {
   final normalized = day(d);
-  return d.weekday <= DateTime.friday && !holidays.any((h) => sameDay(h, normalized));
+  return d.weekday <= DateTime.friday &&
+      !holidays.any((h) => sameDay(h, normalized));
 }
 
 DateTime nextWorkingDay(DateTime d, Set<DateTime> holidays) {
@@ -154,7 +165,11 @@ DateTime previousWorkingDay(DateTime d, Set<DateTime> holidays) {
   return x;
 }
 
-DateTime applyWorkingDayRule(DateTime base, String rule, Set<DateTime> holidays) {
+DateTime applyWorkingDayRule(
+  DateTime base,
+  String rule,
+  Set<DateTime> holidays,
+) {
   switch (rule.toLowerCase().replaceAll(' ', '_')) {
     case 'exact':
     case 'exact_date':
@@ -167,7 +182,10 @@ DateTime applyWorkingDayRule(DateTime base, String rule, Set<DateTime> holidays)
     case 'first_working_day':
       return nextWorkingDay(DateTime(base.year, base.month, 1), holidays);
     case 'last_working_day':
-      return previousWorkingDay(lastDayOfMonth(base.year, base.month), holidays);
+      return previousWorkingDay(
+        lastDayOfMonth(base.year, base.month),
+        holidays,
+      );
     default:
       throw ArgumentError('Unknown working-day rule: $rule');
   }
@@ -189,13 +207,29 @@ List<MoneyEvent> recurringOccurrences(
     final endMonth = DateTime(end.year, end.month + 1, 1);
     while (!cursor.isAfter(endMonth)) {
       final maxDay = lastDayOfMonth(cursor.year, cursor.month).day;
-      final base = DateTime(cursor.year, cursor.month, rule.dueDay!.clamp(1, maxDay).toInt());
+      final base = DateTime(
+        cursor.year,
+        cursor.month,
+        rule.dueDay!.clamp(1, maxDay).toInt(),
+      );
       final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
-      if (!actual.isBefore(day(start)) && !actual.isAfter(day(end)) &&
+      if (!actual.isBefore(day(start)) &&
+          !actual.isAfter(day(end)) &&
           (rule.startDate == null || !base.isBefore(day(rule.startDate!))) &&
           (rule.endDate == null || !base.isAfter(day(rule.endDate!))) &&
-          (rule.frozenThrough == null || actual.isAfter(day(rule.frozenThrough!)))) {
-        out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring',sourceId:rule.id,category:rule.category,iconKey:rule.iconKey));
+          (rule.frozenThrough == null ||
+              actual.isAfter(day(rule.frozenThrough!)))) {
+        out.add(
+          MoneyEvent(
+            actual,
+            rule.name,
+            rule.amountCents,
+            'recurring',
+            sourceId: rule.id,
+            category: rule.category,
+            iconKey: rule.iconKey,
+          ),
+        );
       }
       cursor = DateTime(cursor.year, cursor.month + 1, 1);
     }
@@ -205,19 +239,32 @@ List<MoneyEvent> recurringOccurrences(
   if (rule.startDate == null) return const [];
   var base = day(rule.startDate!);
   var guard = 0;
-  while (!base.isAfter(day(end).add(const Duration(days: 31))) && guard++ < 20000) {
+  while (!base.isAfter(day(end).add(const Duration(days: 31))) &&
+      guard++ < 20000) {
     final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
-    if (!actual.isBefore(day(start)) && !actual.isAfter(day(end)) &&
+    if (!actual.isBefore(day(start)) &&
+        !actual.isAfter(day(end)) &&
         (rule.endDate == null || !actual.isAfter(day(rule.endDate!))) &&
-        (rule.frozenThrough == null || actual.isAfter(day(rule.frozenThrough!)))) {
-      out.add(MoneyEvent(actual, rule.name, rule.amountCents, 'recurring',sourceId:rule.id,category:rule.category,iconKey:rule.iconKey));
+        (rule.frozenThrough == null ||
+            actual.isAfter(day(rule.frozenThrough!)))) {
+      out.add(
+        MoneyEvent(
+          actual,
+          rule.name,
+          rule.amountCents,
+          'recurring',
+          sourceId: rule.id,
+          category: rule.category,
+          iconKey: rule.iconKey,
+        ),
+      );
     }
     base = advanceFrequency(
       base,
       frequency,
-      customEvery:rule.customEvery,
-      customUnit:rule.customUnit,
-      anchorDay:rule.startDate!.day,
+      customEvery: rule.customEvery,
+      customUnit: rule.customUnit,
+      anchorDay: rule.startDate!.day,
     );
   }
   return out;
@@ -225,114 +272,136 @@ List<MoneyEvent> recurringOccurrences(
 
 // Past scheduled debt dates never reduce outstanding unless a repayment was recorded.
 bool _isRecordedDebtPayment(DebtRepayment payment, DateTime asOf) {
-  if(payment.isRecorded)return !payment.date.isAfter(day(asOf));
+  if (payment.isRecorded) return !payment.date.isAfter(day(asOf));
   // Legacy "override" rows represented an entered actual amount for a past payment.
-  return payment.status=='override' && !payment.date.isAfter(day(asOf));
+  return payment.status == 'override' && !payment.date.isAfter(day(asOf));
 }
 
 List<DebtRepayment> recordedDebtPayments(Debt debt, DateTime asOf) {
-  final items=debt.repayments.where((p)=>_isRecordedDebtPayment(p,asOf)).toList()
-    ..sort((a,b)=>a.date.compareTo(b.date));
+  final items =
+      debt.repayments.where((p) => _isRecordedDebtPayment(p, asOf)).toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
   return items;
 }
 
 DebtBalanceAnchor? latestDebtBalanceAnchor(Debt debt, DateTime asOf) {
-  final anchors=debt.balanceAnchors.where((a)=>!a.date.isAfter(day(asOf))).toList()
-    ..sort((a,b)=>a.date.compareTo(b.date));
-  return anchors.isEmpty?null:anchors.last;
+  final anchors =
+      debt.balanceAnchors.where((a) => !a.date.isAfter(day(asOf))).toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+  return anchors.isEmpty ? null : anchors.last;
 }
 
 int debtOutstandingAt(Debt debt, DateTime asOf) {
-  final effectiveAsOf=day(asOf);
-  final anchor=latestDebtBalanceAnchor(debt,effectiveAsOf);
-  var outstanding=anchor?.balanceCents ?? debt.originalBalanceCents;
-  final after=anchor?.date;
-  for(final p in recordedDebtPayments(debt,effectiveAsOf)){
-    if(after!=null&&!p.date.isAfter(day(after)))continue;
-    outstanding=(outstanding-p.amountCents).clamp(0,1<<62).toInt();
+  final effectiveAsOf = day(asOf);
+  final anchor = latestDebtBalanceAnchor(debt, effectiveAsOf);
+  var outstanding = anchor?.balanceCents ?? debt.originalBalanceCents;
+  final after = anchor?.date;
+  for (final p in recordedDebtPayments(debt, effectiveAsOf)) {
+    if (after != null && !p.date.isAfter(day(after))) continue;
+    outstanding = (outstanding - p.amountCents).clamp(0, 1 << 62).toInt();
   }
   return outstanding;
 }
 
 int _scheduledDebtPaymentCents(Debt debt, DateTime date, DateTime asOf) {
-  var amount=debt.defaultPaymentCents;
-  final changes=debt.paymentChanges.where((c)=>!c.effectiveDate.isAfter(day(date))).toList()
-    ..sort((a,b)=>a.effectiveDate.compareTo(b.effectiveDate));
-  if(changes.isNotEmpty)amount=changes.last.paymentCents;
+  var amount = debt.defaultPaymentCents;
+  final changes =
+      debt.paymentChanges
+          .where((c) => !c.effectiveDate.isAfter(day(date)))
+          .toList()
+        ..sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
+  if (changes.isNotEmpty) amount = changes.last.paymentCents;
 
   // Preserve future one-date overrides created by older app versions.
-  for(final p in debt.repayments){
-    if((p.status=='override'||p.status=='planned_override')&&p.date.isAfter(day(asOf))&&sameDay(p.date,date)){
-      amount=p.amountCents;
+  for (final p in debt.repayments) {
+    if ((p.status == 'override' || p.status == 'planned_override') &&
+        p.date.isAfter(day(asOf)) &&
+        sameDay(p.date, date)) {
+      amount = p.amountCents;
     }
   }
   return amount;
 }
 
-bool _hasRecordedScheduledDebtPaymentOn(Debt debt,DateTime date) =>
-    debt.repayments.any((payment)=>
-      sameDay(payment.date,date) &&
-      (payment.status=='recorded'||payment.status=='override'));
+bool _hasRecordedScheduledDebtPaymentOn(Debt debt, DateTime date) =>
+    debt.repayments.any(
+      (payment) =>
+          sameDay(payment.date, date) &&
+          (payment.status == 'recorded' || payment.status == 'override'),
+    );
 
 DateTime _nextDebtScheduleDate(Debt debt, DateTime asOf) {
-  var date=day(debt.paymentStartDate);
-  final cutoff=day(asOf);
-  final anchorDay=debt.paymentStartDate.day;
-  var guard=0;
-  while(
-    (date.isBefore(cutoff) ||
-      (sameDay(date,cutoff)&&_hasRecordedScheduledDebtPaymentOn(debt,date))) &&
-    guard++<20000
-  ){
-    date=advanceFrequency(
+  var date = day(debt.paymentStartDate);
+  final cutoff = day(asOf);
+  final anchorDay = debt.paymentStartDate.day;
+  var guard = 0;
+  while ((date.isBefore(cutoff) ||
+          (sameDay(date, cutoff) &&
+              _hasRecordedScheduledDebtPaymentOn(debt, date))) &&
+      guard++ < 20000) {
+    date = advanceFrequency(
       date,
       debt.paymentFrequency,
-      customEvery:debt.customEvery,
-      customUnit:debt.customUnit,
-      anchorDay:anchorDay,
+      customEvery: debt.customEvery,
+      customUnit: debt.customUnit,
+      anchorDay: anchorDay,
     );
   }
   return date;
 }
 
 List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
-  if(!debt.active)return const [];
-  var remaining=debtOutstandingAt(debt,asOf);
-  if(remaining<=0)return const [];
-  final out=<DebtPaymentProjection>[];
-  var date=_nextDebtScheduleDate(debt,asOf);
-  var guard=0;
-  while(remaining>0&&guard++<2000){
-    final wanted=_scheduledDebtPaymentCents(debt,date,asOf);
-    if(wanted<=0)break;
-    final amount=wanted.clamp(0,remaining).toInt();
-    final changed=debt.paymentChanges.any((c)=>!c.effectiveDate.isAfter(date)) ||
-        debt.repayments.any((p)=>(p.status=='override'||p.status=='planned_override')&&sameDay(p.date,date)&&p.date.isAfter(day(asOf)));
-    out.add(DebtPaymentProjection(date:date,amountCents:amount,overridden:changed));
-    remaining-=amount;
-    date=advanceFrequency(
+  if (!debt.active) return const [];
+  var remaining = debtOutstandingAt(debt, asOf);
+  if (remaining <= 0) return const [];
+  final out = <DebtPaymentProjection>[];
+  var date = _nextDebtScheduleDate(debt, asOf);
+  var guard = 0;
+  while (remaining > 0 && guard++ < 2000) {
+    final wanted = _scheduledDebtPaymentCents(debt, date, asOf);
+    if (wanted <= 0) break;
+    final amount = wanted.clamp(0, remaining).toInt();
+    final changed =
+        debt.paymentChanges.any((c) => !c.effectiveDate.isAfter(date)) ||
+        debt.repayments.any(
+          (p) =>
+              (p.status == 'override' || p.status == 'planned_override') &&
+              sameDay(p.date, date) &&
+              p.date.isAfter(day(asOf)),
+        );
+    out.add(
+      DebtPaymentProjection(
+        date: date,
+        amountCents: amount,
+        overridden: changed,
+      ),
+    );
+    remaining -= amount;
+    date = advanceFrequency(
       date,
       debt.paymentFrequency,
-      customEvery:debt.customEvery,
-      customUnit:debt.customUnit,
-      anchorDay:debt.paymentStartDate.day,
+      customEvery: debt.customEvery,
+      customUnit: debt.customUnit,
+      anchorDay: debt.paymentStartDate.day,
     );
   }
   return out;
 }
 
 // Compatibility helper: allDebtPayments now means the future plan from the chosen as-of date.
-List<DebtPaymentProjection> allDebtPayments(Debt debt,{DateTime? asOf}) =>
-    plannedDebtPayments(debt,asOf??DateTime.now());
+List<DebtPaymentProjection> allDebtPayments(Debt debt, {DateTime? asOf}) =>
+    plannedDebtPayments(debt, asOf ?? DateTime.now());
 
 DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
-  final effectiveAsOf=day(asOf);
-  final outstanding=debtOutstandingAt(debt,effectiveAsOf);
-  final future=plannedDebtPayments(debt,effectiveAsOf);
+  final effectiveAsOf = day(asOf);
+  final outstanding = debtOutstandingAt(debt, effectiveAsOf);
+  final future = plannedDebtPayments(debt, effectiveAsOf);
   return DebtPayoffProjection(
-    outstandingCents:outstanding,
-    futurePayments:future,
-    payoffDate:outstanding==0?day(asOf):(future.isEmpty?null:future.last.date),
+    outstandingCents: outstanding,
+    futurePayments: future,
+    payoffDate: outstanding == 0
+        ? day(asOf)
+        : (future.isEmpty ? null : future.last.date),
   );
 }
 
@@ -342,34 +411,42 @@ List<MoneyEvent> debtRepaymentEvents(
   DateTime end, {
   DateTime? asOf,
 }) {
-  final out=<MoneyEvent>[];
-  final effectiveAsOf=day(asOf??DateTime.now());
-  for(final debt in debts){
-    for(final p in recordedDebtPayments(debt,effectiveAsOf)){
-      if(!p.date.isBefore(day(start))&&!p.date.isAfter(day(end))&&p.amountCents>0){
-        out.add(MoneyEvent(
-          p.date,
-          debt.name,
-          -p.amountCents,
-          p.isExtra?'debt_extra':'debt_recorded',
-          sourceId:debt.id,
-          category:'Debt',
-          iconKey:'debt',
-        ));
+  final out = <MoneyEvent>[];
+  final effectiveAsOf = day(asOf ?? DateTime.now());
+  for (final debt in debts) {
+    for (final p in recordedDebtPayments(debt, effectiveAsOf)) {
+      if (!p.date.isBefore(day(start)) &&
+          !p.date.isAfter(day(end)) &&
+          p.amountCents > 0) {
+        out.add(
+          MoneyEvent(
+            p.date,
+            debt.name,
+            -p.amountCents,
+            p.isExtra ? 'debt_extra' : 'debt_recorded',
+            sourceId: debt.id,
+            category: 'Debt',
+            iconKey: 'debt',
+          ),
+        );
       }
     }
-    if(!debt.active)continue;
-    for(final p in plannedDebtPayments(debt,effectiveAsOf)){
-      if(!p.date.isBefore(day(start))&&!p.date.isAfter(day(end))&&p.amountCents>0){
-        out.add(MoneyEvent(
-          p.date,
-          debt.name,
-          -p.amountCents,
-          'debt_repayment',
-          sourceId:debt.id,
-          category:'Debt',
-          iconKey:'debt',
-        ));
+    if (!debt.active) continue;
+    for (final p in plannedDebtPayments(debt, effectiveAsOf)) {
+      if (!p.date.isBefore(day(start)) &&
+          !p.date.isAfter(day(end)) &&
+          p.amountCents > 0) {
+        out.add(
+          MoneyEvent(
+            p.date,
+            debt.name,
+            -p.amountCents,
+            'debt_repayment',
+            sourceId: debt.id,
+            category: 'Debt',
+            iconKey: 'debt',
+          ),
+        );
       }
     }
   }
@@ -387,50 +464,55 @@ List<MoneyEvent> generateEvents({
   DateTime? debtAsOf,
 }) {
   final out = <MoneyEvent>[];
-  final matchedRecurringKeys=<String>{
-    for(final tx in oneOffs)
-      if(tx.suppressesMatchedRecurring)
+  final matchedRecurringKeys = <String>{
+    for (final tx in oneOffs)
+      if (tx.suppressesMatchedRecurring)
         '${tx.matchedRecurringPaymentId}|${_key(tx.matchedScheduledDate!)}',
   };
   for (final rule in recurring) {
-    for(final event in recurringOccurrences(rule, start, end, holidays)){
-      final matchKey='${rule.id}|${_key(event.date)}';
-      if(!matchedRecurringKeys.contains(matchKey))out.add(event);
+    for (final event in recurringOccurrences(rule, start, end, holidays)) {
+      final matchKey = '${rule.id}|${_key(event.date)}';
+      if (!matchedRecurringKeys.contains(matchKey)) out.add(event);
     }
   }
   for (final tx in oneOffs) {
     if (!tx.date.isBefore(day(start)) && !tx.date.isAfter(day(end))) {
-      out.add(MoneyEvent(
-        day(tx.date),
-        tx.name,
-        tx.amountCents,
-        'one_off',
-        sourceId:tx.id,
-        category:tx.category,
-        iconKey:tx.iconKey,
-        sourceType:tx.sourceType,
-        syncBatchId:tx.syncBatchId,
-        providerBookedAt:tx.providerBookedAt,
-      ));
+      out.add(
+        MoneyEvent(
+          day(tx.date),
+          tx.name,
+          tx.amountCents,
+          'one_off',
+          sourceId: tx.id,
+          category: tx.category,
+          iconKey: tx.iconKey,
+          sourceType: tx.sourceType,
+          syncBatchId: tx.syncBatchId,
+          providerBookedAt: tx.providerBookedAt,
+        ),
+      );
     }
   }
   for (final occurrence in paymentOccurrences) {
-    if (!occurrence.date.isBefore(day(start)) && !occurrence.date.isAfter(day(end))) {
+    if (!occurrence.date.isBefore(day(start)) &&
+        !occurrence.date.isAfter(day(end))) {
       final matchKey =
           '${occurrence.recurringPaymentId}|${_key(occurrence.date)}';
-      if(matchedRecurringKeys.contains(matchKey))continue;
-      out.add(MoneyEvent(
-        day(occurrence.date),
-        occurrence.name,
-        occurrence.amountCents,
-        'actual_recurring',
-        sourceId:occurrence.recurringPaymentId,
-        category:occurrence.category,
-        iconKey:occurrence.iconKey,
-      ));
+      if (matchedRecurringKeys.contains(matchKey)) continue;
+      out.add(
+        MoneyEvent(
+          day(occurrence.date),
+          occurrence.name,
+          occurrence.amountCents,
+          'actual_recurring',
+          sourceId: occurrence.recurringPaymentId,
+          category: occurrence.category,
+          iconKey: occurrence.iconKey,
+        ),
+      );
     }
   }
-  out.addAll(debtRepaymentEvents(debts,start,end,asOf:debtAsOf));
+  out.addAll(debtRepaymentEvents(debts, start, end, asOf: debtAsOf));
   out.sort((a, b) {
     final byDate = a.date.compareTo(b.date);
     return byDate != 0 ? byDate : a.name.compareTo(b.name);
@@ -438,9 +520,10 @@ List<MoneyEvent> generateEvents({
   return out;
 }
 
-bool activityEventIsPlanned(MoneyEvent event,DateTime asOf) {
-  if(event.kind=='recurring'||event.kind=='debt_repayment')return true;
-  if(event.kind=='one_off'||event.kind=='balance_anchor')return event.date.isAfter(day(asOf));
+bool activityEventIsPlanned(MoneyEvent event, DateTime asOf) {
+  if (event.kind == 'recurring' || event.kind == 'debt_repayment') return true;
+  if (event.kind == 'one_off' || event.kind == 'balance_anchor')
+    return event.date.isAfter(day(asOf));
   return false;
 }
 
@@ -456,118 +539,147 @@ List<MoneyEvent> activityEvents({
   required Set<DateTime> holidays,
   bool includePlannedFuture = false,
 }) {
-  final from=day(start);
-  final through=day(end);
-  final cutoff=day(asOf);
-  final out=<MoneyEvent>[];
-  final matchedRecurringKeys=<String>{
-    for(final tx in oneOffs)
-      if(tx.suppressesMatchedRecurring)
+  final from = day(start);
+  final through = day(end);
+  final cutoff = day(asOf);
+  final out = <MoneyEvent>[];
+  final matchedRecurringKeys = <String>{
+    for (final tx in oneOffs)
+      if (tx.suppressesMatchedRecurring)
         '${tx.matchedRecurringPaymentId}|${_key(tx.matchedScheduledDate!)}',
   };
 
-  for(final anchor in anchors){
-    if(!anchor.date.isBefore(from)&&!anchor.date.isAfter(through)){
-      out.add(MoneyEvent(
-        day(anchor.date),
-        anchor.isBankCorrection?'Bank balance correction':'Balance check',
-        0,
-        'balance_anchor',
-        sourceId:anchor.id,
-        category:'Balance',
-        iconKey:'savings',
-      ));
+  for (final anchor in anchors) {
+    if (!anchor.date.isBefore(from) && !anchor.date.isAfter(through)) {
+      out.add(
+        MoneyEvent(
+          day(anchor.date),
+          anchor.isBankCorrection ? 'Bank balance correction' : 'Balance check',
+          0,
+          'balance_anchor',
+          sourceId: anchor.id,
+          category: 'Balance',
+          iconKey: 'savings',
+        ),
+      );
     }
   }
 
-  for(final tx in oneOffs){
-    if(tx.date.isAfter(cutoff))continue;
-    if(!tx.date.isBefore(from)&&!tx.date.isAfter(through)){
-      out.add(MoneyEvent(
-        day(tx.date),
-        tx.name,
-        tx.amountCents,
-        'one_off',
-        sourceId:tx.id,
-        category:tx.category,
-        iconKey:tx.iconKey,
-        sourceType:tx.sourceType,
-        syncBatchId:tx.syncBatchId,
-        providerBookedAt:tx.providerBookedAt,
-      ));
+  for (final tx in oneOffs) {
+    if (tx.date.isAfter(cutoff)) continue;
+    if (!tx.date.isBefore(from) && !tx.date.isAfter(through)) {
+      out.add(
+        MoneyEvent(
+          day(tx.date),
+          tx.name,
+          tx.amountCents,
+          'one_off',
+          sourceId: tx.id,
+          category: tx.category,
+          iconKey: tx.iconKey,
+          sourceType: tx.sourceType,
+          syncBatchId: tx.syncBatchId,
+          providerBookedAt: tx.providerBookedAt,
+        ),
+      );
     }
   }
 
-  for(final occurrence in paymentOccurrences){
-    if(occurrence.date.isAfter(cutoff))continue;
-    if(!occurrence.date.isBefore(from)&&!occurrence.date.isAfter(through)){
+  for (final occurrence in paymentOccurrences) {
+    if (occurrence.date.isAfter(cutoff)) continue;
+    if (!occurrence.date.isBefore(from) && !occurrence.date.isAfter(through)) {
       final matchKey =
           '${occurrence.recurringPaymentId}|${_key(occurrence.date)}';
-      if(matchedRecurringKeys.contains(matchKey))continue;
-      out.add(MoneyEvent(
-        day(occurrence.date),
-        occurrence.name,
-        occurrence.amountCents,
-        'actual_recurring',
-        sourceId:occurrence.recurringPaymentId,
-        category:occurrence.category,
-        iconKey:occurrence.iconKey,
-      ));
+      if (matchedRecurringKeys.contains(matchKey)) continue;
+      out.add(
+        MoneyEvent(
+          day(occurrence.date),
+          occurrence.name,
+          occurrence.amountCents,
+          'actual_recurring',
+          sourceId: occurrence.recurringPaymentId,
+          category: occurrence.category,
+          iconKey: occurrence.iconKey,
+        ),
+      );
     }
   }
 
-  for(final debt in debts){
-    for(final payment in recordedDebtPayments(debt,cutoff)){
-      if(payment.date.isBefore(from)||payment.date.isAfter(through))continue;
-      out.add(MoneyEvent(
-        day(payment.date),
-        debt.name,
-        -payment.amountCents,
-        payment.isExtra?'debt_extra':'debt_recorded',
-        sourceId:debt.id,
-        category:'Debt',
-        iconKey:'debt',
-      ));
+  for (final debt in debts) {
+    for (final payment in recordedDebtPayments(debt, cutoff)) {
+      if (payment.date.isBefore(from) || payment.date.isAfter(through))
+        continue;
+      out.add(
+        MoneyEvent(
+          day(payment.date),
+          debt.name,
+          -payment.amountCents,
+          payment.isExtra ? 'debt_extra' : 'debt_recorded',
+          sourceId: debt.id,
+          category: 'Debt',
+          iconKey: 'debt',
+        ),
+      );
     }
   }
 
-  if(includePlannedFuture&&through.isAfter(cutoff)){
-    final futureStart=from.isAfter(cutoff)?from:cutoff.add(const Duration(days:1));
-    if(!futureStart.isAfter(through)){
-      out.addAll(generateEvents(
-        recurring:recurring,
-        oneOffs:oneOffs,
-        debts:debts,
-        paymentOccurrences:const[],
-        holidays:holidays,
-        start:futureStart,
-        end:through,
-      ).where((e)=>e.kind=='recurring'||e.kind=='one_off'||e.kind=='debt_repayment'));
+  if (includePlannedFuture && through.isAfter(cutoff)) {
+    final futureStart = from.isAfter(cutoff)
+        ? from
+        : cutoff.add(const Duration(days: 1));
+    if (!futureStart.isAfter(through)) {
+      out.addAll(
+        generateEvents(
+          recurring: recurring,
+          oneOffs: oneOffs,
+          debts: debts,
+          paymentOccurrences: const [],
+          holidays: holidays,
+          start: futureStart,
+          end: through,
+        ).where(
+          (e) =>
+              e.kind == 'recurring' ||
+              e.kind == 'one_off' ||
+              e.kind == 'debt_repayment',
+        ),
+      );
     }
   }
 
-  out.sort((a,b){
-    final byDate=a.date.compareTo(b.date);
-    return byDate!=0?byDate:a.name.compareTo(b.name);
+  out.sort((a, b) {
+    final byDate = a.date.compareTo(b.date);
+    return byDate != 0 ? byDate : a.name.compareTo(b.name);
   });
   return out;
 }
 
-bool activityEventCountsAsRecordedMovement(MoneyEvent event,DateTime asOf) {
-  if(event.kind=='balance_anchor'||event.kind=='actual_recurring')return false;
-  return !activityEventIsPlanned(event,asOf);
+bool activityEventCountsAsRecordedMovement(MoneyEvent event, DateTime asOf) {
+  if (event.kind == 'balance_anchor' || event.kind == 'actual_recurring')
+    return false;
+  return !activityEventIsPlanned(event, asOf);
 }
 
-int activityRecordedMoneyInCents(List<MoneyEvent> events,DateTime asOf) =>
-    events.where((e)=>activityEventCountsAsRecordedMovement(e,asOf)&&e.amountCents>0)
-      .fold<int>(0,(sum,e)=>sum+e.amountCents);
+int activityRecordedMoneyInCents(List<MoneyEvent> events, DateTime asOf) =>
+    events
+        .where(
+          (e) =>
+              activityEventCountsAsRecordedMovement(e, asOf) &&
+              e.amountCents > 0,
+        )
+        .fold<int>(0, (sum, e) => sum + e.amountCents);
 
-int activityRecordedMoneyOutCents(List<MoneyEvent> events,DateTime asOf) =>
-    events.where((e)=>activityEventCountsAsRecordedMovement(e,asOf)&&e.amountCents<0)
-      .fold<int>(0,(sum,e)=>sum+e.amountCents.abs());
+int activityRecordedMoneyOutCents(List<MoneyEvent> events, DateTime asOf) =>
+    events
+        .where(
+          (e) =>
+              activityEventCountsAsRecordedMovement(e, asOf) &&
+              e.amountCents < 0,
+        )
+        .fold<int>(0, (sum, e) => sum + e.amountCents.abs());
 
-bool _eventIsAfterBankAnchor(MoneyEvent event,BalanceAnchor anchor) {
-  if(!anchor.isBankCorrection||!sameDay(event.date,anchor.date)){
+bool _eventIsAfterBankAnchor(MoneyEvent event, BalanceAnchor anchor) {
+  if (!anchor.isBankCorrection || !sameDay(event.date, anchor.date)) {
     return false;
   }
 
@@ -575,18 +687,18 @@ bool _eventIsAfterBankAnchor(MoneyEvent event,BalanceAnchor anchor) {
   // intra-day timestamp. If they are still unmatched/unrecorded when a bank
   // snapshot is applied, keep them due after that snapshot rather than
   // silently erasing them from the day.
-  if(event.kind=='recurring'||event.kind=='debt_repayment'){
+  if (event.kind == 'recurring' || event.kind == 'debt_repayment') {
     return true;
   }
 
-  if(event.kind!='one_off'||event.sourceType!='bank'){
+  if (event.kind != 'one_off' || event.sourceType != 'bank') {
     return false;
   }
-  if(anchor.effectiveAt!=null&&event.providerBookedAt!=null){
+  if (anchor.effectiveAt != null && event.providerBookedAt != null) {
     return event.providerBookedAt!.isAfter(anchor.effectiveAt!);
   }
-  if(anchor.sourceSyncBatchId!=null&&event.syncBatchId!=null){
-    return event.syncBatchId!>anchor.sourceSyncBatchId!;
+  if (anchor.sourceSyncBatchId != null && event.syncBatchId != null) {
+    return event.syncBatchId! > anchor.sourceSyncBatchId!;
   }
   return false;
 }
@@ -596,27 +708,27 @@ List<MoneyEvent> _eventsForAnchorDay(
   BalanceAnchor anchor,
   List<Debt> debts,
 ) {
-  if(!anchor.isBankCorrection)return events;
+  if (!anchor.isBankCorrection) return events;
 
   // Debt planning normally uses the projection's as-of boundary. A bank
   // snapshot is different: an unrecorded date-only debt payment due on the
   // snapshot date must remain due after that snapshot even when the Calendar
   // is viewed on a later day. Recompute only that day's planned debt events
   // at the anchor-date boundary; recorded repayments remain historical actuals.
-  final sameDayDebtPlans=debtRepaymentEvents(
+  final sameDayDebtPlans = debtRepaymentEvents(
     debts,
     anchor.date,
     anchor.date,
-    asOf:anchor.date,
-  ).where((event)=>event.kind=='debt_repayment');
+    asOf: anchor.date,
+  ).where((event) => event.kind == 'debt_repayment');
 
-  final normalized=<MoneyEvent>[
-    ...events.where((event)=>event.kind!='debt_repayment'),
+  final normalized = <MoneyEvent>[
+    ...events.where((event) => event.kind != 'debt_repayment'),
     ...sameDayDebtPlans,
   ];
-  normalized.sort((a,b){
-    final byDate=a.date.compareTo(b.date);
-    return byDate!=0?byDate:a.name.compareTo(b.name);
+  normalized.sort((a, b) {
+    final byDate = a.date.compareTo(b.date);
+    return byDate != 0 ? byDate : a.name.compareTo(b.name);
   });
   return normalized;
 }
@@ -630,51 +742,50 @@ int? balanceAtEndOfDay({
   List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
 }) {
-  final through=day(target);
-  final candidates=anchors
-      .where((anchor)=>!anchor.date.isAfter(through))
-      .toList()
-    ..sort((a,b)=>a.date.compareTo(b.date));
-  if(candidates.isEmpty)return null;
+  final through = day(target);
+  final candidates =
+      anchors.where((anchor) => !anchor.date.isAfter(through)).toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+  if (candidates.isEmpty) return null;
 
   // A balance anchor is a full reset. Starting from the latest applicable
   // anchor is financially equivalent to replaying every earlier segment and
   // then resetting again, but keeps startup/month projection bounded as
   // financial history grows over years.
-  final anchor=candidates.last;
-  var balance=anchor.totalCents;
+  final anchor = candidates.last;
+  var balance = anchor.totalCents;
 
-  if(anchor.isBankCorrection){
-    final sameDayEvents=generateEvents(
-      recurring:recurring,
-      oneOffs:oneOffs,
-      debts:debts,
-      paymentOccurrences:paymentOccurrences,
-      holidays:holidays,
-      start:anchor.date,
-      end:anchor.date,
-      debtAsOf:through,
+  if (anchor.isBankCorrection) {
+    final sameDayEvents = generateEvents(
+      recurring: recurring,
+      oneOffs: oneOffs,
+      debts: debts,
+      paymentOccurrences: paymentOccurrences,
+      holidays: holidays,
+      start: anchor.date,
+      end: anchor.date,
+      debtAsOf: through,
     );
-    for(final event in sameDayEvents.where(
-      (event)=>_eventIsAfterBankAnchor(event,anchor),
-    )){
-      balance+=event.amountCents;
+    for (final event in sameDayEvents.where(
+      (event) => _eventIsAfterBankAnchor(event, anchor),
+    )) {
+      balance += event.amountCents;
     }
   }
 
-  final afterAnchor=anchor.date.add(const Duration(days:1));
-  if(!afterAnchor.isAfter(through)){
-    for(final event in generateEvents(
-      recurring:recurring,
-      oneOffs:oneOffs,
-      debts:debts,
-      paymentOccurrences:paymentOccurrences,
-      holidays:holidays,
-      start:afterAnchor,
-      end:through,
-      debtAsOf:through,
-    )){
-      balance+=event.amountCents;
+  final afterAnchor = anchor.date.add(const Duration(days: 1));
+  if (!afterAnchor.isAfter(through)) {
+    for (final event in generateEvents(
+      recurring: recurring,
+      oneOffs: oneOffs,
+      debts: debts,
+      paymentOccurrences: paymentOccurrences,
+      holidays: holidays,
+      start: afterAnchor,
+      end: through,
+      debtAsOf: through,
+    )) {
+      balance += event.amountCents;
     }
   }
   return balance;
@@ -716,7 +827,9 @@ MonthProjection projectMonth({
     eventsByDay.putIfAbsent(_key(event.date), () => []).add(event);
   }
   final anchorMap = <String, BalanceAnchor>{
-    for (final a in anchors.where((a) => !a.date.isBefore(start) && !a.date.isAfter(end)))
+    for (final a in anchors.where(
+      (a) => !a.date.isBefore(start) && !a.date.isAfter(end),
+    ))
       _keyForAnchor(a): a,
   };
 
@@ -726,54 +839,64 @@ MonthProjection projectMonth({
   final days = <DayProjection>[];
   for (var n = 1; n <= end.day; n++) {
     final date = DateTime(year, month, n);
-    final anchor=anchorMap[_key(date)];
-    final rawDayEvents=[...?eventsByDay[_key(date)]];
-    final dayEvents=anchor==null
-        ?rawDayEvents
-        :_eventsForAnchorDay(rawDayEvents,anchor,debts);
-    if(anchor==null){
-      if(balance!=null){
-        for(final event in dayEvents){
-          balance=balance!+event.amountCents;
+    final anchor = anchorMap[_key(date)];
+    final rawDayEvents = [...?eventsByDay[_key(date)]];
+    final dayEvents = anchor == null
+        ? rawDayEvents
+        : _eventsForAnchorDay(rawDayEvents, anchor, debts);
+    if (anchor == null) {
+      if (balance != null) {
+        for (final event in dayEvents) {
+          balance = balance! + event.amountCents;
         }
       }
-    }else{
-      final afterAnchor=anchor.isBankCorrection
-          ?dayEvents.where((event)=>_eventIsAfterBankAnchor(event,anchor)).toList()
-          :const <MoneyEvent>[];
-      final beforeAnchor=anchor.isBankCorrection
-          ?dayEvents.where((event)=>!_eventIsAfterBankAnchor(event,anchor)).toList()
-          :dayEvents;
-      if(balance!=null){
-        for(final event in beforeAnchor){
-          balance=balance!+event.amountCents;
+    } else {
+      final afterAnchor = anchor.isBankCorrection
+          ? dayEvents
+                .where((event) => _eventIsAfterBankAnchor(event, anchor))
+                .toList()
+          : const <MoneyEvent>[];
+      final beforeAnchor = anchor.isBankCorrection
+          ? dayEvents
+                .where((event) => !_eventIsAfterBankAnchor(event, anchor))
+                .toList()
+          : dayEvents;
+      if (balance != null) {
+        for (final event in beforeAnchor) {
+          balance = balance! + event.amountCents;
         }
-        final adjustment=anchor.totalCents-balance!;
-        if(adjustment!=0){
-          dayEvents.add(MoneyEvent(
-            date,
-            anchor.isBankCorrection?'Bank balance correction':'Balance reconciliation',
-            adjustment,
-            'balance_anchor',
-            sourceId:anchor.id,
-          ));
+        final adjustment = anchor.totalCents - balance!;
+        if (adjustment != 0) {
+          dayEvents.add(
+            MoneyEvent(
+              date,
+              anchor.isBankCorrection
+                  ? 'Bank balance correction'
+                  : 'Balance reconciliation',
+              adjustment,
+              'balance_anchor',
+              sourceId: anchor.id,
+            ),
+          );
         }
       }
-      balance=anchor.totalCents;
-      for(final event in afterAnchor){
-        balance=balance!+event.amountCents;
+      balance = anchor.totalCents;
+      for (final event in afterAnchor) {
+        balance = balance! + event.amountCents;
       }
     }
     if (balance != null && (lowest == null || balance < lowest)) {
       lowest = balance;
       lowestDate = date;
     }
-    days.add(DayProjection(
-      date: date,
-      closingBalanceCents: balance,
-      events: dayEvents,
-      lowBalance: balance != null && balance < thresholdCents,
-    ));
+    days.add(
+      DayProjection(
+        date: date,
+        closingBalanceCents: balance,
+        events: dayEvents,
+        lowBalance: balance != null && balance < thresholdCents,
+      ),
+    );
   }
   return MonthProjection(
     month: start,
@@ -786,11 +909,15 @@ MonthProjection projectMonth({
   );
 }
 
-DateTime forecastEndForMonths(DateTime start,int months) {
-  final firstOfTarget=DateTime(start.year,start.month+months,1);
-  final targetLast=lastDayOfMonth(firstOfTarget.year,firstOfTarget.month);
-  final targetDay=start.day.clamp(1,targetLast.day).toInt();
-  return DateTime(firstOfTarget.year,firstOfTarget.month,targetDay).subtract(const Duration(days:1));
+DateTime forecastEndForMonths(DateTime start, int months) {
+  final firstOfTarget = DateTime(start.year, start.month + months, 1);
+  final targetLast = lastDayOfMonth(firstOfTarget.year, firstOfTarget.month);
+  final targetDay = start.day.clamp(1, targetLast.day).toInt();
+  return DateTime(
+    firstOfTarget.year,
+    firstOfTarget.month,
+    targetDay,
+  ).subtract(const Duration(days: 1));
 }
 
 ForecastProjection projectForecast({
@@ -804,128 +931,147 @@ ForecastProjection projectForecast({
   List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
 }) {
-  final from=day(start);
-  final through=day(end);
-  final opening=balanceAtEndOfDay(
-    target:from.subtract(const Duration(days:1)),
-    anchors:anchors,
-    recurring:recurring,
-    oneOffs:oneOffs,
-    debts:debts,
-    paymentOccurrences:paymentOccurrences,
-    holidays:holidays,
+  final from = day(start);
+  final through = day(end);
+  final opening = balanceAtEndOfDay(
+    target: from.subtract(const Duration(days: 1)),
+    anchors: anchors,
+    recurring: recurring,
+    oneOffs: oneOffs,
+    debts: debts,
+    paymentOccurrences: paymentOccurrences,
+    holidays: holidays,
   );
-  final events=generateEvents(
-    recurring:recurring,
-    oneOffs:oneOffs,
-    debts:debts,
-    paymentOccurrences:paymentOccurrences,
-    holidays:holidays,
-    start:from,
-    end:through,
+  final events = generateEvents(
+    recurring: recurring,
+    oneOffs: oneOffs,
+    debts: debts,
+    paymentOccurrences: paymentOccurrences,
+    holidays: holidays,
+    start: from,
+    end: through,
   );
-  final byDay=<String,List<MoneyEvent>>{};
-  for(final e in events){
-    byDay.putIfAbsent(_key(e.date),()=>[]).add(e);
+  final byDay = <String, List<MoneyEvent>>{};
+  for (final e in events) {
+    byDay.putIfAbsent(_key(e.date), () => []).add(e);
   }
-  final anchorMap=<String,BalanceAnchor>{
-    for(final a in anchors.where((a)=>!a.date.isBefore(from)&&!a.date.isAfter(through)))
-      _keyForAnchor(a):a,
+  final anchorMap = <String, BalanceAnchor>{
+    for (final a in anchors.where(
+      (a) => !a.date.isBefore(from) && !a.date.isAfter(through),
+    ))
+      _keyForAnchor(a): a,
   };
 
-  int moneyIn=0,moneyOut=0;
-  for(final e in events){
-    if(e.amountCents>=0)moneyIn+=e.amountCents;else moneyOut+=e.amountCents.abs();
+  int moneyIn = 0, moneyOut = 0;
+  for (final e in events) {
+    if (e.amountCents >= 0)
+      moneyIn += e.amountCents;
+    else
+      moneyOut += e.amountCents.abs();
   }
 
-  int? balance=opening;
+  int? balance = opening;
   int? lowest;
   DateTime? lowestDate;
   DateTime? firstLow;
-  final days=<DayProjection>[];
-  for(var date=from;!date.isAfter(through);date=date.add(const Duration(days:1))){
-    final anchor=anchorMap[_key(date)];
-    final rawDayEvents=[...?byDay[_key(date)]];
-    final dayEvents=anchor==null
-        ?rawDayEvents
-        :_eventsForAnchorDay(rawDayEvents,anchor,debts);
-    if(anchor==null){
-      if(balance!=null){
-        for(final event in dayEvents){
-          balance=balance!+event.amountCents;
+  final days = <DayProjection>[];
+  for (
+    var date = from;
+    !date.isAfter(through);
+    date = date.add(const Duration(days: 1))
+  ) {
+    final anchor = anchorMap[_key(date)];
+    final rawDayEvents = [...?byDay[_key(date)]];
+    final dayEvents = anchor == null
+        ? rawDayEvents
+        : _eventsForAnchorDay(rawDayEvents, anchor, debts);
+    if (anchor == null) {
+      if (balance != null) {
+        for (final event in dayEvents) {
+          balance = balance! + event.amountCents;
         }
       }
-    }else{
-      final afterAnchor=anchor.isBankCorrection
-          ?dayEvents.where((event)=>_eventIsAfterBankAnchor(event,anchor)).toList()
-          :const <MoneyEvent>[];
-      final beforeAnchor=anchor.isBankCorrection
-          ?dayEvents.where((event)=>!_eventIsAfterBankAnchor(event,anchor)).toList()
-          :dayEvents;
-      if(balance!=null){
-        for(final event in beforeAnchor){
-          balance=balance!+event.amountCents;
+    } else {
+      final afterAnchor = anchor.isBankCorrection
+          ? dayEvents
+                .where((event) => _eventIsAfterBankAnchor(event, anchor))
+                .toList()
+          : const <MoneyEvent>[];
+      final beforeAnchor = anchor.isBankCorrection
+          ? dayEvents
+                .where((event) => !_eventIsAfterBankAnchor(event, anchor))
+                .toList()
+          : dayEvents;
+      if (balance != null) {
+        for (final event in beforeAnchor) {
+          balance = balance! + event.amountCents;
         }
       }
-      final adjustment=balance==null?0:anchor.totalCents-balance;
-      dayEvents.add(MoneyEvent(
-        date,
-        anchor.isBankCorrection?'Bank balance correction':'Balance check',
-        adjustment,
-        'balance_anchor',
-        sourceId:anchor.id,
-      ));
-      balance=anchor.totalCents;
-      for(final event in afterAnchor){
-        balance=balance!+event.amountCents;
+      final adjustment = balance == null ? 0 : anchor.totalCents - balance;
+      dayEvents.add(
+        MoneyEvent(
+          date,
+          anchor.isBankCorrection ? 'Bank balance correction' : 'Balance check',
+          adjustment,
+          'balance_anchor',
+          sourceId: anchor.id,
+        ),
+      );
+      balance = anchor.totalCents;
+      for (final event in afterAnchor) {
+        balance = balance! + event.amountCents;
       }
     }
-    final low=balance!=null&&balance<thresholdCents;
-    if(low&&firstLow==null)firstLow=date;
-    if(balance!=null&&(lowest==null||balance<lowest)){
-      lowest=balance;
-      lowestDate=date;
+    final low = balance != null && balance < thresholdCents;
+    if (low && firstLow == null) firstLow = date;
+    if (balance != null && (lowest == null || balance < lowest)) {
+      lowest = balance;
+      lowestDate = date;
     }
-    days.add(DayProjection(
-      date:date,
-      closingBalanceCents:balance,
-      events:dayEvents,
-      lowBalance:low,
-    ));
+    days.add(
+      DayProjection(
+        date: date,
+        closingBalanceCents: balance,
+        events: dayEvents,
+        lowBalance: low,
+      ),
+    );
   }
 
-  final upcoming=<MoneyEvent>[];
-  for(final d in days)upcoming.addAll(d.events);
-  upcoming.sort((a,b){
-    final byDate=a.date.compareTo(b.date);
-    return byDate!=0?byDate:a.name.compareTo(b.name);
+  final upcoming = <MoneyEvent>[];
+  for (final d in days) upcoming.addAll(d.events);
+  upcoming.sort((a, b) {
+    final byDate = a.date.compareTo(b.date);
+    return byDate != 0 ? byDate : a.name.compareTo(b.name);
   });
 
   return ForecastProjection(
-    start:from,
-    end:through,
-    openingBalanceCents:opening,
-    closingBalanceCents:balance,
-    lowestBalanceCents:lowest,
-    lowestBalanceDate:lowestDate,
-    firstLowBalanceDate:firstLow,
-    thresholdCents:thresholdCents,
-    moneyInCents:moneyIn,
-    moneyOutCents:moneyOut,
-    netMovementCents:moneyIn-moneyOut,
-    days:days,
-    upcoming:upcoming,
+    start: from,
+    end: through,
+    openingBalanceCents: opening,
+    closingBalanceCents: balance,
+    lowestBalanceCents: lowest,
+    lowestBalanceDate: lowestDate,
+    firstLowBalanceDate: firstLow,
+    thresholdCents: thresholdCents,
+    moneyInCents: moneyIn,
+    moneyOutCents: moneyOut,
+    netMovementCents: moneyIn - moneyOut,
+    days: days,
+    upcoming: upcoming,
   );
 }
 
-int dayAdjustmentCents(DayProjection d) =>
-    d.events.where((e)=>e.kind!='balance_anchor').fold<int>(0,(sum,e)=>sum+e.amountCents);
+int dayAdjustmentCents(DayProjection d) => d.events
+    .where((e) => e.kind != 'balance_anchor')
+    .fold<int>(0, (sum, e) => sum + e.amountCents);
 
 int? balanceAnchorAdjustmentCents(DayProjection d) {
-  final anchors=d.events.where((e)=>e.kind=='balance_anchor').toList();
-  if(anchors.isEmpty)return null;
-  return anchors.fold<int>(0,(sum,e)=>sum+e.amountCents);
+  final anchors = d.events.where((e) => e.kind == 'balance_anchor').toList();
+  if (anchors.isEmpty) return null;
+  return anchors.fold<int>(0, (sum, e) => sum + e.amountCents);
 }
 
-String _key(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String _key(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 String _keyForAnchor(BalanceAnchor a) => _key(a.date);

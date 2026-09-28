@@ -12,106 +12,113 @@ void main() {
   late LocalDatabase store;
 
   setUp(() async {
-    directory=Directory.systemTemp.createTempSync('money_calendar_layout_matrix_');
-    store=await LocalDatabase.openAtPath(
+    directory = Directory.systemTemp.createTempSync(
+      'money_calendar_layout_matrix_',
+    );
+    store = await LocalDatabase.openAtPath(
       '${directory.path}${Platform.pathSeparator}layout-matrix.sqlite',
     );
     store.setOnboardingComplete(true);
-    store.addAnchor(BalanceAnchor(
-      date:DateTime.now(),
-      totalCents:1234567890,
-    ));
+    store.addAnchor(
+      BalanceAnchor(date: DateTime.now(), totalCents: 1234567890),
+    );
   });
 
   tearDown(() {
     store.close();
-    if(directory.existsSync())directory.deleteSync(recursive:true);
+    if (directory.existsSync()) directory.deleteSync(recursive: true);
   });
 
   Future<void> pumpApp(
     WidgetTester tester, {
     required Size size,
     required int layout,
-    double textScale=2.0,
+    double textScale = 2.0,
   }) async {
-    tester.view.devicePixelRatio=1;
-    tester.view.physicalSize=size;
-    tester.platformDispatcher.textScaleFactorTestValue=textScale;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
     store.setLayoutStyle(layout);
     await tester.pumpWidget(
-      MoneyCalendarApp(store:store,initiallyUnlocked:true),
+      MoneyCalendarApp(store: store, initiallyUnlocked: true),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds:80));
+    await tester.pump(const Duration(milliseconds: 80));
   }
 
-  testWidgets('all sixteen presets survive large system text on a phone',
-      (tester) async {
+  testWidgets('all sixteen presets survive large system text on a phone', (
+    tester,
+  ) async {
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
-      tester.platformDispatcher.textScaleFactorTestValue=1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.0;
     });
 
-    for(final layout in moneyLayouts){
-      await pumpApp(
-        tester,
-        size:const Size(390,844),
-        layout:layout.id,
+    for (final layout in moneyLayouts) {
+      await pumpApp(tester, size: const Size(390, 844), layout: layout.id);
+      expect(
+        find.text('Opening balance'),
+        findsOneWidget,
+        reason: '${layout.name} must keep Calendar usable at large text.',
       );
-      expect(find.text('Opening balance'),findsOneWidget,
-          reason:'${layout.name} must keep Calendar usable at large text.');
-      expect(tester.takeException(),isNull,
-          reason:'${layout.name} must not overflow/throw at large text.');
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: '${layout.name} must not overflow/throw at large text.',
+      );
     }
   });
 
-  testWidgets('wide-focused presets expose a deliberate pinned-detail workspace only when wide',
-      (tester) async {
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-      tester.platformDispatcher.textScaleFactorTestValue=1.0;
-    });
+  testWidgets(
+    'wide-focused presets expose a deliberate pinned-detail workspace only when wide',
+    (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.textScaleFactorTestValue = 1.0;
+      });
 
-    for(final layout in moneyLayouts.where((item)=>item.wideFocused)){
-      await pumpApp(
-        tester,
-        size:const Size(1200,700),
-        layout:layout.id,
-        textScale:1.0,
-      );
-      expect(find.text('Pinned day details'),findsOneWidget);
+      for (final layout in moneyLayouts.where((item) => item.wideFocused)) {
+        await pumpApp(
+          tester,
+          size: const Size(1200, 700),
+          layout: layout.id,
+          textScale: 1.0,
+        );
+        expect(find.text('Pinned day details'), findsOneWidget);
 
-      await pumpApp(
-        tester,
-        size:const Size(390,844),
-        layout:layout.id,
-        textScale:1.0,
-      );
-      expect(find.text('Pinned day details'),findsNothing);
-      expect(find.text('Opening balance'),findsOneWidget);
-    }
-  });
+        await pumpApp(
+          tester,
+          size: const Size(390, 844),
+          layout: layout.id,
+          textScale: 1.0,
+        );
+        expect(find.text('Pinned day details'), findsNothing);
+        expect(find.text('Opening balance'), findsOneWidget);
+      }
+    },
+  );
 
-  testWidgets('wide-focused presets keep a safe landscape composition at large text',
-      (tester) async {
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-      tester.platformDispatcher.textScaleFactorTestValue=1.0;
-    });
+  testWidgets(
+    'wide-focused presets keep a safe landscape composition at large text',
+    (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.textScaleFactorTestValue = 1.0;
+      });
 
-    for(final layout in moneyLayouts.where((item)=>item.wideFocused)){
-      await pumpApp(
-        tester,
-        size:const Size(1200,700),
-        layout:layout.id,
-      );
-      expect(find.text('Opening balance'),findsOneWidget);
-      expect(find.byType(NavigationRail),findsOneWidget);
-      expect(tester.takeException(),isNull,
-          reason:'${layout.name} wide layout must reflow at large text.');
-    }
-  });
+      for (final layout in moneyLayouts.where((item) => item.wideFocused)) {
+        await pumpApp(tester, size: const Size(1200, 700), layout: layout.id);
+        expect(find.text('Opening balance'), findsOneWidget);
+        expect(find.byType(NavigationRail), findsOneWidget);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${layout.name} wide layout must reflow at large text.',
+        );
+      }
+    },
+  );
 }

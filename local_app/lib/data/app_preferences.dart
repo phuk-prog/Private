@@ -13,20 +13,22 @@ class AppPreferences {
   final String textSize;
 
   AppPreferences.fromRow(Map<String, Object?> row)
-      : currencyCode = (row['currency_code'] as String?) ?? 'GBP',
-        dateFormat = (row['date_format'] as String?) ?? 'DD/MM/YYYY',
-        themeMode = (row['theme_mode'] as String?) ?? 'dark',
-        layoutStyle = (row['layout_style'] as int?) ?? 0,
-        accentColor = (row['accent_color'] as String?) ?? 'teal',
-        layoutDensity = (row['layout_density'] as String?) ?? 'comfortable',
-        highContrast = row['high_contrast'] == 1,
-        brightnessLevel = ((row['brightness_level'] as int?) ?? 1).clamp(1, 3).toInt(),
-        reduceAnimation = row['reduce_animation'] == 1,
-        textSize = (row['text_size'] as String?) ?? 'normal';
+    : currencyCode = (row['currency_code'] as String?) ?? 'GBP',
+      dateFormat = (row['date_format'] as String?) ?? 'DD/MM/YYYY',
+      themeMode = (row['theme_mode'] as String?) ?? 'dark',
+      layoutStyle = (row['layout_style'] as int?) ?? 0,
+      accentColor = (row['accent_color'] as String?) ?? 'teal',
+      layoutDensity = (row['layout_density'] as String?) ?? 'comfortable',
+      highContrast = row['high_contrast'] == 1,
+      brightnessLevel = ((row['brightness_level'] as int?) ?? 1)
+          .clamp(1, 3)
+          .toInt(),
+      reduceAnimation = row['reduce_animation'] == 1,
+      textSize = (row['text_size'] as String?) ?? 'normal';
 
   String get currencySymbol => switch (currencyCode) {
-        'EUR' => '€',
-        'USD' => String.fromCharCode(36),
-        _ => '£',
-      };
+    'EUR' => '€',
+    'USD' => String.fromCharCode(36),
+    _ => '£',
+  };
 }

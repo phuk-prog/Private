@@ -70,7 +70,9 @@ class RecurringPayment {
     customEvery: clearCustomEvery ? null : (customEvery ?? this.customEvery),
     customUnit: clearCustomUnit ? null : (customUnit ?? this.customUnit),
     active: active ?? this.active,
-    frozenThrough: clearFrozenThrough ? null : (frozenThrough ?? this.frozenThrough),
+    frozenThrough: clearFrozenThrough
+        ? null
+        : (frozenThrough ?? this.frozenThrough),
   );
 
   int get unsignedAmountCents => amountCents.abs();
@@ -168,16 +170,20 @@ class FinanceAccount {
     String? connectionRef,
     bool clearConnectionRef = false,
   }) => FinanceAccount(
-    id:id ?? this.id,
-    name:name ?? this.name,
-    accountType:accountType ?? this.accountType,
-    accountKind:accountKind ?? this.accountKind,
-    linkedDebtId:clearLinkedDebt ? null : (linkedDebtId ?? this.linkedDebtId),
-    active:active ?? this.active,
-    sourceType:sourceType ?? this.sourceType,
-    providerKey:clearProviderKey ? null : (providerKey ?? this.providerKey),
-    providerAccountRef:clearProviderAccountRef ? null : (providerAccountRef ?? this.providerAccountRef),
-    connectionRef:clearConnectionRef ? null : (connectionRef ?? this.connectionRef),
+    id: id ?? this.id,
+    name: name ?? this.name,
+    accountType: accountType ?? this.accountType,
+    accountKind: accountKind ?? this.accountKind,
+    linkedDebtId: clearLinkedDebt ? null : (linkedDebtId ?? this.linkedDebtId),
+    active: active ?? this.active,
+    sourceType: sourceType ?? this.sourceType,
+    providerKey: clearProviderKey ? null : (providerKey ?? this.providerKey),
+    providerAccountRef: clearProviderAccountRef
+        ? null
+        : (providerAccountRef ?? this.providerAccountRef),
+    connectionRef: clearConnectionRef
+        ? null
+        : (connectionRef ?? this.connectionRef),
   );
 }
 
@@ -202,7 +208,8 @@ class BalanceAccountEntry {
     required this.amountCents,
     this.sourceType = 'manual',
     this.sourceSyncBatchId,
-  }) : accountKind = accountKind ?? (accountType == 'credit_card' ? 'liability' : 'cash');
+  }) : accountKind =
+           accountKind ?? (accountType == 'credit_card' ? 'liability' : 'cash');
 
   bool get isLiability => accountKind == 'liability';
 }
@@ -279,29 +286,31 @@ class OneOffTransaction {
     int? syncBatchId,
     bool clearSyncBatchId = false,
   }) => OneOffTransaction(
-    id:id ?? this.id,
-    date:date ?? this.date,
-    name:name ?? this.name,
-    amountCents:amountCents ?? this.amountCents,
-    direction:direction ?? this.direction,
-    category:category ?? this.category,
-    iconKey:iconKey ?? this.iconKey,
-    sourceType:sourceType ?? this.sourceType,
-    accountId:clearAccountId ? null : (accountId ?? this.accountId),
-    externalReference:clearExternalReference ? null : (externalReference ?? this.externalReference),
-    matchState:matchState ?? this.matchState,
-    matchedRecurringPaymentId:clearMatchedRecurringPaymentId
+    id: id ?? this.id,
+    date: date ?? this.date,
+    name: name ?? this.name,
+    amountCents: amountCents ?? this.amountCents,
+    direction: direction ?? this.direction,
+    category: category ?? this.category,
+    iconKey: iconKey ?? this.iconKey,
+    sourceType: sourceType ?? this.sourceType,
+    accountId: clearAccountId ? null : (accountId ?? this.accountId),
+    externalReference: clearExternalReference
+        ? null
+        : (externalReference ?? this.externalReference),
+    matchState: matchState ?? this.matchState,
+    matchedRecurringPaymentId: clearMatchedRecurringPaymentId
         ? null
         : (matchedRecurringPaymentId ?? this.matchedRecurringPaymentId),
-    matchedScheduledDate:clearMatchedScheduledDate
+    matchedScheduledDate: clearMatchedScheduledDate
         ? null
         : (matchedScheduledDate ?? this.matchedScheduledDate),
-    providerStatus:providerStatus ?? this.providerStatus,
-    observedAt:clearObservedAt ? null : (observedAt ?? this.observedAt),
-    providerBookedAt:clearProviderBookedAt
+    providerStatus: providerStatus ?? this.providerStatus,
+    observedAt: clearObservedAt ? null : (observedAt ?? this.observedAt),
+    providerBookedAt: clearProviderBookedAt
         ? null
         : (providerBookedAt ?? this.providerBookedAt),
-    syncBatchId:clearSyncBatchId ? null : (syncBatchId ?? this.syncBatchId),
+    syncBatchId: clearSyncBatchId ? null : (syncBatchId ?? this.syncBatchId),
   );
 }
 
@@ -429,7 +438,12 @@ class DebtRepayment {
   final int amountCents;
   final String status;
 
-  const DebtRepayment({this.id, required this.date, required this.amountCents, this.status = 'recorded'});
+  const DebtRepayment({
+    this.id,
+    required this.date,
+    required this.amountCents,
+    this.status = 'recorded',
+  });
 
   bool get isExtra => status == 'extra';
   bool get isRecorded => status == 'recorded' || status == 'extra';
@@ -440,7 +454,11 @@ class DebtPaymentChange {
   final DateTime effectiveDate;
   final int paymentCents;
 
-  const DebtPaymentChange({this.id, required this.effectiveDate, required this.paymentCents});
+  const DebtPaymentChange({
+    this.id,
+    required this.effectiveDate,
+    required this.paymentCents,
+  });
 }
 
 class DebtBalanceAnchor {
@@ -449,7 +467,12 @@ class DebtBalanceAnchor {
   final int balanceCents;
   final String? note;
 
-  const DebtBalanceAnchor({this.id, required this.date, required this.balanceCents, this.note});
+  const DebtBalanceAnchor({
+    this.id,
+    required this.date,
+    required this.balanceCents,
+    this.note,
+  });
 }
 
 class Debt {
@@ -487,7 +510,11 @@ class DebtPaymentProjection {
   final int amountCents;
   final bool overridden;
 
-  const DebtPaymentProjection({required this.date, required this.amountCents, this.overridden = false});
+  const DebtPaymentProjection({
+    required this.date,
+    required this.amountCents,
+    this.overridden = false,
+  });
 }
 
 class DebtPayoffProjection {
@@ -495,7 +522,11 @@ class DebtPayoffProjection {
   final List<DebtPaymentProjection> futurePayments;
   final DateTime? payoffDate;
 
-  const DebtPayoffProjection({required this.outstandingCents, required this.futurePayments, required this.payoffDate});
+  const DebtPayoffProjection({
+    required this.outstandingCents,
+    required this.futurePayments,
+    required this.payoffDate,
+  });
 }
 
 class MoneyEvent {
@@ -557,7 +588,6 @@ class MonthProjection {
     required this.days,
   });
 }
-
 
 class ForecastProjection {
   final DateTime start;

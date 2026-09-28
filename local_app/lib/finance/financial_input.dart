@@ -13,10 +13,10 @@ class FinancialAmountParseResult {
   const FinancialAmountParseResult._({this.minorUnits, this.error});
 
   const FinancialAmountParseResult.valid(int minorUnits)
-      : this._(minorUnits: minorUnits);
+    : this._(minorUnits: minorUnits);
 
   const FinancialAmountParseResult.invalid(FinancialInputError error)
-      : this._(error: error);
+    : this._(error: error);
 
   final int? minorUnits;
   final FinancialInputError? error;
@@ -62,8 +62,9 @@ FinancialAmountParseResult parseFinancialAmount(
   final whole = BigInt.parse(match.group(2)!);
   final scale = BigInt.from(10).pow(minorUnitDigits);
   final paddedFraction = fraction.padRight(minorUnitDigits, '0');
-  final fractionValue =
-      paddedFraction.isEmpty ? BigInt.zero : BigInt.parse(paddedFraction);
+  final fractionValue = paddedFraction.isEmpty
+      ? BigInt.zero
+      : BigInt.parse(paddedFraction);
 
   var value = (whole * scale) + fractionValue;
   if (sign == '-') {
@@ -83,16 +84,15 @@ FinancialAmountParseResult parseFinancialAmount(
 
   final max = BigInt.from(_maxSqliteInteger);
   if (value > max || value < -max) {
-    return const FinancialAmountParseResult.invalid(FinancialInputError.overflow);
+    return const FinancialAmountParseResult.invalid(
+      FinancialInputError.overflow,
+    );
   }
 
   return FinancialAmountParseResult.valid(value.toInt());
 }
 
-String formatFinancialAmount(
-  int minorUnits, {
-  int minorUnitDigits = 2,
-}) {
+String formatFinancialAmount(int minorUnits, {int minorUnitDigits = 2}) {
   if (minorUnitDigits < 0 || minorUnitDigits > 9) {
     throw RangeError.range(minorUnitDigits, 0, 9, 'minorUnitDigits');
   }
@@ -105,8 +105,7 @@ String formatFinancialAmount(
 
   final scale = BigInt.from(10).pow(minorUnitDigits);
   final whole = absolute ~/ scale;
-  final fraction =
-      (absolute % scale).toString().padLeft(minorUnitDigits, '0');
+  final fraction = (absolute % scale).toString().padLeft(minorUnitDigits, '0');
   return '${negative ? '-' : ''}$whole.$fraction';
 }
 

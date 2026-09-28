@@ -6,18 +6,18 @@ void main() {
     expect(
       parseImportedMoney(
         '£1,234.56',
-        sheet:'Recurring Payments',
-        row:5,
-        field:'Amount',
+        sheet: 'Recurring Payments',
+        row: 5,
+        field: 'Amount',
       ),
       123456,
     );
     expect(
-      ()=>parseImportedMoney(
+      () => parseImportedMoney(
         '1.001',
-        sheet:'Recurring Payments',
-        row:6,
-        field:'Amount',
+        sheet: 'Recurring Payments',
+        row: 6,
+        field: 'Amount',
       ),
       throwsA(isA<ImportFieldException>()),
     );
@@ -25,11 +25,11 @@ void main() {
 
   test('import money rejects unsupported currency symbols', () {
     expect(
-      ()=>parseImportedMoney(
+      () => parseImportedMoney(
         '€10.00',
-        sheet:'Recurring Payments',
-        row:5,
-        field:'Amount',
+        sheet: 'Recurring Payments',
+        row: 5,
+        field: 'Amount',
       ),
       throwsA(isA<ImportFieldException>()),
     );
@@ -37,10 +37,10 @@ void main() {
 
   test('unknown frequency does not silently become monthly', () {
     expect(
-      ()=>normalizeImportedFrequency(
+      () => normalizeImportedFrequency(
         'sometimes',
-        sheet:'Recurring Payments',
-        row:5,
+        sheet: 'Recurring Payments',
+        row: 5,
       ),
       throwsA(isA<ImportFieldException>()),
     );
@@ -48,10 +48,10 @@ void main() {
 
   test('unknown working-day rule does not silently become exact', () {
     expect(
-      ()=>normalizeImportedWorkingRule(
+      () => normalizeImportedWorkingRule(
         'nearest nice day',
-        sheet:'Recurring Payments',
-        row:5,
+        sheet: 'Recurring Payments',
+        row: 5,
       ),
       throwsA(isA<ImportFieldException>()),
     );
@@ -61,73 +61,66 @@ void main() {
     expect(
       parseImportedDueDay(
         '31',
-        sheet:'Recurring Payments',
-        row:5,
-        required:true,
+        sheet: 'Recurring Payments',
+        row: 5,
+        required: true,
       ),
       31,
     );
     expect(
-      ()=>parseImportedDueDay(
+      () => parseImportedDueDay(
         '32',
-        sheet:'Recurring Payments',
-        row:5,
-        required:true,
+        sheet: 'Recurring Payments',
+        row: 5,
+        required: true,
       ),
       throwsA(isA<ImportFieldException>()),
     );
   });
 
   test('active flag rejects ambiguous values instead of assuming active', () {
+    expect(parseImportedActive('', sheet: 'Recurring Payments', row: 5), true);
     expect(
-      parseImportedActive('',sheet:'Recurring Payments',row:5),
-      true,
-    );
-    expect(
-      parseImportedActive('No',sheet:'Recurring Payments',row:5),
+      parseImportedActive('No', sheet: 'Recurring Payments', row: 5),
       false,
     );
     expect(
-      ()=>parseImportedActive(
-        'Maybe',
-        sheet:'Recurring Payments',
-        row:5,
-      ),
+      () => parseImportedActive('Maybe', sheet: 'Recurring Payments', row: 5),
       throwsA(isA<ImportFieldException>()),
     );
   });
 
   test('non-monthly schedules require start anchor and reject due day', () {
     expect(
-      ()=>validateImportedRecurringSchedule(
-        frequency:'weekly',
-        dueDay:null,
-        dueDayProvided:false,
-        startDate:null,
-        sheet:'Recurring Payments',
-        row:5,
+      () => validateImportedRecurringSchedule(
+        frequency: 'weekly',
+        dueDay: null,
+        dueDayProvided: false,
+        startDate: null,
+        sheet: 'Recurring Payments',
+        row: 5,
       ),
       throwsA(isA<ImportFieldException>()),
     );
     expect(
-      ()=>validateImportedRecurringSchedule(
-        frequency:'weekly',
-        dueDay:12,
-        dueDayProvided:true,
-        startDate:DateTime(2026,9,12),
-        sheet:'Recurring Payments',
-        row:6,
+      () => validateImportedRecurringSchedule(
+        frequency: 'weekly',
+        dueDay: 12,
+        dueDayProvided: true,
+        startDate: DateTime(2026, 9, 12),
+        sheet: 'Recurring Payments',
+        row: 6,
       ),
       throwsA(isA<ImportFieldException>()),
     );
     expect(
-      ()=>validateImportedRecurringSchedule(
-        frequency:'weekly',
-        dueDay:null,
-        dueDayProvided:false,
-        startDate:DateTime(2026,9,12),
-        sheet:'Recurring Payments',
-        row:7,
+      () => validateImportedRecurringSchedule(
+        frequency: 'weekly',
+        dueDay: null,
+        dueDayProvided: false,
+        startDate: DateTime(2026, 9, 12),
+        sheet: 'Recurring Payments',
+        row: 7,
       ),
       returnsNormally,
     );

@@ -31,19 +31,15 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MoneyCalendarApp(
-        store: store,
-        initiallyUnlocked: true,
-      ),
+      MoneyCalendarApp(store: store, initiallyUnlocked: true),
     );
     await tester.pumpAndSettle();
   }
 
   Finder textFieldLabel(String label) => find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField && widget.decoration?.labelText == label,
-        description: 'TextField(labelText: $label)',
-      );
+    (widget) => widget is TextField && widget.decoration?.labelText == label,
+    description: 'TextField(labelText: $label)',
+  );
 
   testWidgets('calendar exposes core balance controls', (tester) async {
     await launch(tester);
@@ -51,7 +47,7 @@ void main() {
     expect(find.text('Calendar'), findsWidgets);
     expect(find.text('Opening balance'), findsOneWidget);
 
-    final calendarScroll=find.byType(Scrollable).hitTestable().first;
+    final calendarScroll = find.byType(Scrollable).hitTestable().first;
     await tester.scrollUntilVisible(
       find.text('Low balance threshold'),
       350,
@@ -67,49 +63,60 @@ void main() {
     expect(find.text('Closing balance'), findsOneWidget);
   });
 
-  testWidgets('calendar day cells expose accessible actions and tap targets', (tester) async {
+  testWidgets('calendar day cells expose accessible actions and tap targets', (
+    tester,
+  ) async {
     await launch(tester);
 
-    final daySemantics=find.byWidgetPredicate(
+    final daySemantics = find.byWidgetPredicate(
       (widget) =>
           widget is Semantics &&
-          widget.properties.button==true &&
-          widget.properties.hint==
+          widget.properties.button == true &&
+          widget.properties.hint ==
               'Tap to open day details. Long press for quick actions.' &&
-          (widget.properties.label??'').contains('End-of-day balance'),
-      description:'calendar day semantics',
+          (widget.properties.label ?? '').contains('End-of-day balance'),
+      description: 'calendar day semantics',
     );
 
-    expect(daySemantics,findsWidgets);
-    final label=tester.widget<Semantics>(daySemantics.first).properties.label??'';
-    expect(label,contains('event'));
+    expect(daySemantics, findsWidgets);
+    final label =
+        tester.widget<Semantics>(daySemantics.first).properties.label ?? '';
+    expect(label, contains('event'));
     expect(
-      label.contains('Net movement')||
+      label.contains('Net movement') ||
           label.contains('Balance check recorded'),
       true,
     );
-    await expectLater(tester,meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
   });
 
-  testWidgets('low-balance day detail uses icon and text as well as colour', (tester) async {
+  testWidgets('low-balance day detail uses icon and text as well as colour', (
+    tester,
+  ) async {
     store.setLowBalanceThresholdCents(1);
     await launch(tester);
 
-    final daySemantics=find.byWidgetPredicate(
-      (widget)=>widget is Semantics &&
-          widget.properties.button==true &&
-          (widget.properties.label??'').contains('Low balance'),
-      description:'low balance calendar day',
+    final daySemantics = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.button == true &&
+          (widget.properties.label ?? '').contains('Low balance'),
+      description: 'low balance calendar day',
     );
-    expect(daySemantics,findsWidgets);
+    expect(daySemantics, findsWidgets);
     await tester.tap(daySemantics.first);
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('End-of-day balance • Low balance'),findsOneWidget);
-    expect(find.byIcon(Icons.warning_amber_rounded),findsOneWidget);
+    expect(
+      find.textContaining('End-of-day balance • Low balance'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
   });
 
-  testWidgets('calendar zoom controls change and restore the view scale', (tester) async {
+  testWidgets('calendar zoom controls change and restore the view scale', (
+    tester,
+  ) async {
     await launch(tester);
 
     expect(find.byTooltip('Zoom in'), findsOneWidget);
@@ -117,7 +124,7 @@ void main() {
     expect(find.byTooltip('Today'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);
 
-    for(var pass=0;pass<5;pass++){
+    for (var pass = 0; pass < 5; pass++) {
       await tester.tap(find.byTooltip('Zoom in'));
       await tester.pumpAndSettle();
       expect(find.text('125%'), findsOneWidget);
@@ -125,40 +132,46 @@ void main() {
       await tester.tap(find.text('Fit'));
       await tester.pumpAndSettle();
       expect(find.text('100%'), findsOneWidget);
-      expect(tester.takeException(),isNull);
+      expect(tester.takeException(), isNull);
     }
   });
 
-  testWidgets('custom top navigation has ordered keyboard focus traversal', (tester) async {
+  testWidgets('custom top navigation has ordered keyboard focus traversal', (
+    tester,
+  ) async {
     store.setLayoutStyle(3);
     await launch(tester);
 
-    expect(find.byType(FocusTraversalGroup),findsWidgets);
-    expect(find.byType(FocusTraversalOrder),findsNWidgets(5));
-    expect(tester.takeException(),isNull);
+    expect(find.byType(FocusTraversalGroup), findsWidgets);
+    expect(find.byType(FocusTraversalOrder), findsNWidgets(5));
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('lazy primary tabs survive repeated first-open navigation', (tester) async {
+  testWidgets('lazy primary tabs survive repeated first-open navigation', (
+    tester,
+  ) async {
     await launch(tester);
 
-    const sequence=<({String label,int index})>[
-      (label:'Recurring',index:1),
-      (label:'Balance',index:2),
-      (label:'Debts',index:3),
-      (label:'Settings',index:4),
-      (label:'Calendar',index:0),
+    const sequence = <({String label, int index})>[
+      (label: 'Recurring', index: 1),
+      (label: 'Balance', index: 2),
+      (label: 'Debts', index: 3),
+      (label: 'Settings', index: 4),
+      (label: 'Calendar', index: 0),
     ];
 
-    for(var pass=0;pass<2;pass++){
-      for(final target in sequence){
+    for (var pass = 0; pass < 2; pass++) {
+      for (final target in sequence) {
         await tester.tap(find.text(target.label).last);
         await tester.pump();
-        await tester.pump(const Duration(milliseconds:50));
+        await tester.pump(const Duration(milliseconds: 50));
         expect(
-          tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
           target.index,
         );
-        expect(tester.takeException(),isNull);
+        expect(tester.takeException(), isNull);
       }
     }
   });
@@ -174,8 +187,7 @@ void main() {
     expect(
       find.byWidgetPredicate(
         (widget) =>
-            widget is TextField &&
-            widget.decoration?.labelText == 'Amount £',
+            widget is TextField && widget.decoration?.labelText == 'Amount £',
         description: 'Recurring amount field',
       ),
       findsOneWidget,
@@ -189,7 +201,9 @@ void main() {
     expect(find.text('Add payment'), findsOneWidget);
   });
 
-  testWidgets('balance page exposes account and balance-check controls', (tester) async {
+  testWidgets('balance page exposes account and balance-check controls', (
+    tester,
+  ) async {
     await launch(tester);
 
     await tester.tap(find.text('Balance').last);
@@ -212,51 +226,52 @@ void main() {
     expect(textFieldLabel('Default payment £'), findsOneWidget);
   });
 
-  testWidgets('rapid settings-section taps open one route-backed page', (tester) async {
+  testWidgets('rapid settings-section taps open one route-backed page', (
+    tester,
+  ) async {
     await launch(tester);
 
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
 
-    final appearance=find.text('Appearance & display').last;
+    final appearance = find.text('Appearance & display').last;
     await tester.tap(appearance);
     await tester.tap(appearance);
     await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog),findsNothing);
-    expect(find.text('Restore preset defaults'),findsOneWidget);
-    expect(find.byTooltip('Back'),findsOneWidget);
-    expect(tester.takeException(),isNull);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Restore preset defaults'), findsOneWidget);
+    expect(find.byTooltip('Back'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Appearance & display'),findsOneWidget);
+    expect(find.text('Appearance & display'), findsOneWidget);
   });
 
-  testWidgets('appearance-only rebuild keeps the loaded finance snapshot', (tester) async {
+  testWidgets('appearance-only rebuild keeps the loaded finance snapshot', (
+    tester,
+  ) async {
     await launch(tester);
 
-    final beforeSnapshot=store.financialSnapshot;
-    final beforeLoads=store.financialSnapshotLoadCountForTesting;
+    final beforeSnapshot = store.financialSnapshot;
+    final beforeLoads = store.financialSnapshotLoadCountForTesting;
     store.setThemeMode('light');
     store.setAccentColor('blue');
     store.setLayoutDensity('compact');
 
     await tester.pumpWidget(
-      MoneyCalendarApp(
-        store:store,
-        initiallyUnlocked:true,
-      ),
+      MoneyCalendarApp(store: store, initiallyUnlocked: true),
     );
     await tester.pumpAndSettle();
 
-    expect(store.financialSnapshot,same(beforeSnapshot));
-    expect(store.financialSnapshotLoadCountForTesting,beforeLoads);
+    expect(store.financialSnapshot, same(beforeSnapshot));
+    expect(store.financialSnapshotLoadCountForTesting, beforeLoads);
     expect(
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.light,
     );
-    expect(tester.takeException(),isNull);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('settings page exposes core settings groups', (tester) async {
@@ -266,19 +281,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Appearance & display'), findsOneWidget);
-    final settingsScroll=find.byType(Scrollable).hitTestable().first;
-    for(final label in const[
+    final settingsScroll = find.byType(Scrollable).hitTestable().first;
+    for (final label in const [
       'Security & privacy',
       'Backup & sync',
       'Updates',
       'Data & history',
-    ]){
+    ]) {
       await tester.scrollUntilVisible(
         find.text(label),
         300,
-        scrollable:settingsScroll,
+        scrollable: settingsScroll,
       );
-      expect(find.text(label),findsOneWidget);
+      expect(find.text(label), findsOneWidget);
     }
   });
 }

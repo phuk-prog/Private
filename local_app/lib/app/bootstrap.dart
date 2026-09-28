@@ -3,10 +3,7 @@ part of '../main.dart';
 class MoneyCalendarBootstrap extends StatefulWidget {
   final Directory? recoveryMarkerDirectory;
 
-  const MoneyCalendarBootstrap({
-    super.key,
-    this.recoveryMarkerDirectory,
-  });
+  const MoneyCalendarBootstrap({super.key, this.recoveryMarkerDirectory});
 
   @override
   State<MoneyCalendarBootstrap> createState() => _MoneyCalendarBootstrapState();
@@ -46,23 +43,23 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     try {
       await LocalDiagnostics.recordStartupPhase(
         'secure_storage',
-        directory:widget.recoveryMarkerDirectory,
+        directory: widget.recoveryMarkerDirectory,
       );
-      final recoveryRequired=await LocalDiagnostics.readRecoveryRequired(
-        directory:widget.recoveryMarkerDirectory,
+      final recoveryRequired = await LocalDiagnostics.readRecoveryRequired(
+        directory: widget.recoveryMarkerDirectory,
       );
-      if(recoveryRequired!=null){
+      if (recoveryRequired != null) {
         await LocalDiagnostics.recordStartupPhase(
           'recovery_required',
-          directory:widget.recoveryMarkerDirectory,
+          directory: widget.recoveryMarkerDirectory,
         );
-        if(!mounted)return;
+        if (!mounted) return;
         setState(() {
-          failurePhase='recovery_required';
-          failureType=recoveryRequired.failureType??'RecoveryRequiredState';
-          error=recoveryRequired.message;
-          recoveryMode=true;
-          loading=false;
+          failurePhase = 'recovery_required';
+          failureType = recoveryRequired.failureType ?? 'RecoveryRequiredState';
+          error = recoveryRequired.message;
+          recoveryMode = true;
+          loading = false;
         });
         return;
       }
@@ -76,8 +73,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       setState(() {
         secureHash = verifier['hash'];
         secureSalt = verifier['salt'];
-        secureAlgorithm =
-            verifier['algorithm'] ?? PinSecurity.currentAlgorithm;
+        secureAlgorithm = verifier['algorithm'] ?? PinSecurity.currentAlgorithm;
         needsPreDatabaseUnlock = true;
         loading = false;
       });
@@ -101,33 +97,32 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         needsPreDatabaseUnlock = false;
       });
     }
-    var phase='database_key';
+    var phase = 'database_key';
     try {
       await LocalDiagnostics.recordStartupPhase(
         'database_key',
-        directory:widget.recoveryMarkerDirectory,
+        directory: widget.recoveryMarkerDirectory,
       );
-      final databaseExists=await LocalDatabase.defaultDatabaseExists();
-      final key=await SecureAuth.databaseHexKey(
-        databaseExists:databaseExists,
+      final databaseExists = await LocalDatabase.defaultDatabaseExists();
+      final key = await SecureAuth.databaseHexKey(
+        databaseExists: databaseExists,
       );
-      final actorId=await SecureAuth.syncActorId();
-      phase='database_open';
+      final actorId = await SecureAuth.syncActorId();
+      phase = 'database_open';
       await LocalDiagnostics.recordStartupPhase(
         phase,
-        directory:widget.recoveryMarkerDirectory,
+        directory: widget.recoveryMarkerDirectory,
       );
-      final db=await LocalDatabase.open(
-        encryptionHexKey:key,
-        syncActorId:actorId,
+      final db = await LocalDatabase.open(
+        encryptionHexKey: key,
+        syncActorId: actorId,
       );
-      phase='security_verifier';
+      phase = 'security_verifier';
       await LocalDiagnostics.recordStartupPhase(
         phase,
-        directory:widget.recoveryMarkerDirectory,
+        directory: widget.recoveryMarkerDirectory,
       );
-      final verifierResolution =
-          await SecureAuth.ensureVerifierForDatabase(db);
+      final verifierResolution = await SecureAuth.ensureVerifierForDatabase(db);
 
       if (!initiallyUnlocked && verifierResolution.verifier != null) {
         final verifier = verifierResolution.verifier!;
@@ -146,13 +141,13 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       }
 
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
-      phase='recovery_finalize';
+      phase = 'recovery_finalize';
       await LocalDiagnostics.recordStartupPhase(
         phase,
-        directory:widget.recoveryMarkerDirectory,
+        directory: widget.recoveryMarkerDirectory,
       );
       await LocalDiagnostics.clearRecoveryRequired(
-        directory:widget.recoveryMarkerDirectory,
+        directory: widget.recoveryMarkerDirectory,
       );
       if (!mounted) {
         db.close();
@@ -165,7 +160,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       });
       await LocalDiagnostics.recordStartupPhase(
         'ready',
-        directory:widget.recoveryMarkerDirectory,
+        directory: widget.recoveryMarkerDirectory,
       );
     } on DatabaseKeyUnavailableException catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
@@ -194,53 +189,51 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     }
   }
 
-  Future<String?> _requestRecoveryPassphrase(
-    BuildContext dialogContext,
-  ) async {
-    final controller=TextEditingController();
+  Future<String?> _requestRecoveryPassphrase(BuildContext dialogContext) async {
+    final controller = TextEditingController();
     String? validation;
-    final result=await showDialog<String>(
-      context:dialogContext,
-      barrierDismissible:false,
-      builder:(context)=>StatefulBuilder(
-        builder:(context,setDialogState)=>AlertDialog(
-          title:const Text('Recovery Backup passphrase'),
-          content:TextField(
-            controller:controller,
-            autofocus:true,
-            obscureText:true,
-            decoration:InputDecoration(
-              labelText:'Passphrase',
-              errorText:validation,
+    final result = await showDialog<String>(
+      context: dialogContext,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Recovery Backup passphrase'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: 'Passphrase',
+              errorText: validation,
             ),
-            onSubmitted:(_){
-              final value=controller.text;
-              if(value.length<8){
+            onSubmitted: (_) {
+              final value = controller.text;
+              if (value.length < 8) {
                 setDialogState(() {
-                  validation='Passphrase must be at least 8 characters.';
+                  validation = 'Passphrase must be at least 8 characters.';
                 });
                 return;
               }
-              Navigator.pop(context,value);
+              Navigator.pop(context, value);
             },
           ),
-          actions:[
+          actions: [
             TextButton(
-              onPressed:()=>Navigator.pop(context),
-              child:const Text('Cancel'),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed:(){
-                final value=controller.text;
-                if(value.length<8){
+              onPressed: () {
+                final value = controller.text;
+                if (value.length < 8) {
                   setDialogState(() {
-                    validation='Passphrase must be at least 8 characters.';
+                    validation = 'Passphrase must be at least 8 characters.';
                   });
                   return;
                 }
-                Navigator.pop(context,value);
+                Navigator.pop(context, value);
               },
-              child:const Text('Continue'),
+              child: const Text('Continue'),
             ),
           ],
         ),
@@ -251,55 +244,56 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
   }
 
   Future<void> _restoreRecoveryBackup(BuildContext errorContext) async {
-    if(recoveryBusy)return;
-    final path=await BackupService.chooseRestoreFile();
-    if(path==null)return;
-    if(!errorContext.mounted)return;
+    if (recoveryBusy) return;
+    final path = await BackupService.chooseRestoreFile();
+    if (path == null) return;
+    if (!errorContext.mounted) return;
 
-    final passphrase=await _requestRecoveryPassphrase(errorContext);
-    if(passphrase==null)return;
-    if(!mounted)return;
+    final passphrase = await _requestRecoveryPassphrase(errorContext);
+    if (passphrase == null) return;
+    if (!mounted) return;
 
     setState(() {
-      recoveryBusy=true;
-      recoveryMessage='Verifying Recovery Backup…';
+      recoveryBusy = true;
+      recoveryMessage = 'Verifying Recovery Backup…';
     });
 
     String? previousKey;
-    var changedKey=false;
-    try{
-      final livePath=await LocalDatabase.defaultPath();
-      previousKey=await SecureAuth.storedDatabaseHexKeyForRecovery();
-      final previousValid=previousKey!=null &&
+    var changedKey = false;
+    try {
+      final livePath = await LocalDatabase.defaultPath();
+      previousKey = await SecureAuth.storedDatabaseHexKeyForRecovery();
+      final previousValid =
+          previousKey != null &&
           RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(previousKey);
-      final recoveryKey=previousValid
-          ?previousKey
-          :SecureAuth.generateDatabaseHexKeyForRecovery();
+      final recoveryKey = previousValid
+          ? previousKey
+          : SecureAuth.generateDatabaseHexKeyForRecovery();
 
-      final staged=await LocalDatabase.stagePortableRecovery(
-        livePath:livePath,
-        backupPath:path,
-        passphrase:passphrase,
-        encryptionHexKey:recoveryKey,
+      final staged = await LocalDatabase.stagePortableRecovery(
+        livePath: livePath,
+        backupPath: path,
+        passphrase: passphrase,
+        encryptionHexKey: recoveryKey,
       );
-      if(!mounted)return;
+      if (!mounted) return;
       setState(() {
-        recoveryMessage='Preserving the failed database and restoring…';
+        recoveryMessage = 'Preserving the failed database and restoring…';
       });
 
-      if(!previousValid){
+      if (!previousValid) {
         await SecureAuth.persistDatabaseHexKeyForRecovery(recoveryKey);
-        changedKey=true;
+        changedKey = true;
       }
 
-      try{
+      try {
         await LocalDatabase.commitStagedRecovery(staged);
-      }catch(_){
-        if(changedKey){
-          try{
+      } catch (_) {
+        if (changedKey) {
+          try {
             await SecureAuth.persistDatabaseHexKeyForRecovery(previousKey);
-          }catch(restoreKeyError,restoreKeyStack){
-            await LocalDiagnostics.record(restoreKeyError,restoreKeyStack);
+          } catch (restoreKeyError, restoreKeyStack) {
+            await LocalDiagnostics.record(restoreKeyError, restoreKeyStack);
           }
         }
         rethrow;
@@ -307,21 +301,21 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
 
       // Recovery Backups deliberately do not carry app-lock credentials.
       await SecureAuth.clearVerifier();
-      if(!mounted)return;
+      if (!mounted) return;
       setState(() {
-        recoveryMessage='Recovery Backup restored and verified.';
-        recoveryBusy=false;
+        recoveryMessage = 'Recovery Backup restored and verified.';
+        recoveryBusy = false;
       });
       await _prepare();
-    }catch(e,stack){
-      await LocalDiagnostics.record(e,stack);
-      if(!mounted)return;
+    } catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+      if (!mounted) return;
       setState(() {
-        recoveryBusy=false;
-        recoveryMessage=e is FormatException
-            ?e.message.toString()
-            :'Recovery could not be completed safely. '
-             'The previous database was preserved.';
+        recoveryBusy = false;
+        recoveryMessage = e is FormatException
+            ? e.message.toString()
+            : 'Recovery could not be completed safely. '
+                  'The previous database was preserved.';
       });
     }
   }
@@ -366,14 +360,14 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
         home: PreDatabaseRecoveryPanel(
-          phase:failurePhase,
-          failureType:failureType,
-          failureMessage:error!,
-          onCancel:(){
-            if(!mounted)return;
-            setState(()=>recoveryMode=false);
+          phase: failurePhase,
+          failureType: failureType,
+          failureMessage: error!,
+          onCancel: () {
+            if (!mounted) return;
+            setState(() => recoveryMode = false);
           },
-          onRecovered:()=>_openDatabase(initiallyUnlocked:true),
+          onRecovered: () => _openDatabase(initiallyUnlocked: true),
         ),
       );
     }
@@ -382,85 +376,92 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
-        home:Builder(
-          builder:(errorContext)=>Scaffold(
+        home: Builder(
+          builder: (errorContext) => Scaffold(
             body: SafeArea(
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 540),
                   child: SingleChildScrollView(
-                    padding:const EdgeInsets.all(24),
-                    child:Card(
-                      child:Padding(
-                        padding:const EdgeInsets.all(24),
-                        child:Column(
+                    padding: const EdgeInsets.all(24),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.health_and_safety_outlined,size:56),
-                            const SizedBox(height:14),
+                            const Icon(
+                              Icons.health_and_safety_outlined,
+                              size: 56,
+                            ),
+                            const SizedBox(height: 14),
                             const Text(
                               'Recovery Mode',
-                              textAlign:TextAlign.center,
-                              style:TextStyle(
-                                fontSize:22,
-                                fontWeight:FontWeight.w900,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
-                            const SizedBox(height:8),
-                            Text(error!,textAlign:TextAlign.center),
-                            const SizedBox(height:10),
+                            const SizedBox(height: 8),
+                            Text(error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 10),
                             const Text(
                               'Money Calendar will not delete or replace the '
                               'failed database unless a Recovery Backup is '
                               'successfully decrypted, staged and verified first.',
-                              textAlign:TextAlign.center,
+                              textAlign: TextAlign.center,
                             ),
-                            if(recoveryMessage!=null)...[
-                              const SizedBox(height:12),
+                            if (recoveryMessage != null) ...[
+                              const SizedBox(height: 12),
                               Text(
                                 recoveryMessage!,
-                                textAlign:TextAlign.center,
-                                style:Theme.of(errorContext).textTheme.bodyMedium,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(errorContext)
+                                    .textTheme
+                                    .bodyMedium,
                               ),
                             ],
-                            const SizedBox(height:18),
+                            const SizedBox(height: 18),
                             SizedBox(
-                              width:double.infinity,
-                              child:FilledButton.icon(
-                                onPressed:recoveryBusy?null:_prepare,
-                                icon:const Icon(Icons.refresh),
-                                label:const Text('Try again'),
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: recoveryBusy ? null : _prepare,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Try again'),
                               ),
                             ),
-                            const SizedBox(height:8),
+                            const SizedBox(height: 8),
                             SizedBox(
-                              width:double.infinity,
-                              child:OutlinedButton.icon(
-                                onPressed:recoveryBusy
-                                    ?null
-                                    :()=>_restoreRecoveryBackup(errorContext),
-                                icon:const Icon(Icons.restore_rounded),
-                                label:Text(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: recoveryBusy
+                                    ? null
+                                    : () =>
+                                          _restoreRecoveryBackup(errorContext),
+                                icon: const Icon(Icons.restore_rounded),
+                                label: Text(
                                   recoveryBusy
-                                      ?'Recovery in progress…'
-                                      :'Restore Recovery Backup',
+                                      ? 'Recovery in progress…'
+                                      : 'Restore Recovery Backup',
                                 ),
                               ),
                             ),
-                            const SizedBox(height:8),
+                            const SizedBox(height: 8),
                             TextButton.icon(
-                              onPressed:recoveryBusy
-                                  ?null
-                                  :()async{
-                                      try{
-                                        await LocalDiagnostics
-                                            .exportPrivacySafeReport();
-                                      }catch(e,stack){
-                                        await LocalDiagnostics.record(e,stack);
+                              onPressed: recoveryBusy
+                                  ? null
+                                  : () async {
+                                      try {
+                                        await LocalDiagnostics.exportPrivacySafeReport();
+                                      } catch (e, stack) {
+                                        await LocalDiagnostics.record(e, stack);
                                       }
                                     },
-                              icon:const Icon(Icons.description_outlined),
-                              label:const Text('Export privacy-safe diagnostics'),
+                              icon: const Icon(Icons.description_outlined),
+                              label: const Text(
+                                'Export privacy-safe diagnostics',
+                              ),
                             ),
                           ],
                         ),
@@ -543,10 +544,10 @@ class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
     setState(() => checking = true);
     try {
       final ok = await SecureAuth.verifyPinAndUpgrade(
-        pin:pin.text.trim(),
-        salt:widget.salt,
-        hash:widget.hash,
-        algorithm:widget.algorithm,
+        pin: pin.text.trim(),
+        salt: widget.salt,
+        hash: widget.hash,
+        algorithm: widget.algorithm,
       );
       if (!ok) {
         retryAfter = await SecureAuth.recordFailedPinAttempt();
@@ -554,7 +555,7 @@ class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
         final message = retryAfter == null
             ? 'Incorrect PIN'
             : 'Incorrect PIN. Try again in '
-                '${retryAfter!.difference(DateTime.now()).inSeconds + 1} seconds.';
+                  '${retryAfter!.difference(DateTime.now()).inSeconds + 1} seconds.';
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
         return;
@@ -633,7 +634,6 @@ class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
   }
 }
 
-
 class _RecoveryBackupPreview {
   final int recurring;
   final int balances;
@@ -670,162 +670,168 @@ class PreDatabaseRecoveryPanel extends StatefulWidget {
       _PreDatabaseRecoveryPanelState();
 }
 
-class _PreDatabaseRecoveryPanelState
-    extends State<PreDatabaseRecoveryPanel> {
-  final passphrase=TextEditingController();
+class _PreDatabaseRecoveryPanelState extends State<PreDatabaseRecoveryPanel> {
+  final passphrase = TextEditingController();
   String? backupPath;
   String? message;
-  bool working=false;
+  bool working = false;
   StagedDatabaseRecovery? _staged;
   _RecoveryBackupPreview? _preview;
   String? _stagedKey;
   String? _previousKey;
-  bool _persistStagedKey=false;
+  bool _persistStagedKey = false;
 
-  String get _phaseLabel => switch(widget.phase){
-    'secure_storage'=>'Secure storage',
-    'database_key'=>'Database encryption key',
-    'database_open'=>'Database open / migration',
-    'security_verifier'=>'App-lock verifier',
-    'recovery_required'=>'Previous unverified rollback',
-    'recovery_finalize'=>'Recovery finalisation',
-    _=>'Startup',
+  String get _phaseLabel => switch (widget.phase) {
+    'secure_storage' => 'Secure storage',
+    'database_key' => 'Database encryption key',
+    'database_open' => 'Database open / migration',
+    'security_verifier' => 'App-lock verifier',
+    'recovery_required' => 'Previous unverified rollback',
+    'recovery_finalize' => 'Recovery finalisation',
+    _ => 'Startup',
   };
 
   @override
-  void dispose(){
-    final staged=_staged;
-    if(staged!=null){
-      LocalDatabase.discardStagedRecovery(staged).catchError((_){});
+  void dispose() {
+    final staged = _staged;
+    if (staged != null) {
+      LocalDatabase.discardStagedRecovery(staged).catchError((_) {});
     }
     passphrase.dispose();
     super.dispose();
   }
 
   Future<void> _discardPreview() async {
-    final staged=_staged;
-    _staged=null;
-    _preview=null;
-    _stagedKey=null;
-    _previousKey=null;
-    _persistStagedKey=false;
-    if(staged!=null){
-      try{
+    final staged = _staged;
+    _staged = null;
+    _preview = null;
+    _stagedKey = null;
+    _previousKey = null;
+    _persistStagedKey = false;
+    if (staged != null) {
+      try {
         await LocalDatabase.discardStagedRecovery(staged);
-      }catch(e,stack){
-        await LocalDiagnostics.record(e,stack);
+      } catch (e, stack) {
+        await LocalDiagnostics.record(e, stack);
       }
     }
   }
 
   Future<void> _chooseBackup() async {
-    if(working)return;
+    if (working) return;
     await _discardPreview();
-    try{
-      final path=await BackupService.chooseRestoreFile();
-      if(path==null||!mounted)return;
-      setState((){
-        backupPath=path;
-        message=null;
+    try {
+      final path = await BackupService.chooseRestoreFile();
+      if (path == null || !mounted) return;
+      setState(() {
+        backupPath = path;
+        message = null;
       });
-    }catch(e,stack){
-      await LocalDiagnostics.record(e,stack);
-      if(mounted){
-        setState((){
-          message='The Recovery Backup picker could not be opened.';
+    } catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+      if (mounted) {
+        setState(() {
+          message = 'The Recovery Backup picker could not be opened.';
         });
       }
     }
   }
 
   Future<void> _preparePreview() async {
-    if(working)return;
-    final path=backupPath;
-    if(path==null){
-      setState(()=>message='Choose a Recovery Backup first.');
+    if (working) return;
+    final path = backupPath;
+    if (path == null) {
+      setState(() => message = 'Choose a Recovery Backup first.');
       return;
     }
-    final secret=passphrase.text;
-    if(secret.length<8){
-      setState((){
-        message='Enter the Recovery Backup passphrase (at least 8 characters).';
+    final secret = passphrase.text;
+    if (secret.length < 8) {
+      setState(() {
+        message =
+            'Enter the Recovery Backup passphrase (at least 8 characters).';
       });
       return;
     }
 
     await _discardPreview();
-    if(!mounted)return;
-    setState((){
-      working=true;
-      message='Decrypting and verifying a separate staging copy…';
+    if (!mounted) return;
+    setState(() {
+      working = true;
+      message = 'Decrypting and verifying a separate staging copy…';
     });
 
     StagedDatabaseRecovery? candidate;
     LocalDatabase? previewStore;
-    try{
-      final previousKey=await SecureAuth.storedDatabaseHexKeyForRecovery();
-      final keyResolution=await SecureAuth.recoveryDatabaseKeyCandidate();
-      final livePath=await LocalDatabase.defaultPath();
-      candidate=await LocalDatabase.stagePortableRecovery(
-        livePath:livePath,
-        backupPath:path,
-        passphrase:secret,
-        encryptionHexKey:keyResolution.key,
+    try {
+      final previousKey = await SecureAuth.storedDatabaseHexKeyForRecovery();
+      final keyResolution = await SecureAuth.recoveryDatabaseKeyCandidate();
+      final livePath = await LocalDatabase.defaultPath();
+      candidate = await LocalDatabase.stagePortableRecovery(
+        livePath: livePath,
+        backupPath: path,
+        passphrase: secret,
+        encryptionHexKey: keyResolution.key,
       );
 
-      previewStore=await LocalDatabase.openAtPath(
+      previewStore = await LocalDatabase.openAtPath(
         candidate.stagingPath,
-        encryptionHexKey:keyResolution.key,
+        encryptionHexKey: keyResolution.key,
       );
-      final debts=previewStore.debts();
-      final accounts=previewStore.balanceAccounts(activeOnly:false);
-      final preview=_RecoveryBackupPreview(
-        recurring:previewStore.recurringPayments().length,
-        balances:previewStore.anchors().length,
-        debts:debts.length,
-        repayments:debts.fold<int>(
+      final debts = previewStore.debts();
+      final accounts = previewStore.balanceAccounts(activeOnly: false);
+      final preview = _RecoveryBackupPreview(
+        recurring: previewStore.recurringPayments().length,
+        balances: previewStore.anchors().length,
+        debts: debts.length,
+        repayments: debts.fold<int>(
           0,
-          (total,debt)=>total+debt.repayments.length,
+          (total, debt) => total + debt.repayments.length,
         ),
-        bankingAccounts:accounts.where((account)=>
-          account.sourceType=='connected'||
-          (account.providerKey?.isNotEmpty??false)||
-          (account.providerAccountRef?.isNotEmpty??false)||
-          (account.connectionRef?.isNotEmpty??false)
-        ).length,
+        bankingAccounts: accounts
+            .where(
+              (account) =>
+                  account.sourceType == 'connected' ||
+                  (account.providerKey?.isNotEmpty ?? false) ||
+                  (account.providerAccountRef?.isNotEmpty ?? false) ||
+                  (account.connectionRef?.isNotEmpty ?? false),
+            )
+            .length,
       );
       previewStore.close();
-      previewStore=null;
-      if(!mounted){
+      previewStore = null;
+      if (!mounted) {
         await LocalDatabase.discardStagedRecovery(candidate);
         return;
       }
 
       passphrase.clear();
-      setState((){
-        _staged=candidate;
-        _preview=preview;
-        _stagedKey=keyResolution.key;
-        _previousKey=previousKey;
-        _persistStagedKey=keyResolution.shouldPersist;
-        working=false;
-        message='Recovery Backup decrypted, staged and verified. '
+      setState(() {
+        _staged = candidate;
+        _preview = preview;
+        _stagedKey = keyResolution.key;
+        _previousKey = previousKey;
+        _persistStagedKey = keyResolution.shouldPersist;
+        working = false;
+        message =
+            'Recovery Backup decrypted, staged and verified. '
             'Review the summary before replacing the live database.';
       });
-    }catch(e,stack){
-      await LocalDiagnostics.record(e,stack);
-      try{previewStore?.close();}catch(_){}
-      if(candidate!=null){
-        try{
+    } catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+      try {
+        previewStore?.close();
+      } catch (_) {}
+      if (candidate != null) {
+        try {
           await LocalDatabase.discardStagedRecovery(candidate);
-        }catch(cleanupError,cleanupStack){
-          await LocalDiagnostics.record(cleanupError,cleanupStack);
+        } catch (cleanupError, cleanupStack) {
+          await LocalDiagnostics.record(cleanupError, cleanupStack);
         }
       }
-      if(!mounted)return;
-      setState((){
-        working=false;
-        message=
+      if (!mounted) return;
+      setState(() {
+        working = false;
+        message =
             'The Recovery Backup could not be decrypted and verified safely. '
             'The existing database was not changed.';
       });
@@ -833,51 +839,52 @@ class _PreDatabaseRecoveryPanelState
   }
 
   Future<void> _commitPreview() async {
-    if(working)return;
-    final staged=_staged;
-    final key=_stagedKey;
-    if(staged==null||key==null||_preview==null){
-      setState(()=>message='Verify and preview the Recovery Backup first.');
+    if (working) return;
+    final staged = _staged;
+    final key = _stagedKey;
+    if (staged == null || key == null || _preview == null) {
+      setState(() => message = 'Verify and preview the Recovery Backup first.');
       return;
     }
 
-    setState((){
-      working=true;
-      message='Preserving the failed database and restoring the verified copy…';
+    setState(() {
+      working = true;
+      message =
+          'Preserving the failed database and restoring the verified copy…';
     });
 
-    var changedKey=false;
-    try{
-      if(_persistStagedKey){
+    var changedKey = false;
+    try {
+      if (_persistStagedKey) {
         await SecureAuth.persistRecoveryDatabaseHexKey(key);
-        changedKey=true;
+        changedKey = true;
       }
-      try{
+      try {
         await LocalDatabase.commitStagedRecovery(staged);
-      }catch(_){
-        if(changedKey){
+      } catch (_) {
+        if (changedKey) {
           await SecureAuth.persistDatabaseHexKeyForRecovery(_previousKey);
         }
         rethrow;
       }
 
-      _staged=null;
-      _preview=null;
-      _stagedKey=null;
-      _previousKey=null;
-      _persistStagedKey=false;
-      if(!mounted)return;
-      setState((){
-        working=false;
-        message='Recovery Backup restored. Re-opening the verified database…';
+      _staged = null;
+      _preview = null;
+      _stagedKey = null;
+      _previousKey = null;
+      _persistStagedKey = false;
+      if (!mounted) return;
+      setState(() {
+        working = false;
+        message = 'Recovery Backup restored. Re-opening the verified database…';
       });
       await widget.onRecovered();
-    }catch(e,stack){
-      await LocalDiagnostics.record(e,stack);
-      if(!mounted)return;
-      setState((){
-        working=false;
-        message=
+    } catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+      if (!mounted) return;
+      setState(() {
+        working = false;
+        message =
             'The verified Recovery Backup could not replace the live database '
             'safely. The previous database remains the recovery source.';
       });
@@ -885,111 +892,111 @@ class _PreDatabaseRecoveryPanelState
   }
 
   Future<void> _exportDiagnostics() async {
-    try{
+    try {
       await BackupService.exportStartupDiagnosticReport(
-        phase:widget.phase,
-        failureType:widget.failureType,
+        phase: widget.phase,
+        failureType: widget.failureType,
       );
-    }catch(e,stack){
-      await LocalDiagnostics.record(e,stack);
-      if(mounted){
-        setState(()=>message='The diagnostic report could not be exported.');
+    } catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+      if (mounted) {
+        setState(
+          () => message = 'The diagnostic report could not be exported.',
+        );
       }
     }
   }
 
   Future<void> _cancel() async {
-    if(working)return;
+    if (working) return;
     await _discardPreview();
-    if(mounted)widget.onCancel();
+    if (mounted) widget.onCancel();
   }
 
   @override
-  Widget build(BuildContext context){
-    final preview=_preview;
+  Widget build(BuildContext context) {
+    final preview = _preview;
     return Scaffold(
-      body:SafeArea(
-        child:Center(
-          child:ConstrainedBox(
-            constraints:const BoxConstraints(maxWidth:520),
-            child:SingleChildScrollView(
-              padding:const EdgeInsets.all(24),
-              child:Card(
-                child:Padding(
-                  padding:const EdgeInsets.all(24),
-                  child:Column(
-                    crossAxisAlignment:CrossAxisAlignment.stretch,
-                    children:[
-                      const Icon(Icons.health_and_safety_outlined,size:56),
-                      const SizedBox(height:12),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Icon(Icons.health_and_safety_outlined, size: 56),
+                      const SizedBox(height: 12),
                       Text(
                         'Recovery Mode',
-                        textAlign:TextAlign.center,
-                        style:Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight:FontWeight.w900,
-                        ),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w900),
                       ),
-                      const SizedBox(height:8),
+                      const SizedBox(height: 8),
                       Text(
                         'Startup phase: $_phaseLabel',
-                        textAlign:TextAlign.center,
-                        style:Theme.of(context).textTheme.labelLarge,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelLarge,
                       ),
-                      const SizedBox(height:8),
-                      Text(
-                        widget.failureMessage,
-                        textAlign:TextAlign.center,
-                      ),
-                      const SizedBox(height:8),
+                      const SizedBox(height: 8),
+                      Text(widget.failureMessage, textAlign: TextAlign.center),
+                      const SizedBox(height: 8),
                       const Text(
                         'Money Calendar verifies the Recovery Backup in a '
                         'separate encrypted staging database first. You can '
                         'review its record counts before the failed live '
                         'database is replaced; the failed database is then '
                         'preserved locally for investigation.',
-                        textAlign:TextAlign.center,
+                        textAlign: TextAlign.center,
                       ),
-                      const SizedBox(height:18),
+                      const SizedBox(height: 18),
                       OutlinedButton.icon(
-                        onPressed:working?null:_chooseBackup,
-                        icon:const Icon(Icons.folder_open),
-                        label:Text(
-                          backupPath==null
-                              ?'Choose Recovery Backup'
-                              :preview==null
-                                ?'Recovery Backup selected'
-                                :'Choose a different Recovery Backup',
+                        onPressed: working ? null : _chooseBackup,
+                        icon: const Icon(Icons.folder_open),
+                        label: Text(
+                          backupPath == null
+                              ? 'Choose Recovery Backup'
+                              : preview == null
+                              ? 'Recovery Backup selected'
+                              : 'Choose a different Recovery Backup',
                         ),
                       ),
-                      const SizedBox(height:10),
+                      const SizedBox(height: 10),
                       TextField(
-                        controller:passphrase,
-                        enabled:!working&&preview==null,
-                        obscureText:true,
-                        enableSuggestions:false,
-                        autocorrect:false,
-                        decoration:const InputDecoration(
-                          labelText:'Recovery Backup passphrase',
+                        controller: passphrase,
+                        enabled: !working && preview == null,
+                        obscureText: true,
+                        enableSuggestions: false,
+                        autocorrect: false,
+                        decoration: const InputDecoration(
+                          labelText: 'Recovery Backup passphrase',
                         ),
                       ),
-                      if(preview!=null)...[
-                        const SizedBox(height:14),
+                      if (preview != null) ...[
+                        const SizedBox(height: 14),
                         Card(
-                          child:Padding(
-                            padding:const EdgeInsets.all(12),
-                            child:Column(
-                              crossAxisAlignment:CrossAxisAlignment.start,
-                              children:[
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 const Text(
                                   'Verified Recovery Backup preview',
-                                  style:TextStyle(fontWeight:FontWeight.w800),
+                                  style: TextStyle(fontWeight: FontWeight.w800),
                                 ),
-                                const SizedBox(height:8),
-                                Text('Recurring payments: ${preview.recurring}'),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Recurring payments: ${preview.recurring}',
+                                ),
                                 Text('Balance checks: ${preview.balances}'),
                                 Text('Debts: ${preview.debts}'),
                                 Text('Repayments: ${preview.repayments}'),
-                                if(preview.bankingAccounts>0)
+                                if (preview.bankingAccounts > 0)
                                   Text(
                                     'Bank-linked accounts: ${preview.bankingAccounts} '
                                     '(restored as manual; consent is not restored)',
@@ -999,49 +1006,48 @@ class _PreDatabaseRecoveryPanelState
                           ),
                         ),
                       ],
-                      if(message!=null)...[
-                        const SizedBox(height:10),
-                        Text(
-                          message!,
-                          textAlign:TextAlign.center,
-                        ),
+                      if (message != null) ...[
+                        const SizedBox(height: 10),
+                        Text(message!, textAlign: TextAlign.center),
                       ],
-                      const SizedBox(height:16),
+                      const SizedBox(height: 16),
                       FilledButton.icon(
-                        onPressed:working
-                            ?null
-                            :preview==null
-                              ?_preparePreview
-                              :_commitPreview,
-                        icon:working
-                            ?const SizedBox(
-                                width:18,
-                                height:18,
-                                child:CircularProgressIndicator(strokeWidth:2),
+                        onPressed: working
+                            ? null
+                            : preview == null
+                            ? _preparePreview
+                            : _commitPreview,
+                        icon: working
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
-                            :Icon(
-                                preview==null
-                                  ?Icons.fact_check_outlined
-                                  :Icons.restore,
+                            : Icon(
+                                preview == null
+                                    ? Icons.fact_check_outlined
+                                    : Icons.restore,
                               ),
-                        label:Text(
+                        label: Text(
                           working
-                            ?'Working…'
-                            :preview==null
-                              ?'Verify & preview'
-                              :'Restore this verified backup',
+                              ? 'Working…'
+                              : preview == null
+                              ? 'Verify & preview'
+                              : 'Restore this verified backup',
                         ),
                       ),
-                      const SizedBox(height:8),
+                      const SizedBox(height: 8),
                       TextButton.icon(
-                        onPressed:working?null:_exportDiagnostics,
-                        icon:const Icon(Icons.description_outlined),
-                        label:const Text('Export startup diagnostics'),
+                        onPressed: working ? null : _exportDiagnostics,
+                        icon: const Icon(Icons.description_outlined),
+                        label: const Text('Export startup diagnostics'),
                       ),
-                      if(widget.phase!='recovery_required')
+                      if (widget.phase != 'recovery_required')
                         TextButton(
-                          onPressed:working?null:_cancel,
-                          child:const Text('Back'),
+                          onPressed: working ? null : _cancel,
+                          child: const Text('Back'),
                         ),
                     ],
                   ),

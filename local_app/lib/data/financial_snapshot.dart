@@ -35,11 +35,12 @@ class FinancialSnapshot {
   List<FinanceAccount> get activeAccounts =>
       accounts.where((account) => account.active).toList(growable: false);
 
-  List<BalanceAccountEntry> entriesFor(DateTime date) =>
-      balanceEntries
-          .where((entry) =>
-              entry.date.year == date.year &&
-              entry.date.month == date.month &&
-              entry.date.day == date.day)
-          .toList(growable: false);
+  List<BalanceAccountEntry> entriesFor(DateTime date) => balanceEntries
+      .where(
+        (entry) =>
+            entry.date.year == date.year &&
+            entry.date.month == date.month &&
+            entry.date.day == date.day,
+      )
+      .toList(growable: false);
 }

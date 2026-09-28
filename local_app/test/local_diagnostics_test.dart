@@ -7,7 +7,9 @@ void main() {
   late Directory dir;
 
   setUp(() {
-    dir=Directory.systemTemp.createTempSync('money_calendar_recovery_marker_');
+    dir = Directory.systemTemp.createTempSync(
+      'money_calendar_recovery_marker_',
+    );
     LocalDiagnostics.clearRecoveryRequiredForTesting();
     LocalDiagnostics.clearUnexpectedError();
   });
@@ -15,55 +17,59 @@ void main() {
   tearDown(() async {
     LocalDiagnostics.clearRecoveryRequiredForTesting();
     LocalDiagnostics.clearUnexpectedError();
-    if(dir.existsSync())dir.deleteSync(recursive:true);
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
 
   test('unexpected error notice state is explicit and clearable', () {
-    expect(LocalDiagnostics.unexpectedErrorNotifier.value,0);
+    expect(LocalDiagnostics.unexpectedErrorNotifier.value, 0);
     LocalDiagnostics.reportUnexpectedError();
-    expect(LocalDiagnostics.unexpectedErrorNotifier.value,1);
+    expect(LocalDiagnostics.unexpectedErrorNotifier.value, 1);
     LocalDiagnostics.clearUnexpectedError();
-    expect(LocalDiagnostics.unexpectedErrorNotifier.value,0);
+    expect(LocalDiagnostics.unexpectedErrorNotifier.value, 0);
   });
 
   test('recovery-required state persists without financial details', () async {
     await LocalDiagnostics.requireRecovery(
-      operation:'Excel import',
-      message:'Current-run explanation that must not be persisted verbatim.',
-      failureType:'SyntheticFailure',
-      directory:dir,
+      operation: 'Excel import',
+      message: 'Current-run explanation that must not be persisted verbatim.',
+      failureType: 'SyntheticFailure',
+      directory: dir,
     );
 
     expect(
       LocalDiagnostics.recoveryRequiredNotifier.value?.operation,
       'Excel import',
     );
-    final markerFiles=dir.listSync().whereType<File>().toList();
-    expect(markerFiles,hasLength(1));
-    final markerText=markerFiles.single.readAsStringSync();
-    expect(markerText,contains('"operation":"Excel import"'));
-    expect(markerText,contains('"failure_type":"SyntheticFailure"'));
-    expect(markerText,isNot(contains('Current-run explanation')));
+    final markerFiles = dir.listSync().whereType<File>().toList();
+    expect(markerFiles, hasLength(1));
+    final markerText = markerFiles.single.readAsStringSync();
+    expect(markerText, contains('"operation":"Excel import"'));
+    expect(markerText, contains('"failure_type":"SyntheticFailure"'));
+    expect(markerText, isNot(contains('Current-run explanation')));
 
     LocalDiagnostics.clearRecoveryRequiredForTesting();
-    final restored=await LocalDiagnostics.readRecoveryRequired(directory:dir);
-    expect(restored,isNotNull);
-    expect(restored!.operation,'Excel import');
-    expect(restored.failureType,'SyntheticFailure');
-    expect(restored.message,contains('Recovery is required'));
+    final restored = await LocalDiagnostics.readRecoveryRequired(
+      directory: dir,
+    );
+    expect(restored, isNotNull);
+    expect(restored!.operation, 'Excel import');
+    expect(restored.failureType, 'SyntheticFailure');
+    expect(restored.message, contains('Recovery is required'));
   });
 
   test('malformed recovery marker fails closed', () async {
-    final marker=File(
+    final marker = File(
       '${dir.path}${Platform.pathSeparator}'
       'money_calendar_recovery_required.json',
     );
     marker.writeAsStringSync('not-json');
 
-    final restored=await LocalDiagnostics.readRecoveryRequired(directory:dir);
+    final restored = await LocalDiagnostics.readRecoveryRequired(
+      directory: dir,
+    );
 
-    expect(restored,isNotNull);
-    expect(restored!.operation,'Previous recovery failure');
+    expect(restored, isNotNull);
+    expect(restored!.operation, 'Previous recovery failure');
     expect(
       LocalDiagnostics.recoveryRequiredNotifier.value?.operation,
       'Previous recovery failure',
@@ -71,41 +77,35 @@ void main() {
   });
 
   test('startup phase breadcrumb is privacy-safe and replaceable', () async {
-    await LocalDiagnostics.recordStartupPhase(
+    await LocalDiagnostics.recordStartupPhase('database_open', directory: dir);
+    expect(
+      await LocalDiagnostics.readStartupPhase(directory: dir),
       'database_open',
-      directory:dir,
     );
-    expect(await LocalDiagnostics.readStartupPhase(directory:dir),'database_open');
 
-    await LocalDiagnostics.recordStartupPhase(
-      'ready',
-      directory:dir,
-    );
-    expect(await LocalDiagnostics.readStartupPhase(directory:dir),'ready');
+    await LocalDiagnostics.recordStartupPhase('ready', directory: dir);
+    expect(await LocalDiagnostics.readStartupPhase(directory: dir), 'ready');
 
-    final phaseFile=dir.listSync().whereType<File>().single;
-    final text=phaseFile.readAsStringSync();
-    expect(text,contains('"phase":"ready"'));
-    expect(text,isNot(contains('account')));
-    expect(text,isNot(contains('amount')));
-    expect(text,isNot(contains('passphrase')));
+    final phaseFile = dir.listSync().whereType<File>().single;
+    final text = phaseFile.readAsStringSync();
+    expect(text, contains('"phase":"ready"'));
+    expect(text, isNot(contains('account')));
+    expect(text, isNot(contains('amount')));
+    expect(text, isNot(contains('passphrase')));
   });
 
   test('verified recovery clears persistent and in-memory marker', () async {
     await LocalDiagnostics.requireRecovery(
-      operation:'Recovery Backup restore',
-      message:'Recovery required.',
-      directory:dir,
+      operation: 'Recovery Backup restore',
+      message: 'Recovery required.',
+      directory: dir,
     );
-    expect(dir.listSync().whereType<File>(),isNotEmpty);
+    expect(dir.listSync().whereType<File>(), isNotEmpty);
 
-    await LocalDiagnostics.clearRecoveryRequired(directory:dir);
+    await LocalDiagnostics.clearRecoveryRequired(directory: dir);
 
-    expect(LocalDiagnostics.recoveryRequiredNotifier.value,isNull);
-    expect(dir.listSync().whereType<File>(),isEmpty);
-    expect(
-      await LocalDiagnostics.readRecoveryRequired(directory:dir),
-      isNull,
-    );
+    expect(LocalDiagnostics.recoveryRequiredNotifier.value, isNull);
+    expect(dir.listSync().whereType<File>(), isEmpty);
+    expect(await LocalDiagnostics.readRecoveryRequired(directory: dir), isNull);
   });
 }

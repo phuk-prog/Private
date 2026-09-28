@@ -4,15 +4,14 @@ import 'package:flutter/widgets.dart';
 
 class SensitiveActionContinuationGuard {
   final AppLockController _lock;
-  final Set<Completer<bool>> _waiters=<Completer<bool>>{};
-  bool _disposed=false;
+  final Set<Completer<bool>> _waiters = <Completer<bool>>{};
+  bool _disposed = false;
 
   SensitiveActionContinuationGuard(this._lock) {
     _lock.addListener(_onLockChanged);
   }
 
-  bool get canContinue =>
-      !_disposed && _lock.unlocked && !_lock.privacyHidden;
+  bool get canContinue => !_disposed && _lock.unlocked && !_lock.privacyHidden;
 
   Future<bool> waitUntilAvailable({
     required bool Function() originStillValid,
@@ -20,14 +19,11 @@ class SensitiveActionContinuationGuard {
     if (_disposed || !originStillValid()) return false;
     if (canContinue) return true;
 
-    final waiter=Completer<bool>();
+    final waiter = Completer<bool>();
     _waiters.add(waiter);
     try {
-      final available=await waiter.future;
-      return available &&
-          !_disposed &&
-          originStillValid() &&
-          canContinue;
+      final available = await waiter.future;
+      return available && !_disposed && originStillValid() && canContinue;
     } finally {
       _waiters.remove(waiter);
     }
@@ -35,7 +31,7 @@ class SensitiveActionContinuationGuard {
 
   void _onLockChanged() {
     if (!canContinue || _waiters.isEmpty) return;
-    final waiters=List<Completer<bool>>.of(_waiters);
+    final waiters = List<Completer<bool>>.of(_waiters);
     _waiters.clear();
     for (final waiter in waiters) {
       if (!waiter.isCompleted) waiter.complete(true);
@@ -44,9 +40,9 @@ class SensitiveActionContinuationGuard {
 
   void dispose() {
     if (_disposed) return;
-    _disposed=true;
+    _disposed = true;
     _lock.removeListener(_onLockChanged);
-    final waiters=List<Completer<bool>>.of(_waiters);
+    final waiters = List<Completer<bool>>.of(_waiters);
     _waiters.clear();
     for (final waiter in waiters) {
       if (!waiter.isCompleted) waiter.complete(false);
@@ -60,10 +56,10 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
     required int lockTimeoutSeconds,
     required bool screenPrivacyEnabled,
     required bool initiallyUnlocked,
-  })  : _pinEnabled = pinEnabled,
-        _lockTimeoutSeconds = lockTimeoutSeconds,
-        _screenPrivacyEnabled = screenPrivacyEnabled,
-        _unlocked = initiallyUnlocked || !pinEnabled;
+  }) : _pinEnabled = pinEnabled,
+       _lockTimeoutSeconds = lockTimeoutSeconds,
+       _screenPrivacyEnabled = screenPrivacyEnabled,
+       _unlocked = initiallyUnlocked || !pinEnabled;
 
   bool _pinEnabled;
   int _lockTimeoutSeconds;

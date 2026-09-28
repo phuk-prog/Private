@@ -19,11 +19,13 @@ void main() {
   });
 
   test('settings and security audit writes retain the financial snapshot', () {
-    store.addOneOff(OneOffTransaction(
-      date: DateTime(2026, 9, 27),
-      name: 'Synthetic bill',
-      amountCents: -1200,
-    ));
+    store.addOneOff(
+      OneOffTransaction(
+        date: DateTime(2026, 9, 27),
+        name: 'Synthetic bill',
+        amountCents: -1200,
+      ),
+    );
     final before = store.financialSnapshot;
     final loads = store.financialSnapshotLoadCountForTesting;
     final changes = <void Function()>[
@@ -51,8 +53,10 @@ void main() {
       expect(store.financialSnapshot, same(before));
     }
     expect(store.financialSnapshotLoadCountForTesting, loads);
-    expect(store.db.select('SELECT * FROM audit_log').length,
-        changes.length + 1);
+    expect(
+      store.db.select('SELECT * FROM audit_log').length,
+      changes.length + 1,
+    );
     expect(store.financialSnapshot.oneOffs.single.amountCents, -1200);
   });
 
@@ -62,11 +66,13 @@ void main() {
       BEFORE INSERT ON audit_log
       BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END''');
     expect(
-      () => store.addOneOff(OneOffTransaction(
-        date: DateTime(2026, 9, 27),
-        name: 'Synthetic bill',
-        amountCents: -1200,
-      )),
+      () => store.addOneOff(
+        OneOffTransaction(
+          date: DateTime(2026, 9, 27),
+          name: 'Synthetic bill',
+          amountCents: -1200,
+        ),
+      ),
       throwsException,
     );
     // This legacy write commits before its audit; never keep a stale cache.
@@ -76,16 +82,22 @@ void main() {
 
   test('financial edits still reload the next snapshot', () {
     final before = store.financialSnapshot;
-    final id = store.insertDebt('Synthetic debt', 10000, 1000,
-        paymentStartDate: DateTime(2026, 10, 1));
+    final id = store.insertDebt(
+      'Synthetic debt',
+      10000,
+      1000,
+      paymentStartDate: DateTime(2026, 10, 1),
+    );
     final afterInsert = store.financialSnapshot;
     expect(afterInsert, isNot(same(before)));
     expect(afterInsert.debts.single.id, id);
-    store.addOneOff(OneOffTransaction(
-      date: DateTime(2026, 9, 27),
-      name: 'Synthetic bill',
-      amountCents: -1200,
-    ));
+    store.addOneOff(
+      OneOffTransaction(
+        date: DateTime(2026, 9, 27),
+        name: 'Synthetic bill',
+        amountCents: -1200,
+      ),
+    );
     expect(store.financialSnapshot.oneOffs.single.amountCents, -1200);
     expect(store.financialSnapshot.debts.single.id, id);
   });

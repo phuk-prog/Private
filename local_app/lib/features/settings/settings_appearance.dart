@@ -97,20 +97,28 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
   }
 
   Future<void> _showAppearance() async {
-    Widget groupTitle(String label) => Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 16, bottom: 8),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w900,
-            color: moneyReadableForeground(
-              Theme.of(context).scaffoldBackgroundColor,
+    Widget groupTitle(String label) => Builder(
+      builder: (sectionContext) {
+        final theme = Theme.of(sectionContext);
+        final foreground = moneyReadableHighlight(
+          theme.colorScheme.onSurface,
+          theme.scaffoldBackgroundColor,
+          minimumRatio: 5,
+        );
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 8),
+            child: Text(
+              label,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w900,
+                color: foreground,
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     void saved() {

@@ -561,16 +561,19 @@ class _PinGateState extends State<_PinGate> {
                   ),
                   if (!controlsEnabled) ...[
                     const SizedBox(height: 8),
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    const Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
-                        SizedBox(width: 8),
-                        Text('Preparing secure unlock…'),
+                        SizedBox(height: 6),
+                        Text(
+                          'Preparing secure unlock…',
+                          textAlign: TextAlign.center,
+                        ),
                       ],
                     ),
                   ],

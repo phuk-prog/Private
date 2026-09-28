@@ -2598,7 +2598,9 @@ class _CalendarTabState extends State<_CalendarTab> {
                   ),
                   SizedBox(width: 8),
                   TextButton.icon(
-                    style: TextButton.styleFrom(foregroundColor: colors.onSurface),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onSurface,
+                    ),
                     onPressed: _resetCalendarView,
                     icon: Icon(Icons.restart_alt_rounded, size: 18),
                     label: Text('Reset'),

@@ -2808,7 +2808,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                     child: Container(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 6,
-                                        vertical: wide ? 6 : 4,
+                                        vertical: wide ? 4 : 3,
                                       ),
                                       decoration: BoxDecoration(
                                         color: low
@@ -3012,7 +3012,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                                             width: double.infinity,
                                             padding: EdgeInsets.symmetric(
                                               horizontal: wide ? 5 : 3,
-                                              vertical: wide ? 4 : 2,
+                                              vertical: wide ? 3 : 1,
                                             ),
                                             decoration: BoxDecoration(
                                               color: colors.dayTotal,

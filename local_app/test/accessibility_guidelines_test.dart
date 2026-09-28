@@ -12,18 +12,18 @@ Future<void> _expectAccessibilityGuidelines(
   WidgetTester tester,
   String surface,
 ) async {
-  debugPrint('A11Y [$surface] androidTapTarget start');
+  print('A11Y [$surface] androidTapTarget start');
   await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-  debugPrint('A11Y [$surface] androidTapTarget done');
-  debugPrint('A11Y [$surface] iOSTapTarget start');
+  print('A11Y [$surface] androidTapTarget done');
+  print('A11Y [$surface] iOSTapTarget start');
   await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-  debugPrint('A11Y [$surface] iOSTapTarget done');
-  debugPrint('A11Y [$surface] labeledTapTarget start');
+  print('A11Y [$surface] iOSTapTarget done');
+  print('A11Y [$surface] labeledTapTarget start');
   await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-  debugPrint('A11Y [$surface] labeledTapTarget done');
-  debugPrint('A11Y [$surface] textContrast start');
+  print('A11Y [$surface] labeledTapTarget done');
+  print('A11Y [$surface] textContrast start');
   await expectLater(tester, meetsGuideline(textContrastGuideline));
-  debugPrint('A11Y [$surface] textContrast done');
+  print('A11Y [$surface] textContrast done');
 }
 
 Future<void> _pumpUntilVisible(
@@ -52,12 +52,15 @@ void main() {
   testWidgets(
     'all five primary destinations run Flutter accessibility guidelines',
     (tester) async {
+      print('A11Y TRACE primary test body start');
       final directory = Directory.systemTemp.createTempSync(
         'money_calendar_a11y_primary_',
       );
+      print('A11Y TRACE primary database open start');
       final store = await LocalDatabase.openAtPath(
         '${directory.path}${Platform.pathSeparator}primary.sqlite',
       );
+      print('A11Y TRACE primary database open done');
       store.setOnboardingComplete(true);
       _phoneSurface(tester);
       addTearDown(() async {
@@ -67,10 +70,14 @@ void main() {
         _resetSurface(tester);
       });
 
+      print('A11Y TRACE primary pumpWidget start');
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
+      print('A11Y TRACE primary pumpWidget done');
+      print('A11Y TRACE primary readiness start');
       await _pumpUntilVisible(tester, find.text('Opening balance'));
+      print('A11Y TRACE primary readiness done');
 
       await _expectAccessibilityGuidelines(tester, 'Calendar');
       const destinations = <String, String>{
@@ -91,12 +98,15 @@ void main() {
   testWidgets('onboarding runs Flutter accessibility guidelines', (
     tester,
   ) async {
+    print('A11Y TRACE onboarding test body start');
     final directory = Directory.systemTemp.createTempSync(
       'money_calendar_a11y_onboarding_',
     );
+    print('A11Y TRACE onboarding database open start');
     final store = await LocalDatabase.openAtPath(
       '${directory.path}${Platform.pathSeparator}onboarding.sqlite',
     );
+    print('A11Y TRACE onboarding database open done');
     _phoneSurface(tester);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -105,8 +115,12 @@ void main() {
       _resetSurface(tester);
     });
 
+    print('A11Y TRACE onboarding pumpWidget start');
     await tester.pumpWidget(MoneyCalendarApp(store: store));
+    print('A11Y TRACE onboarding pumpWidget done');
+    print('A11Y TRACE onboarding readiness start');
     await _pumpUntilVisible(tester, find.text('Welcome to Money Calendar'));
+    print('A11Y TRACE onboarding readiness done');
 
     expect(find.text('Welcome to Money Calendar'), findsOneWidget);
     await _expectAccessibilityGuidelines(tester, 'Onboarding');
@@ -115,6 +129,7 @@ void main() {
   testWidgets('locked app surface runs Flutter accessibility guidelines', (
     tester,
   ) async {
+    print('A11Y TRACE locked test body start');
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
     await SecureAuth.saveVerifier(
       'synthetic-verifier-not-used-by-this-test',
@@ -124,9 +139,11 @@ void main() {
     final directory = Directory.systemTemp.createTempSync(
       'money_calendar_a11y_lock_',
     );
+    print('A11Y TRACE locked database open start');
     final store = await LocalDatabase.openAtPath(
       '${directory.path}${Platform.pathSeparator}lock.sqlite',
     );
+    print('A11Y TRACE locked database open done');
     store.setOnboardingComplete(true);
     store.setPinEnabled();
     _phoneSurface(tester);
@@ -138,8 +155,12 @@ void main() {
       _resetSurface(tester);
     });
 
+    print('A11Y TRACE locked pumpWidget start');
     await tester.pumpWidget(MoneyCalendarApp(store: store));
+    print('A11Y TRACE locked pumpWidget done');
+    print('A11Y TRACE locked readiness start');
     await _pumpUntilVisible(tester, find.text('Unlock'));
+    print('A11Y TRACE locked readiness done');
 
     expect(find.text('Unlock'), findsOneWidget);
     expect(find.text('PIN'), findsOneWidget);
@@ -171,14 +192,14 @@ void main() {
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
       await _pumpUntilVisible(tester, find.text('Opening balance'));
-      debugPrint('A11Y [${layout.name}] high-contrast textContrast start');
+      print('A11Y [${layout.name}] high-contrast textContrast start');
       await expectLater(
         tester,
         meetsGuideline(textContrastGuideline),
         reason:
             '${layout.name} high-contrast Calendar must meet rendered text contrast.',
       );
-      debugPrint('A11Y [${layout.name}] high-contrast textContrast done');
+      print('A11Y [${layout.name}] high-contrast textContrast done');
       expect(tester.takeException(), isNull);
     }
   }, timeout: const Timeout(Duration(minutes: 2)));

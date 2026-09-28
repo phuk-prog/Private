@@ -166,6 +166,9 @@ class _MoneyLayoutPickerState extends State<MoneyLayoutPicker> {
                             child: FocusTraversalOrder(
                               order: NumericFocusOrder(index * 2.0 + 1),
                               child: TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: primary,
+                                ),
                                 onPressed: () => Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) =>

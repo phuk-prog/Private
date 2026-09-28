@@ -19,8 +19,9 @@ void main() {
       });
       expect(guard.isRunning('backup'), isTrue);
 
-      final duplicate = await guard.run<void>('backup', () async {
+      final duplicate = await guard.run<int>('backup', () async {
         calls++;
+        return 1;
       });
       expect(duplicate, isNull);
       expect(calls, 1);

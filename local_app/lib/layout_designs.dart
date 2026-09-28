@@ -1223,7 +1223,8 @@ ThemeData moneyLayoutTheme({
     ),
     datePickerTheme: DatePickerThemeData(
       backgroundColor: surface,
-      foregroundColor: onSurface,
+      headerForegroundColor: onSurface,
+      subHeaderForegroundColor: onSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(layout.radius + 2),
         side: BorderSide(color: border),

@@ -117,6 +117,7 @@ void main() {
         compact: false,
         highContrast: false,
         brightnessLevel: 1,
+        reduceAnimation: false,
       );
       expect(theme.textButtonTheme.style, isNotNull);
       expect(theme.iconButtonTheme.style, isNotNull);
@@ -292,6 +293,7 @@ void main() {
             compact: false,
             highContrast: false,
             brightnessLevel: 1,
+            reduceAnimation: false,
           );
           final scheme = theme.colorScheme;
           expect(

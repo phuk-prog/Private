@@ -235,6 +235,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final appearance = find.text('Appearance & display').last;
+    await tester.ensureVisible(appearance);
+    await tester.pumpAndSettle();
     await tester.tap(appearance);
     await tester.tap(appearance);
     await tester.pumpAndSettle();

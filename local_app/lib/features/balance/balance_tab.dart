@@ -617,12 +617,17 @@ class _ReconcileTabState extends State<_ReconcileTab> {
           'Accounts & Balance',
           style: Theme.of(
             context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+          ).textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w900,
+            color: moneyReadableForeground(colors.canvas),
+          ),
         ),
         SizedBox(height: 4),
         Text(
           'Keep your spendable cash separate from money you owe.',
-          style: TextStyle(color: colors.muted),
+          style: TextStyle(
+            color: moneyReadableHighlight(colors.muted, colors.canvas),
+          ),
         ),
         SizedBox(height: 12),
 

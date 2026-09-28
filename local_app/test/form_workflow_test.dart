@@ -55,6 +55,8 @@ void main() {
         320,
         scrollable: scroll,
       );
+      await tester.ensureVisible(find.text('Add payment'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add payment'));
       await tester.pump();
 
@@ -95,6 +97,8 @@ void main() {
       320,
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
+    await tester.ensureVisible(find.text('Add payment'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add payment'));
     await tester.pumpAndSettle();
     expect(store.recurringPayments(), hasLength(1));

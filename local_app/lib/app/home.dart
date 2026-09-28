@@ -389,7 +389,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if (layout.navigation == MoneyLayoutNav.top) {
       topNavigation = PreferredSize(
         preferredSize: Size.fromHeight(
-          layout.navExtent.clamp(48.0, 82.0).toDouble(),
+          layout.navExtent.clamp(56.0, 82.0).toDouble(),
         ),
         child: Material(
           color: Theme.of(context).colorScheme.surface,
@@ -414,7 +414,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                           onTap: () => _selectDestination(target),
                           child: Container(
                             height: layout.navExtent
-                                .clamp(48.0, 82.0)
+                                .clamp(56.0, 82.0)
                                 .toDouble(),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(

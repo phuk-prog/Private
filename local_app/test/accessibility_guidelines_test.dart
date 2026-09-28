@@ -251,6 +251,8 @@ void main() {
         280,
         scrollable: settingsScroll,
       );
+      await tester.ensureVisible(find.text('Backup & sync'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Backup & sync'));
       await _pumpUntilVisible(tester, find.text('Create Recovery Backup'));
       expect(find.text('Create Recovery Backup'), findsOneWidget);
@@ -265,6 +267,8 @@ void main() {
         -280,
         scrollable: find.byType(Scrollable).hitTestable().first,
       );
+      await tester.ensureVisible(find.text('Appearance & display').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Appearance & display').last);
       await _pumpUntilVisible(tester, find.text('Restore preset defaults'));
       await _expectAccessibilityGuidelines(tester, 'Appearance & display');

@@ -352,7 +352,7 @@ void main() {
     expect(find.text('Appearance & display'), findsOneWidget);
     await _expectSettingsGroupReachable(tester, 'Security & privacy');
     await _expectSettingsGroupReachable(tester, 'Backup & recovery');
-    await _expectSettingsGroupReachable(tester, 'Sync & connected services');
+    await _expectSettingsGroupReachable(tester, 'Connections');
     await _expectSettingsGroupReachable(tester, 'Updates');
     await _expectSettingsGroupReachable(tester, 'Data, import & export');
     await _expectSettingsGroupReachable(tester, 'History & audit trail');

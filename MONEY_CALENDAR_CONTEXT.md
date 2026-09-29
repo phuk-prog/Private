@@ -33,19 +33,21 @@ Priority order:
 - The encrypted local SQLite database is the authoritative working store.
 - No ads, analytics, telemetry or hidden remote services.
 - Financial records, workbook data, PINs, bank credentials, signing secrets and encryption keys must never be committed to GitHub or sent to build/development infrastructure.
-- The Android app currently requests no general `INTERNET` permission. CI fails if unapproved networking/telemetry code appears.
-- Network access may be added only for an explicitly approved, visible optional feature such as same-Wi-Fi sync, encrypted online sync, connected banking or app updates. It must never become required for normal finance use.
-- Manual import/export and encrypted backup/restore remain available as fallbacks.
+- Core finance remains fully usable offline. The user has explicitly approved tightly scoped Internet access for visible optional features: app updates and read-only connected banking, plus local-network access for same-Wi-Fi device sync.
+- No ads, analytics, telemetry, background tracking or unrelated remote services are approved.
+- Do not add `INTERNET`/local-network permissions merely for placeholders. Add each permission only in the same coherent change that lands its working transport and update CI allowlists at the same time.
+- Manual import/export, manual verified-APK install and encrypted backup/restore remain available as fallbacks.
 
-## Current sync/banking status
-- Direct same-Wi-Fi Money Calendar sync is **approved but not yet enabled in the current build**.
-- The data model contains conflict-safe/stable record metadata for future sync.
-- When implemented, same-Wi-Fi pairing should use QR or a one-time code, authenticated/encrypted transport and conflict handling that never silently overwrites edits.
-- The sync engine should remain transport-independent so an optional encrypted online relay can be added later.
-- Read-only connected banking is an approved optional direction/foundation. Manual and connected accounts must coexist.
-- The first live bank connection remains read-only: balances, transactions and supported recurring-payment information; payment initiation is deferred.
-- Never collect or store the user's bank password or bank PIN. Provider/bank authorization must use the regulated provider flow.
-- Bank/cloud sync is not live in the current build.
+## Current sync/banking/update decisions
+- Settings separates **Backup & recovery**, **Connections**, and **Updates** so backup, device/bank connections and software installation are not mixed together.
+- Direct same-Wi-Fi Money Calendar sync is approved. Pairing uses a QR code or one-time code, explicit device/fingerprint confirmation, authenticated encryption, Forget/Re-pair, and same-network operation. Initial sync is foreground/open-app only with **Sync now**; no always-on background service.
+- The sync engine remains transport-independent. Incoming financial changes require causal/conflict handling, verified Safety Backup and atomic validation before live apply; unresolved concurrent financial edits must never be silently overwritten.
+- Connected banking is provider-independent with **Moneyhub as the first provider target**. It is permanently read-only for this scope: balances/transactions may be read, but Money Calendar must not initiate payments, transfers or bank-side changes.
+- Banking refreshes on app open and through an explicit **Refresh** action once a provider is connected. Reconciliation defaults to review-first; trusted automatic balance correction is opt-in only and retains provenance/audit history.
+- Never collect or store the user's bank password or bank PIN. Regulated provider authorization is required. Provider client credentials/secrets must not be embedded in the APK or repository.
+- The approved update flow is **Check for update → show version/release notes → download → verify package/signer/version/checksum/channel metadata → verified Safety Backup → Install**. Manual APK selection remains an Advanced fallback.
+- The repository is private, so automatic update download requires a deliberately configured signed release feed/host; a GitHub token must never be embedded in the APK. Until that endpoint exists, the existing authenticated browser/manual APK path remains the safe fallback.
+- Live network transports are not yet enabled in the current build; do not display action buttons that cannot complete their advertised operation.
 
 ## Security and app lock
 - Existing 4- or 6-digit numeric PINs remain valid for unlock; new or changed PINs require 6 digits.

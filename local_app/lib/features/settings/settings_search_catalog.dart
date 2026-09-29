@@ -80,8 +80,8 @@ const settingsSearchEntries = <SettingsSearchEntry>[
   ),
   SettingsSearchEntry(
     id: 'sync',
-    title: 'Sync & connected services',
-    section: 'Sync & connected services',
+    title: 'Connections',
+    section: 'Connections',
     aliases: [
       'wifi',
       'wi-fi',
@@ -96,8 +96,8 @@ const settingsSearchEntries = <SettingsSearchEntry>[
   ),
   SettingsSearchEntry(
     id: 'banking',
-    title: 'Banking',
-    section: 'Banking',
+    title: 'Connected banking',
+    section: 'Connections',
     aliases: [
       'bank',
       'open banking',

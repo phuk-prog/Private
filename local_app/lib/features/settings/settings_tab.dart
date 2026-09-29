@@ -635,7 +635,7 @@ class _SettingsTabState extends State<_SettingsTab>
             'Recurring: payments are generated from their schedule and working-day rule. Every 4 weeks means an exact 28-day interval.\n\n'
             'Balance correction: enter the current figures for the account types you choose. Credit-card amounts are treated as money owed. The combined total becomes the balance anchor for that date.\n\n'
             'Debts: the default payment repeats on the selected schedule. Individual payments can be overridden and the final payment is capped at the amount still owed.\n\n'
-            'Backup & sync: Safety Backups stay inside this installation. Recovery Backups are passphrase protected and are the format to keep for reinstall or anreinstall or another device. Automatic Safety Backups are optional and off by default.',
+            'Backup & recovery: Safety Backups stay inside this installation. Recovery Backups are passphrase protected and are the format to keep for reinstall or another device. Automatic Safety Backups are optional and off by default. Connections are managed separately.',
           ),
         ),
         actions: [
@@ -1177,28 +1177,10 @@ class _SettingsTabState extends State<_SettingsTab>
     final lastRecovery = widget.store.lastBackupAt;
 
     await _showSettingsSection(
-      'Backup & sync',
+      'Backup & recovery',
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ListTile(
-            leading: Icon(Icons.wifi_off_rounded),
-            title: Text('Home Wi-Fi sync'),
-            subtitle: Text(
-              'Not enabled in this build. The database carries conflict-safe record metadata '
-              'for the approved future local-only sync engine, but the app requests no network permission until that feature is implemented.',
-            ),
-            trailing: Chip(label: Text('OFF')),
-          ),
-          const ListTile(
-            leading: Icon(Icons.cloud_outlined),
-            title: Text('Online backup'),
-            subtitle: Text(
-              'Optional encrypted remote backup is off until you choose and connect a provider.',
-            ),
-            trailing: Chip(label: Text('OFF')),
-          ),
-          const Divider(height: 24),
           SwitchListTile(
             secondary: const Icon(Icons.shield_outlined),
             title: const Text('Automatic Safety Backup'),
@@ -1371,16 +1353,21 @@ class _SettingsTabState extends State<_SettingsTab>
           const SizedBox(height: 8),
           ListTile(
             leading: const Icon(Icons.travel_explore),
-            title: const Text('Check GitHub for a newer version'),
+            title: const Text('Check for update'),
             subtitle: const Text(
-              'Opens the private GitHub build page in your browser.',
+              'Automatic signed-feed checking is approved. Until the private release feed is configured, this opens the authenticated GitHub build source.',
             ),
             trailing: const Icon(Icons.open_in_new),
             onTap: openGithubUpdates,
           ),
+          const Divider(height: 24),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Advanced', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
           ListTile(
             leading: const Icon(Icons.install_mobile),
-            title: const Text('Install downloaded Android update'),
+            title: const Text('Install downloaded APK'),
             subtitle: const Text(
               'Verifies Money Calendar package, signer and version before opening the APK.',
             ),
@@ -1617,7 +1604,7 @@ class _SettingsTabState extends State<_SettingsTab>
     );
   }
 
-  Future<void> _showConnectedBanking() async {
+  Future<void> _showConnections() async {
     final states = widget.store.bankConnectionStates();
     final needsAction = states.any(
       (state) =>
@@ -1628,14 +1615,38 @@ class _SettingsTabState extends State<_SettingsTab>
     );
 
     await _showSettingsSection(
-      'Connected banking',
+      'Connections',
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const ListTile(
             contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.devices_other_outlined),
+            title: Text('Home Wi-Fi sync'),
+            subtitle: Text(
+              'Approved for secure same-network pairing using a QR or one-time code. '
+              'Pairing and Sync now controls will only appear once authenticated encryption, '
+              'conflict handling and atomic incoming-apply protection are complete.',
+            ),
+            trailing: Chip(label: Text('SETUP')),
+            isThreeLine: true,
+          ),
+          const Divider(height: 24),
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.account_balance_outlined),
+            title: Text('Connected banking'),
+            subtitle: Text(
+              'Read-only only. Moneyhub is the first provider target; payments and transfers '
+              'remain impossible. Connect/Refresh/Reconnect controls appear only when the '
+              'registered provider configuration is present.',
+            ),
+            isThreeLine: true,
+          ),
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.info_outline),
-            title: Text('Read-only banking status'),
+            title: Text('Banking status'),
             subtitle: Text(
               'Booked transactions become actuals. Pending transactions stay temporary, '
               'and only verified booked balances can correct Money Calendar automatically.',
@@ -1791,11 +1802,11 @@ class _SettingsTabState extends State<_SettingsTab>
         _showSecuritySettings();
         break;
       case 'backup':
-      case 'sync':
         _showBackupSettings();
         break;
+      case 'sync':
       case 'banking':
-        _showConnectedBanking();
+        _showConnections();
         break;
       case 'updates':
         _showUpdates();
@@ -1914,7 +1925,7 @@ class _SettingsTabState extends State<_SettingsTab>
         (
           icon: Icons.account_balance_outlined,
           text: 'Bank connection needs attention',
-          action: _showConnectedBanking,
+          action: _showConnections,
         ),
       if (integrity != 'ok')
         (
@@ -1971,20 +1982,14 @@ class _SettingsTabState extends State<_SettingsTab>
         action: _showBackupSettings,
       ),
       (
-        icon: Icons.sync_outlined,
-        title: 'Sync & connected services',
-        subtitle: 'Local Wi-Fi sync • online backup',
-        action: _showBackupSettings,
-      ),
-      (
-        icon: Icons.account_balance_outlined,
-        title: 'Banking',
+        icon: Icons.hub_outlined,
+        title: 'Connections',
         subtitle: bankStates.isEmpty
-            ? 'No provider connected'
+            ? 'Home Wi-Fi sync • banking setup'
             : (bankNeedsAction
-                  ? 'Action required'
-                  : '${bankStates.length} saved connection${bankStates.length == 1 ? '' : 's'}'),
-        action: _showConnectedBanking,
+                  ? 'Banking action required'
+                  : '${bankStates.length} bank connection${bankStates.length == 1 ? '' : 's'} • Home Wi-Fi'),
+        action: _showConnections,
       ),
       (
         icon: Icons.system_update_alt,

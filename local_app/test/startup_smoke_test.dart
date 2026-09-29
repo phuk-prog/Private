@@ -337,10 +337,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
+    final settingsList = find.byKey(const Key('settings-list'));
+    expect(settingsList, findsOneWidget);
+    await tester.dragUntilVisible(
       find.text('Security & privacy'),
-      300,
-      scrollable: find.byType(Scrollable).first,
+      settingsList,
+      const Offset(0, -300),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Security & privacy'));

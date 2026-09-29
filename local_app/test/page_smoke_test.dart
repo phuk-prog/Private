@@ -295,7 +295,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Appearance & display'), findsOneWidget);
-    final settingsScroll = find.byType(Scrollable).first;
+    final settingsList = find.byKey(const Key('settings-list'));
+    expect(settingsList, findsOneWidget);
     for (final label in const [
       'Security & privacy',
       'Backup & recovery',
@@ -304,10 +305,10 @@ void main() {
       'Data, import & export',
       'History & audit trail',
     ]) {
-      await tester.scrollUntilVisible(
+      await tester.dragUntilVisible(
         find.text(label),
-        300,
-        scrollable: settingsScroll,
+        settingsList,
+        const Offset(0, -300),
       );
       expect(find.text(label), findsOneWidget);
     }

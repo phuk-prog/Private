@@ -247,11 +247,12 @@ void main() {
       await tester.tap(find.text('Settings').last);
       await _pumpUntilVisible(tester, find.text('Appearance & display'));
 
-      final settingsScroll = find.byType(Scrollable).hitTestable().first;
-      await tester.scrollUntilVisible(
+      final settingsList = find.byKey(const Key('settings-list'));
+      expect(settingsList, findsOneWidget);
+      await tester.dragUntilVisible(
         find.text('Backup & recovery'),
-        280,
-        scrollable: settingsScroll,
+        settingsList,
+        const Offset(0, -280),
       );
       await tester.ensureVisible(find.text('Backup & recovery'));
       await tester.pumpAndSettle();
@@ -263,12 +264,12 @@ void main() {
       await _expectAccessibilityGuidelines(tester, 'Backup & recovery');
       await tester.pageBack();
       await _pumpUntilVisible(tester, find.text('Backup & recovery'));
-      await _pumpUntilVisible(tester, find.byType(Scrollable).hitTestable());
+      await _pumpUntilVisible(tester, find.byKey(const Key('settings-list')));
 
-      await tester.scrollUntilVisible(
+      await tester.dragUntilVisible(
         find.text('Appearance & display'),
-        -280,
-        scrollable: find.byType(Scrollable).hitTestable().first,
+        find.byKey(const Key('settings-list')),
+        const Offset(0, 280),
       );
       await tester.ensureVisible(find.text('Appearance & display').last);
       await tester.pumpAndSettle();

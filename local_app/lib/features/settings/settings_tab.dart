@@ -2039,6 +2039,7 @@ class _SettingsTabState extends State<_SettingsTab>
     ];
 
     return ListView(
+      key: const Key('settings-list'),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
       children: [
         Text(

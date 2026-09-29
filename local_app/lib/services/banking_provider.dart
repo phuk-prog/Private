@@ -1,5 +1,3 @@
-import '../models.dart';
-
 abstract interface class ReadOnlyBankProvider {
   String get providerKey;
   Future<BankConsentResult> requestReadOnlyConsent();

@@ -1,8 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/engine.dart';
 import 'package:money_calendar/models.dart';
 
 void main() {
+  test('pure finance engine has no hidden wall-clock reads', () {
+    final source = File('lib/engine.dart').readAsStringSync();
+    expect(source, isNot(contains('DateTime.now(')));
+  });
+
   test('four-week rule can occur twice in a month', () {
     final rule = RecurringPayment(
       name: 'Credits',

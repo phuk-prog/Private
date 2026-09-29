@@ -31,4 +31,20 @@ class AppPreferences {
     'USD' => String.fromCharCode(36),
     _ => '£',
   };
-}
+
+  /// Privacy-safe settings-only transfer payload. Financial records,
+  /// authentication material, provider tokens and encryption keys are never
+  /// represented by this model.
+  Map<String, Object?> toSafeSettingsMap() => {
+    'currency_code': currencyCode,
+    'date_format': dateFormat,
+    'theme_mode': themeMode,
+    'layout_style': layoutStyle,
+    'accent_color': accentColor,
+    'layout_density': layoutDensity,
+    'high_contrast': highContrast,
+    'brightness_level': brightnessLevel,
+    'reduce_animation': reduceAnimation,
+    'text_size': textSize,
+  };
+

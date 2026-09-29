@@ -1190,6 +1190,12 @@ class _SettingsTabState extends State<_SettingsTab>
             ),
             trailing: Chip(label: Text('OFF')),
           ),
+          const ListTile(
+            leading: Icon(Icons.cloud_outlined),
+            title: Text('Online backup'),
+            subtitle: Text('Optional encrypted remote backup is off until you choose and connect a provider.'),
+            trailing: Chip(label: Text('OFF')),
+          ),
           const Divider(height: 24),
           SwitchListTile(
             secondary: const Icon(Icons.shield_outlined),

@@ -463,7 +463,7 @@ List<MoneyEvent> generateEvents({
   required Set<DateTime> holidays,
   required DateTime start,
   required DateTime end,
-  DateTime? debtAsOf,
+  required DateTime debtAsOf,
 }) {
   final out = <MoneyEvent>[];
   final matchedRecurringKeys = <String>{
@@ -797,6 +797,7 @@ int? balanceAtEndOfDay({
 MonthProjection projectMonth({
   required int year,
   required int month,
+  required DateTime asOf,
   required int thresholdCents,
   required List<BalanceAnchor> anchors,
   required List<RecurringPayment> recurring,
@@ -824,6 +825,7 @@ MonthProjection projectMonth({
     holidays: holidays,
     start: start,
     end: end,
+    debtAsOf: asOf,
   );
   final eventsByDay = <String, List<MoneyEvent>>{};
   for (final event in events) {
@@ -926,6 +928,7 @@ DateTime forecastEndForMonths(DateTime start, int months) {
 ForecastProjection projectForecast({
   required DateTime start,
   required DateTime end,
+  required DateTime asOf,
   required int thresholdCents,
   required List<BalanceAnchor> anchors,
   required List<RecurringPayment> recurring,
@@ -953,6 +956,7 @@ ForecastProjection projectForecast({
     holidays: holidays,
     start: from,
     end: through,
+    debtAsOf: asOf,
   );
   final byDay = <String, List<MoneyEvent>>{};
   for (final e in events) {

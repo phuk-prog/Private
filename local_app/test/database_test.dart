@@ -2307,6 +2307,7 @@ void main() {
         holidays: <DateTime>{},
         start: date,
         end: date,
+        debtAsOf: date,
       );
       expect(
         events.where((event) => event.kind == 'actual_recurring'),
@@ -2362,6 +2363,7 @@ void main() {
         holidays: <DateTime>{},
         start: date,
         end: date,
+        debtAsOf: date,
       );
       expect(
         events.where((event) => event.kind == 'actual_recurring'),

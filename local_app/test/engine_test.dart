@@ -280,6 +280,7 @@ void main() {
         holidays: <DateTime>{},
         start: DateTime(2026, 9, 1),
         end: DateTime(2026, 9, 22),
+        debtAsOf: DateTime(2026, 9, 22),
       );
       expect(events.map((x) => x.date.day).toList(), [1, 8, 15, 22]);
       expect(events.where((x) => x.kind == 'actual_recurring').length, 2);
@@ -427,6 +428,7 @@ void main() {
       final forecast = projectForecast(
         start: DateTime(2026, 9, 22),
         end: DateTime(2026, 9, 25),
+        asOf: DateTime(2026, 9, 22),
         thresholdCents: 87000,
         anchors: [
           BalanceAnchor(date: DateTime(2026, 9, 21), totalCents: 100000),
@@ -589,6 +591,7 @@ void main() {
       final forecast = projectForecast(
         start: DateTime(2026, 9, 24),
         end: DateTime(2026, 9, 24),
+        asOf: DateTime(2026, 9, 24),
         thresholdCents: 0,
         anchors: [
           BalanceAnchor(date: DateTime(2026, 9, 23), totalCents: 105000),
@@ -982,6 +985,7 @@ void main() {
       holidays: <DateTime>{},
       start: date,
       end: date,
+      debtAsOf: date,
     );
 
     expect(events.where((event) => event.kind == 'actual_recurring'), isEmpty);
@@ -1136,6 +1140,7 @@ void main() {
     final result = projectMonth(
       year: 2026,
       month: 9,
+      asOf: DateTime(2026, 9, 26),
       thresholdCents: 0,
       anchors: [anchor],
       recurring: [salary, bill],
@@ -1165,6 +1170,7 @@ void main() {
     final result = projectMonth(
       year: 2026,
       month: 9,
+      asOf: DateTime(2026, 9, 26),
       thresholdCents: 0,
       anchors: [anchor],
       recurring: const [],
@@ -1181,6 +1187,7 @@ void main() {
     final result = projectForecast(
       start: date,
       end: date,
+      asOf: date,
       thresholdCents: 0,
       anchors: [
         BalanceAnchor(

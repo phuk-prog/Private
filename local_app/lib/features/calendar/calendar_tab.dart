@@ -515,6 +515,7 @@ class _CalendarTabState extends State<_CalendarTab>
     return projectForecast(
       start: start,
       end: end,
+      asOf: start,
       thresholdCents: widget.store.lowBalanceThresholdCents,
       anchors: widget.store.anchors(),
       recurring: widget.store.recurringPayments(),

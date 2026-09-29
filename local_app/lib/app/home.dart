@@ -53,9 +53,11 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   }
 
   MonthProjection _projectCurrentMonth() {
+    final asOf = DateTime.now();
     return projectMonth(
       year: selectedMonth.year,
       month: selectedMonth.month,
+      asOf: asOf,
       thresholdCents: widget.store.lowBalanceThresholdCents,
       anchors: widget.store.anchors(),
       recurring: widget.store.recurringPayments(),

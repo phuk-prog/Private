@@ -1292,7 +1292,7 @@ class _SettingsTabState extends State<_SettingsTab>
               title: const Text('Recovery Backup'),
               subtitle: Text(
                 lastRecovery == null
-                    ? 'Passphrase protected. Use this after uninstall/reinstall or on anreinstall or another device.'
+                    ? 'Passphrase protected. Use this after uninstall/reinstall or on another device.'
                     : 'Last Recovery Backup ${_dateText(lastRecovery)} at ${_timeText(lastRecovery)}',
               ),
             ),

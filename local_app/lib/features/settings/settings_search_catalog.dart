@@ -1,0 +1,37 @@
+class SettingsSearchEntry {
+  final String id;
+  final String title;
+  final String section;
+  final List<String> aliases;
+  const SettingsSearchEntry({required this.id, required this.title, required this.section, this.aliases = const <String>[]});
+
+  bool matches(String query) {
+    final needle = query.trim().toLowerCase();
+    if (needle.isEmpty) return true;
+    return title.toLowerCase().contains(needle) ||
+        section.toLowerCase().contains(needle) ||
+        aliases.any((alias) => alias.toLowerCase().contains(needle));
+  }
+}
+
+/// Privacy-safe metadata only. Never add financial records, account names,
+/// transaction text, backup contents, diagnostics, PIN data or provider data.
+const settingsSearchEntries = <SettingsSearchEntry>[
+  SettingsSearchEntry(id:'appearance', title:'Appearance & display', section:'Appearance & display', aliases:['theme','layout','brightness','text size','accessibility']),
+  SettingsSearchEntry(id:'calendar', title:'Calendar & planning', section:'Calendar & planning', aliases:['low balance','region','working day','planning']),
+  SettingsSearchEntry(id:'security', title:'Security & privacy', section:'Security & privacy', aliases:['pin','biometric','screen privacy','lock']),
+  SettingsSearchEntry(id:'backup', title:'Backup & recovery', section:'Backup & recovery', aliases:['safety backup','recovery backup','restore','online backup']),
+  SettingsSearchEntry(id:'sync', title:'Sync & connected services', section:'Sync & connected services', aliases:['wifi','wi-fi','pair device','local sync']),
+  SettingsSearchEntry(id:'banking', title:'Banking', section:'Banking', aliases:['bank','open banking','connect bank','reconnect']),
+  SettingsSearchEntry(id:'updates', title:'Updates', section:'Updates', aliases:['update center','apk','version','release']),
+  SettingsSearchEntry(id:'data', title:'Data, import & export', section:'Data, import & export', aliases:['excel','csv','settings export','settings import']),
+  SettingsSearchEntry(id:'history', title:'History & audit trail', section:'History & audit trail', aliases:['changes','audit','history']),
+  SettingsSearchEntry(id:'notifications', title:'Notifications & reminders', section:'Notifications & reminders', aliases:['alerts','reminder','quiet hours','payment warning']),
+  SettingsSearchEntry(id:'help', title:'Help & tutorial', section:'Help & tutorial', aliases:['help','tutorial','guide']),
+  SettingsSearchEntry(id:'diagnostics', title:'Diagnostics & app health', section:'Diagnostics & app health', aliases:['health','integrity','diagnostic report']),
+  SettingsSearchEntry(id:'about', title:'About & technical information', section:'About & technical information', aliases:['version','database location','technical']),
+  SettingsSearchEntry(id:'danger', title:'Danger zone', section:'Danger zone', aliases:['reset','delete data']),
+];
+
+List<SettingsSearchEntry> searchSettings(String query) =>
+    settingsSearchEntries.where((entry) => entry.matches(query)).toList(growable:false);

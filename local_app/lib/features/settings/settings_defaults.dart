@@ -18,9 +18,30 @@ class SettingsDefaults {
     'low_balance_threshold_cents': 0,
   };
 
+  static const Map<String, Object?> moneyRegional = {
+    'currency_code': 'GBP',
+    'date_format': 'DD/MM/YYYY',
+  };
+
+  static const Map<String, Object?> sync = {
+    'enabled': false,
+    'trusted_wifi_only': true,
+    'explicit_pairing': true,
+  };
+
+  static const Map<String, Object?> backup = {
+    'online_enabled': false,
+    'wifi_only': true,
+    'automatic_every_days': 0,
+    'retention_count': 3,
+  };
+
   static const Map<String, Object?> notifications = {
     'enabled': false,
     'quiet_hours_enabled': false,
+    'quiet_hours_start': 22,
+    'quiet_hours_end': 7,
+    'categories': <String>['payments'],
     'hours_before': <int>[24],
   };
 
@@ -28,6 +49,9 @@ class SettingsDefaults {
     'appearance' => Map.of(appearance),
     'accessibility' => Map.of(accessibility),
     'calendar' => Map.of(calendar),
+    'money_regional' => Map.of(moneyRegional),
+    'sync' => Map.of(sync),
+    'backup' => Map.of(backup),
     'notifications' => Map.of(notifications),
     _ => const <String, Object?>{},
   };

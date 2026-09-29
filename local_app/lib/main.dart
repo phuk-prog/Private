@@ -41,6 +41,7 @@ part 'features/balance/balance_tab.dart';
 part 'features/debts/debts_tab.dart';
 part 'features/settings/settings_tab.dart';
 part 'features/settings/settings_appearance.dart';
+part 'features/settings/settings_connections_updates.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

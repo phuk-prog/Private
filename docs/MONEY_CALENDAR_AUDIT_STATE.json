@@ -209,7 +209,8 @@
   "latest_implementation_commit": "8ccdb7956f34626f0027488af41f634e37856b11",
   "modularisation": {
     "calendar_forecast_module": "uploaded_unverified",
-    "settings_appearance_module": "uploaded_unverified"
+    "settings_appearance_module": "uploaded_unverified",
+    "settings_connections_updates_module": "uploaded_unverified"
   },
   "checkpoint": {
     "date": "2026-09-28",

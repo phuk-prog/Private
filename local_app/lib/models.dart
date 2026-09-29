@@ -498,6 +498,7 @@ extension DebtTypeLabel on DebtType {
 class Debt {
   final int? id;
   final String name;
+  final DebtType type;
   final int originalBalanceCents;
   final int defaultPaymentCents;
   final String paymentFrequency;
@@ -512,6 +513,7 @@ class Debt {
   const Debt({
     this.id,
     required this.name,
+    this.type = DebtType.other,
     required this.originalBalanceCents,
     required this.defaultPaymentCents,
     this.paymentFrequency = 'monthly',

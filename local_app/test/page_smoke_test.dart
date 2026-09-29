@@ -25,15 +25,35 @@ Future<void> _expectSettingsGroupReachable(
   expect(settingsScrollable, findsOneWidget);
 
   final target = find.text(label);
-  try {
-    await tester.scrollUntilVisible(
-      target,
-      300,
-      scrollable: settingsScrollable,
-    );
-  } on StateError catch (error) {
-    throw TestFailure('Settings group "$label" was not reachable: $error');
+  for (var attempt = 0; attempt < 40 && target.evaluate().isEmpty; attempt++) {
+    final beforeState = tester.state<ScrollableState>(settingsScrollable);
+    final before = beforeState.position.pixels;
+    final max = beforeState.position.maxScrollExtent;
+    if (before >= max - 0.5) break;
+
+    await tester.drag(settingsScrollable, const Offset(0, -180));
+    await tester.pump();
+
+    final after = tester
+        .state<ScrollableState>(settingsScrollable)
+        .position
+        .pixels;
+    if ((after - before).abs() < 0.5) break;
   }
+
+  if (target.evaluate().isEmpty) {
+    final position = tester.state<ScrollableState>(settingsScrollable).position;
+    final allMatches = find.text(label, skipOffstage: false).evaluate().length;
+    throw TestFailure(
+      'Settings group "$label" was not reachable; '
+      'scroll=${position.pixels.toStringAsFixed(1)}/'
+      '${position.maxScrollExtent.toStringAsFixed(1)}, '
+      'includingOffstage=$allMatches',
+    );
+  }
+
+  await tester.ensureVisible(target);
+  await tester.pump();
   expect(
     target,
     findsOneWidget,

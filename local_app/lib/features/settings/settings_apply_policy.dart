@@ -2,10 +2,7 @@ class SettingsUndo<T> {
   final T previousValue;
   final DateTime expiresAt;
 
-  const SettingsUndo({
-    required this.previousValue,
-    required this.expiresAt,
-  });
+  const SettingsUndo({required this.previousValue, required this.expiresAt});
 
   bool isAvailable(DateTime now) => now.isBefore(expiresAt);
 }

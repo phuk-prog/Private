@@ -1,6 +1,6 @@
 # Android release signing
 
-Money Calendar uses one permanent Android signing identity for the current visible 0.05 release line and future installable updates. The package ID and signing identity must stay stable so a signed APK can update the installed app without losing local data.
+Money Calendar uses one permanent Android signing identity for the current visible 0.0.5 release line and future installable updates. The package ID and signing identity must stay stable so a signed APK can update the installed app without losing local data.
 
 Signing material must never be committed to this repository.
 
@@ -13,7 +13,7 @@ GitHub Actions recognises these protected repository/environment secrets:
 
 Every successful same-repository CI build creates a real release APK/AAB, assigns the GitHub Actions run number as the Android versionCode, then passes the exact verified unsigned candidate to the protected `release-signing` environment. The signing job verifies the permanent signer fingerprint before uploading the trusted signed artifact. Pull requests from another repository/fork never receive the signing input or signing secrets.
 
-The visible version remains 0.05 until it is deliberately changed. The committed Flutter package build number (+5) is the local/non-CI fallback only; CI overrides the Android build number with its monotonically increasing workflow run number so each new build can be recognised as newer by Money Calendar's update verifier.
+The visible version remains 0.0.5 until it is deliberately changed. The committed Flutter package build number (+5) is the local/non-CI fallback only; CI overrides the Android build number with its monotonically increasing workflow run number so each new build can be recognised as newer by Money Calendar's update verifier.
 
 If protected signing secrets or environment approval are unavailable, the release job must fail/stop rather than label an unsigned or differently signed APK as an official Money Calendar release.
 

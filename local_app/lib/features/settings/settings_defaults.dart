@@ -45,14 +45,15 @@ class SettingsDefaults {
     'hours_before': <int>[24],
   };
 
-  static Map<String, Object?> forSection(String sectionId) => switch (sectionId) {
-    'appearance' => Map.of(appearance),
-    'accessibility' => Map.of(accessibility),
-    'calendar' => Map.of(calendar),
-    'money_regional' => Map.of(moneyRegional),
-    'sync' => Map.of(sync),
-    'backup' => Map.of(backup),
-    'notifications' => Map.of(notifications),
-    _ => const <String, Object?>{},
-  };
+  static Map<String, Object?> forSection(String sectionId) =>
+      switch (sectionId) {
+        'appearance' => Map.of(appearance),
+        'accessibility' => Map.of(accessibility),
+        'calendar' => Map.of(calendar),
+        'money_regional' => Map.of(moneyRegional),
+        'sync' => Map.of(sync),
+        'backup' => Map.of(backup),
+        'notifications' => Map.of(notifications),
+        _ => const <String, Object?>{},
+      };
 }

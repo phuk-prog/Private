@@ -7,14 +7,14 @@ This is the single current handoff document for Money Calendar. Historical branc
 - Canonical branch: `main`
 - Flutter app source: `local_app/`
 - Android package id: `uk.local.moneycalendar.money_calendar`
-- Current visible app version: **0.05**
+- Current visible app version: **0.0.5**
 - Local/source fallback Android build code is **5**. `appBuildCode` reads `MONEY_CALENDAR_BUILD_CODE` at compile time, and successful same-repository CI builds set it to the same GitHub Actions run number used as Android versionCode.
 - Flutter package version: `0.0.5+5`
 - Version source of truth for the UI: `local_app/lib/app/app_metadata.dart`
 - Android CI/build workflow: `.github/workflows/local-only-build.yml`
 - Flutter dependency resolution is pinned by the committed `local_app/pubspec.lock`; CI must use it without rewriting it.
 - Approved full-audit roadmap: `docs/MONEY_CALENDAR_APPROVED_ROADMAP.md` (approved/planned work; it is not a claim that every item is already implemented).
-- The visible app version remains **0.05** until deliberately changed; every successful same-repository CI build gets a monotonically increasing run-number Android versionCode and a protected signed APK.
+- The visible app version remains **0.0.5** until deliberately changed; every successful same-repository CI build gets a monotonically increasing run-number Android versionCode and a protected signed APK.
 - Obsolete branch labels may still exist remotely, but they are not development sources. Use `main` only.
 
 ## Product goal
@@ -197,11 +197,11 @@ Before handing over an Android APK:
 `local_app/lib/app/app_metadata.dart` is the UI-facing version source and currently declares:
 
 ```dart
-const String appDisplayVersion = '0.05';
+const String appDisplayVersion = '0.0.5';
 const int appBuildCode = int.fromEnvironment('MONEY_CALENDAR_BUILD_CODE', defaultValue: 5);
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';
 const int currentDatabaseSchemaVersion = 8;
 ```
 
-Future visible release numbering should remain the simple sequence requested by the user: **0.01 → 0.02 → 0.03 → 0.04 → 0.05 → 0.06 ...**, with the Android build code incrementing alongside it.
+Future visible release numbering should remain the simple sequence requested by the user: **0.0.1 → 0.0.2 → 0.0.3 → 0.0.4 → 0.0.5 → 0.0.6 ...**, with the Android build code incrementing alongside it.
 

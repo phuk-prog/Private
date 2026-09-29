@@ -1193,7 +1193,9 @@ class _SettingsTabState extends State<_SettingsTab>
           const ListTile(
             leading: Icon(Icons.cloud_outlined),
             title: Text('Online backup'),
-            subtitle: Text('Optional encrypted remote backup is off until you choose and connect a provider.'),
+            subtitle: Text(
+              'Optional encrypted remote backup is off until you choose and connect a provider.',
+            ),
             trailing: Chip(label: Text('OFF')),
           ),
           const Divider(height: 24),
@@ -1836,7 +1838,8 @@ class _SettingsTabState extends State<_SettingsTab>
                       decoration: const InputDecoration(
                         prefixIcon: Icon(Icons.search),
                         labelText: 'Search settings',
-                        helperText: 'Searches setting names and descriptions only.',
+                        helperText:
+                            'Searches setting names and descriptions only.',
                       ),
                       onChanged: (value) => setSheetState(() => query = value),
                     ),
@@ -1875,54 +1878,180 @@ class _SettingsTabState extends State<_SettingsTab>
     final automaticDays = widget.store.automaticBackupDays;
     final lastAutomatic = widget.store.lastAutomaticBackupAt;
     final lastRecovery = widget.store.lastBackupAt;
-    final backupDue = automaticDays > 0 &&
+    final backupDue =
+        automaticDays > 0 &&
         (lastAutomatic == null ||
             DateTime.now().difference(lastAutomatic).inDays >= automaticDays);
     final integrity = widget.store.verifyIntegrity();
     final bankStates = widget.store.bankConnectionStates();
-    final bankNeedsAction = bankStates.any((state) =>
-        state.status == 'expiring_soon' ||
-        state.status == 'reauth_required' ||
-        state.status == 'expired' ||
-        state.status == 'error');
+    final bankNeedsAction = bankStates.any(
+      (state) =>
+          state.status == 'expiring_soon' ||
+          state.status == 'reauth_required' ||
+          state.status == 'expired' ||
+          state.status == 'error',
+    );
     final attention = <({IconData icon, String text, VoidCallback action})>[
       if (backupDue)
-        (icon: Icons.backup_outlined, text: 'Safety Backup is due', action: _showBackupSettings),
+        (
+          icon: Icons.backup_outlined,
+          text: 'Safety Backup is due',
+          action: _showBackupSettings,
+        ),
       if (lastRecovery == null)
-        (icon: Icons.phonelink_lock_outlined, text: 'Recovery Backup not created', action: _showBackupSettings),
+        (
+          icon: Icons.phonelink_lock_outlined,
+          text: 'Recovery Backup not created',
+          action: _showBackupSettings,
+        ),
       if (!widget.store.pinEnabled || !widget.store.screenPrivacyEnabled)
-        (icon: Icons.security_outlined, text: 'Security protection needs attention', action: _showSecuritySettings),
+        (
+          icon: Icons.security_outlined,
+          text: 'Security protection needs attention',
+          action: _showSecuritySettings,
+        ),
       if (bankNeedsAction)
-        (icon: Icons.account_balance_outlined, text: 'Bank connection needs attention', action: _showConnectedBanking),
+        (
+          icon: Icons.account_balance_outlined,
+          text: 'Bank connection needs attention',
+          action: _showConnectedBanking,
+        ),
       if (integrity != 'ok')
-        (icon: Icons.warning_amber_rounded, text: 'Data integrity check needs attention', action: _showHelpAbout),
+        (
+          icon: Icons.warning_amber_rounded,
+          text: 'Data integrity check needs attention',
+          action: _showHelpAbout,
+        ),
     ];
 
     final rows = <({IconData icon, String title, String subtitle, VoidCallback action})>[
-      (icon: Icons.palette_outlined, title: 'Appearance & display', subtitle: '${widget.store.themeMode} • layout ${widget.store.layoutStyle + 1}', action: _showAppearance),
-      (icon: Icons.accessibility_new, title: 'Accessibility', subtitle: '${widget.store.textSize} text • ${widget.store.highContrast ? 'high contrast' : 'standard contrast'}', action: _showAppearance),
-      (icon: Icons.calendar_month_outlined, title: 'Calendar & planning', subtitle: 'Daily totals • low balance ${_money(widget.store.lowBalanceThresholdCents)}', action: _showCalendarSettings),
-      (icon: Icons.payments_outlined, title: 'Money & regional settings', subtitle: '${widget.store.currencySymbol} • ${_regionLabel(widget.store.region)}', action: _showCalendarSettings),
-      (icon: Icons.security_outlined, title: 'Security & privacy', subtitle: '${widget.store.pinEnabled ? 'PIN on' : 'PIN off'} • ${widget.store.screenPrivacyEnabled ? 'screen privacy on' : 'screen privacy off'}', action: _showSecuritySettings),
-      (icon: Icons.backup_outlined, title: 'Backup & recovery', subtitle: backupDue ? 'Safety Backup due' : (lastRecovery == null ? 'Recovery Backup not created' : 'Recovery Backup available'), action: _showBackupSettings),
-      (icon: Icons.sync_outlined, title: 'Sync & connected services', subtitle: 'Local Wi-Fi sync • online backup', action: _showBackupSettings),
-      (icon: Icons.account_balance_outlined, title: 'Banking', subtitle: bankStates.isEmpty ? 'No provider connected' : (bankNeedsAction ? 'Action required' : '${bankStates.length} saved connection${bankStates.length == 1 ? '' : 's'}'), action: _showConnectedBanking),
-      (icon: Icons.system_update_alt, title: 'Updates', subtitle: '$appDisplayVersion • ${widget.store.updateChannel} channel', action: _showUpdates),
-      (icon: Icons.import_export, title: 'Data, import & export', subtitle: 'Import • export • verify data', action: _showDataHistory),
-      (icon: Icons.history, title: 'History & audit trail', subtitle: 'Review data history and audit information', action: _showDataHistory),
-      (icon: Icons.notifications_outlined, title: 'Notifications & reminders', subtitle: 'Payment and app reminders', action: _showHelpAbout),
-      (icon: Icons.help_outline, title: 'Help & tutorial', subtitle: 'Help • replay tutorial', action: _showHelpAbout),
-      (icon: Icons.monitor_heart_outlined, title: 'Diagnostics & app health', subtitle: integrity == 'ok' ? 'Data integrity OK' : 'Attention required', action: _showHelpAbout),
-      (icon: Icons.info_outline, title: 'About & technical information', subtitle: 'Money Calendar $appDisplayVersion', action: _showHelpAbout),
-      (icon: Icons.warning_amber_rounded, title: 'Danger zone', subtitle: 'Protected reset and destructive actions', action: _showSecuritySettings),
+      (
+        icon: Icons.palette_outlined,
+        title: 'Appearance & display',
+        subtitle:
+            '${widget.store.themeMode} • layout ${widget.store.layoutStyle + 1}',
+        action: _showAppearance,
+      ),
+      (
+        icon: Icons.accessibility_new,
+        title: 'Accessibility',
+        subtitle:
+            '${widget.store.textSize} text • ${widget.store.highContrast ? 'high contrast' : 'standard contrast'}',
+        action: _showAppearance,
+      ),
+      (
+        icon: Icons.calendar_month_outlined,
+        title: 'Calendar & planning',
+        subtitle:
+            'Daily totals • low balance ${_money(widget.store.lowBalanceThresholdCents)}',
+        action: _showCalendarSettings,
+      ),
+      (
+        icon: Icons.payments_outlined,
+        title: 'Money & regional settings',
+        subtitle:
+            '${widget.store.currencySymbol} • ${_regionLabel(widget.store.region)}',
+        action: _showCalendarSettings,
+      ),
+      (
+        icon: Icons.security_outlined,
+        title: 'Security & privacy',
+        subtitle:
+            '${widget.store.pinEnabled ? 'PIN on' : 'PIN off'} • ${widget.store.screenPrivacyEnabled ? 'screen privacy on' : 'screen privacy off'}',
+        action: _showSecuritySettings,
+      ),
+      (
+        icon: Icons.backup_outlined,
+        title: 'Backup & recovery',
+        subtitle: backupDue
+            ? 'Safety Backup due'
+            : (lastRecovery == null
+                  ? 'Recovery Backup not created'
+                  : 'Recovery Backup available'),
+        action: _showBackupSettings,
+      ),
+      (
+        icon: Icons.sync_outlined,
+        title: 'Sync & connected services',
+        subtitle: 'Local Wi-Fi sync • online backup',
+        action: _showBackupSettings,
+      ),
+      (
+        icon: Icons.account_balance_outlined,
+        title: 'Banking',
+        subtitle: bankStates.isEmpty
+            ? 'No provider connected'
+            : (bankNeedsAction
+                  ? 'Action required'
+                  : '${bankStates.length} saved connection${bankStates.length == 1 ? '' : 's'}'),
+        action: _showConnectedBanking,
+      ),
+      (
+        icon: Icons.system_update_alt,
+        title: 'Updates',
+        subtitle: '$appDisplayVersion • ${widget.store.updateChannel} channel',
+        action: _showUpdates,
+      ),
+      (
+        icon: Icons.import_export,
+        title: 'Data, import & export',
+        subtitle: 'Import • export • verify data',
+        action: _showDataHistory,
+      ),
+      (
+        icon: Icons.history,
+        title: 'History & audit trail',
+        subtitle: 'Review data history and audit information',
+        action: _showDataHistory,
+      ),
+      (
+        icon: Icons.notifications_outlined,
+        title: 'Notifications & reminders',
+        subtitle: 'Payment and app reminders',
+        action: _showHelpAbout,
+      ),
+      (
+        icon: Icons.help_outline,
+        title: 'Help & tutorial',
+        subtitle: 'Help • replay tutorial',
+        action: _showHelpAbout,
+      ),
+      (
+        icon: Icons.monitor_heart_outlined,
+        title: 'Diagnostics & app health',
+        subtitle: integrity == 'ok'
+            ? 'Data integrity OK'
+            : 'Attention required',
+        action: _showHelpAbout,
+      ),
+      (
+        icon: Icons.info_outline,
+        title: 'About & technical information',
+        subtitle: 'Money Calendar $appDisplayVersion',
+        action: _showHelpAbout,
+      ),
+      (
+        icon: Icons.warning_amber_rounded,
+        title: 'Danger zone',
+        subtitle: 'Protected reset and destructive actions',
+        action: _showSecuritySettings,
+      ),
     ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
       children: [
-        Text('Settings', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
+        Text(
+          'Settings',
+          style: Theme.of(
+            context,
+          ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
+        ),
         const SizedBox(height: 4),
-        Text('Manage Money Calendar without exposing private financial data.', style: Theme.of(context).textTheme.bodyMedium),
+        Text(
+          'Manage Money Calendar without exposing private financial data.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
         const SizedBox(height: 12),
         TextField(
           readOnly: true,
@@ -1935,7 +2064,12 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
         if (attention.isNotEmpty) ...[
           const SizedBox(height: 14),
-          Text('Attention needed', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          Text(
+            'Attention needed',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 6),
           Card(
             child: Column(

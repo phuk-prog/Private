@@ -47,5 +47,4 @@ class AppPreferences {
     'reduce_animation': reduceAnimation,
     'text_size': textSize,
   };
-
 }

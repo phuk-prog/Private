@@ -113,37 +113,40 @@ void main() {
     expect(transport.metadata, isEmpty);
   });
 
-  test('uploads encrypted recovery backup, verifies restore, and retains', () async {
-    final coordinator = OnlineBackupCoordinator(
-      transport: transport,
-      policy: const OnlineBackupPolicy(
-        enabled: true,
-        wifiOnly: true,
-        retentionCount: 2,
-      ),
-    );
+  test(
+    'uploads encrypted recovery backup, verifies restore, and retains',
+    () async {
+      final coordinator = OnlineBackupCoordinator(
+        transport: transport,
+        policy: const OnlineBackupPolicy(
+          enabled: true,
+          wifiOnly: true,
+          retentionCount: 2,
+        ),
+      );
 
-    for (var i = 0; i < 3; i++) {
-      final result = await coordinator.backup(
+      for (var i = 0; i < 3; i++) {
+        final result = await coordinator.backup(
+          store: store,
+          recoveryPassphrase: passphrase,
+          onWifi: true,
+          now: DateTime.utc(2026, 9, 29, i + 1),
+        );
+        expect(result.didUpload, isTrue);
+      }
+      expect(transport.metadata, hasLength(2));
+
+      final newest = (await transport.list())
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      final restored = await coordinator.downloadAndVerify(
+        objectId: newest.first.id,
+        destination: dir,
         store: store,
         recoveryPassphrase: passphrase,
-        onWifi: true,
-        now: DateTime.utc(2026, 9, 29, i + 1),
       );
-      expect(result.didUpload, isTrue);
-    }
-    expect(transport.metadata, hasLength(2));
-
-    final newest = (await transport.list())
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final restored = await coordinator.downloadAndVerify(
-      objectId: newest.first.id,
-      destination: dir,
-      store: store,
-      recoveryPassphrase: passphrase,
-    );
-    expect(restored.existsSync(), isTrue);
-  });
+      expect(restored.existsSync(), isTrue);
+    },
+  );
 
   test('disconnect and remote delete remain user-controlled', () async {
     final coordinator = OnlineBackupCoordinator(

@@ -187,7 +187,8 @@ class OnlineBackupCoordinator {
     }
   }
 
-  Future<void> deleteRemoteBackup(String objectId) => transport.delete(objectId);
+  Future<void> deleteRemoteBackup(String objectId) =>
+      transport.delete(objectId);
 
   Future<void> disconnectProvider() => transport.disconnect();
 

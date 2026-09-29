@@ -1363,7 +1363,10 @@ class _SettingsTabState extends State<_SettingsTab>
           const Divider(height: 24),
           const Align(
             alignment: Alignment.centerLeft,
-            child: Text('Advanced', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: Text(
+              'Advanced',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.install_mobile),

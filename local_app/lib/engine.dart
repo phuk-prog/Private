@@ -389,8 +389,10 @@ List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
 }
 
 // Compatibility helper: allDebtPayments now means the future plan from the chosen as-of date.
-List<DebtPaymentProjection> allDebtPayments(Debt debt, {DateTime? asOf}) =>
-    plannedDebtPayments(debt, asOf ?? DateTime.now());
+List<DebtPaymentProjection> allDebtPayments(
+  Debt debt, {
+  required DateTime asOf,
+}) => plannedDebtPayments(debt, asOf);
 
 DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
   final effectiveAsOf = day(asOf);
@@ -409,10 +411,10 @@ List<MoneyEvent> debtRepaymentEvents(
   List<Debt> debts,
   DateTime start,
   DateTime end, {
-  DateTime? asOf,
+  required DateTime asOf,
 }) {
   final out = <MoneyEvent>[];
-  final effectiveAsOf = day(asOf ?? DateTime.now());
+  final effectiveAsOf = day(asOf);
   for (final debt in debts) {
     for (final p in recordedDebtPayments(debt, effectiveAsOf)) {
       if (!p.date.isBefore(day(start)) &&

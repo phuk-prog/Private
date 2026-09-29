@@ -40,6 +40,7 @@ void main() {
       [debt],
       DateTime(2026, 10, 1),
       DateTime(2026, 10, 31),
+      asOf: DateTime(2026, 9, 30),
     );
     expect(events.single.amountCents, -40000);
   });
@@ -69,7 +70,7 @@ void main() {
       defaultPaymentCents: 30000,
       paymentStartDate: DateTime(2026, 10, 1),
     );
-    final payments = allDebtPayments(debt);
+    final payments = allDebtPayments(debt, asOf: DateTime(2026, 9, 30));
     expect(payments.map((p) => p.amountCents).toList(), [
       30000,
       30000,

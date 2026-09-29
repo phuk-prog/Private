@@ -1768,205 +1768,186 @@ class _SettingsTabState extends State<_SettingsTab>
     );
   }
 
+  void _openSettingsSearchEntry(SettingsSearchEntry entry) {
+    switch (entry.id) {
+      case 'appearance':
+      case 'accessibility':
+        _showAppearance();
+        break;
+      case 'calendar':
+      case 'money-region':
+        _showCalendarSettings();
+        break;
+      case 'security':
+      case 'danger':
+        _showSecuritySettings();
+        break;
+      case 'backup':
+      case 'sync':
+        _showBackupSettings();
+        break;
+      case 'banking':
+        _showConnectedBanking();
+        break;
+      case 'updates':
+        _showUpdates();
+        break;
+      case 'data':
+      case 'history':
+        _showDataHistory();
+        break;
+      case 'notifications':
+      case 'help':
+      case 'diagnostics':
+      case 'about':
+        _showHelpAbout();
+        break;
+    }
+  }
+
+  Future<void> _showSettingsSearch() async {
+    var query = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final matches = searchSettings(query);
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                16 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+              ),
+              child: SizedBox(
+                height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+                child: Column(
+                  children: [
+                    TextField(
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        labelText: 'Search settings',
+                        helperText: 'Searches setting names and descriptions only.',
+                      ),
+                      onChanged: (value) => setSheetState(() => query = value),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: matches.length,
+                        itemBuilder: (_, index) {
+                          final entry = matches[index];
+                          return ListTile(
+                            title: Text(entry.title),
+                            subtitle: Text(entry.section),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              _openSettingsSearchEntry(entry);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final layout = moneyLayout(widget.store.layoutStyle);
     final colors = moneyLayoutColors(context, layout);
-    final statusRadius = layout.id == 0
-        ? 18.0
-        : (layout.radius + 2).clamp(4.0, 30.0).toDouble();
-    final statusIconRadius = layout.id == 0
-        ? 14.0
-        : (layout.buttonRadius + 1).clamp(3.0, 24.0).toDouble();
-
     final automaticDays = widget.store.automaticBackupDays;
     final lastAutomatic = widget.store.lastAutomaticBackupAt;
-    final backupDue =
-        automaticDays > 0 &&
+    final lastRecovery = widget.store.lastBackupAt;
+    final backupDue = automaticDays > 0 &&
         (lastAutomatic == null ||
             DateTime.now().difference(lastAutomatic).inDays >= automaticDays);
-    final backupLabel = automaticDays <= 0
-        ? 'Automatic Safety Backup off • Recovery Backup available'
-        : lastAutomatic == null
-        ? 'Automatic Safety Backup enabled • no backup yet'
-        : 'Last Safety Backup ${DateTime.now().difference(lastAutomatic).inDays}d ago • every $automaticDays days';
-    final appearance =
-        '${widget.store.themeMode[0].toUpperCase()}${widget.store.themeMode.substring(1)} • Brightness ${widget.store.brightnessLevel} • ${widget.store.textSize} text • ${widget.store.currencySymbol}';
-    final calendar =
-        'Daily totals • Low balance ${_money(widget.store.lowBalanceThresholdCents)} • ${_regionLabel(widget.store.region)}';
-    final security =
-        '${widget.store.pinEnabled ? 'PIN on' : 'PIN off'} • ${widget.store.screenPrivacyEnabled ? 'Screen privacy' : 'Screen privacy off'}';
-    final updates =
-        '$appDisplayVersion • Android • ${widget.store.updateChannel == 'test' ? 'Test channel' : 'Stable channel'}';
+    final integrity = widget.store.verifyIntegrity();
     final bankStates = widget.store.bankConnectionStates();
-    final bankNeedsAction = bankStates.any(
-      (state) =>
-          state.status == 'expiring_soon' ||
-          state.status == 'reauth_required' ||
-          state.status == 'expired' ||
-          state.status == 'error',
-    );
-    final bankStatus = bankStates.isEmpty
-        ? ''
-        : bankStates.length == 1
-        ? '${bankStates.single.providerKey == 'moneyhub' ? 'Moneyhub' : bankStates.single.providerKey} • ${bankConnectionStatusLabel(bankStates.single.status)}'
-        : '${bankStates.length} saved connections • ${bankNeedsAction ? 'Action required' : 'Status available'}';
+    final bankNeedsAction = bankStates.any((state) =>
+        state.status == 'expiring_soon' ||
+        state.status == 'reauth_required' ||
+        state.status == 'expired' ||
+        state.status == 'error');
+    final attention = <({IconData icon, String text, VoidCallback action})>[
+      if (backupDue)
+        (icon: Icons.backup_outlined, text: 'Safety Backup is due', action: _showBackupSettings),
+      if (lastRecovery == null)
+        (icon: Icons.phonelink_lock_outlined, text: 'Recovery Backup not created', action: _showBackupSettings),
+      if (!widget.store.pinEnabled || !widget.store.screenPrivacyEnabled)
+        (icon: Icons.security_outlined, text: 'Security protection needs attention', action: _showSecuritySettings),
+      if (bankNeedsAction)
+        (icon: Icons.account_balance_outlined, text: 'Bank connection needs attention', action: _showConnectedBanking),
+      if (integrity != 'ok')
+        (icon: Icons.warning_amber_rounded, text: 'Data integrity check needs attention', action: _showHelpAbout),
+    ];
+
+    final rows = <({IconData icon, String title, String subtitle, VoidCallback action})>[
+      (icon: Icons.palette_outlined, title: 'Appearance & display', subtitle: '${widget.store.themeMode} • layout ${widget.store.layoutStyle + 1}', action: _showAppearance),
+      (icon: Icons.accessibility_new, title: 'Accessibility', subtitle: '${widget.store.textSize} text • ${widget.store.highContrast ? 'high contrast' : 'standard contrast'}', action: _showAppearance),
+      (icon: Icons.calendar_month_outlined, title: 'Calendar & planning', subtitle: 'Daily totals • low balance ${_money(widget.store.lowBalanceThresholdCents)}', action: _showCalendarSettings),
+      (icon: Icons.payments_outlined, title: 'Money & regional settings', subtitle: '${widget.store.currencySymbol} • ${_regionLabel(widget.store.region)}', action: _showCalendarSettings),
+      (icon: Icons.security_outlined, title: 'Security & privacy', subtitle: '${widget.store.pinEnabled ? 'PIN on' : 'PIN off'} • ${widget.store.screenPrivacyEnabled ? 'screen privacy on' : 'screen privacy off'}', action: _showSecuritySettings),
+      (icon: Icons.backup_outlined, title: 'Backup & recovery', subtitle: backupDue ? 'Safety Backup due' : (lastRecovery == null ? 'Recovery Backup not created' : 'Recovery Backup available'), action: _showBackupSettings),
+      (icon: Icons.sync_outlined, title: 'Sync & connected services', subtitle: 'Local Wi-Fi sync • online backup', action: _showBackupSettings),
+      (icon: Icons.account_balance_outlined, title: 'Banking', subtitle: bankStates.isEmpty ? 'No provider connected' : (bankNeedsAction ? 'Action required' : '${bankStates.length} saved connection${bankStates.length == 1 ? '' : 's'}'), action: _showConnectedBanking),
+      (icon: Icons.system_update_alt, title: 'Updates', subtitle: '$appDisplayVersion • ${widget.store.updateChannel} channel', action: _showUpdates),
+      (icon: Icons.import_export, title: 'Data, import & export', subtitle: 'Import • export • verify data', action: _showDataHistory),
+      (icon: Icons.history, title: 'History & audit trail', subtitle: 'Review data history and audit information', action: _showDataHistory),
+      (icon: Icons.notifications_outlined, title: 'Notifications & reminders', subtitle: 'Payment and app reminders', action: _showHelpAbout),
+      (icon: Icons.help_outline, title: 'Help & tutorial', subtitle: 'Help • replay tutorial', action: _showHelpAbout),
+      (icon: Icons.monitor_heart_outlined, title: 'Diagnostics & app health', subtitle: integrity == 'ok' ? 'Data integrity OK' : 'Attention required', action: _showHelpAbout),
+      (icon: Icons.info_outline, title: 'About & technical information', subtitle: 'Money Calendar $appDisplayVersion', action: _showHelpAbout),
+      (icon: Icons.warning_amber_rounded, title: 'Danger zone', subtitle: 'Protected reset and destructive actions', action: _showSecuritySettings),
+    ];
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(12, 12, 12, 20),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
       children: [
-        Text(
-          'Settings',
-          style: Theme.of(
-            context,
-          ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
-        ),
-        SizedBox(height: 4),
-        Text(
-          'Manage your app, keep your data safe and make Money Calendar work for you.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: 0.70),
+        Text('Settings', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text('Manage Money Calendar without exposing private financial data.', style: Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height: 12),
+        TextField(
+          readOnly: true,
+          onTap: _showSettingsSearch,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            labelText: 'Search settings',
+            hintText: 'Theme, backup, PIN, reminders…',
           ),
         ),
-        SizedBox(height: 12),
-        Container(
-          padding: EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(statusRadius),
-            border: Border.all(color: Theme.of(context).dividerColor),
+        if (attention.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text('Attention needed', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Card(
+            child: Column(
+              children: [
+                for (final item in attention)
+                  ListTile(
+                    leading: Icon(item.icon, color: colors.negative),
+                    title: Text(item.text),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: item.action,
+                  ),
+              ],
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(statusIconRadius),
-                    ),
-                    child: Icon(
-                      Icons.settings_suggest_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Private and local-first by design.',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        Text(
-                          'Key status at a glance',
-                          style: TextStyle(fontSize: 11, color: colors.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Chip(
-                    avatar: Icon(Icons.lock, size: 15),
-                    label: Text('Encrypted'),
-                  ),
-                  Chip(
-                    avatar: Icon(
-                      widget.store.pinEnabled ? Icons.dialpad : Icons.lock_open,
-                      size: 15,
-                    ),
-                    label: Text(widget.store.pinEnabled ? 'PIN on' : 'PIN off'),
-                  ),
-                  Chip(
-                    avatar: Icon(
-                      backupDue
-                          ? Icons.warning_amber_rounded
-                          : Icons.cloud_done_outlined,
-                      size: 15,
-                    ),
-                    label: Text(
-                      automaticDays <= 0
-                          ? 'Auto backup off'
-                          : lastAutomatic == null
-                          ? 'Auto backup due'
-                          : 'Safety ${DateTime.now().difference(lastAutomatic).inDays}d ago',
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: 12),
-        _settingsButton(
-          Icons.palette_outlined,
-          'Appearance & display',
-          appearance,
-          _showAppearance,
-        ),
-        _settingsButton(
-          Icons.calendar_month_outlined,
-          'Calendar & planning',
-          calendar,
-          _showCalendarSettings,
-        ),
-        _settingsButton(
-          Icons.security_outlined,
-          'Security & privacy',
-          security,
-          _showSecuritySettings,
-        ),
-        if (bankStates.isNotEmpty)
-          _settingsButton(
-            Icons.account_balance_outlined,
-            'Connected banking',
-            bankStatus,
-            _showConnectedBanking,
-            trailing: bankNeedsAction
-                ? Icon(Icons.warning_amber_rounded, color: colors.negative)
-                : null,
-          ),
-        _settingsButton(
-          Icons.cloud_upload_outlined,
-          'Backup & sync',
-          backupLabel,
-          _showBackupSettings,
-          trailing: backupDue
-              ? Icon(Icons.warning_amber_rounded, color: colors.negative)
-              : null,
-        ),
-        _settingsButton(
-          Icons.system_update_alt,
-          'Updates',
-          updates,
-          _showUpdates,
-        ),
-        _settingsButton(
-          Icons.storage_rounded,
-          'Data & history',
-          'Import • Export • History • Verify data',
-          _showDataHistory,
-        ),
-        _settingsButton(
-          Icons.help_outline,
-          'Help, diagnostics & about',
-          'Help • App health • Technical info',
-          _showHelpAbout,
-        ),
+        ],
+        const SizedBox(height: 12),
+        for (final row in rows)
+          _settingsButton(row.icon, row.title, row.subtitle, row.action),
       ],
     );
   }

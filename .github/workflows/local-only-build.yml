@@ -188,7 +188,7 @@ jobs:
           "$AAPT" dump badging "$APK" | tee /tmp/release-apk-badging.txt
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/release-apk-badging.txt
           grep -q "versionCode='$GITHUB_RUN_NUMBER'" /tmp/release-apk-badging.txt
-          grep -q "versionName='0.05'" /tmp/release-apk-badging.txt
+          grep -q "versionName='0.0.5'" /tmp/release-apk-badging.txt
           grep -q "application-label:'Money Calendar'" /tmp/release-apk-badging.txt
 
           "$APKANALYZER" manifest permissions "$APK" | tee /tmp/release-apk-permissions.txt
@@ -231,7 +231,7 @@ jobs:
           cp pubspec.lock build/release-candidate/pubspec.lock
           cp build/diagnostics/money-calendar.cdx.json build/release-candidate/money-calendar.cdx.json
           {
-            echo "Money Calendar 0.05"
+            echo "Money Calendar 0.0.5"
             echo "Android build code: $GITHUB_RUN_NUMBER"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: unsigned-release-candidate"
@@ -423,7 +423,7 @@ jobs:
       - name: Upload trusted signed release
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: money-calendar-android-0.05-build${{ github.run_number }}-release
+          name: money-calendar-android-0.0.5-build${{ github.run_number }}-release
           path: signed/
           if-no-files-found: error
           retention-days: 90

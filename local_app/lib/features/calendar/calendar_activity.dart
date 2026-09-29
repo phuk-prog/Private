@@ -511,5 +511,4 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
       ],
     );
   }
-
 }

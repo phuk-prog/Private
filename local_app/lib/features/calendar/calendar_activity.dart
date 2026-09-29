@@ -19,7 +19,6 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
 
   Future<bool> _showOneOffEditor({
     required DateTime initialDate,
-    String initialDirection = 'out',
     OneOffTransaction? existing,
   });
 

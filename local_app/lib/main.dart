@@ -19,6 +19,7 @@ import 'engine.dart';
 import 'excel_importer.dart';
 import 'finance/financial_input.dart';
 import 'finance/money_display.dart';
+import 'features/settings/settings_search_catalog.dart';
 import 'layout_designs.dart';
 import 'models.dart';
 import 'onboarding.dart';

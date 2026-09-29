@@ -27,6 +27,22 @@ abstract interface class LocalSyncSession {
   Future<void> close();
 }
 
+class LocalSyncStatus {
+  final bool paired;
+  final bool connected;
+  final DateTime? lastSuccessfulSyncAt;
+  final String? lastError;
+
+  const LocalSyncStatus({
+    this.paired = false,
+    this.connected = false,
+    this.lastSuccessfulSyncAt,
+    this.lastError,
+  });
+
+  bool get needsAttention => paired && lastError != null;
+}
+
 class LocalSyncPolicy {
   final bool enabled;
   final bool requireSameTrustedWifi;
@@ -39,6 +55,12 @@ class LocalSyncPolicy {
     this.requireExplicitPairing = true,
     this.requireAuthenticatedEncryption = true,
   });
+
+  bool permitsPeer(LocalSyncPeer peer) =>
+      enabled &&
+      requireExplicitPairing &&
+      peer.deviceId.trim().isNotEmpty &&
+      peer.pairingFingerprint.trim().isNotEmpty;
 
   bool permits(LocalSyncSession session) =>
       enabled &&

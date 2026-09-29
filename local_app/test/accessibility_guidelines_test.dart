@@ -260,7 +260,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Create Recovery Backup'), findsOneWidget);
       expect(find.text('Restore Recovery Backup'), findsOneWidget);
-      await _expectAccessibilityGuidelines(tester, 'Backup & sync');
+      await _expectAccessibilityGuidelines(tester, 'Backup & recovery');
       await tester.pageBack();
       await _pumpUntilVisible(tester, find.text('Backup & recovery'));
       await _pumpUntilVisible(tester, find.byType(Scrollable).hitTestable());

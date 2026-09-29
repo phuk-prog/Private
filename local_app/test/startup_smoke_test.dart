@@ -337,6 +337,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Security & privacy'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Security & privacy'));
     await tester.pumpAndSettle();
     expect(find.text('Encrypted local database'), findsOneWidget);

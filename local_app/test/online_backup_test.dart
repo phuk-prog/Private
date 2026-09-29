@@ -1,8 +1,32 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
+import 'package:money_calendar/services/backup_io.dart';
 import 'package:money_calendar/services/online_backup.dart';
+
+class _TestBackupIo implements BackupIo {
+  _TestBackupIo(this.root);
+
+  final Directory root;
+
+  @override
+  Future<Directory> temporaryDirectory() async => root;
+
+  @override
+  Future<Directory> applicationSupportDirectory() async => root;
+
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+  }) async => throw UnsupportedError('Not used by online backup tests.');
+
+  @override
+  Future<String?> pickRestoreFile() async =>
+      throw UnsupportedError('Not used by online backup tests.');
+}
 
 class _MemoryTransport implements OnlineBackupTransport {
   _MemoryTransport(this.root);
@@ -69,6 +93,7 @@ void main() {
   late Directory dir;
   late LocalDatabase store;
   late _MemoryTransport transport;
+  late _TestBackupIo backupIo;
   const key =
       '1111111111111111111111111111111111111111111111111111111111111111';
   const passphrase = 'correct horse battery staple';
@@ -80,6 +105,7 @@ void main() {
       encryptionHexKey: key,
     );
     transport = _MemoryTransport(dir);
+    backupIo = _TestBackupIo(dir);
   });
 
   tearDown(() {
@@ -91,6 +117,7 @@ void main() {
     var coordinator = OnlineBackupCoordinator(
       transport: transport,
       policy: const OnlineBackupPolicy(),
+      backupIo: backupIo,
     );
     var result = await coordinator.backup(
       store: store,
@@ -103,6 +130,7 @@ void main() {
     coordinator = OnlineBackupCoordinator(
       transport: transport,
       policy: const OnlineBackupPolicy(enabled: true, wifiOnly: true),
+      backupIo: backupIo,
     );
     result = await coordinator.backup(
       store: store,
@@ -123,6 +151,7 @@ void main() {
           wifiOnly: true,
           retentionCount: 2,
         ),
+        backupIo: backupIo,
       );
 
       for (var i = 0; i < 3; i++) {
@@ -152,6 +181,7 @@ void main() {
     final coordinator = OnlineBackupCoordinator(
       transport: transport,
       policy: const OnlineBackupPolicy(enabled: true),
+      backupIo: backupIo,
     );
     final result = await coordinator.backup(
       store: store,

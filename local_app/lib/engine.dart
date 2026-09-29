@@ -637,6 +637,7 @@ List<MoneyEvent> activityEvents({
           holidays: holidays,
           start: futureStart,
           end: through,
+          debtAsOf: cutoff,
         ).where(
           (e) =>
               e.kind == 'recurring' ||

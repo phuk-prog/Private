@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import '../backup_service.dart';
 import '../database.dart';
+import 'backup_io.dart';
 
 /// Provider-neutral remote object metadata. Providers must never receive a
 /// plaintext Money Calendar database, PIN, biometric key, bank token, signing
@@ -82,10 +83,12 @@ class OnlineBackupCoordinator {
 
   final OnlineBackupTransport transport;
   final OnlineBackupPolicy policy;
+  final BackupIo backupIo;
 
   const OnlineBackupCoordinator({
     required this.transport,
     required this.policy,
+    this.backupIo = const SystemBackupIo(),
   });
 
   Future<OnlineBackupResult> backup({
@@ -123,6 +126,7 @@ class OnlineBackupCoordinator {
       store,
       recoveryPassphrase,
       name: 'money-calendar-online-recovery.sqlite',
+      io: backupIo,
     );
     try {
       final checksum = await sha256.bind(encrypted.openRead()).first;

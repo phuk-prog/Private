@@ -295,13 +295,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Appearance & display'), findsOneWidget);
-    final settingsScroll = find.byType(Scrollable).hitTestable().first;
+    final settingsScroll = find.byType(Scrollable).first;
     for (final label in const [
       'Security & privacy',
       'Backup & recovery',
       'Sync & connected services',
       'Updates',
-      'Data & history',
+      'Data, import & export',
+      'History & audit trail',
     ]) {
       await tester.scrollUntilVisible(
         find.text(label),

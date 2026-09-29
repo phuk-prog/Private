@@ -6,6 +6,41 @@ import 'package:money_calendar/database.dart';
 import 'package:money_calendar/main.dart';
 import 'package:money_calendar/models.dart';
 
+Future<void> _expectSettingsGroupReachable(
+  WidgetTester tester,
+  String label,
+) async {
+  final settingsList = find.byKey(const Key('settings-list'));
+  expect(settingsList, findsOneWidget);
+  final settingsScrollable = find.descendant(
+    of: settingsList,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable &&
+          (widget.axisDirection == AxisDirection.down ||
+              widget.axisDirection == AxisDirection.up),
+      description: 'vertical Settings scrollable',
+    ),
+  );
+  expect(settingsScrollable, findsOneWidget);
+
+  final target = find.text(label);
+  try {
+    await tester.scrollUntilVisible(
+      target,
+      300,
+      scrollable: settingsScrollable,
+    );
+  } on StateError catch (error) {
+    throw TestFailure('Settings group "$label" was not reachable: $error');
+  }
+  expect(
+    target,
+    findsOneWidget,
+    reason: 'Settings group "$label" should be reachable',
+  );
+}
+
 void main() {
   late Directory dir;
   late LocalDatabase store;
@@ -295,22 +330,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Appearance & display'), findsOneWidget);
-    final settingsList = find.byKey(const Key('settings-list'));
-    expect(settingsList, findsOneWidget);
-    for (final label in const [
-      'Security & privacy',
-      'Backup & recovery',
-      'Sync & connected services',
-      'Updates',
-      'Data, import & export',
-      'History & audit trail',
-    ]) {
-      await tester.dragUntilVisible(
-        find.text(label),
-        settingsList,
-        const Offset(0, -300),
-      );
-      expect(find.text(label), findsOneWidget);
-    }
+    await _expectSettingsGroupReachable(tester, 'Security & privacy');
+    await _expectSettingsGroupReachable(tester, 'Backup & recovery');
+    await _expectSettingsGroupReachable(tester, 'Sync & connected services');
+    await _expectSettingsGroupReachable(tester, 'Updates');
+    await _expectSettingsGroupReachable(tester, 'Data, import & export');
+    await _expectSettingsGroupReachable(tester, 'History & audit trail');
   });
 }

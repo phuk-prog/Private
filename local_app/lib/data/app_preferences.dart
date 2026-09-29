@@ -48,3 +48,4 @@ class AppPreferences {
     'text_size': textSize,
   };
 
+}

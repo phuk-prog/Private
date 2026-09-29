@@ -9,6 +9,8 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
 
   Future<void> _showSettingsSection(String title, Widget child);
 
+  Future<void> openGithubUpdates();
+
   Future<void> _showUpdates() async {
     await _showSettingsSection(
       'Updates',

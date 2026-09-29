@@ -210,7 +210,8 @@
   "modularisation": {
     "calendar_forecast_module": "uploaded_unverified",
     "settings_appearance_module": "uploaded_unverified",
-    "settings_connections_updates_module": "uploaded_unverified"
+    "settings_connections_updates_module": "uploaded_unverified",
+    "calendar_activity_module": "uploaded_unverified"
   },
   "checkpoint": {
     "date": "2026-09-28",

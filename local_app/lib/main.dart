@@ -35,6 +35,7 @@ part 'app/bootstrap.dart';
 part 'app/app_shell.dart';
 part 'app/home.dart';
 part 'features/calendar/calendar_tab.dart';
+part 'features/calendar/calendar_activity.dart';
 part 'features/calendar/calendar_forecast.dart';
 part 'features/recurring/recurring_tab.dart';
 part 'features/balance/balance_tab.dart';

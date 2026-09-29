@@ -19,7 +19,7 @@ class SettingsSearchEntry {
 const settingsSearchEntries = <SettingsSearchEntry>[
   SettingsSearchEntry(id:'appearance', title:'Appearance & display', section:'Appearance & display', aliases:['theme','layout','brightness']),
   SettingsSearchEntry(id:'accessibility', title:'Accessibility', section:'Accessibility', aliases:['text size','high contrast','reduce animation','large text']),
-  SettingsSearchEntry(id:'calendar', title:'Calendar & planning', section:'Calendar & planning', aliases:['low balance','working day','planning']),
+  SettingsSearchEntry(id:'calendar', title:'Calendar & planning', section:'Calendar & planning', aliases:['low balance','working day','planning','debts','loan','credit card','overdraft','personal borrowing','family borrowing','finance agreement']),
   SettingsSearchEntry(id:'money-region', title:'Money & regional settings', section:'Money & regional settings', aliases:['currency','region','date format','bank holidays']),
   SettingsSearchEntry(id:'security', title:'Security & privacy', section:'Security & privacy', aliases:['pin','biometric','screen privacy','lock']),
   SettingsSearchEntry(id:'backup', title:'Backup & recovery', section:'Backup & recovery', aliases:['safety backup','recovery backup','restore','online backup']),

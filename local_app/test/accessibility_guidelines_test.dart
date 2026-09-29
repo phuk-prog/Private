@@ -249,20 +249,20 @@ void main() {
 
       final settingsScroll = find.byType(Scrollable).hitTestable().first;
       await tester.scrollUntilVisible(
-        find.text('Backup & sync'),
+        find.text('Backup & recovery'),
         280,
         scrollable: settingsScroll,
       );
-      await tester.ensureVisible(find.text('Backup & sync'));
+      await tester.ensureVisible(find.text('Backup & recovery'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Backup & sync'));
+      await tester.tap(find.text('Backup & recovery'));
       await _pumpUntilVisible(tester, find.text('Create Recovery Backup'));
       await tester.pumpAndSettle();
       expect(find.text('Create Recovery Backup'), findsOneWidget);
       expect(find.text('Restore Recovery Backup'), findsOneWidget);
       await _expectAccessibilityGuidelines(tester, 'Backup & sync');
       await tester.pageBack();
-      await _pumpUntilVisible(tester, find.text('Backup & sync'));
+      await _pumpUntilVisible(tester, find.text('Backup & recovery'));
       await _pumpUntilVisible(tester, find.byType(Scrollable).hitTestable());
 
       await tester.scrollUntilVisible(

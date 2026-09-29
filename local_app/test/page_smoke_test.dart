@@ -298,7 +298,8 @@ void main() {
     final settingsScroll = find.byType(Scrollable).hitTestable().first;
     for (final label in const [
       'Security & privacy',
-      'Backup & sync',
+      'Backup & recovery',
+      'Sync & connected services',
       'Updates',
       'Data & history',
     ]) {

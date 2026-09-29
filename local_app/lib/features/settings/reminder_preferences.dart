@@ -26,5 +26,10 @@ class ReminderPreferences {
   static const Set<int> standardHours = {0, 1, 6, 24, 48, 72, 168};
 
   static bool validHours(List<int> values) =>
-      values.isNotEmpty && values.every((value) => value >= 0);
+      values.isNotEmpty &&
+      values.toSet().length == values.length &&
+      values.every((value) => value >= 0);
+
+  bool get usesCustomTiming =>
+      hoursBefore.any((value) => !standardHours.contains(value));
 }

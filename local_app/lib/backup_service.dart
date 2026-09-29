@@ -112,6 +112,21 @@ class BackupService {
     }
   }
 
+  /// Creates a verified, client-side encrypted Recovery Backup staging file.
+  /// Intended for provider-neutral online transports; callers must delete the
+  /// returned temporary file after upload.
+  static Future<File> createEncryptedRecoveryStaging(
+    LocalDatabase store,
+    String passphrase, {
+    String? name,
+    BackupIo io = const SystemBackupIo(),
+  }) => _portableCopy(
+    store,
+    passphrase,
+    name: name ?? 'money-calendar-online-recovery.sqlite',
+    io: io,
+  );
+
   @Deprecated('Use exportRecoveryBackup')
   static Future<Uri?> exportPortableDatabase(
     LocalDatabase store,

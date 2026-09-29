@@ -475,6 +475,26 @@ class DebtBalanceAnchor {
   });
 }
 
+enum DebtType {
+  loan,
+  creditCard,
+  overdraft,
+  personalOrFamily,
+  financeAgreement,
+  other,
+}
+
+extension DebtTypeLabel on DebtType {
+  String get label => switch (this) {
+    DebtType.loan => 'Loan',
+    DebtType.creditCard => 'Credit card',
+    DebtType.overdraft => 'Overdraft',
+    DebtType.personalOrFamily => 'Personal / family borrowing',
+    DebtType.financeAgreement => 'Finance agreement',
+    DebtType.other => 'Other debt',
+  };
+}
+
 class Debt {
   final int? id;
   final String name;

@@ -17,8 +17,10 @@ class SettingsSearchEntry {
 /// Privacy-safe metadata only. Never add financial records, account names,
 /// transaction text, backup contents, diagnostics, PIN data or provider data.
 const settingsSearchEntries = <SettingsSearchEntry>[
-  SettingsSearchEntry(id:'appearance', title:'Appearance & display', section:'Appearance & display', aliases:['theme','layout','brightness','text size','accessibility']),
-  SettingsSearchEntry(id:'calendar', title:'Calendar & planning', section:'Calendar & planning', aliases:['low balance','region','working day','planning']),
+  SettingsSearchEntry(id:'appearance', title:'Appearance & display', section:'Appearance & display', aliases:['theme','layout','brightness']),
+  SettingsSearchEntry(id:'accessibility', title:'Accessibility', section:'Accessibility', aliases:['text size','high contrast','reduce animation','large text']),
+  SettingsSearchEntry(id:'calendar', title:'Calendar & planning', section:'Calendar & planning', aliases:['low balance','working day','planning']),
+  SettingsSearchEntry(id:'money-region', title:'Money & regional settings', section:'Money & regional settings', aliases:['currency','region','date format','bank holidays']),
   SettingsSearchEntry(id:'security', title:'Security & privacy', section:'Security & privacy', aliases:['pin','biometric','screen privacy','lock']),
   SettingsSearchEntry(id:'backup', title:'Backup & recovery', section:'Backup & recovery', aliases:['safety backup','recovery backup','restore','online backup']),
   SettingsSearchEntry(id:'sync', title:'Sync & connected services', section:'Sync & connected services', aliases:['wifi','wi-fi','pair device','local sync']),

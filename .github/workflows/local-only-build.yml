@@ -13,7 +13,7 @@ on:
       - '.github/workflows/local-only-build.yml'
       - '.github/dependabot.yml'
   push:
-    branches: [main]
+    branches: [main, audit-implementation-source-only]
     paths:
       - 'local_app/**'
       - '.github/workflows/local-only-build.yml'
@@ -85,8 +85,8 @@ jobs:
             exit 1
           fi
           if ! grep -Fq 'versionCode = flutter.versionCode' local_app/android/app/build.gradle.kts \
-             || ! grep -Fq 'versionName = "0.05"' local_app/android/app/build.gradle.kts \
-             || ! grep -Fq "const String appDisplayVersion = '0.05';" local_app/lib/app/app_metadata.dart \
+             || ! grep -Fq 'versionName = "0.0.5"' local_app/android/app/build.gradle.kts \
+             || ! grep -Fq "const String appDisplayVersion = '0.0.5';" local_app/lib/app/app_metadata.dart \
              || ! grep -Fq "'MONEY_CALENDAR_BUILD_CODE'" local_app/lib/app/app_metadata.dart \
              || ! grep -Fq 'version: 0.0.5+5' local_app/pubspec.yaml; then
             echo "App version declarations are out of sync."

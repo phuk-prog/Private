@@ -32,7 +32,8 @@ class CompositeLocalSyncTransport implements LocalSyncTransport {
   Future<List<LocalSyncPeer>> discoverPeers() => discovery.discoverPeers();
 
   @override
-  Future<LocalSyncSession> connect(LocalSyncPeer peer) => connector.connect(peer);
+  Future<LocalSyncSession> connect(LocalSyncPeer peer) =>
+      connector.connect(peer);
 }
 
 class LocalSyncPeer {

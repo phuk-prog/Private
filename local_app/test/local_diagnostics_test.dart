@@ -122,5 +122,4 @@ void main() {
     await LocalDiagnostics.recordStartupPhase('ready', directory: dir);
     expect(await LocalDiagnostics.startupFailureCount(directory: dir), 0);
   });
-
 }

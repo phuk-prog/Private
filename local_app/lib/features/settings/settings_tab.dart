@@ -1208,7 +1208,9 @@ class _SettingsTabState extends State<_SettingsTab>
           content: SizedBox(
             width: 560,
             child: backups.isEmpty
-                ? const Text('No Safety Backups are stored in this installation yet.')
+                ? const Text(
+                    'No Safety Backups are stored in this installation yet.',
+                  )
                 : ListView.separated(
                     shrinkWrap: true,
                     itemCount: backups.length,

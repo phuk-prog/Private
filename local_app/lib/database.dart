@@ -2936,31 +2936,23 @@ class LocalDatabase {
     'bank_holiday': 'holiday_date',
   };
 
-  static const Map<String, Map<String, String>> _syncRelationships =
-      <String, Map<String, String>>{
-        'payment_occurrence': <String, String>{
-          'recurring_payment_id': 'recurring_payment',
-        },
-        'one_off': <String, String>{
-          'account_id': 'balance_account',
-          'matched_recurring_payment_id': 'recurring_payment',
-        },
-        'balance_anchor': <String, String>{
-          'source_account_id': 'balance_account',
-        },
-        'balance_account': <String, String>{
-          'linked_debt_id': 'debt',
-        },
-        'balance_entry': <String, String>{
-          'account_id': 'balance_account',
-        },
-        'balance_reconciliation': <String, String>{
-          'account_id': 'balance_account',
-        },
-        'debt_repayment': <String, String>{'debt_id': 'debt'},
-        'debt_payment_change': <String, String>{'debt_id': 'debt'},
-        'debt_balance_anchor': <String, String>{'debt_id': 'debt'},
-      };
+  static const Map<String, Map<String, String>>
+  _syncRelationships = <String, Map<String, String>>{
+    'payment_occurrence': <String, String>{
+      'recurring_payment_id': 'recurring_payment',
+    },
+    'one_off': <String, String>{
+      'account_id': 'balance_account',
+      'matched_recurring_payment_id': 'recurring_payment',
+    },
+    'balance_anchor': <String, String>{'source_account_id': 'balance_account'},
+    'balance_account': <String, String>{'linked_debt_id': 'debt'},
+    'balance_entry': <String, String>{'account_id': 'balance_account'},
+    'balance_reconciliation': <String, String>{'account_id': 'balance_account'},
+    'debt_repayment': <String, String>{'debt_id': 'debt'},
+    'debt_payment_change': <String, String>{'debt_id': 'debt'},
+    'debt_balance_anchor': <String, String>{'debt_id': 'debt'},
+  };
 
   String? _syncUidForLocalKey(String entityType, Object? localKey) {
     if (localKey == null) return null;
@@ -2991,10 +2983,7 @@ class LocalDatabase {
     };
   }
 
-  Map<String, Object?> _wirePayload(
-    String entityType,
-    String? payloadJson,
-  ) {
+  Map<String, Object?> _wirePayload(String entityType, String? payloadJson) {
     if (payloadJson == null || payloadJson.trim().isEmpty) {
       return <String, Object?>{};
     }
@@ -3006,7 +2995,8 @@ class LocalDatabase {
       (key, value) => MapEntry(key.toString(), value),
     );
     for (final relationship
-        in (_syncRelationships[entityType] ?? const <String, String>{}).entries) {
+        in (_syncRelationships[entityType] ?? const <String, String>{})
+            .entries) {
       final localValue = payload.remove(relationship.key);
       if (localValue == null) continue;
       final uid = _syncUidForLocalKey(relationship.value, localValue);
@@ -3020,13 +3010,10 @@ class LocalDatabase {
     return payload;
   }
 
-  Map<String, Object?> _localPayload(
-    SyncChangeEnvelope change,
-  ) {
+  Map<String, Object?> _localPayload(SyncChangeEnvelope change) {
     final payload = <String, Object?>{...?change.payload};
     for (final relationship
-        in (_syncRelationships[change.entityType] ??
-                const <String, String>{})
+        in (_syncRelationships[change.entityType] ?? const <String, String>{})
             .entries) {
       if (payload.containsKey(relationship.key)) {
         throw FormatException(
@@ -3036,10 +3023,7 @@ class LocalDatabase {
       final wireKey = '${relationship.key}_uid';
       final uid = payload.remove(wireKey);
       if (uid == null) continue;
-      final localKey = _syncLocalKeyForUid(
-        relationship.value,
-        uid.toString(),
-      );
+      final localKey = _syncLocalKeyForUid(relationship.value, uid.toString());
       if (localKey == null) {
         throw StateError('Missing sync parent ${relationship.value}:$uid');
       }
@@ -3104,15 +3088,18 @@ class LocalDatabase {
       'ON CONFLICT(peer_id) DO UPDATE SET '
       'display_name=excluded.display_name,'
       'identity_fingerprint=excluded.identity_fingerprint,trusted=1',
-      [normalized, displayName.trim(), identityFingerprint.trim().toLowerCase()],
+      [
+        normalized,
+        displayName.trim(),
+        identityFingerprint.trim().toLowerCase(),
+      ],
     );
   }
 
   void forgetSyncPeer(String peerId) {
-    db.execute(
-      'UPDATE sync_peers SET trusted=0 WHERE peer_id=?',
-      [_validateSyncActorId(peerId)],
-    );
+    db.execute('UPDATE sync_peers SET trusted=0 WHERE peer_id=?', [
+      _validateSyncActorId(peerId),
+    ]);
   }
 
   List<PairedSyncPeer> syncPeers() => db
@@ -3135,10 +3122,9 @@ class LocalDatabase {
       .toList(growable: false);
 
   bool _syncPeerTrusted(String peerId) {
-    final rows = db.select(
-      'SELECT trusted FROM sync_peers WHERE peer_id=?',
-      [peerId],
-    );
+    final rows = db.select('SELECT trusted FROM sync_peers WHERE peer_id=?', [
+      peerId,
+    ]);
     return rows.isNotEmpty && ((rows.single['trusted'] as int?) ?? 0) == 1;
   }
 
@@ -3297,10 +3283,7 @@ class LocalDatabase {
     }
   }
 
-  void _applyIncomingChange(
-    String peerId,
-    SyncChangeEnvelope change,
-  ) {
+  void _applyIncomingChange(String peerId, SyncChangeEnvelope change) {
     final table = _syncTables[change.entityType];
     final keyColumn = _syncKeyColumns[change.entityType];
     if (table == null || keyColumn == null) {
@@ -3343,7 +3326,9 @@ class LocalDatabase {
         throw const FormatException('Sync payload is empty.');
       }
       final placeholders = List.filled(insertColumns.length, '?').join(',');
-      final values = insertColumns.map((column) => localPayload[column]).toList();
+      final values = insertColumns
+          .map((column) => localPayload[column])
+          .toList();
       if (localPayload.containsKey(keyColumn)) {
         final updates = insertColumns
             .where((column) => column != keyColumn)
@@ -3366,10 +3351,9 @@ class LocalDatabase {
     final now = DateTime.now().toUtc().toIso8601String();
     final previousRevision = (metadata['revision'] as int?) ?? 0;
     final nextRevision = max(previousRevision + 1, change.entityRevision);
-    final existingUid = db.select(
-      'SELECT uid FROM sync_metadata WHERE uid=?',
-      [change.entityUid],
-    );
+    final existingUid = db.select('SELECT uid FROM sync_metadata WHERE uid=?', [
+      change.entityUid,
+    ]);
     if (existingUid.isNotEmpty) {
       db.execute(
         'UPDATE sync_metadata SET entity_type=?,local_key=?,updated_at=?,'
@@ -5141,61 +5125,61 @@ class LocalDatabase {
 
         if (restorePreferences) {
           const restorable = <String>[
-          'low_balance_threshold_cents',
-          'bank_balance_correction_threshold_cents',
-          'imported_from_excel',
-          'currency_symbol',
-          'currency_code',
-          'date_format',
-          'region',
-          'layout_style',
-          'theme_mode',
-          'brightness_level',
-          'text_size',
-          'layout_density',
-          'accent_color',
-          'high_contrast',
-          'reduce_animation',
-          'update_channel',
-          'backup_reminder_days',
-          'automatic_backup_days',
-          'onboarding_complete',
-        ];
-        final sourceColumns = restoreDb
-            .select('PRAGMA table_info(settings)')
-            .map((r) => r['name'].toString())
-            .toSet();
-        final columns = restorable.where(sourceColumns.contains).toList();
-        if (columns.isNotEmpty) {
-          final rows = restoreDb.select(
-            'SELECT ${columns.join(',')} FROM settings WHERE id=1',
-          );
-          if (rows.isNotEmpty) {
-            for (final column in columns) {
-              db.execute('UPDATE settings SET $column=? WHERE id=1', [
-                rows.first[column],
-              ]);
+            'low_balance_threshold_cents',
+            'bank_balance_correction_threshold_cents',
+            'imported_from_excel',
+            'currency_symbol',
+            'currency_code',
+            'date_format',
+            'region',
+            'layout_style',
+            'theme_mode',
+            'brightness_level',
+            'text_size',
+            'layout_density',
+            'accent_color',
+            'high_contrast',
+            'reduce_animation',
+            'update_channel',
+            'backup_reminder_days',
+            'automatic_backup_days',
+            'onboarding_complete',
+          ];
+          final sourceColumns = restoreDb
+              .select('PRAGMA table_info(settings)')
+              .map((r) => r['name'].toString())
+              .toSet();
+          final columns = restorable.where(sourceColumns.contains).toList();
+          if (columns.isNotEmpty) {
+            final rows = restoreDb.select(
+              'SELECT ${columns.join(',')} FROM settings WHERE id=1',
+            );
+            if (rows.isNotEmpty) {
+              for (final column in columns) {
+                db.execute('UPDATE settings SET $column=? WHERE id=1', [
+                  rows.first[column],
+                ]);
+              }
             }
           }
-        }
-        if (!sourceColumns.contains('currency_code') &&
-            sourceColumns.contains('currency_symbol')) {
-          final rows = restoreDb.select(
-            'SELECT currency_symbol FROM settings WHERE id=1',
-          );
-          if (rows.isNotEmpty) {
-            final symbol = rows.first['currency_symbol']?.toString() ?? '£';
-            final code = symbol == '€'
-                ? 'EUR'
-                : symbol == String.fromCharCode(36)
-                ? 'USD'
-                : 'GBP';
-            db.execute(
-              'UPDATE settings SET currency_code=?,currency_symbol=? WHERE id=1',
-              [code, symbol],
+          if (!sourceColumns.contains('currency_code') &&
+              sourceColumns.contains('currency_symbol')) {
+            final rows = restoreDb.select(
+              'SELECT currency_symbol FROM settings WHERE id=1',
             );
+            if (rows.isNotEmpty) {
+              final symbol = rows.first['currency_symbol']?.toString() ?? '£';
+              final code = symbol == '€'
+                  ? 'EUR'
+                  : symbol == String.fromCharCode(36)
+                  ? 'USD'
+                  : 'GBP';
+              db.execute(
+                'UPDATE settings SET currency_code=?,currency_symbol=? WHERE id=1',
+                [code, symbol],
+              );
+            }
           }
-        }
         }
         // Decode before committing: structurally valid SQLite values can still
         // be unusable by the app (for example text in an INTEGER money column).

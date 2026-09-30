@@ -1221,88 +1221,104 @@ void main() {
       throwsA(isA<ArgumentError>()),
     );
   });
-  test('monthly recurrence remains monotonic and restores immutable anchor across ten years', () {
-    for (final anchorDay in <int>[28, 29, 30, 31]) {
-      var cursor = DateTime(2024, 1, anchorDay);
-      for (var i = 0; i < 120; i++) {
-        final next = advanceFrequency(
-          cursor,
-          'monthly',
-          anchorDay: anchorDay,
-        );
-        expect(next.isAfter(cursor), true, reason: 'anchor day $anchorDay at step $i');
-        final monthLast = lastDayOfMonth(next.year, next.month).day;
-        expect(
-          next.day,
-          anchorDay.clamp(1, monthLast),
-          reason: 'anchor day $anchorDay at ${next.year}-${next.month}',
-        );
-        cursor = next;
+  test(
+    'monthly recurrence remains monotonic and restores immutable anchor across ten years',
+    () {
+      for (final anchorDay in <int>[28, 29, 30, 31]) {
+        var cursor = DateTime(2024, 1, anchorDay);
+        for (var i = 0; i < 120; i++) {
+          final next = advanceFrequency(
+            cursor,
+            'monthly',
+            anchorDay: anchorDay,
+          );
+          expect(
+            next.isAfter(cursor),
+            true,
+            reason: 'anchor day $anchorDay at step $i',
+          );
+          final monthLast = lastDayOfMonth(next.year, next.month).day;
+          expect(
+            next.day,
+            anchorDay.clamp(1, monthLast),
+            reason: 'anchor day $anchorDay at ${next.year}-${next.month}',
+          );
+          cursor = next;
+        }
       }
-    }
-  });
+    },
+  );
 
-  test('large-range generated events preserve deterministic total movement', () {
-    final start = DateTime(2026, 1, 1);
-    final end = DateTime(2030, 12, 31);
-    final events = generateEvents(
-      recurring: [
-        RecurringPayment(
-          name: 'Monthly income',
-          amountCents: 100000,
-          direction: 'in',
-          frequency: 'monthly',
-          dueDay: 1,
-          startDate: start,
-          workingDayRule: 'exact',
-        ),
-        RecurringPayment(
-          name: 'Weekly outgoing',
-          amountCents: -1000,
-          direction: 'out',
-          frequency: 'weekly',
-          startDate: start,
-          workingDayRule: 'exact',
-        ),
-      ],
-      oneOffs: const [],
-      debts: const [],
-      holidays: const {},
-      start: start,
-      end: end,
-      debtAsOf: start,
-    );
+  test(
+    'large-range generated events preserve deterministic total movement',
+    () {
+      final start = DateTime(2026, 1, 1);
+      final end = DateTime(2030, 12, 31);
+      final events = generateEvents(
+        recurring: [
+          RecurringPayment(
+            name: 'Monthly income',
+            amountCents: 100000,
+            direction: 'in',
+            frequency: 'monthly',
+            dueDay: 1,
+            startDate: start,
+            workingDayRule: 'exact',
+          ),
+          RecurringPayment(
+            name: 'Weekly outgoing',
+            amountCents: -1000,
+            direction: 'out',
+            frequency: 'weekly',
+            startDate: start,
+            workingDayRule: 'exact',
+          ),
+        ],
+        oneOffs: const [],
+        debts: const [],
+        holidays: const {},
+        start: start,
+        end: end,
+        debtAsOf: start,
+      );
 
-    final monthly = events.where((event) => event.name == 'Monthly income').toList();
-    final weekly = events.where((event) => event.name == 'Weekly outgoing').toList();
-    expect(monthly, hasLength(60));
-    expect(weekly, hasLength(261));
-    expect(
-      events.fold<int>(0, (sum, event) => sum + event.amountCents),
-      60 * 100000 - 261 * 1000,
-    );
-  });
+      final monthly = events
+          .where((event) => event.name == 'Monthly income')
+          .toList();
+      final weekly = events
+          .where((event) => event.name == 'Weekly outgoing')
+          .toList();
+      expect(monthly, hasLength(60));
+      expect(weekly, hasLength(261));
+      expect(
+        events.fold<int>(0, (sum, event) => sum + event.amountCents),
+        60 * 100000 - 261 * 1000,
+      );
+    },
+  );
 
-  test('balance correction is a reset and remains neutral to day movement totals', () {
-    final projection = projectMonth(
-      year: 2026,
-      month: 9,
-      asOf: DateTime(2026, 9, 30),
-      thresholdCents: 0,
-      anchors: [
-        BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 100000),
-        BalanceAnchor(date: DateTime(2026, 9, 15), totalCents: 125000),
-      ],
-      recurring: const [],
-      oneOffs: const [],
-      debts: const [],
-      holidays: const {},
-    );
+  test(
+    'balance correction is a reset and remains neutral to day movement totals',
+    () {
+      final projection = projectMonth(
+        year: 2026,
+        month: 9,
+        asOf: DateTime(2026, 9, 30),
+        thresholdCents: 0,
+        anchors: [
+          BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 100000),
+          BalanceAnchor(date: DateTime(2026, 9, 15), totalCents: 125000),
+        ],
+        recurring: const [],
+        oneOffs: const [],
+        debts: const [],
+        holidays: const {},
+      );
 
-    final correctionDay = projection.days[14];
-    expect(correctionDay.closingBalanceCents, 125000);
-    expect(dayAdjustmentCents(correctionDay), 0);
-    expect(balanceAnchorAdjustmentCents(correctionDay), 25000);
-  });
-
+      final correctionDay = projection.days[14];
+      expect(correctionDay.closingBalanceCents, 125000);
+      expect(dayAdjustmentCents(correctionDay), 0);
+      expect(balanceAnchorAdjustmentCents(correctionDay), 25000);
+    },
+  );
 }

@@ -283,63 +283,72 @@ void main() {
       expect(csv, contains('"debt"'));
     },
   );
-  test('Safety Backup inventory verifies, restores, and deletes managed copies', () async {
-    store.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 111100),
-    );
-    final created = await BackupService.createSafetyBackup(
-      store,
-      reason: 'manual-safety',
-      io: io,
-    );
-    store.addAnchor(
-      BalanceAnchor(date: DateTime(2026, 9, 2), totalCents: 222200),
-    );
+  test(
+    'Safety Backup inventory verifies, restores, and deletes managed copies',
+    () async {
+      store.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 111100),
+      );
+      final created = await BackupService.createSafetyBackup(
+        store,
+        reason: 'manual-safety',
+        io: io,
+      );
+      store.addAnchor(
+        BalanceAnchor(date: DateTime(2026, 9, 2), totalCents: 222200),
+      );
 
-    var entries = await BackupService.listSafetyBackups(store, io: io);
-    final entry = entries.singleWhere((item) => item.path == created.path);
-    expect(entry.verified, true);
-    expect(entry.reason, 'manual-safety');
-    expect(entry.checksum, hasLength(64));
+      var entries = await BackupService.listSafetyBackups(store, io: io);
+      final entry = entries.singleWhere((item) => item.path == created.path);
+      expect(entry.verified, true);
+      expect(entry.reason, 'manual-safety');
+      expect(entry.checksum, hasLength(64));
 
-    await BackupService.restoreSafetyBackup(store, entry, io: io);
-    expect(store.anchors().length, 1);
-    expect(store.anchors().single.totalCents, 111100);
+      await BackupService.restoreSafetyBackup(store, entry, io: io);
+      expect(store.anchors().length, 1);
+      expect(store.anchors().single.totalCents, 111100);
 
-    entries = await BackupService.listSafetyBackups(store, io: io);
-    final restoredEntry = entries.singleWhere((item) => item.path == created.path);
-    await BackupService.deleteSafetyBackup(restoredEntry, io: io);
-    expect(File(created.path).existsSync(), false);
-    expect(File('${created.path}.sha256').existsSync(), false);
-  });
+      entries = await BackupService.listSafetyBackups(store, io: io);
+      final restoredEntry = entries.singleWhere(
+        (item) => item.path == created.path,
+      );
+      await BackupService.deleteSafetyBackup(restoredEntry, io: io);
+      expect(File(created.path).existsSync(), false);
+      expect(File('${created.path}.sha256').existsSync(), false);
+    },
+  );
 
-  test('automatic Safety Backup retention keeps bounded daily weekly monthly generations', () async {
-    final safety = Directory(
-      dir.path + Platform.pathSeparator + 'safety_backups',
-    )..createSync(recursive: true);
-    for (var i = 0; i < 40; i++) {
-      final old = File(
-        safety.path +
-            Platform.pathSeparator +
-            'money-calendar-auto-seed-' +
-            i.toString().padLeft(2, '0') +
-            '.sqlite',
-      )..writeAsStringSync('seed');
-      old.setLastModifiedSync(DateTime(2026, 9, 30).subtract(Duration(days: i)));
-    }
+  test(
+    'automatic Safety Backup retention keeps bounded daily weekly monthly generations',
+    () async {
+      final safety = Directory(
+        dir.path + Platform.pathSeparator + 'safety_backups',
+      )..createSync(recursive: true);
+      for (var i = 0; i < 40; i++) {
+        final old = File(
+          safety.path +
+              Platform.pathSeparator +
+              'money-calendar-auto-seed-' +
+              i.toString().padLeft(2, '0') +
+              '.sqlite',
+        )..writeAsStringSync('seed');
+        old.setLastModifiedSync(
+          DateTime(2026, 9, 30).subtract(Duration(days: i)),
+        );
+      }
 
-    await BackupService.createSafetyBackup(store, reason: 'auto', io: io);
-    final autoFiles = safety
-        .listSync()
-        .whereType<File>()
-        .where(
-          (entry) =>
-              entry.path.endsWith('.sqlite') &&
-              entry.uri.pathSegments.last.startsWith('money-calendar-auto-'),
-        )
-        .toList();
-    expect(autoFiles.length, lessThanOrEqualTo(17));
-    expect(autoFiles.length, greaterThanOrEqualTo(7));
-  });
-
+      await BackupService.createSafetyBackup(store, reason: 'auto', io: io);
+      final autoFiles = safety
+          .listSync()
+          .whereType<File>()
+          .where(
+            (entry) =>
+                entry.path.endsWith('.sqlite') &&
+                entry.uri.pathSegments.last.startsWith('money-calendar-auto-'),
+          )
+          .toList();
+      expect(autoFiles.length, lessThanOrEqualTo(17));
+      expect(autoFiles.length, greaterThanOrEqualTo(7));
+    },
+  );
 }

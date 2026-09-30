@@ -5,47 +5,56 @@ void main() {
   test('causal vectors distinguish equal sequential and concurrent state', () {
     const a = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     const b = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
-    expect(compareSyncVectors(<String, int>{a: 1}, <String, int>{a: 1}),
-        SyncVectorRelation.equal);
-    expect(compareSyncVectors(<String, int>{a: 1}, <String, int>{a: 2}),
-        SyncVectorRelation.localBefore);
-    expect(compareSyncVectors(<String, int>{a: 2}, <String, int>{a: 1}),
-        SyncVectorRelation.localAfter);
+    expect(
+      compareSyncVectors(<String, int>{a: 1}, <String, int>{a: 1}),
+      SyncVectorRelation.equal,
+    );
+    expect(
+      compareSyncVectors(<String, int>{a: 1}, <String, int>{a: 2}),
+      SyncVectorRelation.localBefore,
+    );
+    expect(
+      compareSyncVectors(<String, int>{a: 2}, <String, int>{a: 1}),
+      SyncVectorRelation.localAfter,
+    );
     expect(
       compareSyncVectors(<String, int>{a: 2}, <String, int>{a: 1, b: 1}),
       SyncVectorRelation.concurrent,
     );
   });
 
-  test('capability negotiation fails closed on protocol or schema mismatch', () {
-    const current = SyncProtocolCapabilities(
-      appVersion: '0.0.6',
-      databaseSchema: 9,
-    );
-    expect(
-      current
-          .negotiate(
-            const SyncProtocolCapabilities(
-              appVersion: '0.0.6',
-              databaseSchema: 10,
-            ),
-          )
-          .compatible,
-      false,
-    );
-    expect(
-      current
-          .negotiate(
-            const SyncProtocolCapabilities(
-              appVersion: '0.0.6',
-              databaseSchema: 9,
-              protocolVersion: 2,
-            ),
-          )
-          .compatible,
-      false,
-    );
-  });
+  test(
+    'capability negotiation fails closed on protocol or schema mismatch',
+    () {
+      const current = SyncProtocolCapabilities(
+        appVersion: '0.0.6',
+        databaseSchema: 9,
+      );
+      expect(
+        current
+            .negotiate(
+              const SyncProtocolCapabilities(
+                appVersion: '0.0.6',
+                databaseSchema: 10,
+              ),
+            )
+            .compatible,
+        false,
+      );
+      expect(
+        current
+            .negotiate(
+              const SyncProtocolCapabilities(
+                appVersion: '0.0.6',
+                databaseSchema: 9,
+                protocolVersion: 2,
+              ),
+            )
+            .compatible,
+        false,
+      );
+    },
+  );
 
   test('wire envelope round trips only allowlisted typed sync data', () {
     const actor = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';

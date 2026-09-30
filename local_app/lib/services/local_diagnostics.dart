@@ -146,11 +146,9 @@ class LocalDiagnostics {
       (await _readStartupState(directory: directory))['phase']?.toString();
 
   static Future<int> startupFailureCount({Directory? directory}) async =>
-      ((await _readStartupState(
-                directory: directory,
-              ))['consecutive_failures']
-              as int?) ??
-          0;
+      ((await _readStartupState(directory: directory))['consecutive_failures']
+          as int?) ??
+      0;
 
   static Future<File> _recoveryRequiredFile({Directory? directory}) async {
     final root = directory ?? await getApplicationSupportDirectory();

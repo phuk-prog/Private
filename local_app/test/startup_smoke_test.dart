@@ -438,5 +438,4 @@ void main() {
     expect(find.textContaining('repeated startup failures'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
   });
-
 }

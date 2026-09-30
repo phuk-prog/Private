@@ -101,26 +101,28 @@ void main() {
     expect(store.financialSnapshot.oneOffs.single.amountCents, -1200);
     expect(store.financialSnapshot.debts.single.id, id);
   });
-  test('UI refresh can reuse snapshot until a finance mutation invalidates it', () {
-    final first = store.financialSnapshot;
-    final firstLoads = store.financialSnapshotLoadCountForTesting;
-    expect(store.financialSnapshot, same(first));
-    expect(store.financialSnapshotLoadCountForTesting, firstLoads);
+  test(
+    'UI refresh can reuse snapshot until a finance mutation invalidates it',
+    () {
+      final first = store.financialSnapshot;
+      final firstLoads = store.financialSnapshotLoadCountForTesting;
+      expect(store.financialSnapshot, same(first));
+      expect(store.financialSnapshotLoadCountForTesting, firstLoads);
 
-    store.setThemeMode('dark');
-    expect(store.financialSnapshot, same(first));
-    expect(store.financialSnapshotLoadCountForTesting, firstLoads);
+      store.setThemeMode('dark');
+      expect(store.financialSnapshot, same(first));
+      expect(store.financialSnapshotLoadCountForTesting, firstLoads);
 
-    store.addOneOff(
-      OneOffTransaction(
-        date: DateTime(2026, 9, 28),
-        name: 'Mutation',
-        amountCents: -500,
-      ),
-    );
-    final after = store.financialSnapshot;
-    expect(after, isNot(same(first)));
-    expect(store.financialSnapshotLoadCountForTesting, firstLoads + 1);
-  });
-
+      store.addOneOff(
+        OneOffTransaction(
+          date: DateTime(2026, 9, 28),
+          name: 'Mutation',
+          amountCents: -500,
+        ),
+      );
+      final after = store.financialSnapshot;
+      expect(after, isNot(same(first)));
+      expect(store.financialSnapshotLoadCountForTesting, firstLoads + 1);
+    },
+  );
 }

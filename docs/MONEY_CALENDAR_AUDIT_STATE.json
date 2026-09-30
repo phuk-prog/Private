@@ -206,7 +206,7 @@
     "S16-12": "uploaded"
   },
   "audit_item_state_source": "Migrated from approved backlog; routine state updates belong here.",
-  "latest_implementation_commit": "f5b66076814148c67a9b0f6ca8f59304f6e64d2d",
+  "latest_implementation_commit": "f3cc1ba8bce04319cfba488521cddeb970a5e644",
   "modularisation": {
     "calendar_forecast_module": "uploaded_unverified",
     "settings_appearance_module": "uploaded_unverified",
@@ -236,6 +236,13 @@
       "correction_commit": "f5b66076814148c67a9b0f6ca8f59304f6e64d2d",
       "change": "Applied only the Dart formatter-requested trailing blank-line normalization to the three appended invariant test files.",
       "verification": "Pending replacement CI run; no product or finance behaviour changed."
+    },
+    "s03_09": {
+      "status": "implementation uploaded/checks pending",
+      "source_run": 36682557434,
+      "implementation_commit": "f3cc1ba8bce04319cfba488521cddeb970a5e644",
+      "change": "Enforced fail-closed payment direction/sign invariants in domain helpers, persistence boundaries, semantic integrity checks, and banking ingestion.",
+      "verification": "Pending replacement CI run. Audit counts remain unchanged until the full workflow passes."
     }
   }
 }

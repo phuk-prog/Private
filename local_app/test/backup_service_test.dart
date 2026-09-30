@@ -21,9 +21,7 @@ class _TestBackupIo implements BackupIo {
 
   @override
   Future<Directory> applicationSupportDirectory() async {
-    final directory = Directory(
-      '${root.path}${Platform.pathSeparator}support',
-    );
+    final directory = Directory('${root.path}${Platform.pathSeparator}support');
     await directory.create(recursive: true);
     return directory;
   }

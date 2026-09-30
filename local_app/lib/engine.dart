@@ -34,6 +34,7 @@ int signedPaymentAmount(int amountCents, String direction) {
   validatePaymentDirection(direction);
   return direction == 'in' ? amountCents.abs() : -amountCents.abs();
 }
+
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);
 DateTime addMonths(DateTime d, int months) {
   final first = DateTime(d.year, d.month + months, 1);

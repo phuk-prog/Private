@@ -715,7 +715,7 @@ void main() {
     expect(store.anchors(), isEmpty);
   });
 
-test('bank adapter rejects unsupported transaction direction', () {
+  test('bank adapter rejects unsupported transaction direction', () {
     final accountId = addConnectedCash();
 
     expect(

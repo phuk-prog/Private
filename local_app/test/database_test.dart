@@ -3264,34 +3264,37 @@ void main() {
     );
   });
 
-test('persistence rejects recurring and one-off direction sign mismatches', () {
-    expect(
-      () => store.addRecurring(
-        RecurringPayment(
-          name: 'Invalid income',
-          amountCents: -100,
-          direction: 'in',
-          frequency: 'monthly',
-          dueDay: 1,
+  test(
+    'persistence rejects recurring and one-off direction sign mismatches',
+    () {
+      expect(
+        () => store.addRecurring(
+          RecurringPayment(
+            name: 'Invalid income',
+            amountCents: -100,
+            direction: 'in',
+            frequency: 'monthly',
+            dueDay: 1,
+          ),
         ),
-      ),
-      throwsA(isA<ArgumentError>()),
-    );
-    expect(store.recurringPayments(), isEmpty);
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(store.recurringPayments(), isEmpty);
 
-    expect(
-      () => store.addOneOff(
-        OneOffTransaction(
-          date: DateTime(2026, 9, 30),
-          name: 'Invalid outgoing',
-          amountCents: 100,
-          direction: 'out',
+      expect(
+        () => store.addOneOff(
+          OneOffTransaction(
+            date: DateTime(2026, 9, 30),
+            name: 'Invalid outgoing',
+            amountCents: 100,
+            direction: 'out',
+          ),
         ),
-      ),
-      throwsA(isA<ArgumentError>()),
-    );
-    expect(store.oneOffs(), isEmpty);
-  });
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(store.oneOffs(), isEmpty);
+    },
+  );
 
   test('integrity check rejects persisted one-off direction sign mismatch', () {
     store.db.execute(

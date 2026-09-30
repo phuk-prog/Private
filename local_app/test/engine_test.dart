@@ -1214,6 +1214,7 @@ void main() {
     expect(result.days.single.closingBalanceCents, 90000);
   });
 
+  // Regression: unsupported directions must never silently normalize.
   test('signed payment direction rejects unsupported values', () {
     expect(
       () => signedPaymentAmount(100, 'sideways'),

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "promotion_flow": [
+    "observation",
+    "candidate",
+    "verified",
+    "active"
+  ],
+  "automatic_production_self_modification": false,
+  "independent_verification_required": [
+    "financial",
+    "security",
+    "migration",
+    "backup_restore",
+    "signing",
+    "release"
+  ],
+  "evidence_required": true,
+  "provenance_required": true,
+  "rollback_required": true,
+  "financial_user_data_required": false
+}

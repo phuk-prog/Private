@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "not_yet_implemented": 60,
-  "not_yet_verified": 166,
+  "not_yet_implemented": 57,
+  "not_yet_verified": 165,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
     "S01-01": "verified",
@@ -31,8 +31,8 @@
     "S03-06": "verified",
     "S03-07": "open",
     "S03-08": "verified",
-    "S03-09": "partial",
-    "S03-10": "partial",
+    "S03-09": "verified",
+    "S03-10": "uploaded",
     "S04-01": "uploaded",
     "S04-02": "uploaded",
     "S04-03": "uploaded",
@@ -196,7 +196,7 @@
     "S16-02": "verified",
     "S16-03": "partial",
     "S16-04": "open",
-    "S16-05": "open",
+    "S16-05": "uploaded",
     "S16-06": "partial",
     "S16-07": "uploaded",
     "S16-08": "open",
@@ -238,11 +238,23 @@
       "verification": "Pending replacement CI run; no product or finance behaviour changed."
     },
     "s03_09": {
-      "status": "implementation uploaded/checks pending",
+      "status": "verified",
       "source_run": 36682557434,
       "implementation_commit": "f3cc1ba8bce04319cfba488521cddeb970a5e644",
+      "correction_commit": "9756e525daed1841df10b7811c66214e1c93fd53",
+      "verification_run": 36687982221,
       "change": "Enforced fail-closed payment direction/sign invariants in domain helpers, persistence boundaries, semantic integrity checks, and banking ingestion.",
-      "verification": "Pending replacement CI run. Audit counts remain unchanged until the full workflow passes."
+      "verification": "Verified by workflow #752: format, analysis, accessibility diagnostic, unit/widget tests, risk coverage, APK/AAB build, size gates and protected signing all passed."
+    },
+    "s03_10": {
+      "status": "implementation uploaded/checks pending",
+      "change": "Added long-range recurrence/property coverage for immutable anchors, large-range generated-event totals, and balance-correction neutrality on top of existing anchor/suppression/debt boundary regressions.",
+      "verification": "Pending consolidated replacement CI run."
+    },
+    "s16_05": {
+      "status": "implementation uploaded/checks pending",
+      "change": "Made pubspec.yaml the only literal release-version source; Gradle uses flutter.versionName, Dart receives release identity from CI, and APK/AAB evidence/artifact naming derive from the same parsed version/build tuple.",
+      "verification": "Pending consolidated replacement CI run."
     }
   }
 }

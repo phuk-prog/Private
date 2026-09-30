@@ -26,10 +26,36 @@ jobs:
   android-ci:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    outputs:
+      app_version: ${{ steps.release_identity.outputs.app_version }}
+      build_code: ${{ steps.release_identity.outputs.build_code }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Resolve release identity
+        id: release_identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee /tmp/release-identity.txt
+          import pathlib
+          import re
+
+          text = pathlib.Path("local_app/pubspec.yaml").read_text(encoding="utf-8")
+          match = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$", text, re.MULTILINE)
+          if not match:
+              raise SystemExit("pubspec.yaml must contain version: <semver>+<positive build>")
+          version, build = match.groups()
+          if int(build) < 753:
+              raise SystemExit("Money Calendar build code must remain monotonic and >= 753")
+          print(f"app_version={version}")
+          print(f"build_code={build}")
+          PY
+          cat /tmp/release-identity.txt >> "$GITHUB_OUTPUT"
+          sed 's/^app_version=/APP_VERSION=/' /tmp/release-identity.txt >> "$GITHUB_ENV"
+          sed 's/^build_code=/SOURCE_BUILD_CODE=/' /tmp/release-identity.txt >> "$GITHUB_ENV"
 
       - name: Flutter 3.47.5
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -85,11 +111,15 @@ jobs:
             exit 1
           fi
           if ! grep -Fq 'versionCode = flutter.versionCode' local_app/android/app/build.gradle.kts \
-             || ! grep -Fq 'versionName = "0.0.5"' local_app/android/app/build.gradle.kts \
-             || ! grep -Fq "const String appDisplayVersion = '0.0.5';" local_app/lib/app/app_metadata.dart \
-             || ! grep -Fq "'MONEY_CALENDAR_BUILD_CODE'" local_app/lib/app/app_metadata.dart \
-             || ! grep -Fq 'version: 0.0.5+5' local_app/pubspec.yaml; then
-            echo "App version declarations are out of sync."
+             || ! grep -Fq 'versionName = flutter.versionName' local_app/android/app/build.gradle.kts \
+             || ! grep -Fq "'MONEY_CALENDAR_VERSION_NAME'" local_app/lib/app/app_metadata.dart \
+             || ! grep -Fq "'MONEY_CALENDAR_BUILD_CODE'" local_app/lib/app/app_metadata.dart; then
+            echo "Release identity wiring is incomplete."
+            exit 1
+          fi
+          if git grep -nE '0\.0\.5|versionName = "[0-9]+\.[0-9]+\.[0-9]+"' -- \
+             local_app/lib local_app/android .github/workflows/local-only-build.yml; then
+            echo "Stale or duplicated literal app-version declaration detected."
             exit 1
           fi
 
@@ -167,11 +197,15 @@ jobs:
           set -euo pipefail
           unset ANDROID_KEYSTORE_PATH ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
           flutter build apk --release \
-            --build-number "$GITHUB_RUN_NUMBER" \
-            --dart-define=MONEY_CALENDAR_BUILD_CODE="$GITHUB_RUN_NUMBER"
+            --build-name "$APP_VERSION" \
+            --build-number "$SOURCE_BUILD_CODE" \
+            --dart-define=MONEY_CALENDAR_VERSION_NAME="$APP_VERSION" \
+            --dart-define=MONEY_CALENDAR_BUILD_CODE="$SOURCE_BUILD_CODE"
           flutter build appbundle --release \
-            --build-number "$GITHUB_RUN_NUMBER" \
-            --dart-define=MONEY_CALENDAR_BUILD_CODE="$GITHUB_RUN_NUMBER"
+            --build-name "$APP_VERSION" \
+            --build-number "$SOURCE_BUILD_CODE" \
+            --dart-define=MONEY_CALENDAR_VERSION_NAME="$APP_VERSION" \
+            --dart-define=MONEY_CALENDAR_BUILD_CODE="$SOURCE_BUILD_CODE"
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
@@ -187,8 +221,8 @@ jobs:
 
           "$AAPT" dump badging "$APK" | tee /tmp/release-apk-badging.txt
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/release-apk-badging.txt
-          grep -q "versionCode='$GITHUB_RUN_NUMBER'" /tmp/release-apk-badging.txt
-          grep -q "versionName='0.0.5'" /tmp/release-apk-badging.txt
+          grep -q "versionCode='$SOURCE_BUILD_CODE'" /tmp/release-apk-badging.txt
+          grep -q "versionName='$APP_VERSION'" /tmp/release-apk-badging.txt
           grep -q "application-label:'Money Calendar'" /tmp/release-apk-badging.txt
 
           "$APKANALYZER" manifest permissions "$APK" | tee /tmp/release-apk-permissions.txt
@@ -231,8 +265,8 @@ jobs:
           cp pubspec.lock build/release-candidate/pubspec.lock
           cp build/diagnostics/money-calendar.cdx.json build/release-candidate/money-calendar.cdx.json
           {
-            echo "Money Calendar 0.0.5"
-            echo "Android build code: $GITHUB_RUN_NUMBER"
+            echo "Money Calendar $APP_VERSION"
+            echo "Android build code: $SOURCE_BUILD_CODE"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: unsigned-release-candidate"
             echo "Unsigned APK SHA-256:"
@@ -423,7 +457,7 @@ jobs:
       - name: Upload trusted signed release
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: money-calendar-android-0.0.5-build${{ github.run_number }}-release
+          name: money-calendar-android-${{ needs.android-ci.outputs.app_version }}-build${{ needs.android-ci.outputs.build_code }}-release
           path: signed/
           if-no-files-found: error
           retention-days: 90

@@ -9,6 +9,9 @@ import 'package:money_calendar/models.dart';
 import 'package:money_calendar/services/local_sync_protocol.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+const _testEncryptionHexKey =
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
 void main() {
   late Directory dir;
   late LocalDatabase store;
@@ -3321,7 +3324,10 @@ void main() {
   test('finance-only restore preserves local non-secret preferences', () async {
     final sourcePath =
         '${dir.path}${Platform.pathSeparator}finance-only-source.sqlite';
-    final source = await LocalDatabase.openAtPath(sourcePath);
+    final source = await LocalDatabase.openAtPath(
+      sourcePath,
+      encryptionHexKey: _testEncryptionHexKey,
+    );
     source.db.execute(
       "UPDATE settings SET theme_mode='dark',currency_code='EUR',currency_symbol='€' WHERE id=1",
     );
@@ -3333,20 +3339,30 @@ void main() {
     await source.exportEncryptedCopy(backup);
     source.close();
 
-    store.db.execute(
-      "UPDATE settings SET theme_mode='light',currency_code='GBP',currency_symbol='£' WHERE id=1",
+    final targetPath =
+        '${dir.path}${Platform.pathSeparator}finance-only-target.sqlite';
+    final target = await LocalDatabase.openAtPath(
+      targetPath,
+      encryptionHexKey: _testEncryptionHexKey,
     );
-    store.restoreFromBackup(backup, restorePreferences: false);
+    try {
+      target.db.execute(
+        "UPDATE settings SET theme_mode='light',currency_code='GBP',currency_symbol='£' WHERE id=1",
+      );
+      target.restoreFromBackup(backup, restorePreferences: false);
 
-    final settings = store.db
-        .select(
-          'SELECT theme_mode,currency_code,currency_symbol FROM settings WHERE id=1',
-        )
-        .single;
-    expect(settings['theme_mode'], 'light');
-    expect(settings['currency_code'], 'GBP');
-    expect(settings['currency_symbol'], '£');
-    expect(store.anchors().single.totalCents, 345600);
+      final settings = target.db
+          .select(
+            'SELECT theme_mode,currency_code,currency_symbol FROM settings WHERE id=1',
+          )
+          .single;
+      expect(settings['theme_mode'], 'light');
+      expect(settings['currency_code'], 'GBP');
+      expect(settings['currency_symbol'], '£');
+      expect(target.anchors().single.totalCents, 345600);
+    } finally {
+      target.close();
+    }
   });
 
   test('schema 8 migrates sync apply/conflict state to schema 9', () async {

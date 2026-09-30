@@ -7,6 +7,9 @@ import 'package:money_calendar/database.dart';
 import 'package:money_calendar/models.dart';
 import 'package:money_calendar/services/backup_io.dart';
 
+const _testEncryptionHexKey =
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
 class _TestBackupIo implements BackupIo {
   const _TestBackupIo(this.root);
 
@@ -50,6 +53,7 @@ void main() {
     io = _TestBackupIo(dir);
     store = await LocalDatabase.openAtPath(
       '${dir.path}${Platform.pathSeparator}live.sqlite',
+      encryptionHexKey: _testEncryptionHexKey,
     );
   });
 

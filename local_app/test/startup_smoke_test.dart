@@ -420,16 +420,18 @@ void main() {
       if (markerDir.existsSync()) markerDir.deleteSync(recursive: true);
     });
 
-    for (var failure = 0; failure < 3; failure++) {
-      await LocalDiagnostics.recordStartupPhase(
-        'database_open',
-        directory: markerDir,
-      );
-      await LocalDiagnostics.recordStartupPhase(
-        'secure_storage',
-        directory: markerDir,
-      );
-    }
+    await tester.runAsync<void>(() async {
+      for (var failure = 0; failure < 3; failure++) {
+        await LocalDiagnostics.recordStartupPhase(
+          'database_open',
+          directory: markerDir,
+        );
+        await LocalDiagnostics.recordStartupPhase(
+          'secure_storage',
+          directory: markerDir,
+        );
+      }
+    });
     await tester.pumpWidget(
       MoneyCalendarBootstrap(recoveryMarkerDirectory: markerDir),
     );

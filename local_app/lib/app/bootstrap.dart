@@ -30,7 +30,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
     _prepare();
   }
 
-  Future<void> _prepare() async {
+  Future<void> _prepare({bool ignoreCrashLoop = false}) async {
     if (mounted) {
       setState(() {
         loading = true;
@@ -45,6 +45,23 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         'secure_storage',
         directory: widget.recoveryMarkerDirectory,
       );
+      final startupFailures = await LocalDiagnostics.startupFailureCount(
+        directory: widget.recoveryMarkerDirectory,
+      );
+      if (!ignoreCrashLoop && startupFailures >= 3) {
+        if (!mounted) return;
+        setState(() {
+          failurePhase = 'secure_storage';
+          failureType = 'RepeatedStartupFailure';
+          error =
+              'Money Calendar detected repeated startup failures before the '
+              'first usable frame. Normal startup is paused so the encrypted '
+              'database is not repeatedly retried without recovery options.';
+          recoveryMode = true;
+          loading = false;
+        });
+        return;
+      }
       final recoveryRequired = await LocalDiagnostics.readRecoveryRequired(
         directory: widget.recoveryMarkerDirectory,
       );
@@ -426,7 +443,9 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton.icon(
-                                onPressed: recoveryBusy ? null : _prepare,
+                                onPressed: recoveryBusy
+                                    ? null
+                                    : () => _prepare(ignoreCrashLoop: true),
                                 icon: const Icon(Icons.refresh),
                                 label: const Text('Try again'),
                               ),

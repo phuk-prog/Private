@@ -88,9 +88,28 @@ class LocalDiagnostics {
     }
     try {
       final file = await _startupPhaseFile(directory: directory);
+      String? previousPhase;
+      var failures = 0;
+      if (await file.exists()) {
+        try {
+          final previous = jsonDecode(await file.readAsString());
+          if (previous is Map<String, dynamic>) {
+            previousPhase = previous['phase']?.toString();
+            failures = (previous['consecutive_failures'] as num?)?.toInt() ?? 0;
+          }
+        } catch (_) {}
+      }
+      if (phase == 'secure_storage') {
+        failures = previousPhase != null && previousPhase != 'ready'
+            ? failures + 1
+            : 0;
+      } else if (phase == 'ready') {
+        failures = 0;
+      }
       final payload = jsonEncode(<String, Object?>{
-        'version': 1,
+        'version': 2,
         'phase': phase,
+        'consecutive_failures': failures,
         'recorded_at': DateTime.now().toUtc().toIso8601String(),
       });
       await file.writeAsString('$payload\n', flush: true);
@@ -99,19 +118,39 @@ class LocalDiagnostics {
     }
   }
 
-  static Future<String?> readStartupPhase({Directory? directory}) async {
+  static Future<Map<String, Object?>> _readStartupState({
+    Directory? directory,
+  }) async {
     try {
       final file = await _startupPhaseFile(directory: directory);
-      if (!await file.exists()) return null;
+      if (!await file.exists()) return const <String, Object?>{};
       final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map<String, dynamic> || decoded['version'] != 1)
-        return null;
+      if (decoded is! Map<String, dynamic>) return const <String, Object?>{};
+      final version = (decoded['version'] as num?)?.toInt() ?? 1;
+      if (version != 1 && version != 2) return const <String, Object?>{};
       final phase = decoded['phase']?.toString();
-      return phase != null && _startupPhases.contains(phase) ? phase : null;
+      if (phase == null || !_startupPhases.contains(phase)) {
+        return const <String, Object?>{};
+      }
+      return <String, Object?>{
+        'phase': phase,
+        'consecutive_failures':
+            (decoded['consecutive_failures'] as num?)?.toInt() ?? 0,
+      };
     } catch (_) {
-      return null;
+      return const <String, Object?>{};
     }
   }
+
+  static Future<String?> readStartupPhase({Directory? directory}) async =>
+      (await _readStartupState(directory: directory))['phase']?.toString();
+
+  static Future<int> startupFailureCount({Directory? directory}) async =>
+      ((await _readStartupState(
+                directory: directory,
+              ))['consecutive_failures']
+              as int?) ??
+          0;
 
   static Future<File> _recoveryRequiredFile({Directory? directory}) async {
     final root = directory ?? await getApplicationSupportDirectory();

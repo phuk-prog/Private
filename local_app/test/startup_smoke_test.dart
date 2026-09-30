@@ -409,4 +409,34 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+  testWidgets('repeated pre-ready startup phases enter Recovery Mode', (
+    tester,
+  ) async {
+    final markerDir = Directory.systemTemp.createTempSync(
+      'money_calendar_startup_loop_',
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      if (markerDir.existsSync()) markerDir.deleteSync(recursive: true);
+    });
+
+    for (var failure = 0; failure < 3; failure++) {
+      await LocalDiagnostics.recordStartupPhase(
+        'database_open',
+        directory: markerDir,
+      );
+      await LocalDiagnostics.recordStartupPhase(
+        'secure_storage',
+        directory: markerDir,
+      );
+    }
+    await tester.pumpWidget(
+      MoneyCalendarBootstrap(recoveryMarkerDirectory: markerDir),
+    );
+    await _pumpUntilVisible(tester, find.text('Recovery Mode'));
+    expect(find.text('Recovery Mode'), findsOneWidget);
+    expect(find.textContaining('repeated startup failures'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
 }

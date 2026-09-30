@@ -108,4 +108,19 @@ void main() {
     expect(dir.listSync().whereType<File>(), isEmpty);
     expect(await LocalDiagnostics.readRecoveryRequired(directory: dir), isNull);
   });
+  test('startup failure counter resets only after a ready phase', () async {
+    await LocalDiagnostics.recordStartupPhase('secure_storage', directory: dir);
+    expect(await LocalDiagnostics.startupFailureCount(directory: dir), 0);
+    await LocalDiagnostics.recordStartupPhase('database_open', directory: dir);
+    await LocalDiagnostics.recordStartupPhase('secure_storage', directory: dir);
+    expect(await LocalDiagnostics.startupFailureCount(directory: dir), 1);
+    await LocalDiagnostics.recordStartupPhase('database_key', directory: dir);
+    await LocalDiagnostics.recordStartupPhase('secure_storage', directory: dir);
+    await LocalDiagnostics.recordStartupPhase('database_open', directory: dir);
+    await LocalDiagnostics.recordStartupPhase('secure_storage', directory: dir);
+    expect(await LocalDiagnostics.startupFailureCount(directory: dir), 3);
+    await LocalDiagnostics.recordStartupPhase('ready', directory: dir);
+    expect(await LocalDiagnostics.startupFailureCount(directory: dir), 0);
+  });
+
 }

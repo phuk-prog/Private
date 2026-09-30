@@ -22,6 +22,8 @@ class _SettingsTabState extends State<_SettingsTab>
   static const _recoveryBackupAction = 'recovery-backup';
   static const _restoreAction = 'restore-backup';
   static const _safetyBackupAction = 'safety-backup';
+  static const _integrityAction = 'integrity-check';
+  String? _lastIntegrityResult;
   bool _resetBusy = false;
   bool _pinChangeBusy = false;
   @override
@@ -1451,18 +1453,25 @@ class _SettingsTabState extends State<_SettingsTab>
               'Run SQLite integrity and relationship checks without changing your data',
             ),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              final result = widget.store.verifyIntegrity();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    result == 'ok'
-                        ? 'Database check passed'
-                        : 'Database check: ${result}',
-                  ),
-                ),
-              );
-            },
+            onTap: _asyncActions.isRunning(_integrityAction)
+                ? null
+                : () async {
+                    final result = await _asyncActions.run<String>(
+                      _integrityAction,
+                      widget.store.verifyIntegrityInBackground,
+                    );
+                    if (result == null || !mounted) return;
+                    setState(() => _lastIntegrityResult = result);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          result == 'ok'
+                              ? 'Database check passed'
+                              : 'Database check: $result',
+                        ),
+                      ),
+                    );
+                  },
           ),
           ListTile(
             leading: const Icon(Icons.table_view_outlined),
@@ -1563,7 +1572,7 @@ class _SettingsTabState extends State<_SettingsTab>
     final layout = moneyLayout(widget.store.layoutStyle);
     final colors = moneyLayoutColors(context, layout);
 
-    final health = widget.store.verifyIntegrity();
+    final health = await widget.store.verifyIntegrityInBackground();
     final sizeMb = widget.store.databaseSizeBytes / (1024 * 1024);
     await _showSettingsSection(
       'Help, diagnostics & about',
@@ -1752,7 +1761,7 @@ class _SettingsTabState extends State<_SettingsTab>
         automaticDays > 0 &&
         (lastAutomatic == null ||
             DateTime.now().difference(lastAutomatic).inDays >= automaticDays);
-    final integrity = widget.store.verifyIntegrity();
+    final integrity = _lastIntegrityResult;
     final bankStates = widget.store.bankConnectionStates();
     final bankNeedsAction = bankStates.any(
       (state) =>
@@ -1786,7 +1795,7 @@ class _SettingsTabState extends State<_SettingsTab>
           text: 'Bank connection needs attention',
           action: _showConnections,
         ),
-      if (integrity != 'ok')
+      if (integrity != null && integrity != 'ok')
         (
           icon: Icons.warning_amber_rounded,
           text: 'Data integrity check needs attention',

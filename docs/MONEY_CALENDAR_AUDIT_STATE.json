@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "not_yet_implemented": 42,
+  "not_yet_implemented": 39,
   "not_yet_verified": 165,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
@@ -70,7 +70,7 @@
     "S06-05": "verified",
     "S06-06": "uploaded",
     "S06-07": "open",
-    "S06-08": "open",
+    "S06-08": "uploaded",
     "S06-09": "uploaded",
     "S06-10": "uploaded",
     "S06-11": "uploaded",
@@ -166,8 +166,8 @@
     "S12-08": "uploaded",
     "S12-09": "uploaded",
     "S13-01": "uploaded",
-    "S13-02": "open",
-    "S13-03": "open",
+    "S13-02": "uploaded",
+    "S13-03": "uploaded",
     "S13-04": "uploaded",
     "S13-05": "uploaded",
     "S13-06": "open",
@@ -289,6 +289,17 @@
       "status": "implementation uploaded/checks pending",
       "change": "Added SQLite quick/foreign-key validation before migration snapshots and full integrity/domain validation after migration before startup accepts the database.",
       "verification": "Pending consolidated replacement CI run."
+    },
+    "performance_worker": {
+      "status": "implementation uploaded/checks pending",
+      "items": [
+        "S06-08",
+        "S06-11",
+        "S13-02",
+        "S13-03"
+      ],
+      "change": "Moved integrity verification and encrypted backup copying to worker isolates, removed forced Home snapshot reloads, cached Settings integrity status, and added privacy-safe repeated-startup-failure detection with Recovery Mode.",
+      "verification": "Pending consolidated replacement CI run. Full dedicated writer-isolate migration and real-device performance budgets remain separate."
     }
   }
 }

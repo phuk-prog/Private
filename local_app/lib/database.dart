@@ -7,6 +7,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'app/app_metadata.dart';
 import 'data/app_preferences.dart';
 import 'data/financial_snapshot.dart';
+import 'engine.dart';
 import 'models.dart';
 
 String _date(DateTime d) =>
@@ -1893,6 +1894,10 @@ class LocalDatabase {
       for (final entry in frozenOccurrences.entries) {
         final recurringId = entry.key;
         for (final occurrence in entry.value) {
+          validatePaymentAmountDirection(
+            occurrence.amountCents,
+            occurrence.direction,
+          );
           db.execute(
             '''INSERT OR IGNORE INTO payment_occurrences(
               recurring_payment_id,occurrence_date,name,amount_cents,
@@ -2221,6 +2226,27 @@ class LocalDatabase {
     add(
       'recurring payment(s) with invalid direction/sign',
       "SELECT COUNT(*) AS n FROM recurring_payments "
+          "WHERE direction NOT IN ('in','out') OR amount_cents=0 OR "
+          "(direction='in' AND amount_cents<0) OR "
+          "(direction='out' AND amount_cents>0)",
+    );
+    add(
+      'payment occurrence(s) with invalid direction/sign',
+      "SELECT COUNT(*) AS n FROM payment_occurrences "
+          "WHERE direction NOT IN ('in','out') OR amount_cents=0 OR "
+          "(direction='in' AND amount_cents<0) OR "
+          "(direction='out' AND amount_cents>0)",
+    );
+    add(
+      'one-off transaction(s) with invalid direction/sign',
+      "SELECT COUNT(*) AS n FROM one_off_transactions "
+          "WHERE direction NOT IN ('in','out') OR amount_cents=0 OR "
+          "(direction='in' AND amount_cents<0) OR "
+          "(direction='out' AND amount_cents>0)",
+    );
+    add(
+      'pending bank transaction(s) with invalid direction/sign',
+      "SELECT COUNT(*) AS n FROM bank_pending_transactions "
           "WHERE direction NOT IN ('in','out') OR amount_cents=0 OR "
           "(direction='in' AND amount_cents<0) OR "
           "(direction='out' AND amount_cents>0)",
@@ -2802,6 +2828,7 @@ class LocalDatabase {
   }
 
   int addOneOff(OneOffTransaction t) {
+    validatePaymentAmountDirection(t.amountCents, t.direction);
     db.execute(
       'INSERT INTO one_off_transactions(transaction_date,name,amount_cents,direction,category,icon_key,source_type,account_id,external_reference,match_state,matched_recurring_payment_id,matched_scheduled_date,provider_status,observed_at,provider_booked_at,sync_batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
@@ -2831,6 +2858,7 @@ class LocalDatabase {
   void updateOneOff(OneOffTransaction t) {
     if (t.id == null)
       throw ArgumentError('One-off transaction id is required for update');
+    validatePaymentAmountDirection(t.amountCents, t.direction);
     db.execute(
       'UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=?,source_type=?,account_id=?,external_reference=?,match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=?,provider_status=?,observed_at=?,provider_booked_at=?,sync_batch_id=? WHERE id=?',
       [
@@ -2991,6 +3019,10 @@ class LocalDatabase {
   }
 
   void upsertBankPendingTransaction(BankPendingTransaction transaction) {
+    validatePaymentAmountDirection(
+      transaction.amountCents,
+      transaction.direction,
+    );
     db.execute(
       '''INSERT INTO bank_pending_transactions(
       account_id,external_reference,transaction_date,name,amount_cents,direction,
@@ -3301,6 +3333,7 @@ class LocalDatabase {
   }
 
   void addRecurring(RecurringPayment r) {
+    validatePaymentAmountDirection(r.amountCents, r.direction);
     db.execute(
       '''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
@@ -3327,6 +3360,7 @@ class LocalDatabase {
   void updateRecurring(RecurringPayment r) {
     if (r.id == null)
       throw ArgumentError('Recurring payment id is required for update');
+    validatePaymentAmountDirection(r.amountCents, r.direction);
     db.execute(
       '''UPDATE recurring_payments
       SET name=?, amount_cents=?, direction=?, category=?, icon_key=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, custom_every=?, custom_unit=?, active=?, frozen_through=?
@@ -3357,6 +3391,10 @@ class LocalDatabase {
     Iterable<PaymentOccurrence> occurrences,
   ) {
     for (final occurrence in occurrences) {
+      validatePaymentAmountDirection(
+        occurrence.amountCents,
+        occurrence.direction,
+      );
       db.execute(
         '''INSERT OR IGNORE INTO payment_occurrences(
           recurring_payment_id,occurrence_date,name,amount_cents,
@@ -3415,6 +3453,7 @@ class LocalDatabase {
       );
     }
     if (id == null) throw ArgumentError('Recurring payment id is required');
+    validatePaymentAmountDirection(updated.amountCents, updated.direction);
     db.execute('BEGIN IMMEDIATE');
     try {
       _insertFrozenRecurringOccurrences(id, occurrences);
@@ -3500,6 +3539,7 @@ class LocalDatabase {
   }) {
     final id = recurring.id;
     if (id == null) throw ArgumentError('Recurring payment id is required');
+    validatePaymentAmountDirection(recurring.amountCents, recurring.direction);
     db.execute('BEGIN IMMEDIATE');
     try {
       db.execute(

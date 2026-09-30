@@ -2,11 +2,38 @@ import 'models.dart';
 
 DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
 
-String defaultWorkingDayRuleForDirection(String direction) =>
-    direction == 'in' ? 'previous_working_day' : 'next_working_day';
+void validatePaymentDirection(String direction) {
+  if (direction != 'in' && direction != 'out') {
+    throw ArgumentError.value(
+      direction,
+      'direction',
+      "must be exactly 'in' or 'out'",
+    );
+  }
+}
 
-int signedPaymentAmount(int amountCents, String direction) =>
-    direction == 'in' ? amountCents.abs() : -amountCents.abs();
+void validatePaymentAmountDirection(int amountCents, String direction) {
+  validatePaymentDirection(direction);
+  if (amountCents == 0) {
+    throw ArgumentError.value(amountCents, 'amountCents', 'must be non-zero');
+  }
+  final signMatches = direction == 'in' ? amountCents > 0 : amountCents < 0;
+  if (!signMatches) {
+    throw ArgumentError(
+      'Payment amount sign must match its declared direction.',
+    );
+  }
+}
+
+String defaultWorkingDayRuleForDirection(String direction) {
+  validatePaymentDirection(direction);
+  return direction == 'in' ? 'previous_working_day' : 'next_working_day';
+}
+
+int signedPaymentAmount(int amountCents, String direction) {
+  validatePaymentDirection(direction);
+  return direction == 'in' ? amountCents.abs() : -amountCents.abs();
+}
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);
 DateTime addMonths(DateTime d, int months) {
   final first = DateTime(d.year, d.month + months, 1);

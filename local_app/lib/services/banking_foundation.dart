@@ -268,7 +268,12 @@ class BankingFoundationService {
     }
 
     final status = input.providerStatus.trim().toLowerCase();
-    final direction = input.direction == 'in' ? 'in' : 'out';
+    final direction = input.direction.trim().toLowerCase();
+    if (direction != 'in' && direction != 'out') {
+      throw FormatException(
+        'Unsupported bank transaction direction: ${input.direction}',
+      );
+    }
     final observedAt = (input.observedAt ?? DateTime.now()).toUtc();
 
     if (status == 'pending') {

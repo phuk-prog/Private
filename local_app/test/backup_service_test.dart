@@ -14,9 +14,7 @@ class _TestBackupIo implements BackupIo {
 
   @override
   Future<Directory> temporaryDirectory() async {
-    final directory = Directory(
-      '${root.path}${Platform.pathSeparator}tmp',
-    );
+    final directory = Directory('${root.path}${Platform.pathSeparator}tmp');
     await directory.create(recursive: true);
     return directory;
   }
@@ -35,9 +33,7 @@ class _TestBackupIo implements BackupIo {
     required String fileName,
     required Uint8List bytes,
   }) async {
-    final file = File(
-      '${root.path}${Platform.pathSeparator}$fileName',
-    );
+    final file = File('${root.path}${Platform.pathSeparator}$fileName');
     await file.writeAsBytes(bytes, flush: true);
     return file.uri;
   }
@@ -98,11 +94,7 @@ void main() {
       expect(store.anchors(), isEmpty);
       expect(store.oneOffs(), isEmpty);
 
-      await BackupService.restoreSafetyBackup(
-        store,
-        entries.single,
-        io: io,
-      );
+      await BackupService.restoreSafetyBackup(store, entries.single, io: io);
 
       expect(store.anchors(), hasLength(1));
       expect(store.anchors().single.totalCents, 123456);
@@ -116,10 +108,7 @@ void main() {
     'tampered Safety Backup is never marked verified or restorable',
     () async {
       store.addAnchor(
-        BalanceAnchor(
-          date: DateTime(2026, 9, 30),
-          totalCents: 50000,
-        ),
+        BalanceAnchor(date: DateTime(2026, 9, 30), totalCents: 50000),
       );
 
       await BackupService.createSafetyBackup(
@@ -136,11 +125,7 @@ void main() {
       final entries = await BackupService.listSafetyBackups(store, io: io);
       expect(entries.single.verified, isFalse);
       expect(
-        () => BackupService.restoreSafetyBackup(
-          store,
-          entries.single,
-          io: io,
-        ),
+        () => BackupService.restoreSafetyBackup(store, entries.single, io: io),
         throwsA(isA<FormatException>()),
       );
     },
@@ -153,10 +138,7 @@ void main() {
       store.setTextSize('large');
       store.setHighContrast(true);
       store.addAnchor(
-        BalanceAnchor(
-          date: DateTime(2026, 9, 30),
-          totalCents: 70000,
-        ),
+        BalanceAnchor(date: DateTime(2026, 9, 30), totalCents: 70000),
       );
 
       final backup = await BackupService.createSafetyBackup(
@@ -169,14 +151,13 @@ void main() {
       store.setTextSize('normal');
       store.setHighContrast(false);
       store.addAnchor(
-        BalanceAnchor(
-          date: DateTime(2026, 10, 1),
-          totalCents: 90000,
-        ),
+        BalanceAnchor(date: DateTime(2026, 10, 1), totalCents: 90000),
       );
 
-      final entry = (await BackupService.listSafetyBackups(store, io: io))
-          .singleWhere((item) => item.path == backup.path);
+      final entry = (await BackupService.listSafetyBackups(
+        store,
+        io: io,
+      )).singleWhere((item) => item.path == backup.path);
       await BackupService.restoreSafetyBackup(
         store,
         entry,

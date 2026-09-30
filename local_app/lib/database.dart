@@ -4204,7 +4204,11 @@ class LocalDatabase {
     }
   }
 
-  void restoreFromBackup(String backupPath, {String? passphrase}) {
+  void restoreFromBackup(
+    String backupPath, {
+    String? passphrase,
+    bool restorePreferences = true,
+  }) {
     final restoreDb = _openBackupDatabase(backupPath, passphrase: passphrase);
     try {
       final version =
@@ -4285,7 +4289,8 @@ class LocalDatabase {
           "WHERE source_type='connected' OR connection_ref IS NOT NULL",
         );
 
-        const restorable = <String>[
+        if (restorePreferences) {
+          const restorable = <String>[
           'low_balance_threshold_cents',
           'bank_balance_correction_threshold_cents',
           'imported_from_excel',
@@ -4340,6 +4345,7 @@ class LocalDatabase {
               [code, symbol],
             );
           }
+        }
         }
         // Decode before committing: structurally valid SQLite values can still
         // be unusable by the app (for example text in an INTEGER money column).

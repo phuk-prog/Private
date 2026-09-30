@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "not_yet_implemented": 57,
+  "not_yet_implemented": 53,
   "not_yet_verified": 165,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
@@ -37,15 +37,15 @@
     "S04-02": "uploaded",
     "S04-03": "uploaded",
     "S04-04": "uploaded",
-    "S04-05": "open",
-    "S04-06": "open",
-    "S04-07": "partial",
+    "S04-05": "uploaded",
+    "S04-06": "uploaded",
+    "S04-07": "uploaded",
     "S04-08": "uploaded",
     "S04-09": "uploaded",
     "S04-10": "uploaded",
     "S04-11": "uploaded",
     "S04-12": "partial",
-    "S04-13": "partial",
+    "S04-13": "uploaded",
     "S05-01": "partial",
     "S05-02": "partial",
     "S05-03": "partial",
@@ -254,6 +254,17 @@
     "s16_05": {
       "status": "implementation uploaded/checks pending",
       "change": "Made pubspec.yaml the only literal release-version source; Gradle uses flutter.versionName, Dart receives release identity from CI, and APK/AAB evidence/artifact naming derive from the same parsed version/build tuple.",
+      "verification": "Pending consolidated replacement CI run."
+    },
+    "s04_backup_manager": {
+      "status": "implementation uploaded/checks pending",
+      "items": [
+        "S04-05",
+        "S04-06",
+        "S04-07",
+        "S04-13"
+      ],
+      "change": "Added verified Safety Backup inventory/restore/delete management, generational automatic retention, full financial snapshot health gating, and explicit finance-only versus finance+preferences recovery scope.",
       "verification": "Pending consolidated replacement CI run."
     }
   }

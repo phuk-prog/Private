@@ -504,9 +504,10 @@ class _SettingsTabState extends State<_SettingsTab>
               'Debt balance corrections: ${preview.debtBalanceCorrections}\n'
               'Bank holidays: ${preview.holidays}\n\n'
               '$bankingNotice\n\n'
-              'Restored settings include low-balance/backup preferences, '
-              'currency/locale, appearance and onboarding state. PIN verifier, '
-              'biometric state and live bank consent are not restored.\n\n'
+              'Finance data is always restored. You will choose whether to also '
+              'restore low-balance/backup preferences, currency/locale, appearance '
+              'and onboarding state. PIN verifier, biometric state and live bank '
+              'consent are never restored.\n\n'
               'A verified Safety Backup of the current data will be created first.',
             ),
           ),
@@ -523,6 +524,28 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (ok != true) return;
+      final restorePreferences = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Restore preferences too?'),
+          content: const Text(
+            'Finance only keeps this installation’s appearance, accessibility, '
+            'locale, update-channel and backup settings. Finance + preferences '
+            'restores those non-secret preferences from the Recovery Backup.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Finance only'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Finance + preferences'),
+            ),
+          ],
+        ),
+      );
+      if (restorePreferences == null) return;
       if (!await _guardSensitiveContinuation(context)) return;
       final safety = await BackupService.createSafetyBackup(
         widget.store,
@@ -530,7 +553,11 @@ class _SettingsTabState extends State<_SettingsTab>
       );
       if (!await _guardSensitiveContinuation(context)) return;
       try {
-        widget.store.restoreFromBackup(path, passphrase: passphrase);
+        widget.store.restoreFromBackup(
+          path,
+          passphrase: passphrase,
+          restorePreferences: restorePreferences,
+        );
       } catch (e, stack) {
         await LocalDiagnostics.record(e, stack);
         var recovered = false;
@@ -1168,6 +1195,87 @@ class _SettingsTabState extends State<_SettingsTab>
     });
   }
 
+  Future<void> _manageSafetyBackups() async {
+    var backups = await BackupService.listSafetyBackups(widget.store);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Safety Backups'),
+          content: SizedBox(
+            width: 560,
+            child: backups.isEmpty
+                ? const Text('No Safety Backups are stored in this installation yet.')
+                : ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: backups.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final item = backups[index];
+                      final sizeMb = item.sizeBytes / (1024 * 1024);
+                      return ListTile(
+                        leading: Icon(
+                          item.verified
+                              ? Icons.verified_user_outlined
+                              : Icons.warning_amber_outlined,
+                        ),
+                        title: Text(
+                          item.reason == 'auto'
+                              ? 'Automatic Safety Backup'
+                              : item.reason.startsWith('before-')
+                              ? 'Pre-change Safety Backup'
+                              : 'Manual Safety Backup',
+                        ),
+                        subtitle: Text(
+                          '${_dateText(item.createdAt)} ${_timeText(item.createdAt)}'
+                          ' • ${sizeMb.toStringAsFixed(1)} MB'
+                          ' • ${item.verified ? 'verified' : 'verification failed'}',
+                        ),
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (action) async {
+                            if (action == 'delete') {
+                              await BackupService.deleteSafetyBackup(item);
+                            } else if (action == 'restore') {
+                              await BackupService.restoreSafetyBackup(
+                                widget.store,
+                                item,
+                              );
+                              widget.onChanged();
+                              widget.onAppSettingsChanged();
+                            }
+                            backups = await BackupService.listSafetyBackups(
+                              widget.store,
+                            );
+                            if (dialogContext.mounted) setDialogState(() {});
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'restore',
+                              enabled: item.verified,
+                              child: const Text('Restore verified backup'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete backup'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _showBackupSettings() async {
     final layout = moneyLayout(widget.store.layoutStyle);
     final colors = moneyLayoutColors(context, layout);
@@ -1273,6 +1381,15 @@ class _SettingsTabState extends State<_SettingsTab>
                     : 'Create Safety Backup now',
               ),
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.history_outlined),
+            title: const Text('Manage Safety Backups'),
+            subtitle: const Text(
+              'Review verification status, restore a known-good copy or delete an old backup.',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _manageSafetyBackups,
           ),
           const Divider(height: 26),
           Card(

@@ -3317,4 +3317,33 @@ void main() {
 
     expect(store.verifyIntegrity(), isNot('ok'));
   });
+  test('finance-only restore preserves local non-secret preferences', () async {
+    final sourcePath =
+        '${dir.path}${Platform.pathSeparator}finance-only-source.sqlite';
+    final source = await LocalDatabase.openAtPath(sourcePath);
+    source.db.execute(
+      "UPDATE settings SET theme_mode='dark',currency_code='EUR',currency_symbol='€' WHERE id=1",
+    );
+    source.addAnchor(
+      BalanceAnchor(date: DateTime(2026, 9, 1), totalCents: 345600),
+    );
+    final backup =
+        '${dir.path}${Platform.pathSeparator}finance-only-backup.sqlite';
+    await source.exportEncryptedCopy(backup);
+    source.close();
+
+    store.db.execute(
+      "UPDATE settings SET theme_mode='light',currency_code='GBP',currency_symbol='£' WHERE id=1",
+    );
+    store.restoreFromBackup(backup, restorePreferences: false);
+
+    final settings = store.db.select(
+      'SELECT theme_mode,currency_code,currency_symbol FROM settings WHERE id=1',
+    ).single;
+    expect(settings['theme_mode'], 'light');
+    expect(settings['currency_code'], 'GBP');
+    expect(settings['currency_symbol'], '£');
+    expect(store.anchors().single.totalCents, 345600);
+  });
+
 }

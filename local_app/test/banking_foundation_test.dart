@@ -734,5 +734,4 @@ void main() {
     expect(store.oneOffs(), isEmpty);
     expect(store.bankPendingTransactions(), isEmpty);
   });
-
 }

@@ -1220,5 +1220,4 @@ void main() {
       throwsA(isA<ArgumentError>()),
     );
   });
-
 }

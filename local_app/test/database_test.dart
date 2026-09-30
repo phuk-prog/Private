@@ -3317,5 +3317,4 @@ void main() {
 
     expect(store.verifyIntegrity(), isNot('ok'));
   });
-
 }

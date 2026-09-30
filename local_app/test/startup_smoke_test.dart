@@ -438,6 +438,7 @@ void main() {
     await _pumpUntilVisible(tester, find.text('Recovery Mode'));
     expect(find.text('Recovery Mode'), findsOneWidget);
     expect(find.textContaining('repeated startup failures'), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Choose Recovery Backup'), findsOneWidget);
+    expect(find.text('Verify & preview'), findsOneWidget);
   });
 }

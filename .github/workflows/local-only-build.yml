@@ -40,6 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY' | tee /tmp/release-identity.txt
+          import os
           import pathlib
           import re
 
@@ -47,15 +48,23 @@ jobs:
           match = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$", text, re.MULTILINE)
           if not match:
               raise SystemExit("pubspec.yaml must contain version: <semver>+<positive build>")
-          version, build = match.groups()
-          if int(build) < 753:
-              raise SystemExit("Money Calendar build code must remain monotonic and >= 753")
+          version, source_build = match.groups()
+          source_build = int(source_build)
+          run_build = int(os.environ["GITHUB_RUN_NUMBER"])
+          if source_build < 753:
+              raise SystemExit("Money Calendar source fallback build code must remain monotonic and >= 753")
+          if run_build < source_build:
+              raise SystemExit(
+                  f"GitHub run number {run_build} is below source fallback build code {source_build}"
+              )
           print(f"app_version={version}")
-          print(f"build_code={build}")
+          print(f"build_code={run_build}")
+          print(f"source_build_code={source_build}")
           PY
           cat /tmp/release-identity.txt >> "$GITHUB_OUTPUT"
           sed 's/^app_version=/APP_VERSION=/' /tmp/release-identity.txt >> "$GITHUB_ENV"
-          sed 's/^build_code=/SOURCE_BUILD_CODE=/' /tmp/release-identity.txt >> "$GITHUB_ENV"
+          sed 's/^build_code=/BUILD_CODE=/' /tmp/release-identity.txt >> "$GITHUB_ENV"
+          sed 's/^source_build_code=/SOURCE_FALLBACK_BUILD_CODE=/' /tmp/release-identity.txt >> "$GITHUB_ENV"
 
       - name: Flutter 3.47.5
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -198,14 +207,14 @@ jobs:
           unset ANDROID_KEYSTORE_PATH ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
           flutter build apk --release \
             --build-name "$APP_VERSION" \
-            --build-number "$SOURCE_BUILD_CODE" \
+            --build-number "$BUILD_CODE" \
             --dart-define=MONEY_CALENDAR_VERSION_NAME="$APP_VERSION" \
-            --dart-define=MONEY_CALENDAR_BUILD_CODE="$SOURCE_BUILD_CODE"
+            --dart-define=MONEY_CALENDAR_BUILD_CODE="$BUILD_CODE"
           flutter build appbundle --release \
             --build-name "$APP_VERSION" \
-            --build-number "$SOURCE_BUILD_CODE" \
+            --build-number "$BUILD_CODE" \
             --dart-define=MONEY_CALENDAR_VERSION_NAME="$APP_VERSION" \
-            --dart-define=MONEY_CALENDAR_BUILD_CODE="$SOURCE_BUILD_CODE"
+            --dart-define=MONEY_CALENDAR_BUILD_CODE="$BUILD_CODE"
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
@@ -221,7 +230,7 @@ jobs:
 
           "$AAPT" dump badging "$APK" | tee /tmp/release-apk-badging.txt
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/release-apk-badging.txt
-          grep -q "versionCode='$SOURCE_BUILD_CODE'" /tmp/release-apk-badging.txt
+          grep -q "versionCode='$BUILD_CODE'" /tmp/release-apk-badging.txt
           grep -q "versionName='$APP_VERSION'" /tmp/release-apk-badging.txt
           grep -q "application-label:'Money Calendar'" /tmp/release-apk-badging.txt
 
@@ -266,7 +275,7 @@ jobs:
           cp build/diagnostics/money-calendar.cdx.json build/release-candidate/money-calendar.cdx.json
           {
             echo "Money Calendar $APP_VERSION"
-            echo "Android build code: $SOURCE_BUILD_CODE"
+            echo "Android build code: $BUILD_CODE"
             echo "Commit: $GITHUB_SHA"
             echo "Signing mode: unsigned-release-candidate"
             echo "Unsigned APK SHA-256:"

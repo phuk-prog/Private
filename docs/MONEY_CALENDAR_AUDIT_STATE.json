@@ -206,7 +206,7 @@
     "S16-12": "uploaded"
   },
   "audit_item_state_source": "Migrated from approved backlog; routine state updates belong here.",
-  "latest_implementation_commit": "03054845f644acaf8d5f9bde0ac3c8e0537353b4",
+  "latest_implementation_commit": "f5b66076814148c67a9b0f6ca8f59304f6e64d2d",
   "modularisation": {
     "calendar_forecast_module": "uploaded_unverified",
     "settings_appearance_module": "uploaded_unverified",
@@ -230,6 +230,12 @@
       "Expand finance invariant boundary/property coverage.",
       "Continue backup/recovery and remaining approved audit work in risk-ordered batches."
     ],
-    "limitations": "Main remains untouched. Device-only, repository-admin and environment-specific audit items remain open until their required execution capability is available."
+    "limitations": "Main remains untouched. Device-only, repository-admin and environment-specific audit items remain open until their required execution capability is available.",
+    "formatter_recovery": {
+      "source_run": 36648809378,
+      "correction_commit": "f5b66076814148c67a9b0f6ca8f59304f6e64d2d",
+      "change": "Applied only the Dart formatter-requested trailing blank-line normalization to the three appended invariant test files.",
+      "verification": "Pending replacement CI run; no product or finance behaviour changed."
+    }
   }
 }

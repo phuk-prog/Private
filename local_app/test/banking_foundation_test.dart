@@ -714,4 +714,25 @@ void main() {
     );
     expect(store.anchors(), isEmpty);
   });
+
+test('bank adapter rejects unsupported transaction direction', () {
+    final accountId = addConnectedCash();
+
+    expect(
+      () => banking.ingestTransaction(
+        BankTransactionInput(
+          accountId: accountId,
+          externalReference: 'invalid-direction',
+          date: DateTime(2026, 9, 30),
+          name: 'Invalid direction',
+          amountCents: 1000,
+          direction: 'sideways',
+        ),
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(store.oneOffs(), isEmpty);
+    expect(store.bankPendingTransactions(), isEmpty);
+  });
+
 }

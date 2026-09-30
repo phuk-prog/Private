@@ -3263,4 +3263,56 @@ void main() {
       }),
     );
   });
+
+test('persistence rejects recurring and one-off direction sign mismatches', () {
+    expect(
+      () => store.addRecurring(
+        RecurringPayment(
+          name: 'Invalid income',
+          amountCents: -100,
+          direction: 'in',
+          frequency: 'monthly',
+          dueDay: 1,
+        ),
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(store.recurringPayments(), isEmpty);
+
+    expect(
+      () => store.addOneOff(
+        OneOffTransaction(
+          date: DateTime(2026, 9, 30),
+          name: 'Invalid outgoing',
+          amountCents: 100,
+          direction: 'out',
+        ),
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(store.oneOffs(), isEmpty);
+  });
+
+  test('integrity check rejects persisted one-off direction sign mismatch', () {
+    store.db.execute(
+      "INSERT INTO one_off_transactions("
+      "transaction_date,name,amount_cents,direction,category,icon_key,"
+      "source_type,match_state,provider_status"
+      ") VALUES(?,?,?,?,?,?,?,?,?)",
+      [
+        '2026-09-30',
+        'Invalid persisted row',
+        100,
+        'out',
+        'Other',
+        'repeat',
+        'manual',
+        'not_applicable',
+        'booked',
+      ],
+    );
+
+    expect(store.verifyIntegrity(), isNot('ok'));
+  });
+
 }

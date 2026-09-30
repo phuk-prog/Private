@@ -1213,4 +1213,12 @@ void main() {
 
     expect(result.days.single.closingBalanceCents, 90000);
   });
+
+test('signed payment direction rejects unsupported values', () {
+    expect(
+      () => signedPaymentAmount(100, 'sideways'),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
 }

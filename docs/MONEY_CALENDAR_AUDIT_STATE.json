@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "not_yet_implemented": 61,
-  "not_yet_verified": 167,
+  "not_yet_implemented": 60,
+  "not_yet_verified": 166,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
     "S01-01": "verified",
@@ -30,7 +30,7 @@
     "S03-05": "verified",
     "S03-06": "verified",
     "S03-07": "open",
-    "S03-08": "partial",
+    "S03-08": "verified",
     "S03-09": "partial",
     "S03-10": "partial",
     "S04-01": "uploaded",
@@ -206,7 +206,7 @@
     "S16-12": "uploaded"
   },
   "audit_item_state_source": "Migrated from approved backlog; routine state updates belong here.",
-  "latest_implementation_commit": "8ccdb7956f34626f0027488af41f634e37856b11",
+  "latest_implementation_commit": "03054845f644acaf8d5f9bde0ac3c8e0537353b4",
   "modularisation": {
     "calendar_forecast_module": "uploaded_unverified",
     "settings_appearance_module": "uploaded_unverified",
@@ -214,25 +214,22 @@
     "calendar_activity_module": "uploaded_unverified"
   },
   "checkpoint": {
-    "date": "2026-09-28",
-    "worker_a_source_commit": "076dc27173faa893cd5bc9b7cd1de660fe8f082d",
+    "date": "2026-09-30",
     "completed_source_changes": [
-      "Registered settings_appearance.dart and removed duplicated appearance methods from settings_tab.dart.",
-      "Replaced the extracted extension with a State mixin; moved the existing busy flag and declared the section-navigation contract.",
-      "Made five SQL JSON-path fragments raw strings to resolve CI parser errors without changing runtime SQL."
+      "Removed wall-clock reads from the pure finance engine and threaded explicit as-of dates through debt, month and forecast projections.",
+      "Verified the exact implementation head through formatting, static analysis, accessibility diagnostics, unit/widget tests, coverage, Android APK/AAB build, size gates and protected release signing."
     ],
     "verification": {
-      "appearance_method_bodies": "Exact comparison against original Settings methods passed before relocation.",
-      "python_quality_gate_tests": "12 passed locally; existing gate code unchanged.",
-      "formatter": "A local formatted copy passed Dart 3.13.4 format check (68 files, 0 changes). Those formatting edits were NOT uploaded: execution service disconnected.",
-      "flutter_analysis_tests_android_build": "Not run to completion. Flutter dependency setup was interrupted by execution-service failure.",
-      "remote_ci_baseline": "36399584167 failed at formatting/parsing; subsequent analysis/tests/build were skipped."
+      "audit_item": "S03-08",
+      "commit": "03054845f644acaf8d5f9bde0ac3c8e0537353b4",
+      "workflow_run": "36647334271",
+      "result": "verified"
     },
     "next_steps": [
-      "Restore execution access and run the pinned Flutter 3.47.5 Dart formatter; upload the formatting-only changes.",
-      "Run locked dependency resolution, static analysis and relevant Flutter tests; fix CI failures before further ordinary modularisation.",
-      "Resume the approved Settings/Calendar/layout split, then test and database modularisation, retaining original audit counts."
+      "Enforce amount-sign/direction invariants at domain, persistence, restore and bank-adapter boundaries.",
+      "Expand finance invariant boundary/property coverage.",
+      "Continue backup/recovery and remaining approved audit work in risk-ordered batches."
     ],
-    "limitations": "No audit item newly verified. No main merge, release, financial-rule, schema, permission or dependency change."
+    "limitations": "Main remains untouched. Device-only, repository-admin and environment-specific audit items remain open until their required execution capability is available."
   }
 }

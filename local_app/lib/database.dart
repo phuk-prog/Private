@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:path_provider/path_provider.dart';
@@ -2445,6 +2446,24 @@ class LocalDatabase {
           "typeof(balance_cents)<>'integer' OR balance_cents<0",
     );
     return issues;
+  }
+
+  Future<String> verifyIntegrityInBackground() {
+    final databasePath = path;
+    final key = encryptionHexKey;
+    final actor = syncActorId;
+    return Isolate.run<String>(() async {
+      final isolated = await LocalDatabase.openAtPath(
+        databasePath,
+        encryptionHexKey: key,
+        syncActorId: actor,
+      );
+      try {
+        return isolated.verifyIntegrity();
+      } finally {
+        isolated.close();
+      }
+    });
   }
 
   String verifyIntegrity() {
@@ -5621,18 +5640,29 @@ class LocalDatabase {
 
   Future<void> exportEncryptedCopy(String targetPath) async {
     final key = encryptionHexKey;
-    if (key == null)
+    if (key == null) {
       throw StateError('Encrypted backup requires an encrypted live database.');
-    final target = File(targetPath);
-    if (await target.exists()) await target.delete();
-    final out = sqlite3.open(targetPath);
-    try {
-      out.execute("PRAGMA hexkey='$key'");
-      await db.backup(out).drain();
-      out.select('SELECT count(*) AS n FROM sqlite_master');
-    } finally {
-      out.close();
     }
+    final sourcePath = path;
+    await Isolate.run<void>(() async {
+      final target = File(targetPath);
+      if (await target.exists()) await target.delete();
+      final source = sqlite3.open(sourcePath, mode: OpenMode.readOnly);
+      Database? out;
+      try {
+        _applyDatabaseKey(source, key);
+        source.select('SELECT count(*) AS n FROM sqlite_master');
+        out = sqlite3.open(targetPath);
+        _applyDatabaseKey(out, key);
+        await source.backup(out).drain();
+        out.select('SELECT count(*) AS n FROM sqlite_master');
+      } finally {
+        try {
+          out?.close();
+        } catch (_) {}
+        source.close();
+      }
+    });
   }
 
   List<Map<String, Object?>> recentAudit({int limit = 100}) => db

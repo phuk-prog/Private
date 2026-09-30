@@ -74,7 +74,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   }
 
   void _refresh() {
-    widget.store.refreshFinancialSnapshot();
+    // Financial writes already invalidate the immutable snapshot precisely.
+    // Non-financial refreshes reuse it rather than decoding all history again.
     final nextProjection = _projectCurrentMonth();
     if (!mounted) return;
     setState(() => projection = nextProjection);
@@ -291,14 +292,15 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         );
       } catch (e, stack) {
         await LocalDiagnostics.record(e, stack);
-        var stateVerified = widget.store.verifyIntegrity() == 'ok';
+        var stateVerified =
+            await widget.store.verifyIntegrityInBackground() == 'ok';
         var restoredFromSafety = false;
 
         if (!stateVerified && safetyPath != null) {
           try {
             widget.store.restoreFromBackup(safetyPath);
-            widget.store.refreshFinancialSnapshot();
-            restoredFromSafety = widget.store.verifyIntegrity() == 'ok';
+            restoredFromSafety =
+                await widget.store.verifyIntegrityInBackground() == 'ok';
             stateVerified = restoredFromSafety;
           } catch (restoreError, restoreStack) {
             await LocalDiagnostics.record(restoreError, restoreStack);

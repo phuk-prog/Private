@@ -241,15 +241,12 @@ class BackupService {
     final last = store.lastAutomaticBackupAt;
     final now = DateTime.now();
     if (last != null && now.difference(last).inDays < days) return;
-    final integrity = store.verifyIntegrity();
+    final integrity = await store.verifyIntegrityInBackground();
     if (integrity != 'ok') {
       throw StateError(
         'Automatic Safety Backup skipped: database integrity failed ($integrity).',
       );
     }
-    // Decode the complete immutable finance snapshot as an additional domain
-    // health gate before rotating any known-good generations.
-    store.refreshFinancialSnapshot();
     await createSafetyBackup(store, reason: 'auto', io: io);
   }
 
@@ -518,7 +515,7 @@ class BackupService {
     BackupIo io = const SystemBackupIo(),
   }) async {
     final now = DateTime.now();
-    final integrity = store.verifyIntegrity();
+    final integrity = await store.verifyIntegrityInBackground();
     final b = StringBuffer()
       ..writeln('Money Calendar diagnostic report')
       ..writeln('Generated: ${now.toIso8601String()}')

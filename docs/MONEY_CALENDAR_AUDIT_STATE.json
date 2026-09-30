@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "not_yet_implemented": 53,
+  "not_yet_implemented": 42,
   "not_yet_verified": 165,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
@@ -20,7 +20,7 @@
     "S02-06": "open",
     "S02-07": "open",
     "S02-08": "partial",
-    "S02-09": "partial",
+    "S02-09": "uploaded",
     "S02-10": "open",
     "S02-11": "uploaded",
     "S03-01": "uploaded",
@@ -46,23 +46,23 @@
     "S04-11": "uploaded",
     "S04-12": "partial",
     "S04-13": "uploaded",
-    "S05-01": "partial",
-    "S05-02": "partial",
-    "S05-03": "partial",
-    "S05-04": "partial",
+    "S05-01": "uploaded",
+    "S05-02": "uploaded",
+    "S05-03": "uploaded",
+    "S05-04": "uploaded",
     "S05-05": "open",
-    "S05-06": "open",
+    "S05-06": "uploaded",
     "S05-07": "uploaded",
-    "S05-08": "open",
-    "S05-09": "partial",
-    "S05-10": "open",
+    "S05-08": "uploaded",
+    "S05-09": "uploaded",
+    "S05-10": "uploaded",
     "S05-11": "open",
-    "S05-12": "open",
+    "S05-12": "uploaded",
     "S05-13": "open",
-    "S05-14": "open",
+    "S05-14": "uploaded",
     "S05-15": "open",
     "S05-16": "open",
-    "S05-17": "open",
+    "S05-17": "uploaded",
     "S06-01": "open",
     "S06-02": "uploaded",
     "S06-03": "partial",
@@ -265,6 +265,29 @@
         "S04-13"
       ],
       "change": "Added verified Safety Backup inventory/restore/delete management, generational automatic retention, full financial snapshot health gating, and explicit finance-only versus finance+preferences recovery scope.",
+      "verification": "Pending consolidated replacement CI run."
+    },
+    "sync_foundation": {
+      "status": "implementation uploaded/checks pending",
+      "items": [
+        "S05-01",
+        "S05-02",
+        "S05-03",
+        "S05-04",
+        "S05-06",
+        "S05-08",
+        "S05-09",
+        "S05-10",
+        "S05-12",
+        "S05-14",
+        "S05-17"
+      ],
+      "change": "Added versioned allowlisted sync envelopes, UID relationship translation, causal comparison, trusted-peer records, idempotent receipts, atomic incoming apply, conflict review/resolution, peer acknowledgements/tombstone retention, swappable discovery/connector boundaries and deterministic two-database regressions. Live networking remains disabled.",
+      "verification": "Pending consolidated replacement CI run."
+    },
+    "s02_09": {
+      "status": "implementation uploaded/checks pending",
+      "change": "Added SQLite quick/foreign-key validation before migration snapshots and full integrity/domain validation after migration before startup accepts the database.",
       "verification": "Pending consolidated replacement CI run."
     }
   }

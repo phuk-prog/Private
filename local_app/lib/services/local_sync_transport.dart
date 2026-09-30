@@ -1,10 +1,38 @@
 import 'dart:typed_data';
 
-abstract interface class LocalSyncTransport {
+abstract interface class LocalSyncDiscovery {
   Future<void> startPairing();
   Future<void> stopPairing();
   Future<List<LocalSyncPeer>> discoverPeers();
+}
+
+abstract interface class LocalSyncConnector {
   Future<LocalSyncSession> connect(LocalSyncPeer peer);
+}
+
+abstract interface class LocalSyncTransport
+    implements LocalSyncDiscovery, LocalSyncConnector {}
+
+class CompositeLocalSyncTransport implements LocalSyncTransport {
+  final LocalSyncDiscovery discovery;
+  final LocalSyncConnector connector;
+
+  const CompositeLocalSyncTransport({
+    required this.discovery,
+    required this.connector,
+  });
+
+  @override
+  Future<void> startPairing() => discovery.startPairing();
+
+  @override
+  Future<void> stopPairing() => discovery.stopPairing();
+
+  @override
+  Future<List<LocalSyncPeer>> discoverPeers() => discovery.discoverPeers();
+
+  @override
+  Future<LocalSyncSession> connect(LocalSyncPeer peer) => connector.connect(peer);
 }
 
 class LocalSyncPeer {
@@ -48,13 +76,20 @@ class LocalSyncPolicy {
   final bool requireSameTrustedWifi;
   final bool requireExplicitPairing;
   final bool requireAuthenticatedEncryption;
+  final bool foregroundOnly;
+  final Duration sessionTimeout;
 
   const LocalSyncPolicy({
     this.enabled = false,
     this.requireSameTrustedWifi = true,
     this.requireExplicitPairing = true,
     this.requireAuthenticatedEncryption = true,
+    this.foregroundOnly = true,
+    this.sessionTimeout = const Duration(seconds: 30),
   });
+
+  bool canStart({required bool appForeground}) =>
+      enabled && (!foregroundOnly || appForeground);
 
   bool permitsPeer(LocalSyncPeer peer) =>
       enabled &&

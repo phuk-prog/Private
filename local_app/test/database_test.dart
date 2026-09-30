@@ -6,6 +6,7 @@ import 'package:money_calendar/app/app_metadata.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/engine.dart';
 import 'package:money_calendar/models.dart';
+import 'package:money_calendar/services/local_sync_protocol.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
@@ -3344,6 +3345,221 @@ void main() {
     expect(settings['currency_code'], 'GBP');
     expect(settings['currency_symbol'], '£');
     expect(store.anchors().single.totalCents, 345600);
+  });
+
+  test('schema 8 migrates sync apply/conflict state to schema 9', () async {
+    final path = '${dir.path}${Platform.pathSeparator}sync-v8.sqlite';
+    final v8 = await LocalDatabase.openAtPath(path);
+    v8.close();
+    final raw = sqlite3.open(path);
+    raw.execute('DROP TABLE IF EXISTS sync_peer_acknowledgements');
+    raw.execute('DROP TABLE IF EXISTS sync_peers');
+    raw.execute('DROP TABLE IF EXISTS sync_conflicts');
+    raw.execute('DROP TABLE IF EXISTS sync_incoming_receipts');
+    raw.execute('DROP TABLE IF EXISTS sync_apply_context');
+    raw.execute('PRAGMA user_version = 8');
+    raw.dispose();
+
+    final migrated = await LocalDatabase.openAtPath(path);
+    expect(migrated.schemaVersion, 9);
+    final tables = migrated.db
+        .select("SELECT name FROM sqlite_master WHERE type='table'")
+        .map((row) => row['name'].toString())
+        .toSet();
+    expect(
+      tables,
+      containsAll(<String>{
+        'sync_apply_context',
+        'sync_incoming_receipts',
+        'sync_conflicts',
+        'sync_peers',
+        'sync_peer_acknowledgements',
+      }),
+    );
+    migrated.close();
+  });
+
+  test('two databases replay sync idempotently and resolve relationships by UID', () async {
+    final aPath = '${dir.path}${Platform.pathSeparator}sync-a.sqlite';
+    final bPath = '${dir.path}${Platform.pathSeparator}sync-b.sqlite';
+    final a = await LocalDatabase.openAtPath(
+      aPath,
+      syncActorId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    final b = await LocalDatabase.openAtPath(
+      bPath,
+      syncActorId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    );
+    addTearDown(a.close);
+    addTearDown(b.close);
+    a.trustSyncPeer(
+      peerId: b.syncActorId,
+      displayName: 'B',
+      identityFingerprint: 'fingerprint-b',
+    );
+    b.trustSyncPeer(
+      peerId: a.syncActorId,
+      displayName: 'A',
+      identityFingerprint: 'fingerprint-a',
+    );
+
+    // Give B a different local row-id space before receiving A's debt.
+    b.insertDebt(
+      'Unrelated',
+      1000,
+      100,
+      paymentStartDate: DateTime(2026, 10, 1),
+    );
+
+    final debtId = a.insertDebt(
+      'Loan',
+      50000,
+      5000,
+      paymentStartDate: DateTime(2026, 10, 1),
+    );
+    a.insertRepayment(debtId, DateTime(2026, 10, 1), 5000);
+
+    final changes = a.outgoingSyncChanges();
+    final debtChange = changes.singleWhere((change) => change.entityType == 'debt');
+    final repaymentChange = changes.singleWhere(
+      (change) => change.entityType == 'debt_repayment',
+    );
+    expect(repaymentChange.payload, contains('debt_id_uid'));
+    expect(repaymentChange.payload, isNot(contains('debt_id')));
+
+    expect(
+      b.applyIncomingSyncBatch(a.syncActorId, <SyncChangeEnvelope>[debtChange])
+          .disposition,
+      SyncBatchDisposition.applied,
+    );
+    expect(
+      b.applyIncomingSyncBatch(
+        a.syncActorId,
+        <SyncChangeEnvelope>[repaymentChange],
+      ).disposition,
+      SyncBatchDisposition.applied,
+    );
+    final imported = b.debts().singleWhere((debt) => debt.name == 'Loan');
+    expect(imported.id, isNot(debtId));
+    expect(imported.repayments.single.amountCents, 5000);
+
+    final duplicate = b.applyIncomingSyncBatch(
+      a.syncActorId,
+      <SyncChangeEnvelope>[repaymentChange],
+    );
+    expect(duplicate.disposition, SyncBatchDisposition.duplicate);
+    expect(imported.repayments, hasLength(1));
+  });
+
+  test('concurrent financial edits are stored for review instead of overwritten', () async {
+    final a = await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}conflict-a.sqlite',
+      syncActorId: 'cccccccccccccccccccccccccccccccc',
+    );
+    final b = await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}conflict-b.sqlite',
+      syncActorId: 'dddddddddddddddddddddddddddddddd',
+    );
+    addTearDown(a.close);
+    addTearDown(b.close);
+    a.trustSyncPeer(
+      peerId: b.syncActorId,
+      displayName: 'B',
+      identityFingerprint: 'fp-b',
+    );
+    b.trustSyncPeer(
+      peerId: a.syncActorId,
+      displayName: 'A',
+      identityFingerprint: 'fp-a',
+    );
+
+    a.addRecurring(
+      RecurringPayment(
+        name: 'Salary',
+        amountCents: 100000,
+        direction: 'in',
+        frequency: 'monthly',
+        dueDay: 28,
+      ),
+    );
+    final seed = a.outgoingSyncChanges().single;
+    expect(
+      b.applyIncomingSyncBatch(a.syncActorId, <SyncChangeEnvelope>[seed])
+          .disposition,
+      SyncBatchDisposition.applied,
+    );
+
+    var aRule = a.recurringPayments().single;
+    var bRule = b.recurringPayments().single;
+    a.updateRecurring(aRule.copyWith(name: 'Salary A'));
+    b.updateRecurring(bRule.copyWith(name: 'Salary B'));
+    final aEdit = a
+        .outgoingSyncChanges()
+        .where((change) => change.actorSequence == 2)
+        .single;
+
+    final result = b.applyIncomingSyncBatch(
+      a.syncActorId,
+      <SyncChangeEnvelope>[aEdit],
+    );
+    expect(result.disposition, SyncBatchDisposition.conflict);
+    expect(b.recurringPayments().single.name, 'Salary B');
+    expect(b.unresolvedSyncConflicts(), hasLength(1));
+
+    b.resolveSyncConflictKeepingLocal(
+      b.unresolvedSyncConflicts().single.id,
+    );
+    expect(b.unresolvedSyncConflicts(), isEmpty);
+    final repeated = b.applyIncomingSyncBatch(
+      a.syncActorId,
+      <SyncChangeEnvelope>[aEdit],
+    );
+    expect(repeated.disposition, SyncBatchDisposition.duplicate);
+  });
+
+  test('tombstones purge only after every trusted peer acknowledges deletion', () async {
+    final actor = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+    final peerOne = '11111111111111111111111111111111';
+    final peerTwo = '22222222222222222222222222222222';
+    final db = await LocalDatabase.openAtPath(
+      '${dir.path}${Platform.pathSeparator}ack.sqlite',
+      syncActorId: actor,
+    );
+    addTearDown(db.close);
+    db.trustSyncPeer(
+      peerId: peerOne,
+      displayName: 'One',
+      identityFingerprint: 'fp1',
+    );
+    db.trustSyncPeer(
+      peerId: peerTwo,
+      displayName: 'Two',
+      identityFingerprint: 'fp2',
+    );
+    db.addRecurring(
+      RecurringPayment(
+        name: 'Bill',
+        amountCents: -1000,
+        direction: 'out',
+        frequency: 'monthly',
+        dueDay: 1,
+      ),
+    );
+    final rule = db.recurringPayments().single;
+    db.deleteRecurringWithFrozenHistory(
+      rule,
+      const <PaymentOccurrence>[],
+      DateTime(2026, 9, 30),
+    );
+    final deletion = db
+        .outgoingSyncChanges()
+        .where((change) => change.operation == 'delete')
+        .single;
+    expect(db.purgeAcknowledgedSyncTombstones(), 0);
+    db.recordPeerAcknowledgement(peerOne, actor, deletion.actorSequence);
+    expect(db.purgeAcknowledgedSyncTombstones(), 0);
+    db.recordPeerAcknowledgement(peerTwo, actor, deletion.actorSequence);
+    expect(db.purgeAcknowledgedSyncTombstones(), 1);
   });
 
 }

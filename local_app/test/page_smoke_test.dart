@@ -97,20 +97,21 @@ void main() {
     description: 'TextField(labelText: $label)',
   );
 
+  Finder calendarPageScrollable() => find.descendant(
+    of: find.byKey(const Key('calendar-page-scroll')),
+    matching: find.byType(Scrollable),
+  );
+
   testWidgets('calendar exposes core balance controls', (tester) async {
     await launch(tester);
 
     expect(find.text('Calendar'), findsWidgets);
     expect(find.text('Opening balance'), findsOneWidget);
+    expect(find.text('Low balance threshold'), findsNothing);
+    expect(find.byTooltip('Add'), findsWidgets);
 
-    final calendarScroll = find.byType(Scrollable).hitTestable().first;
-    await tester.scrollUntilVisible(
-      find.text('Low balance threshold'),
-      350,
-      scrollable: calendarScroll,
-    );
-    expect(find.text('Low balance threshold'), findsOneWidget);
-
+    final calendarScroll = calendarPageScrollable();
+    expect(calendarScroll, findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Closing balance'),
       350,
@@ -181,26 +182,21 @@ void main() {
     expect(find.byIcon(Icons.warning_amber_rounded), findsWidgets);
   });
 
-  testWidgets('calendar zoom controls change and restore the view scale', (
+  testWidgets('calendar removes zoom controls and exposes horizontal day scrolling', (
     tester,
   ) async {
     await launch(tester);
 
-    expect(find.byTooltip('Zoom in'), findsOneWidget);
-    expect(find.byTooltip('Zoom out'), findsOneWidget);
+    expect(find.byTooltip('Zoom in'), findsNothing);
+    expect(find.byTooltip('Zoom out'), findsNothing);
+    expect(find.text('Fit'), findsNothing);
+    expect(find.text('100%'), findsNothing);
     expect(find.byTooltip('Today'), findsOneWidget);
-    expect(find.text('100%'), findsOneWidget);
 
-    for (var pass = 0; pass < 5; pass++) {
-      await tester.tap(find.byTooltip('Zoom in'));
-      await tester.pumpAndSettle();
-      expect(find.text('125%'), findsOneWidget);
-
-      await tester.tap(find.text('Fit'));
-      await tester.pumpAndSettle();
-      expect(find.text('100%'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    }
+    final horizontal = find.byKey(const Key('calendar-horizontal-scroll'));
+    expect(horizontal, findsOneWidget);
+    final scroller = tester.widget<SingleChildScrollView>(horizontal);
+    expect(scroller.scrollDirection, Axis.horizontal);
   });
 
   testWidgets('custom top navigation has ordered keyboard focus traversal', (

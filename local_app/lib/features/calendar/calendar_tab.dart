@@ -2152,255 +2152,249 @@ class _CalendarTabState extends State<_CalendarTab>
                   width: calendarWidth,
                   height: viewportHeight,
                   child: GridView.builder(
-                          padding: EdgeInsets.zero,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 7,
-                                childAspectRatio: effectiveGridAspectRatio,
-                                crossAxisSpacing: spacing,
-                                mainAxisSpacing: spacing,
+                    padding: EdgeInsets.zero,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 7,
+                      childAspectRatio: effectiveGridAspectRatio,
+                      crossAxisSpacing: spacing,
+                      mainAxisSpacing: spacing,
+                    ),
+                    itemCount: gridItemCount,
+                    itemBuilder: (context, index) {
+                      if (index < firstWeekday - 1) {
+                        return const SizedBox.shrink();
+                      }
+                      final d = projection.days[index - (firstWeekday - 1)];
+                      final today = sameDay(d.date, todayDate);
+                      final future = d.date.isAfter(todayDate);
+                      final selected =
+                          selectedDayDate != null &&
+                          sameDay(d.date, selectedDayDate!);
+                      final low = d.lowBalance;
+                      final movement = dayAdjustmentCents(d);
+                      final hasAnchor = _anchorFor(d.date) != null;
+                      final events = d.events
+                          .where((e) => e.kind != 'balance_anchor')
+                          .toList();
+                      var plannedCount = 0;
+                      var recordedCount = 0;
+                      var scheduledCount = 0;
+                      for (final event in events) {
+                        final status = _eventStatus(event);
+                        if (status.startsWith('Recorded')) {
+                          recordedCount++;
+                        } else if (status.startsWith('Planned')) {
+                          plannedCount++;
+                        } else {
+                          scheduledCount++;
+                        }
+                      }
+                      final semantics = StringBuffer()
+                        ..write('${_dateText(d.date)}. ')
+                        ..write(
+                          d.closingBalanceCents == null
+                              ? 'End-of-day balance unknown.'
+                              : 'End-of-day balance ${_money(d.closingBalanceCents)}.',
+                        )
+                        ..write(
+                          ' Total adjustment ${movement >= 0 ? '+' : ''}${_money(movement)}.',
+                        )
+                        ..write(
+                          ' ${events.length} ${events.length == 1 ? 'payment' : 'payments'}.',
+                        );
+                      if (recordedCount > 0) {
+                        semantics.write(' $recordedCount recorded.');
+                      }
+                      if (plannedCount > 0) {
+                        semantics.write(' $plannedCount planned.');
+                      }
+                      if (scheduledCount > 0) {
+                        semantics.write(' $scheduledCount scheduled.');
+                      }
+                      if (hasAnchor) {
+                        semantics.write(
+                          ' Balance check recorded; running balance resets here.',
+                        );
+                      } else {
+                        semantics.write(
+                          ' Net movement ${movement >= 0 ? '+' : ''}${_money(movement)}.',
+                        );
+                      }
+                      if (low) {
+                        semantics.write(' Low balance: below threshold.');
+                      }
+
+                      final cellBackground = today
+                          ? todayFill
+                          : future
+                          ? colors.surfaceAlt.withValues(alpha: 0.78)
+                          : panelColor;
+                      final cellForeground = today
+                          ? moneyReadableForeground(todayFill)
+                          : (future ? colors.muted : colors.onSurface);
+                      final borderColor = low
+                          ? lowWarning
+                          : today
+                          ? todayBorder
+                          : colors.border;
+
+                      return Semantics(
+                        container: true,
+                        button: true,
+                        selected: wide && selected,
+                        label: semantics.toString(),
+                        hint:
+                            'Tap to open day details. Long press for quick actions.',
+                        child: InkWell(
+                          key: ValueKey(
+                            'calendar-day-${d.date.year}-${d.date.month}-${d.date.day}',
+                          ),
+                          borderRadius: BorderRadius.circular(cellRadius),
+                          onTap: () {
+                            setState(() => selectedDayDate = d.date);
+                            if (!wide) _showDayDialog(d);
+                          },
+                          onLongPress: () => _showDayQuickMenu(d, wide: wide),
+                          child: Container(
+                            key: ValueKey(
+                              'calendar-day-surface-${d.date.year}-${d.date.month}-${d.date.day}',
+                            ),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: wide ? 7 : 5,
+                              vertical: wide ? 5 : 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cellBackground,
+                              borderRadius: BorderRadius.circular(cellRadius),
+                              border: Border.all(
+                                color: borderColor,
+                                width: low ? 2.2 : (today ? 1.6 : 1),
                               ),
-                          itemCount: gridItemCount,
-                          itemBuilder: (context, index) {
-                            if (index < firstWeekday - 1) {
-                              return const SizedBox.shrink();
-                            }
-                            final d =
-                                projection.days[index - (firstWeekday - 1)];
-                            final today = sameDay(d.date, todayDate);
-                            final future = d.date.isAfter(todayDate);
-                            final selected =
-                                selectedDayDate != null &&
-                                sameDay(d.date, selectedDayDate!);
-                            final low = d.lowBalance;
-                            final movement = dayAdjustmentCents(d);
-                            final hasAnchor = _anchorFor(d.date) != null;
-                            final events = d.events
-                                .where((e) => e.kind != 'balance_anchor')
-                                .toList();
-                            var plannedCount = 0;
-                            var recordedCount = 0;
-                            var scheduledCount = 0;
-                            for (final event in events) {
-                              final status = _eventStatus(event);
-                              if (status.startsWith('Recorded')) {
-                                recordedCount++;
-                              } else if (status.startsWith('Planned')) {
-                                plannedCount++;
-                              } else {
-                                scheduledCount++;
-                              }
-                            }
-                            final semantics = StringBuffer()
-                              ..write('${_dateText(d.date)}. ')
-                              ..write(
-                                d.closingBalanceCents == null
-                                    ? 'End-of-day balance unknown.'
-                                    : 'End-of-day balance ${_money(d.closingBalanceCents)}.',
-                              )
-                              ..write(
-                                ' Total adjustment ${movement >= 0 ? '+' : ''}${_money(movement)}.',
-                              )
-                              ..write(
-                                ' ${events.length} ${events.length == 1 ? 'payment' : 'payments'}.',
-                              );
-                            if (recordedCount > 0) {
-                              semantics.write(' $recordedCount recorded.');
-                            }
-                            if (plannedCount > 0) {
-                              semantics.write(' $plannedCount planned.');
-                            }
-                            if (scheduledCount > 0) {
-                              semantics.write(' $scheduledCount scheduled.');
-                            }
-                            if (hasAnchor) {
-                              semantics.write(
-                                ' Balance check recorded; running balance resets here.',
-                              );
-                            } else {
-                              semantics.write(
-                                ' Net movement ${movement >= 0 ? '+' : ''}${_money(movement)}.',
-                              );
-                            }
-                            if (low) {
-                              semantics.write(' Low balance: below threshold.');
-                            }
-
-                            final cellBackground = today
-                                ? todayFill
-                                : future
-                                ? colors.surfaceAlt.withValues(alpha: 0.78)
-                                : panelColor;
-                            final cellForeground = today
-                                ? moneyReadableForeground(todayFill)
-                                : (future ? colors.muted : colors.onSurface);
-                            final borderColor = low
-                                ? lowWarning
-                                : today
-                                ? todayBorder
-                                : colors.border;
-
-                            return Semantics(
-                              container: true,
-                              button: true,
-                              selected: wide && selected,
-                              label: semantics.toString(),
-                              hint:
-                                  'Tap to open day details. Long press for quick actions.',
-                              child: InkWell(
-                                key: ValueKey(
-                                  'calendar-day-${d.date.year}-${d.date.month}-${d.date.day}',
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      '${d.date.day}',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: wide ? 13 : 11,
+                                        fontWeight: FontWeight.w900,
+                                        color: cellForeground,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    if (hasAnchor)
+                                      Icon(
+                                        Icons.tune_rounded,
+                                        size: 11,
+                                        color: today
+                                            ? cellForeground
+                                            : colors.secondary,
+                                      ),
+                                  ],
                                 ),
-                                borderRadius: BorderRadius.circular(cellRadius),
-                                onTap: () {
-                                  setState(() => selectedDayDate = d.date);
-                                  if (!wide) _showDayDialog(d);
-                                },
-                                onLongPress: () =>
-                                    _showDayQuickMenu(d, wide: wide),
-                                child: Container(
-                                  key: ValueKey(
-                                    'calendar-day-surface-${d.date.year}-${d.date.month}-${d.date.day}',
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Total adj.',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: wide ? 9.5 : 8.5,
+                                    height: 1,
+                                    color: cellForeground,
+                                    fontWeight: FontWeight.w700,
                                   ),
+                                ),
+                                const SizedBox(height: 2),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      '${movement >= 0 ? '+' : ''}${_money(movement)}',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: wide ? 11 : 10,
+                                        height: 1,
+                                        color: movement > 0
+                                            ? colors.positive
+                                            : movement < 0
+                                            ? colors.negative
+                                            : cellForeground,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Payments: ${events.length}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: wide ? 9.5 : 8.5,
+                                    height: 1,
+                                    color: cellForeground,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Container(
+                                  width: double.infinity,
                                   padding: EdgeInsets.symmetric(
-                                    horizontal: wide ? 7 : 5,
-                                    vertical: wide ? 5 : 4,
+                                    horizontal: wide ? 6 : 4,
+                                    vertical: wide ? 4 : 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: cellBackground,
+                                    color: colors.dayTotal,
                                     borderRadius: BorderRadius.circular(
-                                      cellRadius,
-                                    ),
-                                    border: Border.all(
-                                      color: borderColor,
-                                      width: low ? 2.2 : (today ? 1.6 : 1),
+                                      totalRadius,
                                     ),
                                   ),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Row(
-                                        children: [
-                                          Text(
-                                            '${d.date.day}',
-                                            maxLines: 1,
-                                            style: TextStyle(
-                                              fontSize: wide ? 13 : 11,
-                                              fontWeight: FontWeight.w900,
-                                              color: cellForeground,
-                                            ),
-                                          ),
-                                          const Spacer(),
-                                          if (hasAnchor)
-                                            Icon(
-                                              Icons.tune_rounded,
-                                              size: 11,
-                                              color: today
-                                                  ? cellForeground
-                                                  : colors.secondary,
-                                            ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 3),
                                       Text(
-                                        'Total adj.',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                        'EOD',
                                         style: TextStyle(
-                                          fontSize: wide ? 9.5 : 8.5,
+                                          fontSize: wide ? 9.5 : 9,
                                           height: 1,
-                                          color: cellForeground,
-                                          fontWeight: FontWeight.w700,
+                                          color: colors.onDayTotal,
+                                          fontWeight: FontWeight.w800,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            '${movement >= 0 ? '+' : ''}${_money(movement)}',
-                                            maxLines: 1,
-                                            style: TextStyle(
-                                              fontSize: wide ? 11 : 10,
-                                              height: 1,
-                                              color: movement > 0
-                                                  ? colors.positive
-                                                  : movement < 0
-                                                  ? colors.negative
-                                                  : cellForeground,
-                                              fontWeight: FontWeight.w900,
-                                            ),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          _money(d.closingBalanceCents),
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: wide ? 11 : 10,
+                                            height: 1,
+                                            fontWeight: FontWeight.w900,
+                                            color: colors.onDayTotal,
                                           ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        'Payments: ${events.length}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: wide ? 9.5 : 8.5,
-                                          height: 1,
-                                          color: cellForeground,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      Container(
-                                        width: double.infinity,
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: wide ? 6 : 4,
-                                          vertical: wide ? 4 : 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colors.dayTotal,
-                                          borderRadius: BorderRadius.circular(
-                                            totalRadius,
-                                          ),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              'EOD',
-                                              style: TextStyle(
-                                                fontSize: wide ? 9.5 : 9,
-                                                height: 1,
-                                                color: colors.onDayTotal,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              alignment: Alignment.centerLeft,
-                                              child: Text(
-                                                _money(d.closingBalanceCents),
-                                                maxLines: 1,
-                                                style: TextStyle(
-                                                  fontSize: wide ? 11 : 10,
-                                                  height: 1,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: colors.onDayTotal,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                            );
-                          },
+                              ],
+                            ),
+                          ),
                         ),
+                      );
+                    },
+                  ),
                 ),
               ),
             );
@@ -2504,9 +2498,7 @@ class _CalendarTabState extends State<_CalendarTab>
         final weekdayHeader = Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(
-              cellRadius.clamp(1.0, 10.0),
-            ),
+            borderRadius: BorderRadius.circular(cellRadius.clamp(1.0, 10.0)),
             child: SingleChildScrollView(
               key: const Key('calendar-weekday-scroll'),
               controller: _calendarWeekdayController,

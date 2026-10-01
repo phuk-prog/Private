@@ -98,9 +98,7 @@ void main() {
     expect(horizontal, findsOneWidget);
     expect(weekdayScroll, findsOneWidget);
     final scroller = tester.widget<SingleChildScrollView>(horizontal);
-    final weekdayScroller = tester.widget<SingleChildScrollView>(
-      weekdayScroll,
-    );
+    final weekdayScroller = tester.widget<SingleChildScrollView>(weekdayScroll);
     expect(scroller.controller, isNotNull);
     expect(weekdayScroller.controller, isNotNull);
     expect(scroller.controller!.position.maxScrollExtent, 0);

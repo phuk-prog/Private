@@ -358,12 +358,14 @@ void main() {
 
     expect(store.screenPrivacyEnabled, false);
     expect(
-      tester.widget<SwitchListTile>(
-        find.widgetWithText(
-          SwitchListTile,
-          'Protect screenshots and recent-app previews',
-        ),
-      ).value,
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(
+              SwitchListTile,
+              'Protect screenshots and recent-app previews',
+            ),
+          )
+          .value,
       false,
     );
     expect(tester.takeException(), isNull);

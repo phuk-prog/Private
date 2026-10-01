@@ -1021,55 +1021,56 @@ class _SettingsTabState extends State<_SettingsTab>
               child: Text(widget.store.pinEnabled ? 'Change' : 'Set PIN'),
             ),
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.visibility_off_outlined),
-            title: const Text('Protect screenshots and recent-app previews'),
-            subtitle: const Text(
-              'On by default for new installs. Turn this off only if you want to allow Android screenshots/screen recording where supported and unmask financial details in app previews.',
+          StatefulBuilder(
+            builder: (privacyContext, setPrivacyState) => SwitchListTile(
+              secondary: const Icon(Icons.visibility_off_outlined),
+              title: const Text('Protect screenshots and recent-app previews'),
+              subtitle: const Text(
+                'On by default for new installs. Turn this off only if you want to allow Android screenshots/screen recording where supported and unmask financial details in app previews.',
+              ),
+              value: widget.store.screenPrivacyEnabled,
+              onChanged: (value) async {
+                // The section route owns its own widget subtree, so parent
+                // Settings setState calls cannot refresh this already-pushed
+                // control. Rebuild the route-local switch after persistence.
+                final store = widget.store;
+                final onAppSettingsChanged = widget.onAppSettingsChanged;
+                final previous = store.screenPrivacyEnabled;
+                final applied = await ScreenPrivacy.setSecure(value);
+                if (!applied) {
+                  if (!privacyContext.mounted) return;
+                  ScaffoldMessenger.of(privacyContext).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Screen privacy could not be changed on this device. The saved setting was not changed.',
+                      ),
+                    ),
+                  );
+                  setPrivacyState(() {});
+                  return;
+                }
+                try {
+                  store.setScreenPrivacyEnabled(value);
+                  if (mounted) onAppSettingsChanged();
+                } catch (e, stack) {
+                  await LocalDiagnostics.record(e, stack);
+                  final restored = await ScreenPrivacy.setSecure(previous);
+                  if (!privacyContext.mounted) return;
+                  ScaffoldMessenger.of(privacyContext).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        restored
+                            ? 'Screen privacy setting could not be saved. The previous protection state was restored.'
+                            : 'Screen privacy setting could not be saved and the previous protection state could not be restored. Restart Money Calendar before relying on screenshot protection.',
+                      ),
+                    ),
+                  );
+                  setPrivacyState(() {});
+                  return;
+                }
+                if (privacyContext.mounted) setPrivacyState(() {});
+              },
             ),
-            value: widget.store.screenPrivacyEnabled,
-            onChanged: (value) async {
-              // Keep the persistence target alive across the platform await.
-              // The Settings route can be disposed while Android applies the
-              // privacy flag; the saved preference must still match the
-              // successfully applied native state.
-              final store = widget.store;
-              final onAppSettingsChanged = widget.onAppSettingsChanged;
-              final previous = store.screenPrivacyEnabled;
-              final applied = await ScreenPrivacy.setSecure(value);
-              if (!applied) {
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Screen privacy could not be changed on this device. The saved setting was not changed.',
-                    ),
-                  ),
-                );
-                setState(() {});
-                return;
-              }
-              try {
-                store.setScreenPrivacyEnabled(value);
-                if (mounted) onAppSettingsChanged();
-              } catch (e, stack) {
-                await LocalDiagnostics.record(e, stack);
-                final restored = await ScreenPrivacy.setSecure(previous);
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      restored
-                          ? 'Screen privacy setting could not be saved. The previous protection state was restored.'
-                          : 'Screen privacy setting could not be saved and the previous protection state could not be restored. Restart Money Calendar before relying on screenshot protection.',
-                    ),
-                  ),
-                );
-                setState(() {});
-                return;
-              }
-              if (mounted) setState(() {});
-            },
           ),
           if (widget.store.pinEnabled)
             FutureBuilder<bool>(

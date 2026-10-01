@@ -44,11 +44,11 @@ jobs:
           import pathlib
           import re
 
-          text = pathlib.Path("local_app/pubspec.yaml").read_text(encoding="utf-8")
+          pubspec_path = pathlib.Path("local_app/pubspec.yaml")\n          text = pubspec_path.read_text(encoding="utf-8")
           match = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$", text, re.MULTILINE)
           if not match:
               raise SystemExit("pubspec.yaml must contain version: <semver>+<positive build>")
-          version, source_build = match.groups()
+          _source_version, source_build = match.groups()
           source_build = int(source_build)
           run_build = int(os.environ["GITHUB_RUN_NUMBER"])
           if source_build < 753:
@@ -57,7 +57,19 @@ jobs:
               raise SystemExit(
                   f"GitHub run number {run_build} is below source fallback build code {source_build}"
               )
-          print(f"app_version={version}")
+          # Every executable CI build gets a unique visible version and Android build code.
+          app_version = f"0.0.{run_build}"
+          pubspec_path.write_text(
+              re.sub(
+                  r"^version:\\s*[0-9]+\\.[0-9]+\\.[0-9]+\\+[0-9]+\\s*$",
+                  f"version: {app_version}+{run_build}",
+                  text,
+                  count=1,
+                  flags=re.MULTILINE,
+              ),
+              encoding="utf-8",
+          )
+          print(f"app_version={app_version}")
           print(f"build_code={run_build}")
           print(f"source_build_code={source_build}")
           PY

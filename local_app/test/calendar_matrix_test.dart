@@ -167,7 +167,8 @@ void main() {
       for (final element in daySemantics().evaluate())
         (element.widget as Semantics).properties.label ?? '',
     ];
-    expect(labels.any((label) => label.contains('1 event')), true);
+    expect(labels.any((label) => label.contains('1 payment')), true);
+    expect(labels.any((label) => label.contains('Total adjustment')), true);
     expect(
       labels.any((label) => label.contains('Low balance: below threshold')),
       true,

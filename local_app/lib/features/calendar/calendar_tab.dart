@@ -2091,7 +2091,7 @@ class _CalendarTabState extends State<_CalendarTab>
             // remain visible without RenderFlex overflow on phone or wide layouts.
             final effectiveGridAspectRatio =
                 (largeCalendarText ? baseAspectRatio * 0.72 : baseAspectRatio) *
-                0.80;
+                0.72;
             final gridHeight =
                 (gridRows * (cellWidth / effectiveGridAspectRatio)) +
                 ((gridRows - 1) * spacing);

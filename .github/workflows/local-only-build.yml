@@ -44,7 +44,8 @@ jobs:
           import pathlib
           import re
 
-          pubspec_path = pathlib.Path("local_app/pubspec.yaml")\n          text = pubspec_path.read_text(encoding="utf-8")
+          pubspec_path = pathlib.Path("local_app/pubspec.yaml")
+          text = pubspec_path.read_text(encoding="utf-8")
           match = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$", text, re.MULTILINE)
           if not match:
               raise SystemExit("pubspec.yaml must contain version: <semver>+<positive build>")

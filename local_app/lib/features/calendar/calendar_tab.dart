@@ -30,37 +30,34 @@ class _CalendarTabState extends State<_CalendarTab>
   bool showingActivity = false;
   int forecastMonths = 1;
   int _forecastVisibleUpcomingCount = 80;
-  final TransformationController _calendarTransform =
-      TransformationController();
-  final Set<int> _calendarPointers = <int>{};
-  double _calendarScale = 1.0;
-  bool _calendarPageScrollLocked = false;
-  bool _flashToday = false;
-  static const double _calendarMinScale = 1.0;
-  static const double _calendarMaxScale = 2.6;
+  final ScrollController _calendarHorizontalController = ScrollController();
 
   @override
   void dispose() {
-    _calendarTransform.dispose();
+    _calendarHorizontalController.dispose();
     super.dispose();
   }
 
-  void _syncCalendarPageScrollLock() {
-    final locked =
-        _calendarPointers.length >= 2 ||
-        (_calendarScale > 1.01 && _calendarPointers.isNotEmpty);
-    if (locked == _calendarPageScrollLocked || !mounted) return;
-    setState(() => _calendarPageScrollLocked = locked);
-  }
-
-  void _calendarPointerDown(PointerDownEvent event) {
-    _calendarPointers.add(event.pointer);
-    _syncCalendarPageScrollLock();
-  }
-
-  void _calendarPointerEnd(PointerEvent event) {
-    _calendarPointers.remove(event.pointer);
-    _syncCalendarPageScrollLock();
+  void _scheduleCalendarHorizontalPosition({int? weekday}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_calendarHorizontalController.hasClients) return;
+      final position = _calendarHorizontalController.position;
+      final max = position.maxScrollExtent;
+      if (max <= 0) {
+        if (position.pixels != 0) position.jumpTo(0);
+        return;
+      }
+      if (weekday == null) {
+        position.jumpTo(0);
+        return;
+      }
+      final fraction = ((weekday - 1) / 6).clamp(0.0, 1.0).toDouble();
+      _calendarHorizontalController.animateTo(
+        max * fraction,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   @override
@@ -69,47 +66,26 @@ class _CalendarTabState extends State<_CalendarTab>
     final monthChanged =
         oldWidget.selectedMonth.year != widget.selectedMonth.year ||
         oldWidget.selectedMonth.month != widget.selectedMonth.month;
+    if (!monthChanged) return;
+
     final selected = selectedDayDate;
-    if (monthChanged &&
+    final selectedStillVisible =
         selected != null &&
-        (selected.year != widget.selectedMonth.year ||
-            selected.month != widget.selectedMonth.month)) {
+        selected.year == widget.selectedMonth.year &&
+        selected.month == widget.selectedMonth.month;
+    if (!selectedStillVisible) {
       selectedDayDate = null;
+      _scheduleCalendarHorizontalPosition();
+      return;
     }
-  }
-
-  void _setCalendarScale(double scale, {bool clearPan = true}) {
-    final next = scale.clamp(_calendarMinScale, _calendarMaxScale).toDouble();
-    if (clearPan) {
-      _calendarTransform.value = Matrix4.diagonal3Values(next, next, 1);
-    }
-    if ((_calendarScale - next).abs() > 0.001 && mounted) {
-      setState(() => _calendarScale = next);
-    }
-  }
-
-  void _fitCalendar() => _setCalendarScale(1);
-
-  void _resetCalendarView() {
-    _calendarTransform.value = Matrix4.identity();
-    setState(() {
-      _calendarScale = 1;
-      selectedDayDate = null;
-    });
+    _scheduleCalendarHorizontalPosition(weekday: selected.weekday);
   }
 
   void _goToToday() {
     final today = day(DateTime.now());
-    _calendarTransform.value = Matrix4.identity();
-    setState(() {
-      _calendarScale = 1;
-      selectedDayDate = today;
-      _flashToday = true;
-    });
+    setState(() => selectedDayDate = today);
     widget.onMonthChanged(DateTime(today.year, today.month, 1));
-    Future<void>.delayed(const Duration(milliseconds: 850), () {
-      if (mounted) setState(() => _flashToday = false);
-    });
+    _scheduleCalendarHorizontalPosition(weekday: today.weekday);
   }
 
   DayProjection? _selectedDay() {
@@ -573,100 +549,140 @@ class _CalendarTabState extends State<_CalendarTab>
     return 'Next $forecastMonths months';
   }
 
-  Widget _forecastModeSwitch() {
-    final layout = moneyLayout(widget.store.layoutStyle);
-    final colors = moneyLayoutColors(context, layout);
-    final switchRadius = layout.id == 0
-        ? 14.0
-        : layout.buttonRadius.clamp(2.0, 24.0).toDouble();
-
-    Widget modeButton({
-      required bool selected,
-      required VoidCallback onPressed,
-      required IconData icon,
-      required String label,
-    }) {
-      final child = selected
-          ? FilledButton.tonalIcon(
-              onPressed: onPressed,
-              icon: Icon(icon),
-              label: Text(label),
-            )
-          : OutlinedButton.icon(
-              onPressed: onPressed,
-              icon: Icon(icon),
-              label: Text(label),
-            );
-      return child;
-    }
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(10, 10, 10, 0),
-      child: Container(
-        padding: EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(switchRadius),
-          border: Border.all(color: colors.border),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scaledLabelHeight = MediaQuery.textScalerOf(
-              context,
-            ).scale(14);
-            final stack =
-                constraints.maxWidth < 390 || scaledLabelHeight > 17.5;
-            final calendarButton = modeButton(
-              selected: !showingForecast && !showingActivity,
-              onPressed: () => setState(() {
-                showingForecast = false;
-                showingActivity = false;
-              }),
-              icon: Icons.calendar_month_rounded,
-              label: 'Calendar',
-            );
-            final forecastButton = modeButton(
-              selected: showingForecast,
-              onPressed: () => setState(() {
-                showingForecast = true;
-                showingActivity = false;
-              }),
-              icon: Icons.show_chart_rounded,
-              label: 'Forecast',
-            );
-            final activityButton = modeButton(
-              selected: showingActivity,
-              onPressed: () => setState(() {
-                showingActivity = true;
-                showingForecast = false;
-              }),
-              icon: Icons.history_rounded,
-              label: 'Activity',
-            );
-
-            if (stack) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  calendarButton,
-                  const SizedBox(height: 5),
-                  forecastButton,
-                  const SizedBox(height: 5),
-                  activityButton,
-                ],
-              );
-            }
-
-            return Row(
+  Future<void> _showMonthPicker() async {
+    var year = widget.selectedMonth.year;
+    const monthLabels = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final picked = await showDialog<DateTime>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Choose month'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(child: calendarButton),
-                const SizedBox(width: 5),
-                Expanded(child: forecastButton),
-                const SizedBox(width: 5),
-                Expanded(child: activityButton),
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Previous year',
+                      onPressed: year <= 2000
+                          ? null
+                          : () => setDialogState(() => year--),
+                      icon: const Icon(Icons.chevron_left_rounded),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '$year',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Next year',
+                      onPressed: year >= 2100
+                          ? null
+                          : () => setDialogState(() => year++),
+                      icon: const Icon(Icons.chevron_right_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        childAspectRatio: 2.1,
+                        crossAxisSpacing: 6,
+                        mainAxisSpacing: 6,
+                      ),
+                  itemCount: 12,
+                  itemBuilder: (context, index) {
+                    final month = index + 1;
+                    final selected =
+                        year == widget.selectedMonth.year &&
+                        month == widget.selectedMonth.month;
+                    final child = Text(monthLabels[index]);
+                    return selected
+                        ? FilledButton.tonal(
+                            onPressed: () => Navigator.pop(
+                              dialogContext,
+                              DateTime(year, month, 1),
+                            ),
+                            child: child,
+                          )
+                        : TextButton(
+                            onPressed: () => Navigator.pop(
+                              dialogContext,
+                              DateTime(year, month, 1),
+                            ),
+                            child: child,
+                          );
+                  },
+                ),
               ],
-            );
-          },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) widget.onMonthChanged(picked);
+  }
+
+  Widget _forecastModeSwitch() {
+    final selected = showingActivity
+        ? 'activity'
+        : showingForecast
+        ? 'forecast'
+        : 'calendar';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: SegmentedButton<String>(
+              key: const Key('calendar-mode-switch'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'calendar', label: Text('Calendar')),
+                ButtonSegment(value: 'forecast', label: Text('Forecast')),
+                ButtonSegment(value: 'activity', label: Text('Activity')),
+              ],
+              selected: {selected},
+              onSelectionChanged: (selection) {
+                final next = selection.first;
+                setState(() {
+                  showingForecast = next == 'forecast';
+                  showingActivity = next == 'activity';
+                });
+              },
+            ),
+          ),
         ),
       ),
     );
@@ -1474,27 +1490,47 @@ class _CalendarTabState extends State<_CalendarTab>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Text(
+            _dateText(d.date),
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Text(
-                  _dateText(d.date),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Add transaction',
+              OutlinedButton.icon(
                 onPressed: () async {
-                  await _showAddMenu(d.date);
+                  await _showOneOffEditor(
+                    initialDate: d.date,
+                    initialDirection: 'out',
+                  );
                   onContentChanged?.call();
                 },
-                icon: Icon(Icons.add_circle_outline),
+                icon: const Icon(Icons.north_east_rounded),
+                label: const Text('Money out'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await _showOneOffEditor(
+                    initialDate: d.date,
+                    initialDirection: 'in',
+                  );
+                  onContentChanged?.call();
+                },
+                icon: const Icon(Icons.south_west_rounded),
+                label: const Text('Money in'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => widget.onBalanceCheckRequested(d.date),
+                icon: const Icon(Icons.account_balance_wallet_rounded),
+                label: const Text('Balance check'),
               ),
             ],
           ),
-          SizedBox(height: 8),
+          const SizedBox(height: 10),
           Container(
             padding: EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -1797,81 +1833,40 @@ class _CalendarTabState extends State<_CalendarTab>
     );
   }
 
-  Future<void> _editLowBalanceThreshold() async {
-    final controller = TextEditingController(
-      text: formatFinancialAmount(widget.store.lowBalanceThresholdCents),
-    );
-    final value = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Low balance threshold'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: true,
-          ),
-          decoration: InputDecoration(labelText: 'Amount $_currencySymbol'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final result = parseFinancialAmount(
-                controller.text,
-                allowNegative: true,
-              );
-              if (!result.isValid) {
-                ScaffoldMessenger.of(this.context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      financialInputErrorText(
-                        result.error,
-                        fieldName: 'Low balance threshold',
-                      ),
-                    ),
-                  ),
-                );
-                return;
-              }
-              Navigator.pop(dialogContext, result.minorUnits);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (value == null || !mounted) return;
-    widget.store.setLowBalanceThresholdCents(value);
-    widget.onChanged();
-    setState(() {});
-  }
-
   Widget _calendar(BuildContext context, {required bool wide}) {
-    final projection = widget.projection, selectedMonth = widget.selectedMonth;
+    final projection = widget.projection;
+    final selectedMonth = widget.selectedMonth;
     final layout = moneyLayout(widget.store.layoutStyle);
     final colors = moneyLayoutColors(context, layout);
     final panelRadius = (layout.radius + 2).clamp(3.0, 32.0).toDouble();
     var cellRadius = (layout.radius * 0.72).clamp(1.0, 20.0).toDouble();
-    if (layout.calendarStructure == MoneyCalendarStructure.ledger)
+    if (layout.calendarStructure == MoneyCalendarStructure.ledger) {
       cellRadius = 1;
-    if (layout.calendarStructure == MoneyCalendarStructure.planner)
+    }
+    if (layout.calendarStructure == MoneyCalendarStructure.planner) {
       cellRadius = 5;
-    if (layout.calendarStructure == MoneyCalendarStructure.minimal)
+    }
+    if (layout.calendarStructure == MoneyCalendarStructure.minimal) {
       cellRadius = 7;
-    final totalRadius = (layout.buttonRadius * 0.5).clamp(1.0, 15.0).toDouble();
+    }
+    final totalRadius = (layout.buttonRadius * 0.5)
+        .clamp(1.0, 15.0)
+        .toDouble();
     final panelColor = layout.glassSurface
         ? colors.surface.withValues(alpha: 0.86)
         : colors.surface;
     final lowWarning = moneyReadableHighlight(
       const Color(0xFFF2C94C),
-      colors.surface,
+      panelColor,
       alternateBackground: colors.surfaceAlt,
+      minimumRatio: 3,
+    );
+    const todayFill = Color(0xFFDDF3E1);
+    final todayBorder = moneyReadableHighlight(
+      const Color(0xFF4A9B5B),
+      panelColor,
+      alternateBackground: colors.surfaceAlt,
+      minimumRatio: 3,
     );
     final firstWeekday = DateTime(
       selectedMonth.year,
@@ -1884,21 +1879,16 @@ class _CalendarTabState extends State<_CalendarTab>
         selectedMonth.year == now.year && selectedMonth.month == now.month;
     final gridItemCount = (firstWeekday - 1) + projection.days.length;
     final gridRows = (gridItemCount / 7).ceil();
-    final compactGridAspectRatio =
-        layout.calendarStructure == MoneyCalendarStructure.bento
-        ? 0.52
-        : layout.calendarStructure == MoneyCalendarStructure.planner
-        ? 0.55
-        : 0.53;
-    final gridAspectRatio = wide ? 0.84 : compactGridAspectRatio;
+    final showMonthBarAdd =
+        layout.addPlacement == MoneyAddPlacement.monthBar ||
+        layout.addPlacement == MoneyAddPlacement.closingCard;
+
     final content = ListView(
-      physics: _calendarPageScrollLocked
-          ? const NeverScrollableScrollPhysics()
-          : null,
-      padding: EdgeInsets.fromLTRB(10, 10, 10, 86),
+      key: const Key('calendar-page-scroll'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 86),
       children: [
         Container(
-          padding: EdgeInsets.all(14),
+          padding: EdgeInsets.all(wide ? 14 : 10),
           decoration: BoxDecoration(
             color: panelColor,
             borderRadius: BorderRadius.circular(panelRadius),
@@ -1907,8 +1897,8 @@ class _CalendarTabState extends State<_CalendarTab>
           child: Row(
             children: [
               Container(
-                width: 52,
-                height: 52,
+                width: wide ? 48 : 36,
+                height: wide ? 48 : 36,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
@@ -1926,10 +1916,10 @@ class _CalendarTabState extends State<_CalendarTab>
                 child: Icon(
                   Icons.account_balance_wallet_rounded,
                   color: colors.positive,
-                  size: 28,
+                  size: wide ? 26 : 21,
                 ),
               ),
-              SizedBox(width: 12),
+              SizedBox(width: wide ? 12 : 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1938,7 +1928,7 @@ class _CalendarTabState extends State<_CalendarTab>
                       'Opening balance',
                       style: TextStyle(
                         color: colors.muted,
-                        fontSize: 12,
+                        fontSize: wide ? 12 : 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1948,35 +1938,50 @@ class _CalendarTabState extends State<_CalendarTab>
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.onSurface,
-                        fontSize: 25,
+                        fontSize: wide ? 24 : 20,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
+                        letterSpacing: -0.4,
                       ),
                     ),
                     if (projection.openingBalanceCents == null)
-                      Text(
-                        'No balance entered yet',
-                        style: TextStyle(color: colors.muted, fontSize: 10.5),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        children: [
+                          Text(
+                            'No balance entered yet',
+                            style: TextStyle(
+                              color: colors.muted,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => widget.onBalanceCheckRequested(
+                              _defaultAddDate(),
+                            ),
+                            child: const Text('Add balance check'),
+                          ),
+                        ],
                       ),
                   ],
                 ),
               ),
               if (layout.addPlacement == MoneyAddPlacement.openingCard) ...[
-                SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Tooltip(
                   message: 'Add',
                   child: IconButton.filled(
                     onPressed: () => _showAddMenu(_defaultAddDate()),
-                    icon: Icon(Icons.add_rounded),
+                    icon: const Icon(Icons.add_rounded),
                   ),
                 ),
               ],
             ],
           ),
         ),
-        SizedBox(height: 9),
+        const SizedBox(height: 7),
         Container(
-          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
           decoration: BoxDecoration(
             color: panelColor,
             borderRadius: BorderRadius.circular(
@@ -1994,43 +1999,48 @@ class _CalendarTabState extends State<_CalendarTab>
                 tooltip: 'Previous month',
               ),
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Flexible(
-                      child: Text(
-                        _monthName(selectedMonth),
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          color: colors.onSurface,
+                    Tooltip(
+                      message: 'Choose month',
+                      child: TextButton(
+                        onPressed: _showMonthPicker,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                _monthName(selectedMonth),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w900,
+                                      color: colors.onSurface,
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.arrow_drop_down_rounded,
+                              color: colors.muted,
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    if (currentMonth) ...[
-                      SizedBox(width: 7),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.secondary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: colors.secondary.withValues(alpha: 0.5),
-                          ),
-                        ),
-                        child: Text(
-                          'CURRENT',
-                          style: TextStyle(
-                            fontSize: 8,
-                            fontWeight: FontWeight.w900,
-                            color: colors.secondary,
-                          ),
+                    if (currentMonth)
+                      Text(
+                        'CURRENT MONTH',
+                        style: TextStyle(
+                          fontSize: 8,
+                          height: 1,
+                          fontWeight: FontWeight.w900,
+                          color: colors.secondary,
                         ),
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -2046,577 +2056,343 @@ class _CalendarTabState extends State<_CalendarTab>
                 icon: Icon(Icons.my_location_rounded, color: colors.secondary),
                 tooltip: 'Today',
               ),
-              if (layout.addPlacement == MoneyAddPlacement.monthBar)
+              if (showMonthBarAdd)
                 IconButton.filledTonal(
                   onPressed: () => _showAddMenu(_defaultAddDate()),
-                  icon: Icon(Icons.add_rounded),
+                  icon: const Icon(Icons.add_rounded),
                   tooltip: 'Add',
                 ),
             ],
           ),
         ),
-        SizedBox(height: 8),
-        Container(
-          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          decoration: BoxDecoration(
-            color: panelColor,
-            borderRadius: BorderRadius.circular(
-              layout.radius.clamp(3.0, 30.0).toDouble(),
-            ),
-            border: Border.all(color: colors.border),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    tooltip: 'Zoom out',
-                    onPressed: _calendarScale <= _calendarMinScale + 0.01
-                        ? null
-                        : () => _setCalendarScale(_calendarScale - 0.25),
-                    icon: Icon(Icons.remove_rounded),
-                  ),
-                  SizedBox(
-                    width: 54,
-                    child: Text(
-                      '${(_calendarScale * 100).round()}%',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Zoom in',
-                    onPressed: _calendarScale >= _calendarMaxScale - 0.01
-                        ? null
-                        : () => _setCalendarScale(_calendarScale + 0.25),
-                    icon: Icon(Icons.add_rounded),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.onSurface,
-                    ),
-                    onPressed: _fitCalendar,
-                    icon: Icon(Icons.fit_screen_rounded, size: 18),
-                    label: Text('Fit'),
-                  ),
-                  SizedBox(width: 8),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.onSurface,
-                    ),
-                    onPressed: _resetCalendarView,
-                    icon: Icon(Icons.restart_alt_rounded, size: 18),
-                    label: Text('Reset'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: 6),
+        const SizedBox(height: 6),
         LayoutBuilder(
           builder: (context, constraints) {
             final scaledCellText = MediaQuery.textScalerOf(context).scale(10);
             final largeCalendarText = scaledCellText > 13.5;
-            final available = (constraints.maxWidth - (6 * 4))
-                .clamp(1.0, double.infinity)
-                .toDouble();
-            final cellWidth = available / 7;
-            final paneAdjustedGridAspectRatio = wide
-                ? (cellWidth / 96.0).clamp(0.50, gridAspectRatio).toDouble()
-                : gridAspectRatio;
+            final minDayWidth = largeCalendarText
+                ? 84.0
+                : wide
+                ? 76.0
+                : 72.0;
+            const spacing = 4.0;
+            final naturalWidth = (minDayWidth * 7) + (spacing * 6);
+            final calendarWidth = constraints.maxWidth < naturalWidth
+                ? naturalWidth
+                : constraints.maxWidth;
+            final cellWidth = (calendarWidth - (spacing * 6)) / 7;
+            final compactAspectRatio =
+                layout.calendarStructure == MoneyCalendarStructure.bento
+                ? 0.72
+                : layout.calendarStructure == MoneyCalendarStructure.planner
+                ? 0.74
+                : layout.calendarStructure == MoneyCalendarStructure.minimal
+                ? 0.80
+                : 0.76;
+            final baseAspectRatio = wide ? 0.94 : compactAspectRatio;
             final effectiveGridAspectRatio = largeCalendarText
-                ? paneAdjustedGridAspectRatio * 0.68
-                : paneAdjustedGridAspectRatio;
+                ? baseAspectRatio * 0.72
+                : baseAspectRatio;
             final gridHeight =
                 (gridRows * (cellWidth / effectiveGridAspectRatio)) +
-                ((gridRows - 1) * 4);
+                ((gridRows - 1) * spacing);
             final weekdayHeight = largeCalendarText ? 42.0 : 34.0;
-            final viewportHeight = weekdayHeight + gridHeight;
-            return SizedBox(
-              height: viewportHeight,
-              child: ClipRect(
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerDown: _calendarPointerDown,
-                  onPointerUp: _calendarPointerEnd,
-                  onPointerCancel: _calendarPointerEnd,
-                  child: InteractiveViewer(
-                    transformationController: _calendarTransform,
-                    minScale: _calendarMinScale,
-                    maxScale: _calendarMaxScale,
-                    panEnabled: _calendarScale > 1.01,
-                    scaleEnabled: true,
-                    constrained: false,
-                    boundaryMargin: EdgeInsets.all(70),
-                    onInteractionUpdate: (_) {
-                      final next = _calendarTransform.value
-                          .getMaxScaleOnAxis()
-                          .clamp(_calendarMinScale, _calendarMaxScale)
-                          .toDouble();
-                      if ((next - _calendarScale).abs() > 0.02)
-                        setState(() => _calendarScale = next);
-                    },
-                    onInteractionEnd: (_) {
-                      final next = _calendarTransform.value
-                          .getMaxScaleOnAxis()
-                          .clamp(_calendarMinScale, _calendarMaxScale)
-                          .toDouble();
-                      if ((next - _calendarScale).abs() > 0.001)
-                        setState(() => _calendarScale = next);
-                    },
-                    child: SizedBox(
-                      width: constraints.maxWidth,
-                      height: viewportHeight,
-                      child: Column(
-                        children: [
-                          SizedBox(
-                            height: weekdayHeight,
-                            child: Row(
-                              children: [
-                                for (final x in [
-                                  'Mon',
-                                  'Tue',
-                                  'Wed',
-                                  'Thu',
-                                  'Fri',
-                                  'Sat',
-                                  'Sun',
-                                ])
-                                  Expanded(
-                                    child: Center(
-                                      child: Text(
-                                        x,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: colors.muted,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
+            final viewportHeight = weekdayHeight + 4 + gridHeight;
+
+            return Semantics(
+              container: true,
+              label:
+                  'Calendar grid. Swipe left or right to see more weekdays when needed.',
+              child: SingleChildScrollView(
+                key: const Key('calendar-horizontal-scroll'),
+                controller: _calendarHorizontalController,
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: calendarWidth,
+                  height: viewportHeight,
+                  child: Column(
+                    children: [
+                      Container(
+                        height: weekdayHeight,
+                        decoration: BoxDecoration(
+                          color: colors.dayTotal,
+                          borderRadius: BorderRadius.circular(
+                            cellRadius.clamp(1.0, 10.0),
                           ),
-                          SizedBox(
-                            height: gridHeight,
-                            child: GridView.builder(
-                              padding: EdgeInsets.zero,
-                              physics: NeverScrollableScrollPhysics(),
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 7,
-                                    childAspectRatio: effectiveGridAspectRatio,
-                                    crossAxisSpacing: 4,
-                                    mainAxisSpacing: 4,
-                                  ),
-                              itemCount: gridItemCount,
-                              itemBuilder: (context, index) {
-                                if (index < firstWeekday - 1)
-                                  return SizedBox.shrink();
-                                final d =
-                                    projection.days[index - (firstWeekday - 1)];
-                                final today = sameDay(d.date, todayDate);
-                                final future = d.date.isAfter(todayDate);
-                                final selected =
-                                    selectedDayDate != null &&
-                                    sameDay(d.date, selectedDayDate!);
-                                final low = d.lowBalance;
-                                final movement = dayAdjustmentCents(d);
-                                final hasAnchor = _anchorFor(d.date) != null;
-                                final events = d.events
-                                    .where((e) => e.kind != 'balance_anchor')
-                                    .toList();
-                                final detailLimit = largeCalendarText
-                                    ? 0
-                                    : _calendarScale >= 2.0
-                                    ? 3
-                                    : _calendarScale >= 1.35
-                                    ? 1
-                                    : 0;
-                                final shown = detailLimit == 0
-                                    ? const <MoneyEvent>[]
-                                    : events.take(detailLimit).toList();
-                                final remaining = events.length - shown.length;
-                                var plannedCount = 0;
-                                var recordedCount = 0;
-                                var scheduledCount = 0;
-                                for (final event in events) {
-                                  final status = _eventStatus(event);
-                                  if (status.startsWith('Recorded')) {
-                                    recordedCount++;
-                                  } else if (status.startsWith('Planned')) {
-                                    plannedCount++;
-                                  } else {
-                                    scheduledCount++;
-                                  }
-                                }
-                                final semantics = StringBuffer()
-                                  ..write('${_dateText(d.date)}. ')
-                                  ..write(
-                                    d.closingBalanceCents == null
-                                        ? 'End-of-day balance unknown.'
-                                        : 'End-of-day balance ${_money(d.closingBalanceCents)}.',
-                                  )
-                                  ..write(
-                                    ' ${events.length} ${events.length == 1 ? 'event' : 'events'}.',
-                                  );
-                                if (recordedCount > 0)
-                                  semantics.write(' $recordedCount recorded.');
-                                if (plannedCount > 0)
-                                  semantics.write(' $plannedCount planned.');
-                                if (scheduledCount > 0)
-                                  semantics.write(
-                                    ' $scheduledCount scheduled.',
-                                  );
-                                if (hasAnchor) {
-                                  semantics.write(
-                                    ' Balance check recorded; running balance resets here.',
-                                  );
-                                } else {
-                                  semantics.write(
-                                    ' Net movement ${movement >= 0 ? '+' : ''}${_money(movement)}.',
-                                  );
-                                }
-                                if (low)
-                                  semantics.write(
-                                    ' Low balance: below threshold.',
-                                  );
-                                return Semantics(
-                                  container: true,
-                                  button: true,
-                                  selected: selected,
-                                  label: semantics.toString(),
-                                  hint:
-                                      'Tap to open day details. Long press for quick actions.',
-                                  child: InkWell(
-                                    key: ValueKey(
-                                      'calendar-day-${d.date.year}-${d.date.month}-${d.date.day}',
+                        ),
+                        child: Row(
+                          children: [
+                            for (final weekday in const [
+                              'Mon',
+                              'Tue',
+                              'Wed',
+                              'Thu',
+                              'Fri',
+                              'Sat',
+                              'Sun',
+                            ])
+                              Expanded(
+                                child: Center(
+                                  child: Text(
+                                    weekday,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: colors.onDayTotal,
+                                      fontSize: largeCalendarText ? 11 : 10,
+                                      fontWeight: FontWeight.w900,
                                     ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      SizedBox(
+                        height: gridHeight,
+                        child: GridView.builder(
+                          padding: EdgeInsets.zero,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 7,
+                                childAspectRatio: effectiveGridAspectRatio,
+                                crossAxisSpacing: spacing,
+                                mainAxisSpacing: spacing,
+                              ),
+                          itemCount: gridItemCount,
+                          itemBuilder: (context, index) {
+                            if (index < firstWeekday - 1) {
+                              return const SizedBox.shrink();
+                            }
+                            final d =
+                                projection.days[index - (firstWeekday - 1)];
+                            final today = sameDay(d.date, todayDate);
+                            final future = d.date.isAfter(todayDate);
+                            final selected =
+                                selectedDayDate != null &&
+                                sameDay(d.date, selectedDayDate!);
+                            final low = d.lowBalance;
+                            final movement = dayAdjustmentCents(d);
+                            final hasAnchor = _anchorFor(d.date) != null;
+                            final events = d.events
+                                .where((e) => e.kind != 'balance_anchor')
+                                .toList();
+                            var plannedCount = 0;
+                            var recordedCount = 0;
+                            var scheduledCount = 0;
+                            for (final event in events) {
+                              final status = _eventStatus(event);
+                              if (status.startsWith('Recorded')) {
+                                recordedCount++;
+                              } else if (status.startsWith('Planned')) {
+                                plannedCount++;
+                              } else {
+                                scheduledCount++;
+                              }
+                            }
+                            final semantics = StringBuffer()
+                              ..write('${_dateText(d.date)}. ')
+                              ..write(
+                                d.closingBalanceCents == null
+                                    ? 'End-of-day balance unknown.'
+                                    : 'End-of-day balance ${_money(d.closingBalanceCents)}.',
+                              )
+                              ..write(
+                                ' ${events.length} ${events.length == 1 ? 'event' : 'events'}.',
+                              );
+                            if (recordedCount > 0) {
+                              semantics.write(' $recordedCount recorded.');
+                            }
+                            if (plannedCount > 0) {
+                              semantics.write(' $plannedCount planned.');
+                            }
+                            if (scheduledCount > 0) {
+                              semantics.write(' $scheduledCount scheduled.');
+                            }
+                            if (hasAnchor) {
+                              semantics.write(
+                                ' Balance check recorded; running balance resets here.',
+                              );
+                            } else {
+                              semantics.write(
+                                ' Net movement ${movement >= 0 ? '+' : ''}${_money(movement)}.',
+                              );
+                            }
+                            if (low) {
+                              semantics.write(
+                                ' Low balance: below threshold.',
+                              );
+                            }
+
+                            final cellBackground = today
+                                ? todayFill
+                                : future
+                                ? colors.surfaceAlt.withValues(alpha: 0.78)
+                                : panelColor;
+                            final cellForeground = today
+                                ? moneyReadableForeground(todayFill)
+                                : (future
+                                      ? colors.muted
+                                      : colors.onSurface);
+                            final borderColor = low
+                                ? lowWarning
+                                : today
+                                ? todayBorder
+                                : colors.border;
+
+                            return Semantics(
+                              container: true,
+                              button: true,
+                              selected: wide && selected,
+                              label: semantics.toString(),
+                              hint:
+                                  'Tap to open day details. Long press for quick actions.',
+                              child: InkWell(
+                                key: ValueKey(
+                                  'calendar-day-${d.date.year}-${d.date.month}-${d.date.day}',
+                                ),
+                                borderRadius: BorderRadius.circular(cellRadius),
+                                onTap: () {
+                                  setState(() => selectedDayDate = d.date);
+                                  if (!wide) _showDayDialog(d);
+                                },
+                                onLongPress: () =>
+                                    _showDayQuickMenu(d, wide: wide),
+                                child: Container(
+                                  key: ValueKey(
+                                    'calendar-day-surface-${d.date.year}-${d.date.month}-${d.date.day}',
+                                  ),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: wide ? 7 : 5,
+                                    vertical: wide ? 5 : 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: cellBackground,
                                     borderRadius: BorderRadius.circular(
                                       cellRadius,
                                     ),
-                                    onTap: () {
-                                      setState(() => selectedDayDate = d.date);
-                                      if (!wide) _showDayDialog(d);
-                                    },
-                                    onLongPress: () =>
-                                        _showDayQuickMenu(d, wide: wide),
-                                    child: Container(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: wide ? 4 : 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: low
-                                            ? lowWarning.withValues(alpha: 0.10)
-                                            : today && _flashToday
-                                            ? colors.secondary.withValues(
-                                                alpha: 0.22,
-                                              )
-                                            : selected
-                                            ? colors.secondary.withValues(
-                                                alpha: 0.12,
-                                              )
-                                            : future
-                                            ? colors.surfaceAlt.withValues(
-                                                alpha: 0.78,
-                                              )
-                                            : panelColor,
-                                        borderRadius: BorderRadius.circular(
-                                          cellRadius,
-                                        ),
-                                        border: Border.all(
-                                          color: today || selected
-                                              ? colors.secondary
-                                              : (low
-                                                    ? lowWarning
-                                                    : colors.border),
-                                          width: today || selected ? 1.8 : 1,
-                                        ),
-                                        boxShadow: (today || selected)
-                                            ? [
-                                                BoxShadow(
-                                                  color: colors.secondary
-                                                      .withValues(alpha: 0.18),
-                                                  blurRadius: 7,
-                                                ),
-                                              ]
-                                            : null,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Text(
-                                                '${d.date.day}',
-                                                style: TextStyle(
-                                                  fontSize: wide ? 13 : 11,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: future && !today
-                                                      ? colors.muted
-                                                      : colors.onSurface,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 2),
-                                              Expanded(
-                                                child: Align(
-                                                  alignment:
-                                                      Alignment.centerRight,
-                                                  child: FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    alignment:
-                                                        Alignment.centerRight,
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        if (events.isNotEmpty)
-                                                          Container(
-                                                            padding:
-                                                                EdgeInsets.symmetric(
-                                                                  horizontal: 4,
-                                                                  vertical: 1,
-                                                                ),
-                                                            decoration: BoxDecoration(
-                                                              color: colors
-                                                                  .primary
-                                                                  .withValues(
-                                                                    alpha: 0.12,
-                                                                  ),
-                                                              borderRadius:
-                                                                  BorderRadius.circular(
-                                                                    10,
-                                                                  ),
-                                                            ),
-                                                            child: Text(
-                                                              '${events.length}',
-                                                              style: TextStyle(
-                                                                fontSize: 9,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w900,
-                                                                color: colors
-                                                                    .primary,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        if (hasAnchor) ...[
-                                                          SizedBox(width: 3),
-                                                          Icon(
-                                                            Icons.tune_rounded,
-                                                            size: 10,
-                                                            color: colors
-                                                                .secondary,
-                                                          ),
-                                                        ],
-                                                        if (low) ...[
-                                                          SizedBox(width: 3),
-                                                          Icon(
-                                                            Icons.circle,
-                                                            size: 7,
-                                                            color: lowWarning,
-                                                          ),
-                                                        ],
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          if (shown.isEmpty) ...[
-                                            Spacer(),
-                                            if (wide)
-                                              Text(
-                                                'Change',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 9,
-                                                  color: colors.muted,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            Text(
-                                              '${movement >= 0 ? '+' : ''}${_money(movement)}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: wide ? 10.5 : 9,
-                                                fontWeight: FontWeight.w900,
-                                                color: movement >= 0
-                                                    ? colors.positive
-                                                    : colors.negative,
-                                              ),
-                                            ),
-                                          ] else ...[
-                                            SizedBox(height: 3),
-                                            for (final e in shown)
-                                              Padding(
-                                                padding: EdgeInsets.only(
-                                                  bottom: 2,
-                                                ),
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      e.name,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        fontSize: 9,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        color: colors.onSurface,
-                                                      ),
-                                                    ),
-                                                    Text(
-                                                      '${e.amountCents >= 0 ? '+' : ''}${_money(e.amountCents)}',
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        fontSize: 9,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        color:
-                                                            e.amountCents >= 0
-                                                            ? colors.positive
-                                                            : colors.negative,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            if (remaining > 0)
-                                              Text(
-                                                '+$remaining more',
-                                                style: TextStyle(
-                                                  fontSize: 9,
-                                                  color: colors.muted,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            Spacer(),
-                                          ],
-                                          SizedBox(height: wide ? 4 : 2),
-                                          Container(
-                                            width: double.infinity,
-                                            padding: EdgeInsets.symmetric(
-                                              horizontal: wide ? 5 : 3,
-                                              vertical: wide ? 3 : 1,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: colors.dayTotal,
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    totalRadius,
-                                                  ),
-                                            ),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  'EOD',
-                                                  style: TextStyle(
-                                                    fontSize: wide ? 9.5 : 9,
-                                                    height: 1,
-                                                    color: colors.onDayTotal,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                                SizedBox(height: 2),
-                                                Text(
-                                                  _money(d.closingBalanceCents),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: wide ? 10.5 : 9,
-                                                    height: 1,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: colors.onDayTotal,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                    border: Border.all(
+                                      color: borderColor,
+                                      width: low ? 2.2 : (today ? 1.6 : 1),
                                     ),
                                   ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            '${d.date.day}',
+                                            style: TextStyle(
+                                              fontSize: wide ? 13 : 11,
+                                              fontWeight: FontWeight.w900,
+                                              color: cellForeground,
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                          if (events.isNotEmpty)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 5,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: colors.primary,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                '${events.length}',
+                                                style: TextStyle(
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w900,
+                                                  color:
+                                                      moneyReadableForeground(
+                                                        colors.primary,
+                                                      ),
+                                                ),
+                                              ),
+                                            ),
+                                          if (hasAnchor) ...[
+                                            const SizedBox(width: 3),
+                                            Icon(
+                                              Icons.tune_rounded,
+                                              size: 11,
+                                              color: today
+                                                  ? cellForeground
+                                                  : colors.secondary,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const Spacer(),
+                                      Container(
+                                        width: double.infinity,
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: wide ? 6 : 4,
+                                          vertical: wide ? 4 : 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colors.dayTotal,
+                                          borderRadius: BorderRadius.circular(
+                                            totalRadius,
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              'EOD',
+                                              style: TextStyle(
+                                                fontSize: wide ? 9.5 : 9,
+                                                height: 1,
+                                                color: colors.onDayTotal,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerLeft,
+                                              child: Text(
+                                                _money(
+                                                  d.closingBalanceCents,
+                                                ),
+                                                maxLines: 1,
+                                                style: TextStyle(
+                                                  fontSize: wide ? 11 : 10,
+                                                  height: 1,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: colors.onDayTotal,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
             );
           },
         ),
-        SizedBox(height: 10),
+        const SizedBox(height: 8),
         Container(
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: lowWarning.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(panelRadius),
-            border: Border.all(color: lowWarning.withValues(alpha: 0.75)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: lowWarning, size: 22),
-              SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Low balance threshold',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    Text(
-                      'Highlight days below ${_money(widget.store.lowBalanceThresholdCents)}',
-                      style: TextStyle(fontSize: 10.5, color: colors.muted),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(
-                onPressed: _editLowBalanceThreshold,
-                child: Text('Change'),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: 10),
-        Container(
-          padding: EdgeInsets.all(14),
+          padding: EdgeInsets.all(wide ? 14 : 10),
           decoration: BoxDecoration(
             color: colors.surface,
             borderRadius: BorderRadius.circular(panelRadius),
@@ -2625,19 +2401,19 @@ class _CalendarTabState extends State<_CalendarTab>
           child: Row(
             children: [
               Container(
-                width: 46,
-                height: 46,
+                width: wide ? 44 : 34,
+                height: wide ? 44 : 34,
                 decoration: BoxDecoration(
                   color: colors.secondary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
                   Icons.stacked_bar_chart_rounded,
                   color: colors.secondary,
-                  size: 26,
+                  size: wide ? 25 : 20,
                 ),
               ),
-              SizedBox(width: 12),
+              SizedBox(width: wide ? 12 : 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2645,6 +2421,7 @@ class _CalendarTabState extends State<_CalendarTab>
                     Text(
                       'Closing balance',
                       style: TextStyle(
+                        fontSize: wide ? 14 : 12,
                         fontWeight: FontWeight.w800,
                         color: colors.onSurface,
                       ),
@@ -2652,20 +2429,23 @@ class _CalendarTabState extends State<_CalendarTab>
                     if (projection.closingBalanceCents != null)
                       Text(
                         'At ${_dateText(DateTime(selectedMonth.year, selectedMonth.month + 1, 0))}',
-                        style: TextStyle(fontSize: 10.5, color: colors.muted),
+                        style: TextStyle(
+                          fontSize: wide ? 10.5 : 9.5,
+                          color: colors.muted,
+                        ),
                       ),
                   ],
                 ),
               ),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: wide ? 260 : 150),
+                constraints: BoxConstraints(maxWidth: wide ? 260 : 155),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
                   child: Text(
                     _money(projection.closingBalanceCents),
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: wide ? 22 : 19,
                       fontWeight: FontWeight.w900,
                       color:
                           projection.closingBalanceCents != null &&
@@ -2677,16 +2457,6 @@ class _CalendarTabState extends State<_CalendarTab>
                   ),
                 ),
               ),
-              if (layout.addPlacement == MoneyAddPlacement.closingCard) ...[
-                SizedBox(width: 8),
-                Tooltip(
-                  message: 'Add',
-                  child: IconButton.filled(
-                    onPressed: () => _showAddMenu(_defaultAddDate()),
-                    icon: Icon(Icons.add_rounded),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -2714,14 +2484,14 @@ class _CalendarTabState extends State<_CalendarTab>
                       heroTag: wide ? 'calendar_add_wide' : 'calendar_add',
                       tooltip: 'Add',
                       onPressed: () => _showAddMenu(_defaultAddDate()),
-                      child: Icon(Icons.add_rounded),
+                      child: const Icon(Icons.add_rounded),
                     ),
                   )
                 : FloatingActionButton(
                     heroTag: wide ? 'calendar_add_wide' : 'calendar_add',
                     tooltip: 'Add',
                     onPressed: () => _showAddMenu(_defaultAddDate()),
-                    child: Icon(Icons.add_rounded),
+                    child: const Icon(Icons.add_rounded),
                   ),
           ),
       ],

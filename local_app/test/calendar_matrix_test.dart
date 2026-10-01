@@ -45,17 +45,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 80));
   }
 
-  Finder calendarScroll() {
-    final pageList = find
-        .ancestor(
-          of: find.byType(InteractiveViewer),
-          matching: find.byType(ListView),
-        )
-        .first;
-    return find
-        .descendant(of: pageList, matching: find.byType(Scrollable))
-        .first;
-  }
+  Finder calendarPageScroll() =>
+      find.byKey(const Key('calendar-page-scroll'));
 
   Finder daySemantics() => find.byWidgetPredicate(
     (widget) =>
@@ -66,7 +57,7 @@ void main() {
   );
 
   testWidgets(
-    'all presets preserve EOD threshold and closing balance at phone and wide sizes',
+    'all presets keep EOD, weekday header, Add and closing balance without old zoom chrome',
     (tester) async {
       final now = DateTime.now();
       final monthStart = DateTime(now.year, now.month, 1);
@@ -91,19 +82,32 @@ void main() {
             reason: '${layout.name} must keep EOD labels in day cells.',
           );
           expect(daySemantics(), findsWidgets);
-
-          final scroll = calendarScroll();
-          await tester.scrollUntilVisible(
-            find.text('Low balance threshold'),
-            600,
-            scrollable: scroll,
+          for (final weekday in const [
+            'Mon',
+            'Tue',
+            'Wed',
+            'Thu',
+            'Fri',
+            'Sat',
+            'Sun',
+          ]) {
+            expect(find.text(weekday), findsOneWidget);
+          }
+          expect(find.byTooltip('Zoom in'), findsNothing);
+          expect(find.byTooltip('Zoom out'), findsNothing);
+          expect(find.text('Fit'), findsNothing);
+          expect(find.text('Low balance threshold'), findsNothing);
+          expect(
+            find.byTooltip('Add'),
+            findsWidgets,
+            reason:
+                '${layout.name} must expose a primary Add action before scrolling.',
           );
-          expect(find.text('Low balance threshold'), findsOneWidget);
 
           await tester.scrollUntilVisible(
             find.text('Closing balance'),
             500,
-            scrollable: scroll,
+            scrollable: calendarPageScroll(),
           );
           expect(find.text('Closing balance'), findsOneWidget);
           expect(
@@ -163,37 +167,82 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'Calendar reaches high zoom and Fit returns to one hundred percent',
-    (tester) async {
-      final now = DateTime.now();
-      store.addAnchor(
-        BalanceAnchor(
-          date: DateTime(
-            now.year,
-            now.month,
-            1,
-          ).subtract(const Duration(days: 1)),
-          totalCents: 100000,
-        ),
-      );
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-      await launch(tester);
+  testWidgets('empty calendar exposes a direct Add balance check action', (
+    tester,
+  ) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await launch(tester);
+    expect(find.text('No balance entered yet'), findsOneWidget);
+    expect(find.text('Add balance check'), findsOneWidget);
+  });
 
-      for (var i = 0; i < 6; i++) {
-        await tester.tap(find.byTooltip('Zoom in'));
-        await tester.pump();
-      }
-      expect(find.text('250%'), findsOneWidget);
+  testWidgets('day details expose normal actions as well as long press', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final monthStart = DateTime(now.year, now.month, 1);
+    store.addAnchor(
+      BalanceAnchor(
+        date: monthStart.subtract(const Duration(days: 1)),
+        totalCents: 100000,
+      ),
+    );
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await launch(tester);
 
-      await tester.tap(find.text('Fit'));
-      await tester.pump();
-      expect(find.text('100%'), findsOneWidget);
-    },
-  );
+    await tester.tap(find.byTooltip('Today'));
+    await tester.pumpAndSettle();
+    final todayKey = ValueKey(
+      'calendar-day-${now.year}-${now.month}-${now.day}',
+    );
+    await tester.ensureVisible(find.byKey(todayKey));
+    await tester.tap(find.byKey(todayKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Day breakdown'), findsOneWidget);
+    expect(find.text('Money out'), findsOneWidget);
+    expect(find.text('Money in'), findsOneWidget);
+    expect(find.text('Balance check'), findsOneWidget);
+  });
+
+  testWidgets('month title opens a direct month and year picker', (
+    tester,
+  ) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await launch(tester);
+
+    await tester.tap(find.byTooltip('Choose month'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose month'), findsOneWidget);
+    expect(find.byTooltip('Previous year'), findsOneWidget);
+    expect(find.byTooltip('Next year'), findsOneWidget);
+    for (final month in const [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ]) {
+      expect(find.text(month), findsOneWidget);
+    }
+  });
 
   testWidgets('month navigation represents February and a 31-day month', (
     tester,

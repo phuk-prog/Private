@@ -102,16 +102,22 @@ These must not change silently.
 
 ## Calendar and planning
 - Calendar is the primary screen.
-- Monday–Sunday day columns.
-- Month navigation and current-month/today indication.
-- Calendar supports pinch zoom/pan with accessible zoom out/in, Fit and Reset controls. Normal scale keeps the full seven-day week visible; higher zoom levels progressively reveal event names and amounts.
-- Calendar day cells show compact event-count indicators, future days are subtly differentiated, Today recentres the current month/day, and long-press exposes Money out, Money in, Balance check and Open day quick actions.
-- Day cells expose combined accessibility semantics including date, end-of-day balance, event count, low-balance state and balance-check state.
-- Opening balance above the calendar and closing balance below it.
-- Every visible day shows its end-of-day balance directly in the day cell.
+- Calendar keeps Monday–Sunday as the logical week order.
+- The phone Calendar no longer uses zoom controls, pinch zoom or panning. When all seven day columns remain comfortably readable, show all seven; otherwise keep a minimum readable day-column width and allow simple horizontal left/right scrolling.
+- The weekday header scrolls horizontally with the matching day columns so labels always stay aligned. Weekday labels use the dark day-total/header treatment with high-contrast text.
+- Calendar day cells prioritise the date, a small event-count indicator and the end-of-day balance. Payment names and individual amounts belong in the opened day details rather than being squeezed into the normal grid.
+- Every visible day keeps its end-of-day balance directly in the day cell.
+- Today uses a light-green cell background. A low-balance day uses a yellow border. When both apply, the light-green Today background and yellow low-balance border appear together without hiding the EOD balance.
+- Phone day cells do not use a persistent selected-day colour. Wide layouts communicate the selected day through the adjacent day-details workspace instead.
+- Calendar/Forecast/Activity use a compact segmented switch so the Calendar keeps more vertical space.
+- Tapping the month/year title opens a direct month/year picker; previous/next month and Today controls remain available.
+- Every phone layout must expose one primary Add action in the initial Calendar view. Presets that previously placed Add only in the closing-balance card instead expose it in the month bar.
+- Opening and closing balance sections remain on the Calendar page but use a more compact phone presentation.
+- When no trusted opening balance exists, the opening section provides a direct Add balance check action.
+- Opening a day on phones keeps the existing Day breakdown dialog. Wide layouts keep the side-by-side day-details workspace.
+- Long-press remains a shortcut for Money out, Money in, Balance check and Open day, but Money out, Money in and Balance check are also directly available in the normal day-details flow.
 - Opening a day explains how its end balance was reached: starting balance, each money-in/out/debt/one-off/recurring/balance-reset item, net movement and ending balance.
-- Low-balance styling must not hide the day total.
-- Low-balance threshold is configurable in Settings.
+- Low-balance styling must not hide the day total. The low-balance threshold is configured in Settings rather than duplicated on the Calendar page.
 - Forecast and Activity are Calendar-area views rather than extra bottom-navigation destinations.
 - Forecast uses the same finance engine and supports rolling 1/3/6/12-month views, projected cash, money in/out, net movement, low-balance information, graph and upcoming items.
 - Activity provides chronological transaction/planning history and keeps balance corrections separate from income/spending totals.

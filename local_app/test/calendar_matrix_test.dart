@@ -50,6 +50,7 @@ void main() {
     matching: find.byWidgetPredicate(
       (widget) =>
           widget is Scrollable &&
+          widget.physics is! NeverScrollableScrollPhysics &&
           (widget.axisDirection == AxisDirection.down ||
               widget.axisDirection == AxisDirection.up),
       description: 'vertical Calendar scrollable',

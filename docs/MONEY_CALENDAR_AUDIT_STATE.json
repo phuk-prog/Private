@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "not_yet_implemented": 39,
-  "not_yet_verified": 143,
+  "not_yet_verified": 137,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
     "S01-01": "verified",
@@ -35,7 +35,7 @@
     "S03-10": "verified",
     "S04-01": "uploaded",
     "S04-02": "uploaded",
-    "S04-03": "uploaded",
+    "S04-03": "verified",
     "S04-04": "uploaded",
     "S04-05": "verified",
     "S04-06": "verified",
@@ -64,11 +64,11 @@
     "S05-16": "open",
     "S05-17": "uploaded",
     "S06-01": "open",
-    "S06-02": "uploaded",
+    "S06-02": "verified",
     "S06-03": "partial",
     "S06-04": "uploaded",
     "S06-05": "verified",
-    "S06-06": "uploaded",
+    "S06-06": "verified",
     "S06-07": "open",
     "S06-08": "uploaded",
     "S06-09": "uploaded",
@@ -171,9 +171,9 @@
     "S13-04": "uploaded",
     "S13-05": "uploaded",
     "S13-06": "open",
-    "S13-07": "uploaded",
+    "S13-07": "verified",
     "S13-08": "uploaded",
-    "S14-01": "uploaded",
+    "S14-01": "verified",
     "S14-02": "uploaded",
     "S14-03": "partial",
     "S14-04": "partial",
@@ -186,7 +186,7 @@
     "S15-03": "open",
     "S15-04": "uploaded",
     "S15-05": "open",
-    "S15-06": "uploaded",
+    "S15-06": "verified",
     "S15-07": "uploaded",
     "S15-08": "uploaded",
     "S15-09": "uploaded",
@@ -342,6 +342,21 @@
       "total_verified": 57,
       "not_yet_verified": 143,
       "note": "Device-only and broader accessibility/interaction acceptance items remain open."
+    },
+    "verification_reconciliation_batch_3": {
+      "source_commit": "10e1f59d1cb8e09c595c127dc27cb1eadfbc4c72",
+      "workflow_run": 36785478037,
+      "result": "Atomic import, startup snapshot, cache invalidation, size budget, SDK floor and risk-based coverage acceptance verified",
+      "newly_verified_items": [
+        "S04-03",
+        "S06-02",
+        "S06-06",
+        "S13-07",
+        "S14-01",
+        "S15-06"
+      ],
+      "total_verified": 63,
+      "not_yet_verified": 137
     }
   }
 }

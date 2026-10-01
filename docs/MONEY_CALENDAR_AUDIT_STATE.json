@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "not_yet_implemented": 39,
-  "not_yet_verified": 146,
+  "not_yet_verified": 143,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
     "S01-01": "verified",
@@ -93,7 +93,7 @@
     "S07-11": "partial",
     "S07-12": "open",
     "S07-13": "uploaded",
-    "S07-14": "uploaded",
+    "S07-14": "verified",
     "S07-15": "partial",
     "S07-16": "uploaded",
     "S07-17": "uploaded",
@@ -103,7 +103,7 @@
     "S08-04": "verified",
     "S08-05": "uploaded",
     "S08-06": "partial",
-    "S08-07": "uploaded",
+    "S08-07": "verified",
     "S08-08": "uploaded",
     "S08-09": "uploaded",
     "S08-10": "uploaded",
@@ -146,7 +146,7 @@
     "S10-06": "uploaded",
     "S10-07": "uploaded",
     "S10-08": "open",
-    "S10-09": "uploaded",
+    "S10-09": "verified",
     "S11-01": "uploaded",
     "S11-02": "uploaded",
     "S11-03": "uploaded",
@@ -329,6 +329,19 @@
       "total_verified": 54,
       "not_yet_verified": 146,
       "note": "Items with device-only, environment-specific, interruption/failure-injection, broader acceptance, or still-missing implementation evidence remain open/partial. This supersedes earlier 'checks pending' notes for the items listed here."
+    },
+    "verification_reconciliation_batch_2": {
+      "source_commit": "10e1f59d1cb8e09c595c127dc27cb1eadfbc4c72",
+      "workflow_run": 36785478037,
+      "result": "Navigation-family coverage, all-layout Calendar invariants, and preset structural token acceptance verified",
+      "newly_verified_items": [
+        "S07-14",
+        "S08-07",
+        "S10-09"
+      ],
+      "total_verified": 57,
+      "not_yet_verified": 143,
+      "note": "Device-only and broader accessibility/interaction acceptance items remain open."
     }
   }
 }

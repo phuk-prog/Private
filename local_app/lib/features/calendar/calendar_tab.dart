@@ -2195,7 +2195,10 @@ class _CalendarTabState extends State<_CalendarTab>
                                     : 'End-of-day balance ${_money(d.closingBalanceCents)}.',
                               )
                               ..write(
-                                ' ${events.length} ${events.length == 1 ? 'event' : 'events'}.',
+                                ' Total adjustment ${movement >= 0 ? '+' : ''}${_money(movement)}.',
+                              )
+                              ..write(
+                                ' ${events.length} ${events.length == 1 ? 'payment' : 'payments'}.',
                               );
                             if (recordedCount > 0) {
                               semantics.write(' $recordedCount recorded.');
@@ -2277,6 +2280,7 @@ class _CalendarTabState extends State<_CalendarTab>
                                         children: [
                                           Text(
                                             '${d.date.day}',
+                                            maxLines: 1,
                                             style: TextStyle(
                                               fontSize: wide ? 13 : 11,
                                               fontWeight: FontWeight.w900,
@@ -2284,32 +2288,7 @@ class _CalendarTabState extends State<_CalendarTab>
                                             ),
                                           ),
                                           const Spacer(),
-                                          if (events.isNotEmpty)
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 5,
-                                                    vertical: 2,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: colors.primary,
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                              ),
-                                              child: Text(
-                                                '${events.length}',
-                                                style: TextStyle(
-                                                  fontSize: 9,
-                                                  fontWeight: FontWeight.w900,
-                                                  color:
-                                                      moneyReadableForeground(
-                                                        colors.primary,
-                                                      ),
-                                                ),
-                                              ),
-                                            ),
-                                          if (hasAnchor) ...[
-                                            const SizedBox(width: 3),
+                                          if (hasAnchor)
                                             Icon(
                                               Icons.tune_rounded,
                                               size: 11,
@@ -2317,8 +2296,53 @@ class _CalendarTabState extends State<_CalendarTab>
                                                   ? cellForeground
                                                   : colors.secondary,
                                             ),
-                                          ],
                                         ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Total adj.',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: wide ? 9.5 : 8.5,
+                                          height: 1,
+                                          color: cellForeground,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            '${movement >= 0 ? '+' : ''}${_money(movement)}',
+                                            maxLines: 1,
+                                            style: TextStyle(
+                                              fontSize: wide ? 11 : 10,
+                                              height: 1,
+                                              color: movement > 0
+                                                  ? colors.positive
+                                                  : movement < 0
+                                                  ? colors.negative
+                                                  : cellForeground,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Payments: ${events.length}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: wide ? 9.5 : 8.5,
+                                          height: 1,
+                                          color: cellForeground,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                       const Spacer(),
                                       Container(

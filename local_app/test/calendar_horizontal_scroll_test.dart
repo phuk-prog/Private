@@ -47,10 +47,17 @@ void main() {
       expect(find.byTooltip('Zoom out'), findsNothing);
 
       final horizontal = find.byKey(const Key('calendar-horizontal-scroll'));
+      final weekdayScroll = find.byKey(const Key('calendar-weekday-scroll'));
       expect(horizontal, findsOneWidget);
+      expect(weekdayScroll, findsOneWidget);
       final scroller = tester.widget<SingleChildScrollView>(horizontal);
+      final weekdayScroller = tester.widget<SingleChildScrollView>(
+        weekdayScroll,
+      );
       expect(scroller.scrollDirection, Axis.horizontal);
+      expect(weekdayScroller.scrollDirection, Axis.horizontal);
       expect(scroller.controller, isNotNull);
+      expect(weekdayScroller.controller, isNotNull);
       expect(scroller.controller!.position.maxScrollExtent, greaterThan(0));
 
       for (final weekday in const [
@@ -63,7 +70,7 @@ void main() {
         'Sun',
       ]) {
         expect(
-          find.ancestor(of: find.text(weekday), matching: horizontal),
+          find.ancestor(of: find.text(weekday), matching: weekdayScroll),
           findsOneWidget,
         );
       }
@@ -74,6 +81,10 @@ void main() {
       await tester.dragFrom(dragStart, const Offset(-180, 0));
       await tester.pumpAndSettle();
       expect(scroller.controller!.offset, greaterThan(before));
+      expect(
+        weekdayScroller.controller!.offset,
+        closeTo(scroller.controller!.offset, 0.5),
+      );
     },
   );
 
@@ -83,9 +94,16 @@ void main() {
     await launch(tester, const Size(1200, 760));
 
     final horizontal = find.byKey(const Key('calendar-horizontal-scroll'));
+    final weekdayScroll = find.byKey(const Key('calendar-weekday-scroll'));
     expect(horizontal, findsOneWidget);
+    expect(weekdayScroll, findsOneWidget);
     final scroller = tester.widget<SingleChildScrollView>(horizontal);
+    final weekdayScroller = tester.widget<SingleChildScrollView>(
+      weekdayScroll,
+    );
     expect(scroller.controller, isNotNull);
+    expect(weekdayScroller.controller, isNotNull);
     expect(scroller.controller!.position.maxScrollExtent, 0);
+    expect(weekdayScroller.controller!.position.maxScrollExtent, 0);
   });
 }

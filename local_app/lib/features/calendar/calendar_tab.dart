@@ -31,10 +31,53 @@ class _CalendarTabState extends State<_CalendarTab>
   int forecastMonths = 1;
   int _forecastVisibleUpcomingCount = 80;
   final ScrollController _calendarHorizontalController = ScrollController();
+  final ScrollController _calendarWeekdayController = ScrollController();
+  bool _syncingCalendarHorizontal = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _calendarHorizontalController.addListener(_syncGridToWeekdays);
+    _calendarWeekdayController.addListener(_syncWeekdaysToGrid);
+  }
+
+  void _syncGridToWeekdays() => _syncCalendarHorizontal(
+    _calendarHorizontalController,
+    _calendarWeekdayController,
+  );
+
+  void _syncWeekdaysToGrid() => _syncCalendarHorizontal(
+    _calendarWeekdayController,
+    _calendarHorizontalController,
+  );
+
+  void _syncCalendarHorizontal(
+    ScrollController source,
+    ScrollController target,
+  ) {
+    if (_syncingCalendarHorizontal ||
+        !source.hasClients ||
+        !target.hasClients) {
+      return;
+    }
+    final targetOffset = source.offset
+        .clamp(0.0, target.position.maxScrollExtent)
+        .toDouble();
+    if ((target.offset - targetOffset).abs() < 0.5) return;
+    _syncingCalendarHorizontal = true;
+    try {
+      target.jumpTo(targetOffset);
+    } finally {
+      _syncingCalendarHorizontal = false;
+    }
+  }
 
   @override
   void dispose() {
+    _calendarHorizontalController.removeListener(_syncGridToWeekdays);
+    _calendarWeekdayController.removeListener(_syncWeekdaysToGrid);
     _calendarHorizontalController.dispose();
+    _calendarWeekdayController.dispose();
     super.dispose();
   }
 
@@ -2095,8 +2138,7 @@ class _CalendarTabState extends State<_CalendarTab>
             final gridHeight =
                 (gridRows * (cellWidth / effectiveGridAspectRatio)) +
                 ((gridRows - 1) * spacing);
-            final weekdayHeight = largeCalendarText ? 42.0 : 34.0;
-            final viewportHeight = weekdayHeight + 4 + gridHeight;
+            final viewportHeight = gridHeight;
 
             return Semantics(
               container: true,
@@ -2109,47 +2151,7 @@ class _CalendarTabState extends State<_CalendarTab>
                 child: SizedBox(
                   width: calendarWidth,
                   height: viewportHeight,
-                  child: Column(
-                    children: [
-                      Container(
-                        height: weekdayHeight,
-                        decoration: BoxDecoration(
-                          color: colors.dayTotal,
-                          borderRadius: BorderRadius.circular(
-                            cellRadius.clamp(1.0, 10.0),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            for (final weekday in const [
-                              'Mon',
-                              'Tue',
-                              'Wed',
-                              'Thu',
-                              'Fri',
-                              'Sat',
-                              'Sun',
-                            ])
-                              Expanded(
-                                child: Center(
-                                  child: Text(
-                                    weekday,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: colors.onDayTotal,
-                                      fontSize: largeCalendarText ? 11 : 10,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      SizedBox(
-                        height: gridHeight,
-                        child: GridView.builder(
+                  child: GridView.builder(
                           padding: EdgeInsets.zero,
                           physics: const NeverScrollableScrollPhysics(),
                           gridDelegate:
@@ -2399,9 +2401,6 @@ class _CalendarTabState extends State<_CalendarTab>
                             );
                           },
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             );
@@ -2483,35 +2482,127 @@ class _CalendarTabState extends State<_CalendarTab>
     final floating =
         layout.addPlacement == MoneyAddPlacement.floatingRight ||
         layout.addPlacement == MoneyAddPlacement.floatingCenter;
-    return Stack(
-      children: [
-        Positioned.fill(child: content),
-        if (floating)
-          Positioned(
-            left: layout.addPlacement == MoneyAddPlacement.floatingCenter
-                ? 0
-                : null,
-            right: layout.addPlacement == MoneyAddPlacement.floatingCenter
-                ? 0
-                : 18,
-            bottom: 18,
-            child: layout.addPlacement == MoneyAddPlacement.floatingCenter
-                ? Center(
-                    child: FloatingActionButton(
-                      heroTag: wide ? 'calendar_add_wide' : 'calendar_add',
-                      tooltip: 'Add',
-                      onPressed: () => _showAddMenu(_defaultAddDate()),
-                      child: const Icon(Icons.add_rounded),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaledCellText = MediaQuery.textScalerOf(context).scale(10);
+        final largeCalendarText = scaledCellText > 13.5;
+        final minDayWidth = largeCalendarText
+            ? 84.0
+            : wide
+            ? 76.0
+            : 72.0;
+        const spacing = 4.0;
+        final availableWidth = (constraints.maxWidth - 20)
+            .clamp(0.0, double.infinity)
+            .toDouble();
+        final naturalWidth = (minDayWidth * 7) + (spacing * 6);
+        final calendarWidth = availableWidth < naturalWidth
+            ? naturalWidth
+            : availableWidth;
+        final weekdayHeight = largeCalendarText ? 42.0 : 34.0;
+
+        final weekdayHeader = Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(
+              cellRadius.clamp(1.0, 10.0),
+            ),
+            child: SingleChildScrollView(
+              key: const Key('calendar-weekday-scroll'),
+              controller: _calendarWeekdayController,
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: calendarWidth,
+                height: weekdayHeight,
+                child: Container(
+                  key: const Key('calendar-weekday-header'),
+                  decoration: BoxDecoration(
+                    color: colors.dayTotal,
+                    borderRadius: BorderRadius.circular(
+                      cellRadius.clamp(1.0, 10.0),
                     ),
-                  )
-                : FloatingActionButton(
-                    heroTag: wide ? 'calendar_add_wide' : 'calendar_add',
-                    tooltip: 'Add',
-                    onPressed: () => _showAddMenu(_defaultAddDate()),
-                    child: const Icon(Icons.add_rounded),
                   ),
+                  child: Row(
+                    children: [
+                      for (final weekday in const [
+                        'Mon',
+                        'Tue',
+                        'Wed',
+                        'Thu',
+                        'Fri',
+                        'Sat',
+                        'Sun',
+                      ])
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              weekday,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: colors.onDayTotal,
+                                fontSize: largeCalendarText ? 11 : 10,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
-      ],
+        );
+
+        return Column(
+          children: [
+            weekdayHeader,
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: content),
+                  if (floating)
+                    Positioned(
+                      left:
+                          layout.addPlacement ==
+                              MoneyAddPlacement.floatingCenter
+                          ? 0
+                          : null,
+                      right:
+                          layout.addPlacement ==
+                              MoneyAddPlacement.floatingCenter
+                          ? 0
+                          : 18,
+                      bottom: 18,
+                      child:
+                          layout.addPlacement ==
+                              MoneyAddPlacement.floatingCenter
+                          ? Center(
+                              child: FloatingActionButton(
+                                heroTag: wide
+                                    ? 'calendar_add_wide'
+                                    : 'calendar_add',
+                                tooltip: 'Add',
+                                onPressed: () =>
+                                    _showAddMenu(_defaultAddDate()),
+                                child: const Icon(Icons.add_rounded),
+                              ),
+                            )
+                          : FloatingActionButton(
+                              heroTag: wide
+                                  ? 'calendar_add_wide'
+                                  : 'calendar_add',
+                              tooltip: 'Add',
+                              onPressed: () => _showAddMenu(_defaultAddDate()),
+                              child: const Icon(Icons.add_rounded),
+                            ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

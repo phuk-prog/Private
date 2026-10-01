@@ -119,6 +119,23 @@ void main() {
             scrollable: calendarPageScroll(),
           );
           expect(find.text('Closing balance'), findsOneWidget);
+          final weekdayHeader = find.byKey(
+            const Key('calendar-weekday-header'),
+          );
+          expect(weekdayHeader, findsOneWidget);
+          final weekdayRect = tester.getRect(weekdayHeader);
+          expect(
+            weekdayRect.bottom,
+            greaterThan(0),
+            reason:
+                '${layout.name} weekday header must remain visible while scrolling the month.',
+          );
+          expect(
+            weekdayRect.top,
+            lessThan(size.height),
+            reason:
+                '${layout.name} weekday header must remain inside the Calendar viewport.',
+          );
           expect(
             tester.takeException(),
             isNull,

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/main.dart';
@@ -321,6 +322,51 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Appearance & display'), findsOneWidget);
+  });
+
+  testWidgets('screen privacy switch can be turned off and stays off', (
+    tester,
+  ) async {
+    const privacyChannel = MethodChannel('money_calendar/privacy');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(privacyChannel, (call) async => null);
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(privacyChannel, null),
+    );
+
+    expect(store.screenPrivacyEnabled, true);
+    await launch(tester);
+
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    final security = find.text('Security & privacy').last;
+    await tester.ensureVisible(security);
+    await tester.pumpAndSettle();
+    await tester.tap(security);
+    await tester.pumpAndSettle();
+
+    final privacySwitch = find.widgetWithText(
+      SwitchListTile,
+      'Protect screenshots and recent-app previews',
+    );
+    expect(privacySwitch, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(privacySwitch).value, true);
+
+    await tester.tap(privacySwitch);
+    await tester.pumpAndSettle();
+
+    expect(store.screenPrivacyEnabled, false);
+    expect(
+      tester.widget<SwitchListTile>(
+        find.widgetWithText(
+          SwitchListTile,
+          'Protect screenshots and recent-app previews',
+        ),
+      ).value,
+      false,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('appearance-only rebuild keeps the loaded finance snapshot', (

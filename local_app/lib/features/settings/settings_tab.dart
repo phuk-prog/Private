@@ -1045,6 +1045,7 @@ class _SettingsTabState extends State<_SettingsTab>
               }
               try {
                 widget.store.setScreenPrivacyEnabled(value);
+                widget.onAppSettingsChanged();
               } catch (e, stack) {
                 await LocalDiagnostics.record(e, stack);
                 final restored = await ScreenPrivacy.setSecure(previous);

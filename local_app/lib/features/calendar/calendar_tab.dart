@@ -2086,9 +2086,12 @@ class _CalendarTabState extends State<_CalendarTab>
                 ? 0.80
                 : 0.76;
             final baseAspectRatio = wide ? 0.94 : compactAspectRatio;
-            final effectiveGridAspectRatio = largeCalendarText
-                ? baseAspectRatio * 0.72
-                : baseAspectRatio;
+            // Day cells include date, daily adjustment, payment count and EOD.
+            // Give that fixed summary enough vertical room so the date and totals
+            // remain visible without RenderFlex overflow on phone or wide layouts.
+            final effectiveGridAspectRatio =
+                (largeCalendarText ? baseAspectRatio * 0.72 : baseAspectRatio) *
+                0.80;
             final gridHeight =
                 (gridRows * (cellWidth / effectiveGridAspectRatio)) +
                 ((gridRows - 1) * spacing);

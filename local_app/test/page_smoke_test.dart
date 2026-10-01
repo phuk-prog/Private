@@ -359,7 +359,16 @@ void main() {
     expect(privacySwitch.hitTestable(), findsOneWidget);
     final privacyTile = tester.widget<SwitchListTile>(privacySwitch);
     expect(privacyTile.onChanged, isNotNull);
-    privacyTile.onChanged!(false);
+    await tester.runAsync(() async {
+      privacyTile.onChanged!(false);
+      for (
+        var attempt = 0;
+        attempt < 100 && store.screenPrivacyEnabled;
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
     await tester.pumpAndSettle();
 
     expect(store.screenPrivacyEnabled, false);

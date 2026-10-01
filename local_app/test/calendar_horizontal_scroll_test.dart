@@ -69,7 +69,9 @@ void main() {
       }
 
       final before = scroller.controller!.offset;
-      await tester.drag(horizontal, const Offset(-180, 0));
+      final scrollRect = tester.getRect(horizontal);
+      final dragStart = Offset(scrollRect.center.dx, scrollRect.top + 60);
+      await tester.dragFrom(dragStart, const Offset(-180, 0));
       await tester.pumpAndSettle();
       expect(scroller.controller!.offset, greaterThan(before));
     },

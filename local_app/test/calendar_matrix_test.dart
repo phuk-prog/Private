@@ -47,7 +47,13 @@ void main() {
 
   Finder calendarPageScroll() => find.descendant(
     of: find.byKey(const Key('calendar-page-scroll')),
-    matching: find.byType(Scrollable),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable &&
+          (widget.axisDirection == AxisDirection.down ||
+              widget.axisDirection == AxisDirection.up),
+      description: 'vertical Calendar scrollable',
+    ),
   );
 
   Finder daySemantics() => find.byWidgetPredicate(

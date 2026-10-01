@@ -99,7 +99,13 @@ void main() {
 
   Finder calendarPageScrollable() => find.descendant(
     of: find.byKey(const Key('calendar-page-scroll')),
-    matching: find.byType(Scrollable),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable &&
+          (widget.axisDirection == AxisDirection.down ||
+              widget.axisDirection == AxisDirection.up),
+      description: 'vertical Calendar scrollable',
+    ),
   );
 
   testWidgets('calendar exposes core balance controls', (tester) async {

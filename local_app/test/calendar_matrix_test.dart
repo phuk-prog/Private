@@ -45,8 +45,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 80));
   }
 
-  Finder calendarPageScroll() =>
-      find.byKey(const Key('calendar-page-scroll'));
+  Finder calendarPageScroll() => find.byKey(const Key('calendar-page-scroll'));
 
   Finder daySemantics() => find.byWidgetPredicate(
     (widget) =>

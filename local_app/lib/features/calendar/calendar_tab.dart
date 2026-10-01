@@ -588,9 +588,8 @@ class _CalendarTabState extends State<_CalendarTab>
                       child: Text(
                         '$year',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w900),
                       ),
                     ),
                     IconButton(
@@ -606,13 +605,12 @@ class _CalendarTabState extends State<_CalendarTab>
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        childAspectRatio: 2.1,
-                        crossAxisSpacing: 6,
-                        mainAxisSpacing: 6,
-                      ),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 2.1,
+                    crossAxisSpacing: 6,
+                    mainAxisSpacing: 6,
+                  ),
                   itemCount: 12,
                   itemBuilder: (context, index) {
                     final month = index + 1;
@@ -1849,9 +1847,7 @@ class _CalendarTabState extends State<_CalendarTab>
     if (layout.calendarStructure == MoneyCalendarStructure.minimal) {
       cellRadius = 7;
     }
-    final totalRadius = (layout.buttonRadius * 0.5)
-        .clamp(1.0, 15.0)
-        .toDouble();
+    final totalRadius = (layout.buttonRadius * 0.5).clamp(1.0, 15.0).toDouble();
     final panelColor = layout.glassSurface
         ? colors.surface.withValues(alpha: 0.86)
         : colors.surface;
@@ -2220,9 +2216,7 @@ class _CalendarTabState extends State<_CalendarTab>
                               );
                             }
                             if (low) {
-                              semantics.write(
-                                ' Low balance: below threshold.',
-                              );
+                              semantics.write(' Low balance: below threshold.');
                             }
 
                             final cellBackground = today
@@ -2232,9 +2226,7 @@ class _CalendarTabState extends State<_CalendarTab>
                                 : panelColor;
                             final cellForeground = today
                                 ? moneyReadableForeground(todayFill)
-                                : (future
-                                      ? colors.muted
-                                      : colors.onSurface);
+                                : (future ? colors.muted : colors.onSurface);
                             final borderColor = low
                                 ? lowWarning
                                 : today
@@ -2360,9 +2352,7 @@ class _CalendarTabState extends State<_CalendarTab>
                                               fit: BoxFit.scaleDown,
                                               alignment: Alignment.centerLeft,
                                               child: Text(
-                                                _money(
-                                                  d.closingBalanceCents,
-                                                ),
+                                                _money(d.closingBalanceCents),
                                                 maxLines: 1,
                                                 style: TextStyle(
                                                   fontSize: wide ? 11 : 10,

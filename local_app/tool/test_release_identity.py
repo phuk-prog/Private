@@ -34,6 +34,20 @@ class ReleaseIdentityWorkflowTests(unittest.TestCase):
             "sed 's/^build_code=/BUILD_CODE=/' /tmp/release-identity.txt",
             workflow,
         )
+        self.assertIn(
+            "ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}",
+            workflow,
+        )
+        self.assertIn(
+            'echo "source_sha=$EXPECTED_SOURCE_SHA" >> "$GITHUB_OUTPUT"',
+            workflow,
+        )
+        self.assertIn('echo "Commit: $SOURCE_SHA"', workflow)
+        self.assertNotIn('echo "Commit: $GITHUB_SHA"', workflow)
+        self.assertIn(
+            'grep -Fxq "Commit: $EXPECTED_SOURCE_SHA" unsigned/build-info.txt',
+            workflow,
+        )
 
         for expected in (
             '--build-name "$APP_VERSION"',
@@ -44,7 +58,7 @@ class ReleaseIdentityWorkflowTests(unittest.TestCase):
             "versionCode='$BUILD_CODE'",
             'echo "Money Calendar $APP_VERSION"',
             'echo "Android build code: $BUILD_CODE"',
-            "money-calendar-android-${{ needs.android-ci.outputs.app_version }}-build${{ needs.android-ci.outputs.build_code }}-release",
+            "money-calendar-android-${{ needs.android-ci.outputs.app_version }}-build${{ needs.android-ci.outputs.build_code }}-${{ needs.android-ci.outputs.source_sha }}-release",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, workflow)

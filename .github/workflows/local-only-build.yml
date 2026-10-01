@@ -29,16 +29,28 @@ jobs:
     outputs:
       app_version: ${{ steps.release_identity.outputs.app_version }}
       build_code: ${{ steps.release_identity.outputs.build_code }}
+      source_sha: ${{ steps.release_identity.outputs.source_sha }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Resolve release identity
         id: release_identity
         shell: bash
         run: |
           set -euo pipefail
+          EXPECTED_SOURCE_SHA="${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}"
+          ACTUAL_SOURCE_SHA="$(git rev-parse HEAD)"
+          if [ "$ACTUAL_SOURCE_SHA" != "$EXPECTED_SOURCE_SHA" ]; then
+            echo "Checked out SHA $ACTUAL_SOURCE_SHA does not match intended source SHA $EXPECTED_SOURCE_SHA."
+            exit 1
+          fi
+          echo "SOURCE_SHA=$EXPECTED_SOURCE_SHA" >> "$GITHUB_ENV"
+          echo "source_sha=$EXPECTED_SOURCE_SHA" >> "$GITHUB_OUTPUT"
+
           python3 - <<'PY' | tee /tmp/release-identity.txt
           import os
           import pathlib
@@ -289,7 +301,7 @@ jobs:
           {
             echo "Money Calendar $APP_VERSION"
             echo "Android build code: $BUILD_CODE"
-            echo "Commit: $GITHUB_SHA"
+            echo "Commit: $SOURCE_SHA"
             echo "Signing mode: unsigned-release-candidate"
             echo "Unsigned APK SHA-256:"
             sha256sum build/release-candidate/app-release-unsigned.apk
@@ -382,6 +394,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          EXPECTED_SOURCE_SHA="${{ needs.android-ci.outputs.source_sha }}"
+          if ! grep -Fxq "Commit: $EXPECTED_SOURCE_SHA" unsigned/build-info.txt; then
+            echo "Unsigned release evidence SHA does not match the authorized source SHA."
+            exit 1
+          fi
           for value in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!value:-}" ]; then
               echo "Protected release-signing secret $value is not configured."
@@ -479,7 +496,7 @@ jobs:
       - name: Upload trusted signed release
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: money-calendar-android-${{ needs.android-ci.outputs.app_version }}-build${{ needs.android-ci.outputs.build_code }}-release
+          name: money-calendar-android-${{ needs.android-ci.outputs.app_version }}-build${{ needs.android-ci.outputs.build_code }}-${{ needs.android-ci.outputs.source_sha }}-release
           path: signed/
           if-no-files-found: error
           retention-days: 90

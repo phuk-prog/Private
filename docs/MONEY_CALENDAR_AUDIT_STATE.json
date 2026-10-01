@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "not_yet_implemented": 39,
-  "not_yet_verified": 137,
+  "not_yet_verified": 129,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
     "S01-01": "verified",
@@ -78,7 +78,7 @@
     "S06-13": "open",
     "S06-14": "open",
     "S06-15": "uploaded",
-    "S06-16": "uploaded",
+    "S06-16": "verified",
     "S06-17": "uploaded",
     "S07-01": "verified",
     "S07-02": "uploaded",
@@ -87,7 +87,7 @@
     "S07-05": "uploaded",
     "S07-06": "uploaded",
     "S07-07": "open",
-    "S07-08": "uploaded",
+    "S07-08": "verified",
     "S07-09": "uploaded",
     "S07-10": "open",
     "S07-11": "partial",
@@ -109,7 +109,7 @@
     "S08-10": "uploaded",
     "S08-11": "uploaded",
     "S08-12": "uploaded",
-    "S08-13": "uploaded",
+    "S08-13": "verified",
     "S08-14": "uploaded",
     "S08-15": "uploaded",
     "S08-16": "uploaded",
@@ -133,16 +133,16 @@
     "S09-15": "uploaded",
     "S09-16": "uploaded",
     "S09-17": "uploaded",
-    "S09-18": "uploaded",
+    "S09-18": "verified",
     "S09-19": "uploaded",
     "S09-20": "uploaded",
-    "S09-21": "uploaded",
-    "S09-22": "uploaded",
+    "S09-21": "verified",
+    "S09-22": "verified",
     "S10-01": "partial",
     "S10-02": "partial",
     "S10-03": "partial",
     "S10-04": "uploaded",
-    "S10-05": "uploaded",
+    "S10-05": "verified",
     "S10-06": "uploaded",
     "S10-07": "uploaded",
     "S10-08": "open",
@@ -158,7 +158,7 @@
     "S11-09": "uploaded",
     "S12-01": "verified",
     "S12-02": "verified",
-    "S12-03": "uploaded",
+    "S12-03": "verified",
     "S12-04": "uploaded",
     "S12-05": "uploaded",
     "S12-06": "uploaded",
@@ -357,6 +357,31 @@
       ],
       "total_verified": 63,
       "not_yet_verified": 137
+    },
+    "verification_reconciliation_batch_4": {
+      "source_commit": "10e1f59d1cb8e09c595c127dc27cb1eadfbc4c72",
+      "workflow_run": 36785478037,
+      "result": "Verified lazy primary navigation, typed destination model, Forecast time wording, debt wording/duplicate/full-plan selection, theme-mode preservation, and primary-surface accessibility guideline coverage",
+      "newly_verified_items": [
+        "S06-16",
+        "S07-08",
+        "S08-13",
+        "S09-18",
+        "S09-21",
+        "S09-22",
+        "S10-05",
+        "S12-03"
+      ],
+      "total_verified": 71,
+      "not_yet_verified": 129,
+      "held_open": [
+        "S06-09 repeated layout-apply stress is not proven",
+        "S06-10 recoverable-error UI lacks direct lifecycle/error-injection coverage",
+        "S09-16 archive/reopen lacks direct widget regression",
+        "S09-17 correction-history UI lacks direct widget regression",
+        "S10-04 preset-default semantics/testing remain incomplete",
+        "S15-08 flutter analyze is run with --no-fatal-infos and still reports info lints"
+      ]
     }
   }
 }

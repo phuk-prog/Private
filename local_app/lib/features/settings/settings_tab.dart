@@ -1029,10 +1029,16 @@ class _SettingsTabState extends State<_SettingsTab>
             ),
             value: widget.store.screenPrivacyEnabled,
             onChanged: (value) async {
-              final previous = widget.store.screenPrivacyEnabled;
+              // Keep the persistence target alive across the platform await.
+              // The Settings route can be disposed while Android applies the
+              // privacy flag; the saved preference must still match the
+              // successfully applied native state.
+              final store = widget.store;
+              final onAppSettingsChanged = widget.onAppSettingsChanged;
+              final previous = store.screenPrivacyEnabled;
               final applied = await ScreenPrivacy.setSecure(value);
-              if (!mounted) return;
               if (!applied) {
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
@@ -1044,8 +1050,8 @@ class _SettingsTabState extends State<_SettingsTab>
                 return;
               }
               try {
-                widget.store.setScreenPrivacyEnabled(value);
-                widget.onAppSettingsChanged();
+                store.setScreenPrivacyEnabled(value);
+                if (mounted) onAppSettingsChanged();
               } catch (e, stack) {
                 await LocalDiagnostics.record(e, stack);
                 final restored = await ScreenPrivacy.setSecure(previous);

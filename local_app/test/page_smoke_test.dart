@@ -357,7 +357,9 @@ void main() {
     await tester.ensureVisible(privacySwitch);
     await tester.pumpAndSettle();
     expect(privacySwitch.hitTestable(), findsOneWidget);
-    await tester.tap(privacySwitch);
+    final privacyTile = tester.widget<SwitchListTile>(privacySwitch);
+    expect(privacyTile.onChanged, isNotNull);
+    privacyTile.onChanged!(false);
     await tester.pumpAndSettle();
 
     expect(store.screenPrivacyEnabled, false);

@@ -9,26 +9,31 @@ PUBSPEC = REPO_ROOT / "local_app" / "pubspec.yaml"
 
 
 class ReleaseIdentityWorkflowTests(unittest.TestCase):
-    def test_ci_uses_github_run_number_for_visible_version_and_build_code(self):
+    def test_ci_uses_committed_release_for_visible_version_and_run_number_for_build_code(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
 
         self.assertIn(
             'run_build = int(os.environ["GITHUB_RUN_NUMBER"])',
             workflow,
         )
-        self.assertIn('app_version = f"0.0.{run_build}"', workflow)
-        self.assertIn('f"version: {app_version}+{run_build}"', workflow)
+        self.assertIn("source_version, source_build = match.groups()", workflow)
+        self.assertIn(
+            'app_version = f"0.{release_number:02d}"',
+            workflow,
+        )
+        self.assertNotIn('app_version = f"0.0.{run_build}"', workflow)
+        self.assertNotIn("pubspec_path.write_text(", workflow)
         self.assertIn('print(f"app_version={app_version}")', workflow)
+        self.assertIn('print(f"build_code={run_build}")', workflow)
+        self.assertIn('print(f"source_version={source_version}")', workflow)
         self.assertIn(
             "sed 's/^app_version=/APP_VERSION=/' /tmp/release-identity.txt",
             workflow,
         )
-        self.assertIn('print(f"build_code={run_build}")', workflow)
         self.assertIn(
             "sed 's/^build_code=/BUILD_CODE=/' /tmp/release-identity.txt",
             workflow,
         )
-        self.assertNotIn("SOURCE_BUILD_CODE", workflow)
 
         for expected in (
             '--build-name "$APP_VERSION"',
@@ -44,7 +49,7 @@ class ReleaseIdentityWorkflowTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, workflow)
 
-    def test_pubspec_build_remains_a_monotonic_local_fallback(self):
+    def test_pubspec_selects_next_visible_release_and_monotonic_build_fallback(self):
         text = PUBSPEC.read_text(encoding="utf-8")
         match = re.search(
             r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$",
@@ -52,6 +57,7 @@ class ReleaseIdentityWorkflowTests(unittest.TestCase):
             re.MULTILINE,
         )
         self.assertIsNotNone(match)
+        self.assertEqual(match.group(1), "0.0.6")
         self.assertGreaterEqual(int(match.group(2)), 753)
 
 

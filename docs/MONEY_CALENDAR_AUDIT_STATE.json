@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "not_yet_implemented": 39,
-  "not_yet_verified": 121,
+  "not_yet_verified": 118,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
     "S01-01": "verified",
@@ -48,11 +48,11 @@
     "S04-13": "verified",
     "S05-01": "verified",
     "S05-02": "verified",
-    "S05-03": "uploaded",
+    "S05-03": "verified",
     "S05-04": "uploaded",
     "S05-05": "open",
     "S05-06": "verified",
-    "S05-07": "uploaded",
+    "S05-07": "verified",
     "S05-08": "uploaded",
     "S05-09": "verified",
     "S05-10": "verified",
@@ -79,7 +79,7 @@
     "S06-14": "open",
     "S06-15": "uploaded",
     "S06-16": "verified",
-    "S06-17": "uploaded",
+    "S06-17": "verified",
     "S07-01": "verified",
     "S07-02": "uploaded",
     "S07-03": "verified",
@@ -404,6 +404,18 @@
         "S08-12 translated-label resilience is not directly covered",
         "S14-02 vulnerability/license enforcement still lacks a trusted advisory/license source"
       ]
+    },
+    "verification_reconciliation_batch_6": {
+      "source_commit": "10e1f59d1cb8e09c595c127dc27cb1eadfbc4c72",
+      "workflow_run": 36785478037,
+      "result": "Verified durable sync journal, sync identity preservation, and historical startup/layout regression evidence.",
+      "newly_verified_items": [
+        "S05-03",
+        "S05-07",
+        "S06-17"
+      ],
+      "total_verified": 82,
+      "not_yet_verified": 118
     }
   }
 }

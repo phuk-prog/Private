@@ -188,22 +188,23 @@ void main() {
     expect(find.byIcon(Icons.warning_amber_rounded), findsWidgets);
   });
 
-  testWidgets('calendar removes zoom controls and exposes horizontal day scrolling', (
-    tester,
-  ) async {
-    await launch(tester);
+  testWidgets(
+    'calendar removes zoom controls and exposes horizontal day scrolling',
+    (tester) async {
+      await launch(tester);
 
-    expect(find.byTooltip('Zoom in'), findsNothing);
-    expect(find.byTooltip('Zoom out'), findsNothing);
-    expect(find.text('Fit'), findsNothing);
-    expect(find.text('100%'), findsNothing);
-    expect(find.byTooltip('Today'), findsOneWidget);
+      expect(find.byTooltip('Zoom in'), findsNothing);
+      expect(find.byTooltip('Zoom out'), findsNothing);
+      expect(find.text('Fit'), findsNothing);
+      expect(find.text('100%'), findsNothing);
+      expect(find.byTooltip('Today'), findsOneWidget);
 
-    final horizontal = find.byKey(const Key('calendar-horizontal-scroll'));
-    expect(horizontal, findsOneWidget);
-    final scroller = tester.widget<SingleChildScrollView>(horizontal);
-    expect(scroller.scrollDirection, Axis.horizontal);
-  });
+      final horizontal = find.byKey(const Key('calendar-horizontal-scroll'));
+      expect(horizontal, findsOneWidget);
+      final scroller = tester.widget<SingleChildScrollView>(horizontal);
+      expect(scroller.scrollDirection, Axis.horizontal);
+    },
+  );
 
   testWidgets('custom top navigation has ordered keyboard focus traversal', (
     tester,

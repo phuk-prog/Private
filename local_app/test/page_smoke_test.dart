@@ -145,7 +145,8 @@ void main() {
     expect(daySemantics, findsWidgets);
     final label =
         tester.widget<Semantics>(daySemantics.first).properties.label ?? '';
-    expect(label, contains('event'));
+    expect(label, contains('payment'));
+    expect(label, contains('Total adjustment'));
     expect(
       label.contains('Net movement') ||
           label.contains('Balance check recorded'),

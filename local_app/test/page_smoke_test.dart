@@ -340,9 +340,10 @@ void main() {
 
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
-    final security = find.text('Security & privacy').last;
-    await tester.ensureVisible(security);
+    await _expectSettingsGroupReachable(tester, 'Security & privacy');
+    final security = find.text('Security & privacy');
     await tester.pumpAndSettle();
+    expect(security.hitTestable(), findsOneWidget);
     await tester.tap(security);
     await tester.pumpAndSettle();
 

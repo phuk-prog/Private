@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "not_yet_implemented": 39,
-  "not_yet_verified": 108,
+  "not_yet_verified": 100,
   "stage": "priority_0_modularisation_ci_repair",
   "audit_items": {
     "S01-01": "verified",
@@ -40,7 +40,7 @@
     "S04-05": "verified",
     "S04-06": "verified",
     "S04-07": "verified",
-    "S04-08": "uploaded",
+    "S04-08": "verified",
     "S04-09": "verified",
     "S04-10": "uploaded",
     "S04-11": "verified",
@@ -66,7 +66,7 @@
     "S06-01": "open",
     "S06-02": "verified",
     "S06-03": "partial",
-    "S06-04": "uploaded",
+    "S06-04": "verified",
     "S06-05": "verified",
     "S06-06": "verified",
     "S06-07": "open",
@@ -110,12 +110,12 @@
     "S08-11": "verified",
     "S08-12": "uploaded",
     "S08-13": "verified",
-    "S08-14": "uploaded",
+    "S08-14": "verified",
     "S08-15": "uploaded",
-    "S08-16": "uploaded",
-    "S08-17": "uploaded",
+    "S08-16": "verified",
+    "S08-17": "verified",
     "S08-18": "uploaded",
-    "S08-19": "uploaded",
+    "S08-19": "verified",
     "S09-01": "verified",
     "S09-02": "verified",
     "S09-03": "verified",
@@ -127,10 +127,10 @@
     "S09-09": "verified",
     "S09-10": "uploaded",
     "S09-11": "uploaded",
-    "S09-12": "uploaded",
+    "S09-12": "verified",
     "S09-13": "partial",
     "S09-14": "partial",
-    "S09-15": "uploaded",
+    "S09-15": "verified",
     "S09-16": "uploaded",
     "S09-17": "uploaded",
     "S09-18": "verified",
@@ -435,6 +435,37 @@
         "S15-04"
       ],
       "note": "These items had implementation plus automated/source evidence already present. Remaining physical-device, TalkBack, hardware-keyboard, predictive-Back, gesture, visual or device-matrix execution was explicitly waived by the user. This is an acceptance waiver, not a claim that physical-device execution occurred. Items with remaining code, security, data-safety, integration, performance-budget, or automated-test gaps remain open/partial."
+    },
+    "verification_reconciliation_batch_7": {
+      "source_commit": "10e1f59d1cb8e09c595c127dc27cb1eadfbc4c72",
+      "workflow_run": 36837512295,
+      "result": "Verified Recovery Backup metadata/compatibility, pre-database Recovery Mode, Forecast accessibility/live-detail/history/paging behavior, recurring effective-date entry, and connected-account provenance protection against exact source plus passing CI evidence.",
+      "newly_verified_items": [
+        "S04-08",
+        "S06-04",
+        "S08-14",
+        "S08-16",
+        "S08-17",
+        "S08-19",
+        "S09-12",
+        "S09-15"
+      ],
+      "total_verified": 100,
+      "not_yet_verified": 100,
+      "evidence": [
+        "Workflow run 36837512295 completed successfully on the current audit head with 354 unit/widget tests passing, coverage gates passing, APK/AAB builds succeeding, size gates passing, and protected signing succeeding.",
+        "Recovery Backup tests validate versioned metadata, crypto profile, app/build/package/schema identity, exclusion flags, legacy compatibility and successful restore.",
+        "Recovery Mode tests cover pre-database phase identification, persisted recovery-required startup, blocking finance UI, verified staging, discard-without-live-change and failed staging preservation.",
+        "Direct source inspection confirms Forecast semantic range/threshold/reset description, live day-dialog projection refresh, preserved-history explanation, and explicit 80-item incremental expansion.",
+        "Recurring workflow coverage exercises explicit schedule effective-date selection; connected-account editor source inspection proves provider-controlled type/kind and provider identity fields are preserved."
+      ],
+      "held_open": [
+        "S06-09 repeated in-app layout-apply stress remains unproven.",
+        "S08-12 translated-label resilience is not directly covered.",
+        "S09-10 and S09-11 retain security/platform lifecycle or biometric failure-handling gaps.",
+        "S15-08 still runs flutter analyze with --no-fatal-infos and current analysis reports info lints.",
+        "High-risk sync, backup-failure, supply-chain, release-provenance and performance items with explicit remaining requirements stay open."
+      ]
     }
   }
 }

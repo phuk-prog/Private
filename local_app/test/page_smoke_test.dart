@@ -354,14 +354,10 @@ void main() {
     expect(privacySwitch, findsOneWidget);
     expect(tester.widget<SwitchListTile>(privacySwitch).value, true);
 
-    final privacyControl = find.descendant(
-      of: privacySwitch,
-      matching: find.byType(Switch),
-    );
-    await tester.ensureVisible(privacyControl);
+    await tester.ensureVisible(privacySwitch);
     await tester.pumpAndSettle();
-    expect(privacyControl.hitTestable(), findsOneWidget);
-    await tester.tap(privacyControl);
+    expect(privacySwitch.hitTestable(), findsOneWidget);
+    await tester.tap(privacySwitch);
     await tester.pumpAndSettle();
 
     expect(store.screenPrivacyEnabled, false);

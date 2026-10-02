@@ -36,6 +36,10 @@ int signedPaymentAmount(int amountCents, String direction) {
 }
 
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);
+DateTime _addCalendarDays(DateTime from, int days) => from.isUtc
+    ? DateTime.utc(from.year, from.month, from.day + days)
+    : DateTime(from.year, from.month, from.day + days);
+
 DateTime addMonths(DateTime d, int months) {
   final first = DateTime(d.year, d.month + months, 1);
   final maxDay = lastDayOfMonth(first.year, first.month).day;
@@ -57,11 +61,11 @@ DateTime advanceFrequency(
     return DateTime(first.year, first.month, targetDay);
   }
 
-  if (f == 'weekly') return from.add(const Duration(days: 7));
+  if (f == 'weekly') return _addCalendarDays(from, 7);
   if (f == 'every_2_weeks' || f == 'two_weekly' || f == 'fortnightly')
-    return from.add(const Duration(days: 14));
+    return _addCalendarDays(from, 14);
   if (f == 'every_4_weeks' || f == '4_weeks' || f == 'four_weekly')
-    return from.add(const Duration(days: 28));
+    return _addCalendarDays(from, 28);
   if (f == 'monthly') return addAnchoredMonths(1);
   if (f == 'quarterly') return addAnchoredMonths(3);
   if (f == 'yearly' || f == 'annually') return addAnchoredMonths(12);
@@ -70,8 +74,8 @@ DateTime advanceFrequency(
     if (n <= 0)
       throw ArgumentError('Custom interval must be greater than zero');
     final u = (customUnit ?? '').toLowerCase();
-    if (u == 'days' || u == 'day') return from.add(Duration(days: n));
-    if (u == 'weeks' || u == 'week') return from.add(Duration(days: n * 7));
+    if (u == 'days' || u == 'day') return _addCalendarDays(from, n);
+    if (u == 'weeks' || u == 'week') return _addCalendarDays(from, n * 7);
     if (u == 'months' || u == 'month') return addAnchoredMonths(n);
   }
   throw ArgumentError('Unsupported frequency: $frequency');

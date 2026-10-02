@@ -62,6 +62,25 @@ void main() {
         findsOneWidget,
         reason: '${layout.name} must keep Calendar usable at large text.',
       );
+      final now = DateTime.now();
+      final firstDay = DateTime(now.year, now.month, 1);
+      final weekday = const [
+        'Mon',
+        'Tue',
+        'Wed',
+        'Thu',
+        'Fri',
+        'Sat',
+        'Sun',
+      ][firstDay.weekday - 1];
+      final firstDaySurface = find.byKey(
+        ValueKey('calendar-day-surface-${now.year}-${now.month}-1'),
+      );
+      expect(
+        tester.getCenter(find.text(weekday)).dx,
+        closeTo(tester.getCenter(firstDaySurface).dx, 1),
+        reason: '${layout.name} must align weekdays with enlarged day cards.',
+      );
       expect(
         tester.takeException(),
         isNull,

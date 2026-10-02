@@ -2067,66 +2067,54 @@ class _CalendarTabState extends State<_CalendarTab>
       );
     }
 
+    final textScaler = MediaQuery.textScalerOf(context);
+    Size measureCellText(String text, double fontSize, {double? height}) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: DefaultTextStyle.of(context).style.merge(
+            TextStyle(
+              fontSize: fontSize,
+              height: height,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: textScaler,
+      )..layout();
+      final size = painter.size;
+      painter.dispose();
+      return size;
+    }
+
+    final dateSize = measureCellText('31', wide ? 13 : 11);
+    final balanceSize = measureCellText('Balance', wide ? 9.5 : 9, height: 1);
+    final amountSize = measureCellText('£0.00', wide ? 11 : 10, height: 1);
+    final badgeHeight = wide ? 24.0 : 20.0;
+    final outerWidth = (wide ? 14.0 : 10.0) + 4.4;
+    final headerWidth = dateSize.width + badgeHeight + 4 + 11;
+    final balanceWidth = balanceSize.width + (wide ? 12 : 8);
+    final readableWidth =
+        (headerWidth > balanceWidth ? headerWidth : balanceWidth) + outerWidth;
+    final scaledCellText = textScaler.scale(10);
+    final largeCalendarText = scaledCellText > 13.5;
+    final presetMinDayWidth = largeCalendarText
+        ? 84.0
+        : wide
+        ? 76.0
+        : 72.0;
+    final minDayWidth = readableWidth > presetMinDayWidth
+        ? readableWidth
+        : presetMinDayWidth;
+    const spacing = 4.0;
+
     final content = ListView(
       key: const Key('calendar-page-scroll'),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 86),
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final textScaler = MediaQuery.textScalerOf(context);
-            Size measureCellText(
-              String text,
-              double fontSize, {
-              double? height,
-            }) {
-              final painter = TextPainter(
-                text: TextSpan(
-                  text: text,
-                  style: DefaultTextStyle.of(context).style.merge(
-                    TextStyle(
-                      fontSize: fontSize,
-                      height: height,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                textDirection: Directionality.of(context),
-                textScaler: textScaler,
-              )..layout();
-              final size = painter.size;
-              painter.dispose();
-              return size;
-            }
-
-            final dateSize = measureCellText('31', wide ? 13 : 11);
-            final balanceSize = measureCellText(
-              'Balance',
-              wide ? 9.5 : 9,
-              height: 1,
-            );
-            final amountSize = measureCellText(
-              '£0.00',
-              wide ? 11 : 10,
-              height: 1,
-            );
-            final badgeHeight = wide ? 24.0 : 20.0;
-            final outerWidth = (wide ? 14.0 : 10.0) + 4.4;
-            final headerWidth = dateSize.width + badgeHeight + 4 + 11;
-            final balanceWidth = balanceSize.width + (wide ? 12 : 8);
-            final readableWidth =
-                (headerWidth > balanceWidth ? headerWidth : balanceWidth) +
-                outerWidth;
-            final scaledCellText = textScaler.scale(10);
-            final largeCalendarText = scaledCellText > 13.5;
-            final presetMinDayWidth = largeCalendarText
-                ? 84.0
-                : wide
-                ? 76.0
-                : 72.0;
-            final minDayWidth = readableWidth > presetMinDayWidth
-                ? readableWidth
-                : presetMinDayWidth;
-            const spacing = 4.0;
             final naturalWidth = (minDayWidth * 7) + (spacing * 6);
             final calendarWidth = constraints.maxWidth < naturalWidth
                 ? naturalWidth
@@ -2152,9 +2140,12 @@ class _CalendarTabState extends State<_CalendarTab>
                 balanceSize.height +
                 (wide ? 32 : 28);
             final presetHeight = cellWidth / baseAspectRatio;
-            final cellHeight = summaryHeight > presetHeight
+            final preferredHeight = largeCalendarText
+                ? presetHeight
+                : presetHeight.clamp(48.0, 119.0).toDouble();
+            final cellHeight = summaryHeight > preferredHeight
                 ? summaryHeight
-                : presetHeight;
+                : preferredHeight;
             final effectiveGridAspectRatio = cellWidth / cellHeight;
             final gridHeight =
                 (gridRows * (cellWidth / effectiveGridAspectRatio)) +
@@ -2450,14 +2441,6 @@ class _CalendarTabState extends State<_CalendarTab>
         layout.addPlacement == MoneyAddPlacement.floatingCenter;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final scaledCellText = MediaQuery.textScalerOf(context).scale(10);
-        final largeCalendarText = scaledCellText > 13.5;
-        final minDayWidth = largeCalendarText
-            ? 84.0
-            : wide
-            ? 76.0
-            : 72.0;
-        const spacing = 4.0;
         final availableWidth = (constraints.maxWidth - 20)
             .clamp(0.0, double.infinity)
             .toDouble();
@@ -2496,8 +2479,10 @@ class _CalendarTabState extends State<_CalendarTab>
                         'Fri',
                         'Sat',
                         'Sun',
-                      ])
-                        Expanded(
+                      ]) ...[
+                        if (weekday != 'Mon') const SizedBox(width: spacing),
+                        SizedBox(
+                          width: (calendarWidth - (spacing * 6)) / 7,
                           child: Center(
                             child: Text(
                               weekday,
@@ -2510,6 +2495,7 @@ class _CalendarTabState extends State<_CalendarTab>
                             ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -2596,7 +2582,7 @@ class _CalendarTabState extends State<_CalendarTab>
             child: _calendar(context, wide: true),
           ),
           SizedBox(
-            width: landscapeWorkspace ? 460 : 380,
+            width: landscapeWorkspace ? 460 : 320,
             child: Card(
               margin: const EdgeInsets.fromLTRB(4, 10, 10, 10),
               child: Column(

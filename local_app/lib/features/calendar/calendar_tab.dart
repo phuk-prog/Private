@@ -2073,13 +2073,59 @@ class _CalendarTabState extends State<_CalendarTab>
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final scaledCellText = MediaQuery.textScalerOf(context).scale(10);
+            final textScaler = MediaQuery.textScalerOf(context);
+            Size measureCellText(
+              String text,
+              double fontSize, {
+              double? height,
+            }) {
+              final painter = TextPainter(
+                text: TextSpan(
+                  text: text,
+                  style: DefaultTextStyle.of(context).style.merge(
+                    TextStyle(
+                      fontSize: fontSize,
+                      height: height,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                textDirection: Directionality.of(context),
+                textScaler: textScaler,
+              )..layout();
+              final size = painter.size;
+              painter.dispose();
+              return size;
+            }
+
+            final dateSize = measureCellText('31', wide ? 13 : 11);
+            final balanceSize = measureCellText(
+              'Balance',
+              wide ? 9.5 : 9,
+              height: 1,
+            );
+            final amountSize = measureCellText(
+              '£0.00',
+              wide ? 11 : 10,
+              height: 1,
+            );
+            final badgeHeight = wide ? 24.0 : 20.0;
+            final outerWidth = (wide ? 14.0 : 10.0) + 4.4;
+            final headerWidth = dateSize.width + badgeHeight + 4 + 11;
+            final balanceWidth = balanceSize.width + (wide ? 12 : 8);
+            final readableWidth =
+                (headerWidth > balanceWidth ? headerWidth : balanceWidth) +
+                outerWidth;
+            final scaledCellText = textScaler.scale(10);
             final largeCalendarText = scaledCellText > 13.5;
-            final minDayWidth = largeCalendarText
+            final presetMinDayWidth = largeCalendarText
                 ? 84.0
                 : wide
                 ? 76.0
                 : 72.0;
+            final minDayWidth = readableWidth > presetMinDayWidth
+                ? readableWidth
+                : presetMinDayWidth;
             const spacing = 4.0;
             final naturalWidth = (minDayWidth * 7) + (spacing * 6);
             final calendarWidth = constraints.maxWidth < naturalWidth
@@ -2095,18 +2141,15 @@ class _CalendarTabState extends State<_CalendarTab>
                 ? 0.80
                 : 0.76;
             final baseAspectRatio = wide ? 0.94 : compactAspectRatio;
-            // Size the compact summary from the user's actual text scaling.
+            // Size the summary from rendered font metrics and text scaling.
             // Long amounts fit horizontally; date and Balance stay readable.
-            final textScaler = MediaQuery.textScalerOf(context);
-            final dateHeight = textScaler.scale(wide ? 13 : 11) * 1.5;
-            final badgeHeight = wide ? 24.0 : 20.0;
-            final headerHeight = dateHeight > badgeHeight
-                ? dateHeight
+            final headerHeight = dateSize.height > badgeHeight
+                ? dateSize.height
                 : badgeHeight;
             final summaryHeight =
                 headerHeight +
-                textScaler.scale(wide ? 11 : 10) * 2 +
-                textScaler.scale(wide ? 9.5 : 9) +
+                amountSize.height * 2 +
+                balanceSize.height +
                 (wide ? 32 : 28);
             final presetHeight = cellWidth / baseAspectRatio;
             final cellHeight = summaryHeight > presetHeight

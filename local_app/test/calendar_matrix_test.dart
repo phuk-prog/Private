@@ -86,10 +86,7 @@ void main() {
           await launch(tester, layout: layout.id, size: size);
 
           expect(
-            find.descendant(
-              of: daySemantics(),
-              matching: find.text('Balance'),
-            ),
+            find.descendant(of: daySemantics(), matching: find.text('Balance')),
             findsWidgets,
             reason: '${layout.name} must keep balance labels in day cells.',
           );

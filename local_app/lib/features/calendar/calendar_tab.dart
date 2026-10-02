@@ -2038,7 +2038,8 @@ class _CalendarTabState extends State<_CalendarTab>
                 child: Text(
                   _money(amount),
                   style: TextStyle(
-                    color: amount != null &&
+                    color:
+                        amount != null &&
                             amount < (opening ? 0 : projection.thresholdCents)
                         ? colors.negative
                         : opening

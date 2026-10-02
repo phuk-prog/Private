@@ -88,7 +88,7 @@ void main() {
       );
       print('A11Y TRACE primary pumpWidget done');
       print('A11Y TRACE primary readiness start');
-      await _pumpUntilVisible(tester, find.text('Opening balance'));
+      await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
       print('A11Y TRACE primary readiness done');
 
       await _expectAccessibilityGuidelines(tester, 'Calendar');
@@ -208,7 +208,7 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
-      await _pumpUntilVisible(tester, find.text('Opening balance'));
+      await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
       print('A11Y [${layout.name}] high-contrast textContrast start');
       await expectLater(
         tester,
@@ -243,7 +243,7 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
-      await _pumpUntilVisible(tester, find.text('Opening balance'));
+      await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
       await tester.tap(find.text('Settings').last);
       await _pumpUntilVisible(tester, find.text('Appearance & display'));
 

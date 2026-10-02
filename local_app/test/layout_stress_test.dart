@@ -58,7 +58,7 @@ void main() {
     for (final layout in moneyLayouts) {
       await pumpApp(tester, size: const Size(390, 844), layout: layout.id);
       expect(
-        find.text('Opening balance'),
+        find.byTooltip('Choose month'),
         findsOneWidget,
         reason: '${layout.name} must keep Calendar usable at large text.',
       );
@@ -95,7 +95,7 @@ void main() {
           textScale: 1.0,
         );
         expect(find.text('Pinned day details'), findsNothing);
-        expect(find.text('Opening balance'), findsOneWidget);
+        expect(find.byTooltip('Choose month'), findsOneWidget);
       }
     },
   );
@@ -111,7 +111,7 @@ void main() {
 
       for (final layout in moneyLayouts.where((item) => item.wideFocused)) {
         await pumpApp(tester, size: const Size(1200, 700), layout: layout.id);
-        expect(find.text('Opening balance'), findsOneWidget);
+        expect(find.byTooltip('Choose month'), findsOneWidget);
         expect(find.byType(NavigationRail), findsOneWidget);
         expect(
           tester.takeException(),

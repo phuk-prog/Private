@@ -71,7 +71,7 @@ class ReleaseIdentityWorkflowTests(unittest.TestCase):
             re.MULTILINE,
         )
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "0.0.6")
+        self.assertEqual(match.group(1), "0.0.7")
         self.assertGreaterEqual(int(match.group(2)), 753)
 
 

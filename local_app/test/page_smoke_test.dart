@@ -114,18 +114,18 @@ void main() {
     await launch(tester);
 
     expect(find.text('Calendar'), findsWidgets);
-    expect(find.text('Opening balance'), findsOneWidget);
+    expect(find.byTooltip('Choose month'), findsOneWidget);
     expect(find.text('Low balance threshold'), findsNothing);
     expect(find.byTooltip('Add'), findsWidgets);
 
     final calendarScroll = calendarPageScrollable();
     expect(calendarScroll, findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Closing balance'),
+      find.text('Monthly closing balance'),
       350,
       scrollable: calendarScroll,
     );
-    expect(find.text('Closing balance'), findsOneWidget);
+    expect(find.text('Monthly closing balance'), findsOneWidget);
   });
 
   testWidgets('calendar day cells expose accessible actions and tap targets', (

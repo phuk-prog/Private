@@ -86,11 +86,23 @@ void main() {
           await launch(tester, layout: layout.id, size: size);
 
           expect(
-            find.text('EOD'),
+            find.descendant(
+              of: daySemantics(),
+              matching: find.text('Balance'),
+            ),
             findsWidgets,
-            reason: '${layout.name} must keep EOD labels in day cells.',
+            reason: '${layout.name} must keep balance labels in day cells.',
           );
           expect(daySemantics(), findsWidgets);
+          if (size.width == 390) {
+            final dayHeight = tester.getSize(daySemantics().first).height;
+            expect(dayHeight, greaterThanOrEqualTo(48));
+            expect(
+              dayHeight,
+              lessThan(120),
+              reason: '${layout.name} must use compact readable day cards.',
+            );
+          }
           for (final weekday in const [
             'Mon',
             'Tue',
@@ -114,16 +126,25 @@ void main() {
           );
 
           await tester.scrollUntilVisible(
-            find.text('Closing balance'),
+            find.text('Monthly closing balance'),
             500,
             scrollable: calendarPageScroll(),
           );
-          expect(find.text('Closing balance'), findsOneWidget);
+          expect(find.text('Monthly closing balance'), findsOneWidget);
+          expect(find.text('Monthly opening balance'), findsOneWidget);
+          expect(
+            tester.getCenter(find.text('Monthly opening balance')).dx,
+            lessThan(tester.getCenter(find.text('Monthly closing balance')).dx),
+          );
           final weekdayHeader = find.byKey(
             const Key('calendar-weekday-header'),
           );
           expect(weekdayHeader, findsOneWidget);
           final weekdayRect = tester.getRect(weekdayHeader);
+          final monthRect = tester.getRect(
+            find.byKey(const Key('calendar-month-selector')),
+          );
+          expect(monthRect.bottom, lessThanOrEqualTo(weekdayRect.top));
           expect(
             weekdayRect.bottom,
             greaterThan(0),
@@ -185,6 +206,20 @@ void main() {
         (element.widget as Semantics).properties.label ?? '',
     ];
     expect(labels.any((label) => label.contains('1 payment')), true);
+    final countBadge = find.byKey(
+      ValueKey(
+        'calendar-payment-count-${monthStart.year}-${monthStart.month}-1',
+      ),
+    );
+    expect(countBadge, findsOneWidget);
+    expect(
+      (tester.widget<Container>(countBadge).decoration as BoxDecoration).shape,
+      BoxShape.circle,
+    );
+    expect(
+      find.descendant(of: countBadge, matching: find.text('1')),
+      findsOneWidget,
+    );
     expect(labels.any((label) => label.contains('Total adjustment')), true);
     expect(
       labels.any((label) => label.contains('Low balance: below threshold')),
@@ -202,6 +237,11 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
     await launch(tester);
+    await tester.scrollUntilVisible(
+      find.text('Monthly opening balance'),
+      500,
+      scrollable: calendarPageScroll(),
+    );
     expect(find.text('No balance entered yet'), findsOneWidget);
     expect(find.text('Add balance check'), findsOneWidget);
   });

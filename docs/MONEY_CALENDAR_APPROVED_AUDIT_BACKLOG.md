@@ -4,6 +4,8 @@ Date: 2026-09-26
 
 All findings below came from the completed 16-section full app audit and were approved for implementation on 2026-09-26. This file preserves the approved audit work after removal from the active review queue.
 
+Current-state notice (2 October 2026): historical progress sections, counters, PR references and deferred/source-only instructions below describe their dated snapshots. Use `MONEY_CALENDAR_AUDIT_STATE.json` for changing item status and `../MONEY_CALENDAR_CONTEXT.md` for current execution policy. The state snapshot checked on 2 October records 39 not yet implemented and 99 not yet verified; a successful CI run does not by itself close every outstanding audit requirement. The user now authorizes merging the current update automatically after its exact head passes all required checks and signed APK verification/delivery gates; older no-merge instructions do not govern that authorized update.
+
 
 ## Priority 0 — Upload-efficiency and modularisation foundation
 
@@ -833,5 +835,3 @@ Evidence reviewed: [android/app/build.gradle.kts](../local_app/android/app/build
 - [ ] **P2 — Reassess release-only `REQUEST_INSTALL_PACKAGES` as part of the final distribution design.** Keep it only if the chosen private update flow genuinely needs it and the distribution policy permits it; otherwise use a safer Android-supported installation handoff.
 
   **S16-12 — Partial (implementation uploaded; checks pending):** The installer permission now has a documented least-privilege rationale and removal triggers tied to the final distribution/native-installer design. Keep open until Android/device testing and the final distribution policy determine whether it can be removed.
-
-

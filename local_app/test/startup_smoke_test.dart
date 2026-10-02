@@ -91,7 +91,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Opening balance'), findsOneWidget);
+    expect(find.byTooltip('Choose month'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
@@ -219,8 +219,8 @@ void main() {
     await tester.pumpWidget(
       MoneyCalendarApp(store: db, initiallyUnlocked: true),
     );
-    await _pumpUntilVisible(tester, find.text('Opening balance'));
-    expect(find.text('Opening balance'), findsOneWidget);
+    await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
+    expect(find.byTooltip('Choose month'), findsOneWidget);
 
     await tester.runAsync<void>(
       () => LocalDiagnostics.requireRecovery(
@@ -233,13 +233,13 @@ void main() {
     await _pumpUntilVisible(tester, find.text('Recovery required'));
 
     expect(find.text('Recovery required'), findsOneWidget);
-    expect(find.text('Opening balance'), findsNothing);
+    expect(find.byTooltip('Choose month'), findsNothing);
     expect(find.text('Export privacy-safe diagnostics'), findsOneWidget);
 
     LocalDiagnostics.requestUiRecovery();
     await _pumpUntilVisible(tester, find.text('Recovery required'));
     expect(find.text('Recovery required'), findsOneWidget);
-    expect(find.text('Opening balance'), findsNothing);
+    expect(find.byTooltip('Choose month'), findsNothing);
   });
 
   testWidgets(
@@ -269,7 +269,7 @@ void main() {
       await tester.pumpAndSettle();
       var taps = 0;
       showDialog<void>(
-        context: tester.element(find.text('Opening balance')),
+        context: tester.element(find.byTooltip('Choose month')),
         builder: (_) => AlertDialog(
           title: const Text('Private financial dialog'),
           actions: [
@@ -297,7 +297,7 @@ void main() {
       LocalDiagnostics.requestUiRecovery();
       await tester.pumpAndSettle();
       expect(find.text('Private financial dialog'), findsNothing);
-      expect(find.text('Opening balance'), findsOneWidget);
+      expect(find.byTooltip('Choose month'), findsOneWidget);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       LocalDiagnostics.requestUiRecovery();

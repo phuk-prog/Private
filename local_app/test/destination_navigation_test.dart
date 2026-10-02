@@ -154,7 +154,7 @@ void main() {
     await _pumpUi(tester);
 
     expect(find.byType(NavigationDrawer), findsNothing);
-    expect(find.text('Opening balance'), findsOneWidget);
+    expect(find.byTooltip('Choose month'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -243,7 +243,7 @@ void main() {
           'Synthetic draft',
         );
         await select('Calendar');
-        expect(find.text('Opening balance'), findsOneWidget);
+        expect(find.byTooltip('Choose month'), findsOneWidget);
         expect(
           tester.takeException(),
           isNull,
@@ -293,7 +293,7 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await _pumpUi(tester);
-      expect(find.text('Opening balance'), findsOneWidget);
+      expect(find.byTooltip('Choose month'), findsOneWidget);
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         0,

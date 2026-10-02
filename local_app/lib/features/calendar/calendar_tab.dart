@@ -1920,191 +1920,156 @@ class _CalendarTabState extends State<_CalendarTab>
     final gridRows = (gridItemCount / 7).ceil();
     final showMonthBarAdd =
         layout.addPlacement == MoneyAddPlacement.monthBar ||
+        layout.addPlacement == MoneyAddPlacement.openingCard ||
         layout.addPlacement == MoneyAddPlacement.closingCard;
+
+    final monthSelector = Container(
+      key: const Key('calendar-month-selector'),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: panelColor,
+        borderRadius: BorderRadius.circular(
+          layout.radius.clamp(3.0, 30.0).toDouble(),
+        ),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: () => widget.onMonthChanged(
+              DateTime(selectedMonth.year, selectedMonth.month - 1, 1),
+            ),
+            icon: Icon(Icons.chevron_left, color: colors.muted),
+            tooltip: 'Previous month',
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Tooltip(
+                  message: 'Choose month',
+                  child: TextButton(
+                    onPressed: _showMonthPicker,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _monthName(selectedMonth),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w900,
+                                  color: colors.onSurface,
+                                ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.arrow_drop_down_rounded,
+                          color: colors.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (currentMonth)
+                  Text(
+                    'CURRENT MONTH',
+                    style: TextStyle(
+                      fontSize: 8,
+                      height: 1,
+                      fontWeight: FontWeight.w900,
+                      color: colors.secondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => widget.onMonthChanged(
+              DateTime(selectedMonth.year, selectedMonth.month + 1, 1),
+            ),
+            icon: Icon(Icons.chevron_right, color: colors.muted),
+            tooltip: 'Next month',
+          ),
+          IconButton(
+            onPressed: _goToToday,
+            icon: Icon(Icons.my_location_rounded, color: colors.secondary),
+            tooltip: 'Today',
+          ),
+          if (showMonthBarAdd)
+            IconButton.filledTonal(
+              onPressed: () => _showAddMenu(_defaultAddDate()),
+              icon: const Icon(Icons.add_rounded),
+              tooltip: 'Add',
+            ),
+        ],
+      ),
+    );
+
+    Widget monthlyBalance(String label, int? amount, {bool opening = false}) {
+      return Container(
+        padding: EdgeInsets.all(wide ? 14 : 10),
+        decoration: BoxDecoration(
+          color: panelColor,
+          borderRadius: BorderRadius.circular(panelRadius),
+          border: Border.all(color: colors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: colors.muted,
+                fontSize: wide ? 12 : 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _money(amount),
+                  style: TextStyle(
+                    color: amount != null &&
+                            amount < (opening ? 0 : projection.thresholdCents)
+                        ? colors.negative
+                        : opening
+                        ? colors.onSurface
+                        : colors.positive,
+                    fontSize: wide ? 24 : 20,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+            if (opening && amount == null) ...[
+              Text(
+                'No balance entered yet',
+                style: TextStyle(color: colors.muted, fontSize: 10.5),
+              ),
+              TextButton(
+                onPressed: () =>
+                    widget.onBalanceCheckRequested(_defaultAddDate()),
+                child: const Text('Add balance check'),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
 
     final content = ListView(
       key: const Key('calendar-page-scroll'),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 86),
       children: [
-        Container(
-          padding: EdgeInsets.all(wide ? 14 : 10),
-          decoration: BoxDecoration(
-            color: panelColor,
-            borderRadius: BorderRadius.circular(panelRadius),
-            border: Border.all(color: colors.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: wide ? 48 : 36,
-                height: wide ? 48 : 36,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Color.lerp(colors.surface, colors.secondary, 0.28)!,
-                      Color.lerp(colors.canvas, colors.primary, 0.18)!,
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(
-                    (layout.buttonRadius + 1).clamp(2.0, 31.0).toDouble(),
-                  ),
-                  border: Border.all(
-                    color: colors.secondary.withValues(alpha: 0.65),
-                  ),
-                ),
-                child: Icon(
-                  Icons.account_balance_wallet_rounded,
-                  color: colors.positive,
-                  size: wide ? 26 : 21,
-                ),
-              ),
-              SizedBox(width: wide ? 12 : 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Opening balance',
-                      style: TextStyle(
-                        color: colors.muted,
-                        fontSize: wide ? 12 : 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      _money(projection.openingBalanceCents),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.onSurface,
-                        fontSize: wide ? 24 : 20,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                    if (projection.openingBalanceCents == null)
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        children: [
-                          Text(
-                            'No balance entered yet',
-                            style: TextStyle(
-                              color: colors.muted,
-                              fontSize: 10.5,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => widget.onBalanceCheckRequested(
-                              _defaultAddDate(),
-                            ),
-                            child: const Text('Add balance check'),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              if (layout.addPlacement == MoneyAddPlacement.openingCard) ...[
-                const SizedBox(width: 6),
-                Tooltip(
-                  message: 'Add',
-                  child: IconButton.filled(
-                    onPressed: () => _showAddMenu(_defaultAddDate()),
-                    icon: const Icon(Icons.add_rounded),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 7),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-          decoration: BoxDecoration(
-            color: panelColor,
-            borderRadius: BorderRadius.circular(
-              layout.radius.clamp(3.0, 30.0).toDouble(),
-            ),
-            border: Border.all(color: colors.border),
-          ),
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: () => widget.onMonthChanged(
-                  DateTime(selectedMonth.year, selectedMonth.month - 1, 1),
-                ),
-                icon: Icon(Icons.chevron_left, color: colors.muted),
-                tooltip: 'Previous month',
-              ),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Tooltip(
-                      message: 'Choose month',
-                      child: TextButton(
-                        onPressed: _showMonthPicker,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                _monthName(selectedMonth),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w900,
-                                      color: colors.onSurface,
-                                    ),
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            Icon(
-                              Icons.arrow_drop_down_rounded,
-                              color: colors.muted,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (currentMonth)
-                      Text(
-                        'CURRENT MONTH',
-                        style: TextStyle(
-                          fontSize: 8,
-                          height: 1,
-                          fontWeight: FontWeight.w900,
-                          color: colors.secondary,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: () => widget.onMonthChanged(
-                  DateTime(selectedMonth.year, selectedMonth.month + 1, 1),
-                ),
-                icon: Icon(Icons.chevron_right, color: colors.muted),
-                tooltip: 'Next month',
-              ),
-              IconButton(
-                onPressed: _goToToday,
-                icon: Icon(Icons.my_location_rounded, color: colors.secondary),
-                tooltip: 'Today',
-              ),
-              if (showMonthBarAdd)
-                IconButton.filledTonal(
-                  onPressed: () => _showAddMenu(_defaultAddDate()),
-                  icon: const Icon(Icons.add_rounded),
-                  tooltip: 'Add',
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
         LayoutBuilder(
           builder: (context, constraints) {
             final scaledCellText = MediaQuery.textScalerOf(context).scale(10);
@@ -2129,12 +2094,24 @@ class _CalendarTabState extends State<_CalendarTab>
                 ? 0.80
                 : 0.76;
             final baseAspectRatio = wide ? 0.94 : compactAspectRatio;
-            // Day cells include date, daily adjustment, payment count and EOD.
-            // Give that fixed summary enough vertical room so the date and totals
-            // remain visible without RenderFlex overflow on phone or wide layouts.
-            final effectiveGridAspectRatio =
-                (largeCalendarText ? baseAspectRatio * 0.72 : baseAspectRatio) *
-                0.72;
+            // Size the compact summary from the user's actual text scaling.
+            // Long amounts fit horizontally; date and Balance stay readable.
+            final textScaler = MediaQuery.textScalerOf(context);
+            final dateHeight = textScaler.scale(wide ? 13 : 11) * 1.5;
+            final badgeHeight = wide ? 24.0 : 20.0;
+            final headerHeight = dateHeight > badgeHeight
+                ? dateHeight
+                : badgeHeight;
+            final summaryHeight =
+                headerHeight +
+                textScaler.scale(wide ? 11 : 10) * 2 +
+                textScaler.scale(wide ? 9.5 : 9) +
+                (wide ? 32 : 28);
+            final presetHeight = cellWidth / baseAspectRatio;
+            final cellHeight = summaryHeight > presetHeight
+                ? summaryHeight
+                : presetHeight;
+            final effectiveGridAspectRatio = cellWidth / cellHeight;
             final gridHeight =
                 (gridRows * (cellWidth / effectiveGridAspectRatio)) +
                 ((gridRows - 1) * spacing);
@@ -2286,6 +2263,31 @@ class _CalendarTabState extends State<_CalendarTab>
                                         color: cellForeground,
                                       ),
                                     ),
+                                    const SizedBox(width: 4),
+                                    ExcludeSemantics(
+                                      child: Container(
+                                        key: ValueKey(
+                                          'calendar-payment-count-${d.date.year}-${d.date.month}-${d.date.day}',
+                                        ),
+                                        width: wide ? 24 : 20,
+                                        height: wide ? 24 : 20,
+                                        padding: const EdgeInsets.all(3),
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: colors.dayTotal,
+                                        ),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            '${events.length}',
+                                            style: TextStyle(
+                                              color: colors.onDayTotal,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                     const Spacer(),
                                     if (hasAnchor)
                                       Icon(
@@ -2298,25 +2300,13 @@ class _CalendarTabState extends State<_CalendarTab>
                                   ],
                                 ),
                                 const SizedBox(height: 3),
-                                Text(
-                                  'Total adj.',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: wide ? 9.5 : 8.5,
-                                    height: 1,
-                                    color: cellForeground,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
                                 SizedBox(
                                   width: double.infinity,
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     alignment: Alignment.centerLeft,
                                     child: Text(
-                                      '${movement >= 0 ? '+' : ''}${_money(movement)}',
+                                      'Adj ${movement >= 0 ? '+' : ''}${_money(movement)}',
                                       maxLines: 1,
                                       style: TextStyle(
                                         fontSize: wide ? 11 : 10,
@@ -2329,18 +2319,6 @@ class _CalendarTabState extends State<_CalendarTab>
                                         fontWeight: FontWeight.w900,
                                       ),
                                     ),
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  'Payments: ${events.length}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: wide ? 9.5 : 8.5,
-                                    height: 1,
-                                    color: cellForeground,
-                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 const Spacer(),
@@ -2362,7 +2340,7 @@ class _CalendarTabState extends State<_CalendarTab>
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
-                                        'EOD',
+                                        'Balance',
                                         style: TextStyle(
                                           fontSize: wide ? 9.5 : 9,
                                           height: 1,
@@ -2401,74 +2379,24 @@ class _CalendarTabState extends State<_CalendarTab>
           },
         ),
         const SizedBox(height: 8),
-        Container(
-          padding: EdgeInsets.all(wide ? 14 : 10),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(panelRadius),
-            border: Border.all(color: colors.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: wide ? 44 : 34,
-                height: wide ? 44 : 34,
-                decoration: BoxDecoration(
-                  color: colors.secondary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  Icons.stacked_bar_chart_rounded,
-                  color: colors.secondary,
-                  size: wide ? 25 : 20,
-                ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: monthlyBalance(
+                'Monthly opening balance',
+                projection.openingBalanceCents,
+                opening: true,
               ),
-              SizedBox(width: wide ? 12 : 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Closing balance',
-                      style: TextStyle(
-                        fontSize: wide ? 14 : 12,
-                        fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    if (projection.closingBalanceCents != null)
-                      Text(
-                        'At ${_dateText(DateTime(selectedMonth.year, selectedMonth.month + 1, 0))}',
-                        style: TextStyle(
-                          fontSize: wide ? 10.5 : 9.5,
-                          color: colors.muted,
-                        ),
-                      ),
-                  ],
-                ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: monthlyBalance(
+                'Monthly closing balance',
+                projection.closingBalanceCents,
               ),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: wide ? 260 : 155),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    _money(projection.closingBalanceCents),
-                    style: TextStyle(
-                      fontSize: wide ? 22 : 19,
-                      fontWeight: FontWeight.w900,
-                      color:
-                          projection.closingBalanceCents != null &&
-                              projection.closingBalanceCents! <
-                                  projection.thresholdCents
-                          ? colors.negative
-                          : colors.positive,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
@@ -2548,6 +2476,10 @@ class _CalendarTabState extends State<_CalendarTab>
 
         return Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+              child: monthSelector,
+            ),
             weekdayHeader,
             Expanded(
               child: Stack(

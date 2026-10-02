@@ -65,17 +65,45 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
   }
 
   String _deviceCurrency() {
-    final country =
-        WidgetsBinding.instance.platformDispatcher.locale.countryCode?.toUpperCase();
+    final country = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .locale
+        .countryCode
+        ?.toUpperCase();
     const euroCountries = <String>{
-      'AT','BE','HR','CY','EE','FI','FR','DE','GR','IE','IT','LV','LT','LU',
-      'MT','NL','PT','SK','SI','ES',
+      'AT',
+      'BE',
+      'HR',
+      'CY',
+      'EE',
+      'FI',
+      'FR',
+      'DE',
+      'GR',
+      'IE',
+      'IT',
+      'LV',
+      'LT',
+      'LU',
+      'MT',
+      'NL',
+      'PT',
+      'SK',
+      'SI',
+      'ES',
     };
-    if (country == 'GB' || country == 'IM' || country == 'JE' || country == 'GG') {
+    if (country == 'GB' ||
+        country == 'IM' ||
+        country == 'JE' ||
+        country == 'GG') {
       return '£';
     }
     if (euroCountries.contains(country)) return '€';
-    if (country == 'US' || country == 'CA' || country == 'AU' || country == 'NZ') {
+    if (country == 'US' ||
+        country == 'CA' ||
+        country == 'AU' ||
+        country == 'NZ') {
       return r'$';
     }
     return '£';
@@ -88,7 +116,9 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
       if (_useLock) {
         final value = _pin.text.trim();
         final existingCanRemain =
-            widget.store.pinEnabled && value.isEmpty && await SecureAuth.readVerifier() != null;
+            widget.store.pinEnabled &&
+            value.isEmpty &&
+            await SecureAuth.readVerifier() != null;
         if (!existingCanRemain) {
           if (value != _pinConfirm.text.trim() ||
               (value.length != 4 && value.length != 6) ||
@@ -131,26 +161,29 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
 
   void _continueLocale() {
     widget.store.setRegion(_region);
-    final currency =
-        _currencyChoice == 'device' ? _deviceCurrency() : _currencyChoice;
+    final currency = _currencyChoice == 'device'
+        ? _deviceCurrency()
+        : _currencyChoice;
     widget.store.setCurrencySymbol(currency);
     setState(() => _step = 3);
   }
 
   Future<void> _saveOpeningAndStartTutorial({required bool saveBalance}) async {
     if (saveBalance) {
-      final amountResult=parseFinancialAmount(
+      final amountResult = parseFinancialAmount(
         _openingBalance.text,
-        allowNegative:true,
+        allowNegative: true,
       );
       if (!amountResult.isValid) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(
-            financialInputErrorText(
-              amountResult.error,
-              fieldName:'Opening balance',
+          SnackBar(
+            content: Text(
+              financialInputErrorText(
+                amountResult.error,
+                fieldName: 'Opening balance',
+              ),
             ),
-          )),
+          ),
         );
         return;
       }
@@ -169,11 +202,9 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
     }
 
     if (!mounted) return;
-    final completed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => const TutorialFlow(),
-      ),
-    );
+    final completed = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute<bool>(builder: (_) => const TutorialFlow()));
     if (completed == true && mounted) {
       widget.store.setOnboardingComplete(true);
       widget.onFinished();
@@ -189,16 +220,17 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
       _ => 'Add an opening balance',
     };
     final subtitle = switch (_step) {
-      0 => 'Private, local-first planning for the money you have and the money coming next.',
-      1 => 'Security is optional. If you use biometrics, your PIN always remains the fallback.',
-      2 => 'Region controls UK bank-holiday working-day rules. No GPS permission is used.',
+      0 =>
+        'Private, local-first planning for the money you have and the money coming next.',
+      1 =>
+        'Security is optional. If you use biometrics, your PIN always remains the fallback.',
+      2 =>
+        'Region controls UK bank-holiday working-day rules. No GPS permission is used.',
       _ => 'You can start with a real balance now or set it up later.',
     };
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Money Calendar $appDisplayVersion'),
-      ),
+      appBar: AppBar(title: Text('Money Calendar $appDisplayVersion')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -211,8 +243,8 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
                 Text(
                   title,
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(subtitle),
@@ -287,7 +319,9 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(labelText: '4 or 6 digit PIN'),
+                decoration: const InputDecoration(
+                  labelText: '4 or 6 digit PIN',
+                ),
               ),
               const SizedBox(height: 8),
               TextField(
@@ -356,10 +390,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
                   value: 'england_wales',
                   child: Text('England & Wales'),
                 ),
-                DropdownMenuItem(
-                  value: 'scotland',
-                  child: Text('Scotland'),
-                ),
+                DropdownMenuItem(value: 'scotland', child: Text('Scotland')),
                 DropdownMenuItem(
                   value: 'northern_ireland',
                   child: Text('Northern Ireland'),
@@ -434,8 +465,8 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
               },
               icon: const Icon(Icons.calendar_today),
               label: Text(
-                'Effective date: ${_openingDate.day.toString().padLeft(2,'0')}/'
-                '${_openingDate.month.toString().padLeft(2,'0')}/${_openingDate.year}',
+                'Effective date: ${_openingDate.day.toString().padLeft(2, '0')}/'
+                '${_openingDate.month.toString().padLeft(2, '0')}/${_openingDate.year}',
               ),
             ),
             const SizedBox(height: 16),
@@ -496,10 +527,7 @@ class _TutorialFlowState extends State<TutorialFlow> {
       appBar: AppBar(
         title: const Text('How Money Calendar works'),
         actions: [
-          TextButton(
-            onPressed: _finish,
-            child: const Text('Skip tutorial'),
-          ),
+          TextButton(onPressed: _finish, child: const Text('Skip tutorial')),
         ],
       ),
       body: SafeArea(
@@ -567,11 +595,10 @@ class _TutorialFlowState extends State<TutorialFlow> {
                     ),
                   const Spacer(),
                   FilledButton(
-                    onPressed:
-                        _page == _pageCount - 1 ? _finish : () => _go(_page + 1),
-                    child: Text(
-                      _page == _pageCount - 1 ? 'Finish' : 'Next',
-                    ),
+                    onPressed: _page == _pageCount - 1
+                        ? _finish
+                        : () => _go(_page + 1),
+                    child: Text(_page == _pageCount - 1 ? 'Finish' : 'Next'),
                   ),
                 ],
               ),
@@ -604,9 +631,9 @@ class _TutorialFlowState extends State<TutorialFlow> {
         Text(
           title,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w900,
-              ),
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 6),
         Text(subtitle, textAlign: TextAlign.center),

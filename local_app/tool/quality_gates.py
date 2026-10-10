@@ -1,6 +1,7 @@
 """Offline CI gates. Uses only Python's standard library; emits JSON evidence."""
 
 import argparse
+from fnmatch import fnmatchcase
 import json
 from pathlib import Path
 import re
@@ -40,14 +41,21 @@ def check_coverage(path, thresholds):
     for name, minimum in sorted(thresholds.items()):
         if not isinstance(minimum, (int, float)) or not 0 < minimum <= 100:
             raise ValueError("Invalid coverage minimum.")
-        lines = sources.get(name, {})
-        covered = sum(hits > 0 for hits in lines.values())
-        total = len(lines)
+        # A glob key (e.g. lib/database*.dart) measures one library split
+        # into part files as a single unit, so the minimum stays the same.
+        if any(char in name for char in "*?["):
+            matched = sorted(key for key in sources if fnmatchcase(key, name))
+        else:
+            matched = [name] if name in sources else []
+        hits = [hit for key in matched for hit in sources[key].values()]
+        covered = sum(hit > 0 for hit in hits)
+        total = len(hits)
         results.append({
             "file": name, "covered": covered, "total": total,
             "percent": round(100 * covered / total, 2) if total else 0,
             "minimum_percent": minimum,
             "passed": bool(total) and 100 * covered >= minimum * total,
+            **({"sources": matched} if matched != [name] else {}),
         })
     return {"gate": "coverage", "passed": all(r["passed"] for r in results),
             "files": results}

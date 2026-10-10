@@ -11,7 +11,7 @@ This is a summary to keep sessions short. The full policy is in `MONEY_CALENDAR_
 
 ## Keep token use low
 - **Do not read these whole.** Use Grep, then Read with `offset`/`limit` around the match:
-  `local_app/lib/database.dart` (190 KB), `local_app/test/database_test.dart` (115 KB),
+  `local_app/test/database_test.dart` (115 KB),
   `local_app/lib/features/calendar/calendar_tab.dart` (100 KB),
   `local_app/lib/features/settings/settings_tab.dart` (77 KB),
   `docs/MONEY_CALENDAR_APPROVED_AUDIT_BACKLOG.md` (146 KB, the spec; look up single items by ID),
@@ -22,6 +22,14 @@ This is a summary to keep sessions short. The full policy is in `MONEY_CALENDAR_
 - CI: check once about 3 minutes after a push (fast format/analyzer failures), then about every 5 minutes. Read only the failing step's log, not the whole run.
 - Push each coherent change as one commit. Every push to an open PR starts a full build.
 - Don't start subagents for searches you can do with one Grep.
+
+## Database layout
+`LocalDatabase` is one Dart library split into part files. Open only the part you need:
+`database.dart` (open, snapshot, integrity, balances, one-offs, audit), `database_schema.dart`
+(schema, triggers, migrations), `database_preferences.dart`, `database_sync.dart`,
+`database_banking.dart`, `database_recurring.dart`, `database_debts.dart`, `database_backup.dart`
+(restore, verify, export). Each part is an `extension ... on LocalDatabase`; static members stay
+in the class and are written `LocalDatabase.name` inside the parts.
 
 ## Local checks (fast, run before pushing)
 - `python3 -m unittest discover -s local_app/tool -p 'test_*.py'`

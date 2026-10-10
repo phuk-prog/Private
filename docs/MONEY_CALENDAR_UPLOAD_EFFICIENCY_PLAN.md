@@ -13,7 +13,7 @@ The current GitHub update path replaces complete file blobs. Several frequently 
 - `local_app/test/database_test.dart` — about 95 KB
 - `local_app/lib/features/settings/settings_tab.dart` — about 74 KB
 - `local_app/lib/layout_designs.dart` — about 54 KB
-- `docs/MONEY_CALENDAR_APPROVED_AUDIT_BACKLOG.md` — about 134 KB
+- `docs/MONEY_CALENDAR_APPROVED_AUDIT_BACKLOG.md` — about 134 KB (split 10 October 2026 into `docs/audit_backlog/`, one file per section, items labelled with their state IDs)
 
 The goal is not “small files at any cost”. The goal is **small independently changeable units with clear ownership**.
 

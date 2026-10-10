@@ -13,10 +13,11 @@ This is a summary to keep sessions short. The full policy is in `MONEY_CALENDAR_
 - **Do not read these whole.** Use Grep, then Read with `offset`/`limit` around the match:
   `local_app/lib/features/calendar/calendar_tab.dart` (100 KB),
   `local_app/lib/features/settings/settings_tab.dart` (77 KB),
-  `docs/MONEY_CALENDAR_APPROVED_AUDIT_BACKLOG.md` (146 KB, the spec; look up single items by ID),
   `local_app/pubspec.lock`.
 - Skip `docs/superpowers/` (old plans) and `money_calendar_local_source.b64` / `source_parts/` (old base64 archives) unless the task names them.
-- For audit progress, read `docs/MONEY_CALENDAR_AUDIT_STATE.json`, not the backlog.
+- For audit progress, read `docs/MONEY_CALENDAR_AUDIT_STATE.json`. For an item's requirement, open only its
+  section file `docs/audit_backlog/Sxx-*.md` and search for the ID (e.g. `S08-03`). Skip
+  `docs/audit_backlog/00-overview-and-history.md` (dated history) unless asked.
 - Don't re-verify things the user or this file already states. Check live PR/CI state once at the start, not repeatedly.
 - CI: check once about 3 minutes after a push (fast format/analyzer failures), then about every 5 minutes. Read only the failing step's log, not the whole run.
 - Push each coherent change as one commit. Every push to an open PR starts a full build.

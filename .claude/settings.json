@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./money_calendar_local_source.b64)",
+      "Read(./source_parts/**)",
+      "Read(./local_app/build/**)",
+      "Read(./local_app/.dart_tool/**)",
+      "Read(./**/__pycache__/**)"
+    ]
+  }
+}

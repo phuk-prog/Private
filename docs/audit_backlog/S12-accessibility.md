@@ -1,0 +1,31 @@
+# Section 12 — Accessibility
+
+Evidence reviewed: [lib/app/accessibility_preferences.dart](../../local_app/lib/app/accessibility_preferences.dart), [lib/app/app_shell.dart](../../local_app/lib/app/app_shell.dart), [lib/layout_designs.dart](../../local_app/lib/layout_designs.dart), [lib/features/calendar/calendar_tab.dart](../../local_app/lib/features/calendar/calendar_tab.dart), [test/accessibility_preferences_test.dart](../../local_app/test/accessibility_preferences_test.dart).
+
+- [x] S12-01 · **P0 — Preserve system Reduce Motion.** `MediaQuery.disableAnimations` is currently overwritten with the app’s `reduceAnimation` setting, so an OS-level reduce-motion request can be turned off by the app. Effective motion reduction must be `systemReduceMotion || appReduceMotion`, never weaker than the platform accessibility setting.
+
+  **S12-01 — Complete:** Effective motion reduction ORs system and app preferences; accessibility_preferences_test covers every combination.
+- [x] S12-02 · **P0 — Complete the global text-scaling fix already identified in Section 8.** Do not replace the platform text scaler with 0.92/1.0/1.14. Compose the app preference with the system scaler using bounded, tested behavior so device accessibility font size remains authoritative.
+
+  **S12-02 — Complete:** App text preferences compose with the platform scaler and cannot shrink enlarged system text; regression tests pass.
+- [ ] S12-03 · **P1 — Add Flutter Accessibility Guideline tests to every primary surface.** Run Android/iOS tap-target, labelled-target and contrast checks for Calendar, Recurring, Balance, Debts, Settings, onboarding, lock screen, backup/restore and the layout picker.
+
+  **S12-03 — Partial (implementation uploaded; checks pending):** Added Flutter Accessibility Guideline coverage for Calendar, Recurring, Balance, Debts, Settings, onboarding, the locked app surface, Backup & sync and the layout picker, checking Android/iOS tap targets, labelled targets and rendered text contrast. Deferred Flutter execution and real-device review remain.
+- [ ] S12-04 · **P1 — Add TalkBack acceptance tests/manual scripts.** Verify complete reading order, meaningful control labels, selected states, financial value context, dialog focus trapping/return, validation announcements and Calendar day semantics without relying on sight.
+
+  **S12-04 — Partial (implementation uploaded; checks pending):** Added `docs/TALKBACK_ACCEPTANCE.md` with synthetic-data manual acceptance coverage for onboarding/lock, all primary destinations, Calendar day semantics, financial-value context, dialogs, validation, backup/restore, layout picker, focus return and announcements. Real-device TalkBack execution remains deferred.
+- [ ] S12-05 · **P1 — Make large-text layouts reflow instead of clipping.** Replace fixed-height app bars/nav strips/dialog compositions where necessary; verify at large system font/display scale with long currency values and all 16 presets.
+
+  **S12-05 — Partial (implementation uploaded; checks pending):** Added a production-shell widget matrix that cycles all 16 presets at 2× system text on a compact phone with a long currency balance, plus the two wide-focused presets in landscape, failing on Flutter layout exceptions/overflows. Real-device display-scale/TalkBack verification and any failures exposed by deferred execution remain.
+- [ ] S12-06 · **P1 — Verify high contrast against composited surfaces, not only raw colour tokens.** Glass transparency, alpha highlights, gradients, disabled states and selected navigation must pass rendered contrast checks in light/dark/high-contrast modes.
+
+  **S12-06 — Partial (implementation uploaded; checks pending):** Added rendered Flutter text-contrast guideline coverage across all 16 presets with High contrast enabled on the production Calendar, complementing the existing raw-token contrast tests and primary-surface accessibility suite. Light/dark composited screenshots, disabled-state review and real-device glass/gradient verification remain deferred.
+- [ ] S12-07 · **P1 — Ensure status is never conveyed by colour alone.** Positive/negative, low-balance, connected/error, selected, recorded/planned and destructive states need text/icon/semantic distinctions that remain clear in grayscale and common colour-vision deficiencies.
+
+  **S12-07 — Partial (implementation uploaded; checks pending):** The Calendar day breakdown now renders low-balance state with an explicit warning icon and `Low balance` text, while normal days state `Above threshold`, so the key threshold state no longer depends on border/value colour. Existing money-in/out, recorded/planned, connected, archived and destructive states retain text/icon cues. A widget regression covers the low-balance path; broader all-surface grayscale/device review remains deferred.
+- [ ] S12-08 · **P1 — Add keyboard/switch-access focus support.** Interactive custom surfaces need visible focus, deterministic traversal and activation semantics on tablets/desktops/accessibility switches even though Android touch remains the primary platform.
+
+  **S12-08 — Partial (implementation uploaded; checks pending):** Custom top navigation and layout-picker selection surfaces now explicitly support keyboard/switch focus with visible focus feedback. The 16-preset picker uses `OrderedTraversalPolicy` plus stable numeric ordering for each select/preview action, while native bars/rails retain Flutter focus behavior. Rail/drawer hardware-keyboard and real switch-access verification remain deferred.
+- [ ] S12-09 · **P2 — Announce important dynamic changes accessibly.** Save failures, backup completion, sync/update status, validation errors and financial recalculation results should be surfaced through semantic/live-region-friendly UI rather than transient visual-only snackbars where critical.
+
+  **S12-09 — Partial (implementation uploaded; checks pending):** Recurring and Debt validation now surface a visible semantic live-region summary in addition to field-level errors and focus movement, so failed saves are not transient visual-only snackbars. The existing unexpected-error banner is also a live region. Backup completion, sync/update status and financial recalculation announcements still need broader coverage.

@@ -197,17 +197,6 @@ jobs:
           mkdir -p build/diagnostics
           flutter analyze --no-fatal-infos 2>&1 | tee build/diagnostics/flutter-analyze.log
 
-      - name: Diagnose accessibility guideline hang
-        working-directory: local_app
-        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p build/diagnostics
-          timeout --signal=TERM --kill-after=10s 120s \
-            flutter test test/accessibility_guidelines_test.dart --coverage --reporter expanded \
-            --dart-define=MONEY_CALENDAR_DB_OPEN_TRACE=true \
-            2>&1 | tee build/diagnostics/accessibility-diagnostic.log
-
       - name: Unit and widget tests
         working-directory: local_app
         shell: bash
@@ -336,7 +325,7 @@ jobs:
           retention-days: 7
 
       - name: Upload unsigned release input for protected signing
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: money-calendar-unsigned-release-input
@@ -366,7 +355,7 @@ jobs:
           retention-days: 7
 
   sign-release:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     needs: android-ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -499,4 +488,4 @@ jobs:
           name: money-calendar-android-${{ needs.android-ci.outputs.app_version }}-build${{ needs.android-ci.outputs.build_code }}-${{ needs.android-ci.outputs.source_sha }}-release
           path: signed/
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30

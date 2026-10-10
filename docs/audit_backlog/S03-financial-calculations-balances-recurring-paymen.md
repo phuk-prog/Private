@@ -1,0 +1,34 @@
+# Section 3 — Financial calculations, balances, recurring payments & debts
+
+Evidence reviewed: [lib/engine.dart](../../local_app/lib/engine.dart), [lib/models.dart](../../local_app/lib/models.dart), [lib/services/banking_foundation.dart](../../local_app/lib/services/banking_foundation.dart), [lib/features/debts/debts_tab.dart](../../local_app/lib/features/debts/debts_tab.dart), [test/engine_test.dart](../../local_app/test/engine_test.dart), [test/banking_foundation_test.dart](../../local_app/test/banking_foundation_test.dart).
+
+- [ ] S03-01 · **P0 — Preserve the original anchor day for month-based schedules.** The current iterative month arithmetic can permanently drift after a short month (for example 31 January → 30 April → 30 July for quarterly cadence, and monthly debt schedules can drift from the 31st to the 28th after February). Rework monthly/quarterly/yearly/custom-month schedule generation to advance from an immutable anchor day, with explicit end-of-month and leap-year semantics. Add boundary tests for days 28/29/30/31.
+
+  **S03-01 — Partial (implementation uploaded; checks pending):** Immutable anchor-day arithmetic exists. Uploaded coverage now exercises month anchors 28/29/30/31 across leap-year February, quarterly day-31 recovery, yearly leap-day recovery, custom multi-month cadence, and quarterly/custom debt schedules. Keep open until deferred checks confirm the full matrix.
+- [x] S03-02 · **P0 — Keep an unrecorded debt payment due today in today’s plan.** The current debt scheduler advances past all dates `<= asOf`, while only recorded payments are retained up to `asOf`; an unpaid payment due today can therefore disappear from Calendar/Forecast. Define boundary semantics so yesterday’s unrecorded payment is not assumed paid, today’s due payment remains planned, and tomorrow/future payments remain projected.
+
+  **S03-02 — Complete:** An unrecorded payment due today remains planned; today and missed-payment boundary tests pass.
+- [ ] S03-03 · **P0 — Preserve recurring/bank-match suppression when history is frozen or a recurring rule is deleted/edited.** A matched booked bank transaction currently suppresses the live recurring occurrence, but `freezeRecurringHistory` materialises the old schedule into `payment_occurrences` without carrying match provenance. Subsequent calculations can include both the booked bank transaction and the frozen occurrence. Add durable occurrence identity/provenance and suppression logic plus edit/delete regression tests.
+
+  **S03-03 — Partial (implementation uploaded; checks pending):** Frozen recurring identity and suppression exist. Uploaded end-to-end database/engine regressions now cover a matched booked bank transaction remaining suppressive after both recurring-rule edit and delete. Durable cross-device occurrence provenance remains unresolved and is deferred to the larger sync/provenance work.
+- [x] S03-04 · **P0 — Separate debt opening balance from current balance correction.** The debt editor labels `originalBalanceCents` as “Total amount owed” even after repayments exist. Re-entering today’s outstanding amount there while retaining prior repayments causes those payments to be subtracted again. Make the original/opening balance semantics explicit and immutable/effectively dated once history exists; route current lender balances through debt balance corrections instead.
+
+  **S03-04 — Complete:** Opening debt balance is preserved once history exists; UI directs current lender balances to corrections, with database tests.
+- [x] S03-05 · **P0 — Require a complete connected-cash snapshot before automatic cash correction.** `reconcileCashSnapshot` currently validates supplied accounts individually but does not prove that all required connected cash accounts are present. A partial provider snapshot could be summed and applied as a whole-cash balance anchor. Define snapshot scope/completeness and fail closed on incomplete account coverage before connected banking is enabled.
+
+  **S03-05 — Complete:** Automatic cash correction rejects incomplete/mixed connected cash coverage; banking_foundation_test exercises it.
+- [x] S03-06 · **P0 — Define same-day bank-anchor treatment for unmatched planned events.** A same-day bank balance correction currently only re-applies later booked bank one-offs. Date-only planned recurring/debt events on that day can be erased by the anchor even when they are still due after the snapshot. Define deterministic semantics for planned date-only events versus timed bank snapshots and add same-day salary/bill/debt tests before live banking.
+
+  **S03-06 — Complete:** Unmatched recurring and unpaid debt plans remain after same-day bank anchors; Calendar/Forecast engine tests cover these rules.
+- [ ] S03-07 · **P1 — Replace the algorithm-only UK bank-holiday model with a versioned offline holiday dataset plus custom overrides.** The current generator treats Easter Monday as a Scottish bank holiday and cannot represent one-off holidays. Seed authoritative England & Wales, Scotland and Northern Ireland dates for the supported forecast horizon, preserve offline operation, and test substitute days and exceptional holidays.
+
+  **S03-07 — Open / unverified:** Holiday calculation is still algorithmic; no authoritative versioned offline regional dataset is present.
+- [ ] S03-08 · **P1 — Remove wall-clock reads from the pure finance engine.** Functions such as debt event generation currently call `DateTime.now()` internally. Pass an explicit `asOf`/clock through projections so results and tests are deterministic, historical calculations are reproducible, and CI does not become date-sensitive.
+
+  **S03-08 — Partial:** Some projections accept asOf, but allDebtPayments and debtRepaymentEvents still default to DateTime.now().
+- [ ] S03-09 · **P1 — Enforce amount-sign/direction invariants at domain and persistence boundaries.** Models currently permit inconsistent combinations such as a negative amount with `direction='in'`. UI paths mostly normalise this, but imports/restores/bank adapters can bypass the UI. Centralise validation/normalisation and add invariant tests so matching, totals and reports cannot disagree about transaction direction.
+
+  **S03-09 — Partial:** UI and import parsing normalise some inputs; model/persistence/restore boundaries do not centrally enforce all direction/sign invariants.
+- [ ] S03-10 · **P1 — Expand property/boundary coverage for finance invariants.** Add tests for recurrence monotonicity and no unintended drift, end-of-month/leap-year behavior, anchor reset invariants, matched-bank suppression across edits, debt due-date boundaries, final-payment caps, balance-correction neutrality, and generated-event totals across large date ranges.
+
+  **S03-10 — Partial:** Recurrence, anchor, suppression and debt tests exist; property coverage and the full boundary matrix remain incomplete.

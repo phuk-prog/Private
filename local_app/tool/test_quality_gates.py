@@ -66,6 +66,23 @@ class QualityGateTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout)["files"][0]["total"], 2)
 
+    def test_glob_key_aggregates_library_part_files(self):
+        self.policy.write_text(json.dumps({"coverage": {"lib/database*.dart": 75}}))
+        record = "SF:lib/{}\n{}end_of_record\n"
+        passing = (
+            record.format("database.dart", "DA:1,1\nDA:2,1\n")
+            + record.format("database_sync.dart", "DA:1,1\nDA:2,0\n")
+            + record.format("other.dart", "DA:1,0\nDA:2,0\n")
+        )
+        result = self.coverage(passing)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads(result.stdout)["files"][0]
+        self.assertEqual((summary["covered"], summary["total"]), (3, 4))
+        self.assertEqual(summary["sources"], ["lib/database.dart", "lib/database_sync.dart"])
+        failing = passing.replace("database_sync.dart\nDA:1,1", "database_sync.dart\nDA:1,0")
+        self.assertNotEqual(self.coverage(failing).returncode, 0)
+        self.assertNotEqual(self.coverage(record.format("other.dart", "DA:1,1\n")).returncode, 0)
+
     def test_malformed_coverage_fails_closed(self):
         for data in ("DA:1,-1", "DA:0,1", "DA:x,1", "DA:1,x"):
             with self.subTest(data=data):

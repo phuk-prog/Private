@@ -64,6 +64,8 @@ Use conservative Dart `part`/imports first when that materially lowers refactor 
 
 ## Phase C — focused test layout
 
+Progress (10 October 2026): `database_test.dart` is split into eight `database_<topic>_test.dart` suites; the same 86 tests pass with identical names.
+
 Split monolithic tests by responsibility, especially `database_test.dart`, into focused suites such as:
 - migrations/integrity;
 - financial snapshot/repository;
@@ -76,6 +78,8 @@ Split monolithic tests by responsibility, especially `database_test.dart`, into 
 Keep invariant tests close to the domain they protect.
 
 ## Phase D — database modularisation
+
+Progress (10 October 2026): `LocalDatabase` instance methods are split by responsibility into part-file extensions (`database_schema`, `_preferences`, `_sync`, `_banking`, `_recurring`, `_debts`, `_backup`). Behaviour is unchanged; coverage is measured across `lib/database*.dart` at the same 80% minimum.
 
 Do not split `database.dart` by arbitrary line count. Extract real responsibilities behind the existing LocalDatabase behaviour:
 - connection/runtime profile;

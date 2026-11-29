@@ -23,20 +23,20 @@ class ImportSummary {
   });
 }
 
-class _HolidayImport {
+class HolidayImport {
   final DateTime date;
   final String name;
-  const _HolidayImport(this.date, this.name);
+  const HolidayImport(this.date, this.name);
 }
 
-class _DebtImport {
+class DebtImport {
   final String name;
   final int originalBalanceCents;
   final int defaultPaymentCents;
   final DateTime paymentStartDate;
   final List<DebtRepayment> repayments;
 
-  const _DebtImport({
+  const DebtImport({
     required this.name,
     required this.originalBalanceCents,
     required this.defaultPaymentCents,
@@ -48,8 +48,8 @@ class _DebtImport {
 class PreparedExcelImport {
   final List<RecurringPayment> recurring;
   final List<BalanceAnchor> anchors;
-  final List<_HolidayImport> holidays;
-  final List<_DebtImport> debts;
+  final List<HolidayImport> holidays;
+  final List<DebtImport> debts;
 
   const PreparedExcelImport({
     required this.recurring,
@@ -201,8 +201,8 @@ class ExcelImporter {
   static PreparedExcelImport _prepare(Excel excel) {
     final recurring = <RecurringPayment>[];
     final anchors = <BalanceAnchor>[];
-    final holidays = <_HolidayImport>[];
-    final debts = <_DebtImport>[];
+    final holidays = <HolidayImport>[];
+    final debts = <DebtImport>[];
     final errors = <String>[];
 
     void recordError(Object error) {
@@ -432,9 +432,7 @@ class ExcelImporter {
           errors.add('Bank Holidays row $displayRow: date is invalid.');
           continue;
         }
-        holidays.add(
-          _HolidayImport(date, name.isEmpty ? 'Bank holiday' : name),
-        );
+        holidays.add(HolidayImport(date, name.isEmpty ? 'Bank holiday' : name));
       }
     }
 
@@ -512,7 +510,7 @@ class ExcelImporter {
                 ? repayments.first.date
                 : DateTime.now();
             debts.add(
-              _DebtImport(
+              DebtImport(
                 name: 'Borrowed balance',
                 originalBalanceCents: totalBorrowed,
                 defaultPaymentCents: defaultPayment,
@@ -529,7 +527,7 @@ class ExcelImporter {
 
     if (errors.isNotEmpty) {
       throw FormatException(
-        'Import validation failed:\n- ' + errors.join('\n- '),
+        'Import validation failed:\n- ${errors.join('\n- ')}',
       );
     }
 

@@ -24,7 +24,9 @@ class _ReconcileTabState extends State<_ReconcileTab> {
 
   @override
   void dispose() {
-    for (final c in _values.values) c.dispose();
+    for (final c in _values.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -180,7 +182,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
-                    value: type,
+                    initialValue: type,
                     decoration: const InputDecoration(
                       labelText: 'Account type',
                     ),
@@ -249,7 +251,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                   ),
                   if (kind == 'liability')
                     DropdownButtonFormField<String>(
-                      value: debtChoice,
+                      initialValue: debtChoice,
                       decoration: const InputDecoration(
                         labelText: 'Linked debt (optional)',
                       ),
@@ -390,12 +392,14 @@ class _ReconcileTabState extends State<_ReconcileTab> {
       for (final record in widget.store.balanceReconciliations().reversed) {
         if (!sameDay(record.date, anchor.date)) continue;
         if (anchor.sourceSyncBatchId != null &&
-            record.syncBatchId != anchor.sourceSyncBatchId)
+            record.syncBatchId != anchor.sourceSyncBatchId) {
           continue;
+        }
         if (anchor.sourceAccountId != null &&
             record.accountId != null &&
-            record.accountId != anchor.sourceAccountId)
+            record.accountId != anchor.sourceAccountId) {
           continue;
+        }
         bankRecord = record;
         break;
       }

@@ -214,10 +214,11 @@ class _ForecastBalancePainter extends CustomPainter {
         xFor(i),
         yFor(valid[i].closingBalanceCents!.toDouble()),
       );
-      if (i == 0)
+      if (i == 0) {
         path.moveTo(point.dx, point.dy);
-      else
+      } else {
         path.lineTo(point.dx, point.dy);
+      }
     }
     canvas.drawPath(
       path,

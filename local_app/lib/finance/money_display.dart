@@ -9,5 +9,5 @@ String formatMoneyDisplay(int? cents, {required String currencySymbol}) {
     RegExp(r'\B(?=(\d{3})+(?!\d))'),
     (match) => ',',
   );
-  return sign + currencySymbol + grouped + '.' + parts[1];
+  return '$sign$currencySymbol$grouped.${parts[1]}';
 }

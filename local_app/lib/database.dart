@@ -1983,7 +1983,7 @@ class LocalDatabase {
   void setCurrencyCode(String value) {
     const supported = {'GBP', 'EUR', 'USD'};
     if (!supported.contains(value)) {
-      throw ArgumentError('Unsupported dataset currency: ' + value);
+      throw ArgumentError('Unsupported dataset currency: $value');
     }
     if (value != currencyCode && hasFinancialData) {
       throw StateError(
@@ -1999,7 +1999,7 @@ class LocalDatabase {
       'UPDATE settings SET currency_code=?,currency_symbol=? WHERE id=1',
       [value, symbol],
     );
-    _audit('update', 'setting', 'currency_code=' + value);
+    _audit('update', 'setting', 'currency_code=$value');
   }
 
   void setCurrencySymbol(String value) {
@@ -2029,10 +2029,11 @@ class LocalDatabase {
 
   void setRegion(String value) {
     const supported = {'england_wales', 'scotland', 'northern_ireland'};
-    if (!supported.contains(value))
-      throw ArgumentError('Unsupported region: ' + value);
+    if (!supported.contains(value)) {
+      throw ArgumentError('Unsupported region: $value');
+    }
     db.execute('UPDATE settings SET region=? WHERE id=1', [value]);
-    _audit('update', 'setting', 'region=' + value);
+    _audit('update', 'setting', 'region=$value');
   }
 
   void setRegionPreservingHistory(
@@ -2041,8 +2042,9 @@ class LocalDatabase {
     required Map<int, List<PaymentOccurrence>> frozenOccurrences,
   }) {
     const supported = {'england_wales', 'scotland', 'northern_ireland'};
-    if (!supported.contains(value))
-      throw ArgumentError('Unsupported region: ' + value);
+    if (!supported.contains(value)) {
+      throw ArgumentError('Unsupported region: $value');
+    }
     final cutoff = _date(through);
     db.execute('BEGIN IMMEDIATE');
     try {
@@ -2087,7 +2089,7 @@ class LocalDatabase {
     _auditFinancialMutation(
       'update',
       'setting',
-      'region=' + value + ' frozen_through=' + cutoff,
+      'region=$value frozen_through=$cutoff',
     );
     refreshFinancialSnapshot();
   }
@@ -2486,8 +2488,9 @@ class LocalDatabase {
     }
     final details = <String>[];
     if (!sqliteOk) details.add('SQLite: ${messages.join('; ')}');
-    if (foreign.isNotEmpty)
+    if (foreign.isNotEmpty) {
       details.add('Foreign-key issues: ${foreign.length}');
+    }
     if (referenceIssues.isNotEmpty) {
       details.add('Financial references: ${referenceIssues.join('; ')}');
     }
@@ -2622,8 +2625,9 @@ class LocalDatabase {
   }
 
   void updateBalanceAccount(FinanceAccount account) {
-    if (account.id == null)
+    if (account.id == null) {
       throw ArgumentError('Account id is required for update');
+    }
     db.execute(
       'UPDATE balance_accounts SET name=?,account_type=?,account_kind=?,linked_debt_id=?,active=?,source_type=?,provider_key=?,provider_account_ref=?,connection_ref=? WHERE id=?',
       [
@@ -2675,14 +2679,12 @@ class LocalDatabase {
   }) {
     final rows = db.select(
       'SELECT CAST(m.local_key AS INTEGER) AS local_id '
-              'FROM sync_metadata m '
-              'JOIN sync_change_journal j '
-              'ON j.entity_uid=m.uid AND j.entity_revision=m.revision '
-              "WHERE m.entity_type=? AND m.deleted=1 AND j.operation='delete' "
-              'AND (' +
-          predicateSql +
-          ') '
-              'ORDER BY j.id DESC LIMIT 1',
+      'FROM sync_metadata m '
+      'JOIN sync_change_journal j '
+      'ON j.entity_uid=m.uid AND j.entity_revision=m.revision '
+      "WHERE m.entity_type=? AND m.deleted=1 AND j.operation='delete' "
+      'AND ($predicateSql) '
+      'ORDER BY j.id DESC LIMIT 1',
       [entityType, ...arguments],
     );
     if (rows.isEmpty) return null;
@@ -3690,8 +3692,9 @@ class LocalDatabase {
   }
 
   void updateOneOff(OneOffTransaction t) {
-    if (t.id == null)
+    if (t.id == null) {
       throw ArgumentError('One-off transaction id is required for update');
+    }
     validatePaymentAmountDirection(t.amountCents, t.direction);
     db.execute(
       'UPDATE one_off_transactions SET transaction_date=?,name=?,amount_cents=?,direction=?,category=?,icon_key=?,source_type=?,account_id=?,external_reference=?,match_state=?,matched_recurring_payment_id=?,matched_scheduled_date=?,provider_status=?,observed_at=?,provider_booked_at=?,sync_batch_id=? WHERE id=?',
@@ -3725,8 +3728,9 @@ class LocalDatabase {
     for (final tx in oneOffs()) {
       if (tx.sourceType == 'bank' &&
           tx.accountId == accountId &&
-          tx.externalReference == externalReference)
+          tx.externalReference == externalReference) {
         return tx;
+      }
     }
     return null;
   }
@@ -4062,35 +4066,25 @@ class LocalDatabase {
       if (accountIds.isNotEmpty) {
         final marks = List.filled(accountIds.length, '?').join(',');
         db.execute(
-          'DELETE FROM bank_pending_transactions WHERE account_id IN (' +
-              marks +
-              ')',
+          'DELETE FROM bank_pending_transactions WHERE account_id IN ($marks)',
           accountIds,
         );
 
         if (deleteImportedHistory) {
           db.execute(
-            "DELETE FROM one_off_transactions WHERE source_type='bank' AND account_id IN (" +
-                marks +
-                ')',
+            "DELETE FROM one_off_transactions WHERE source_type='bank' AND account_id IN ($marks)",
             accountIds,
           );
           db.execute(
-            "DELETE FROM balance_reconciliations WHERE source_type='bank' AND account_id IN (" +
-                marks +
-                ')',
+            "DELETE FROM balance_reconciliations WHERE source_type='bank' AND account_id IN ($marks)",
             accountIds,
           );
           db.execute(
-            "DELETE FROM balance_account_entries WHERE source_type='bank' AND account_id IN (" +
-                marks +
-                ')',
+            "DELETE FROM balance_account_entries WHERE source_type='bank' AND account_id IN ($marks)",
             accountIds,
           );
           db.execute(
-            "DELETE FROM balance_anchors WHERE source_type='bank' AND source_account_id IN (" +
-                marks +
-                ')',
+            "DELETE FROM balance_anchors WHERE source_type='bank' AND source_account_id IN ($marks)",
             accountIds,
           );
         }
@@ -4099,15 +4093,11 @@ class LocalDatabase {
       if (deleteImportedHistory && batchIds.isNotEmpty) {
         final marks = List.filled(batchIds.length, '?').join(',');
         db.execute(
-          "DELETE FROM balance_anchors WHERE source_type='bank' AND source_sync_batch_id IN (" +
-              marks +
-              ')',
+          "DELETE FROM balance_anchors WHERE source_type='bank' AND source_sync_batch_id IN ($marks)",
           batchIds,
         );
         db.execute(
-          "DELETE FROM balance_reconciliations WHERE source_type='bank' AND sync_batch_id IN (" +
-              marks +
-              ')',
+          "DELETE FROM balance_reconciliations WHERE source_type='bank' AND sync_batch_id IN ($marks)",
           batchIds,
         );
       }
@@ -4115,9 +4105,7 @@ class LocalDatabase {
       if (deleteImportedHistory && linkedDebtIds.isNotEmpty) {
         final marks = List.filled(linkedDebtIds.length, '?').join(',');
         db.execute(
-          "DELETE FROM debt_balance_anchors WHERE note='Connected bank balance correction' AND debt_id IN (" +
-              marks +
-              ')',
+          "DELETE FROM debt_balance_anchors WHERE note='Connected bank balance correction' AND debt_id IN ($marks)",
           linkedDebtIds,
         );
       }
@@ -4192,8 +4180,9 @@ class LocalDatabase {
   }
 
   void updateRecurring(RecurringPayment r) {
-    if (r.id == null)
+    if (r.id == null) {
       throw ArgumentError('Recurring payment id is required for update');
+    }
     validatePaymentAmountDirection(r.amountCents, r.direction);
     db.execute(
       '''UPDATE recurring_payments
@@ -4270,7 +4259,7 @@ class LocalDatabase {
     _auditFinancialMutation(
       'freeze',
       'recurring_payment',
-      id.toString() + ' through ' + _date(through),
+      '$id through ${_date(through)}',
     );
   }
 
@@ -5428,10 +5417,11 @@ class LocalDatabase {
           0;
       if (version < 1 ||
           version > currentDatabaseSchemaVersion ||
-          !tables.containsAll(required))
+          !tables.containsAll(required)) {
         throw const FormatException(
           'This is not a valid Money Calendar backup.',
         );
+      }
       _validateRestoreSource(source, version);
       int count(String table) =>
           (source.select('SELECT COUNT(*) AS n FROM $table').first['n']
@@ -5657,5 +5647,5 @@ class LocalDatabase {
       .map((r) => Map<String, Object?>.from(r))
       .toList();
 
-  void close() => db.dispose();
+  void close() => db.close();
 }

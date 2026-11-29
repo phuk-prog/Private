@@ -14,7 +14,7 @@ void main() {
   setUp(() async {
     dir = Directory.systemTemp.createTempSync('money_calendar_banking_');
     store = await LocalDatabase.openAtPath(
-      dir.path + Platform.pathSeparator + 'banking.sqlite',
+      '${dir.path}${Platform.pathSeparator}banking.sqlite',
     );
     banking = BankingFoundationService(store);
   });

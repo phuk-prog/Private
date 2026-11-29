@@ -66,8 +66,9 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
   }
 
   void _recoverUi() {
-    if (!mounted || LocalDiagnostics.recoveryRequiredNotifier.value != null)
+    if (!mounted || LocalDiagnostics.recoveryRequiredNotifier.value != null) {
       return;
+    }
     setState(() => _rootNavigatorKey = GlobalKey<NavigatorState>());
   }
 

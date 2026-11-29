@@ -757,7 +757,7 @@ class _DebtsTabState extends State<_DebtsTab> {
             onPressed: () {
               final result = parseFinancialAmount(amount.text);
               if (!result.isValid) {
-                ScaffoldMessenger.of(this.context).showSnackBar(
+                ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       financialInputErrorText(
@@ -1001,8 +1001,9 @@ class _DebtsTabState extends State<_DebtsTab> {
                           _moneyValue(context, x.amountCents),
                           PopupMenuButton<String>(
                             onSelected: (v) {
-                              if (v == 'delete')
+                              if (v == 'delete') {
                                 deleteRecordedDebtPayment(d, x);
+                              }
                             },
                             itemBuilder: (context) => const [
                               PopupMenuItem(
@@ -1035,10 +1036,12 @@ class _DebtsTabState extends State<_DebtsTab> {
                       trailing: _isManualDebtBalanceCorrection(anchor)
                           ? PopupMenuButton<String>(
                               onSelected: (v) {
-                                if (v == 'edit')
+                                if (v == 'edit') {
                                   editDebtBalanceCorrection(d, anchor);
-                                if (v == 'delete')
+                                }
+                                if (v == 'delete') {
                                   deleteDebtBalanceCorrection(d, anchor);
+                                }
                               },
                               itemBuilder: (context) => const [
                                 PopupMenuItem(
@@ -1195,7 +1198,7 @@ class _DebtsTabState extends State<_DebtsTab> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: frequency,
+                  initialValue: frequency,
                   decoration: const InputDecoration(
                     labelText: 'Default payment frequency',
                   ),

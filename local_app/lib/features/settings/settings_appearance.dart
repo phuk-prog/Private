@@ -173,7 +173,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           groupTitle('Colour & Brightness'),
           DropdownButtonFormField<String>(
             isExpanded: true,
-            value: widget.store.themeMode,
+            initialValue: widget.store.themeMode,
             decoration: const InputDecoration(labelText: 'Theme mode'),
             items: const [
               DropdownMenuItem(value: 'dark', child: Text('Dark')),
@@ -190,7 +190,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           const SizedBox(height: 10),
           DropdownButtonFormField<int>(
             isExpanded: true,
-            value: widget.store.brightnessLevel,
+            initialValue: widget.store.brightnessLevel,
             decoration: const InputDecoration(labelText: 'App brightness'),
             items: const [
               DropdownMenuItem(value: 1, child: Text('Level 1 • darkest')),
@@ -207,7 +207,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             isExpanded: true,
-            value: widget.store.accentColor,
+            initialValue: widget.store.accentColor,
             decoration: const InputDecoration(labelText: 'Accent colour'),
             items: const [
               DropdownMenuItem(value: 'teal', child: Text('Preset accent')),
@@ -238,7 +238,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           groupTitle('Layout & Navigation'),
           DropdownButtonFormField<String>(
             isExpanded: true,
-            value: widget.store.layoutDensity,
+            initialValue: widget.store.layoutDensity,
             decoration: const InputDecoration(labelText: 'Layout density'),
             items: const [
               DropdownMenuItem(
@@ -257,7 +257,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           groupTitle('Calendar Display'),
           DropdownButtonFormField<String>(
             isExpanded: true,
-            value: widget.store.currencyCode,
+            initialValue: widget.store.currencyCode,
             decoration: const InputDecoration(labelText: 'Currency'),
             items: const [
               DropdownMenuItem(value: 'GBP', child: Text('GBP (£)')),
@@ -284,7 +284,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             isExpanded: true,
-            value: widget.store.dateFormat,
+            initialValue: widget.store.dateFormat,
             decoration: const InputDecoration(labelText: 'Date format'),
             items: const [
               DropdownMenuItem(value: 'DD/MM/YYYY', child: Text('DD/MM/YYYY')),
@@ -301,7 +301,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
           groupTitle('Accessibility'),
           DropdownButtonFormField<String>(
             isExpanded: true,
-            value: widget.store.textSize,
+            initialValue: widget.store.textSize,
             decoration: const InputDecoration(labelText: 'Text size'),
             items: const [
               DropdownMenuItem(value: 'small', child: Text('Small')),

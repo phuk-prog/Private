@@ -47,8 +47,9 @@ class PinSecurity {
   static bool _constantTimeEquals(String a, String b) {
     if (a.length != b.length) return false;
     var diff = 0;
-    for (var i = 0; i < a.length; i++)
+    for (var i = 0; i < a.length; i++) {
       diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
     return diff == 0;
   }
 }

@@ -82,21 +82,25 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
     final planned = activityEventIsPlanned(event, DateTime.now());
     if (activityStatus == 'recorded' && planned) return false;
     if (activityStatus == 'planned' && !planned) return false;
-    if (activityCategory != 'All' && event.category != activityCategory)
+    if (activityCategory != 'All' && event.category != activityCategory) {
       return false;
+    }
 
     switch (activityFilter) {
       case 'money_in':
-        if (event.kind == 'balance_anchor' || event.amountCents <= 0)
+        if (event.kind == 'balance_anchor' || event.amountCents <= 0) {
           return false;
+        }
         break;
       case 'money_out':
-        if (event.kind == 'balance_anchor' || event.amountCents >= 0)
+        if (event.kind == 'balance_anchor' || event.amountCents >= 0) {
           return false;
+        }
         break;
       case 'recurring':
-        if (event.kind != 'recurring' && event.kind != 'actual_recurring')
+        if (event.kind != 'recurring' && event.kind != 'actual_recurring') {
           return false;
+        }
         break;
       case 'one_off':
         if (event.kind != 'one_off') return false;
@@ -104,8 +108,9 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
       case 'debt':
         if (event.kind != 'debt_repayment' &&
             event.kind != 'debt_recorded' &&
-            event.kind != 'debt_extra')
+            event.kind != 'debt_extra') {
           return false;
+        }
         break;
       case 'balance':
         if (event.kind != 'balance_anchor') return false;
@@ -128,8 +133,9 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
     }
     if (event.kind == 'one_off') {
       final tx = _oneOffForEvent(event);
-      if (tx != null)
+      if (tx != null) {
         await _showOneOffEditor(initialDate: tx.date, existing: tx);
+      }
       return;
     }
     if (event.kind == 'debt_repayment' ||
@@ -298,7 +304,7 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
                     SizedBox(
                       width: 180,
                       child: DropdownButtonFormField<String>(
-                        value: activityStatus,
+                        initialValue: activityStatus,
                         decoration: InputDecoration(labelText: 'Status'),
                         items: const [
                           DropdownMenuItem(
@@ -322,7 +328,7 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
                     SizedBox(
                       width: 180,
                       child: DropdownButtonFormField<String>(
-                        value: activityFilter,
+                        initialValue: activityFilter,
                         decoration: InputDecoration(labelText: 'Type'),
                         items: const [
                           DropdownMenuItem(
@@ -362,7 +368,7 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
                     SizedBox(
                       width: 190,
                       child: DropdownButtonFormField<String>(
-                        value: selectedCategory,
+                        initialValue: selectedCategory,
                         decoration: InputDecoration(labelText: 'Category'),
                         items: [
                           for (final c in categoryOptions)

@@ -133,11 +133,14 @@ class _CalendarTabState extends State<_CalendarTab>
 
   DayProjection? _selectedDay() {
     if (selectedDayDate != null) {
-      for (final d in widget.projection.days)
+      for (final d in widget.projection.days) {
         if (sameDay(d.date, selectedDayDate!)) return d;
+      }
     }
     final now = DateTime.now();
-    for (final d in widget.projection.days) if (sameDay(d.date, now)) return d;
+    for (final d in widget.projection.days) {
+      if (sameDay(d.date, now)) return d;
+    }
     return widget.projection.days.isEmpty ? null : widget.projection.days.first;
   }
 
@@ -161,6 +164,7 @@ class _CalendarTabState extends State<_CalendarTab>
     return null;
   }
 
+  @override
   OneOffTransaction? _oneOffForEvent(MoneyEvent e) {
     if (e.kind != 'one_off' || e.sourceId == null) return null;
     for (final tx in widget.store.oneOffs()) {
@@ -169,6 +173,7 @@ class _CalendarTabState extends State<_CalendarTab>
     return null;
   }
 
+  @override
   IconData _eventIcon(MoneyEvent e) {
     switch (e.kind) {
       case 'balance_anchor':
@@ -195,8 +200,9 @@ class _CalendarTabState extends State<_CalendarTab>
         return 'Recorded extra debt payment';
       case 'one_off':
         final tx = _oneOffForEvent(e);
-        if (tx?.isBankTransaction == true)
+        if (tx?.isBankTransaction == true) {
           return 'Recorded bank transaction • ${e.category}';
+        }
         return e.date.isAfter(today)
             ? 'Planned one-off • ${e.category}'
             : 'Recorded one-off • ${e.category}';
@@ -254,6 +260,7 @@ class _CalendarTabState extends State<_CalendarTab>
     );
   }
 
+  @override
   Future<bool> _showOneOffEditor({
     required DateTime initialDate,
     String initialDirection = 'out',
@@ -292,7 +299,7 @@ class _CalendarTabState extends State<_CalendarTab>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
-                    value: direction,
+                    initialValue: direction,
                     decoration: const InputDecoration(labelText: 'Direction'),
                     items: const [
                       DropdownMenuItem(value: 'in', child: Text('Money in')),
@@ -333,7 +340,7 @@ class _CalendarTabState extends State<_CalendarTab>
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: category,
+                          initialValue: category,
                           decoration: const InputDecoration(
                             labelText: 'Category',
                           ),
@@ -349,7 +356,7 @@ class _CalendarTabState extends State<_CalendarTab>
                       const SizedBox(width: 8),
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: iconKey,
+                          initialValue: iconKey,
                           decoration: const InputDecoration(labelText: 'Icon'),
                           items: [
                             for (final e in _paymentIconLabels.entries)
@@ -446,10 +453,11 @@ class _CalendarTabState extends State<_CalendarTab>
                       existing?.matchedRecurringPaymentId,
                   matchedScheduledDate: existing?.matchedScheduledDate,
                 );
-                if (existing == null)
+                if (existing == null) {
                   widget.store.addOneOff(tx);
-                else
+                } else {
                   widget.store.updateOneOff(tx);
+                }
                 Navigator.pop(dialogContext, true);
               },
               child: Text(existing == null ? 'Add' : 'Save'),
@@ -1088,6 +1096,7 @@ class _CalendarTabState extends State<_CalendarTab>
     );
   }
 
+  @override
   Future<void> _showBalanceCorrectionEditor(BalanceAnchor anchor) async {
     if (!canMutateCalendarBalanceAnchor(anchor)) {
       await _showBankBalanceDetails(anchor);
@@ -1290,8 +1299,9 @@ class _CalendarTabState extends State<_CalendarTab>
                 );
                 if (ok == true) {
                   widget.store.deleteBalanceCheck(anchor.date);
-                  if (dialogContext.mounted)
+                  if (dialogContext.mounted) {
                     Navigator.pop(dialogContext, 'deleted');
+                  }
                 }
               },
               child: Text('Delete'),
@@ -1379,8 +1389,9 @@ class _CalendarTabState extends State<_CalendarTab>
                   updated,
                   legacyTotalCents: legacyTotal,
                 );
-                if (dialogContext.mounted)
+                if (dialogContext.mounted) {
                   Navigator.pop(dialogContext, 'saved');
+                }
               },
               child: Text('Save'),
             ),
@@ -1389,7 +1400,9 @@ class _CalendarTabState extends State<_CalendarTab>
       ),
     );
 
-    for (final c in controllers) c.dispose();
+    for (final c in controllers) {
+      c.dispose();
+    }
     legacy?.dispose();
     if (result == 'saved' || result == 'deleted') {
       widget.onChanged();

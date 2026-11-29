@@ -23,7 +23,7 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
             subtitle: const Text('Private Android development build.'),
           ),
           DropdownButtonFormField<String>(
-            value: widget.store.updateChannel,
+            initialValue: widget.store.updateChannel,
             decoration: const InputDecoration(labelText: 'Update channel'),
             items: const [
               DropdownMenuItem(value: 'stable', child: Text('Stable')),

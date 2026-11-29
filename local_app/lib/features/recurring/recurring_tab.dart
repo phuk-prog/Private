@@ -238,8 +238,9 @@ class _RecurringTabState extends State<_RecurringTab> {
     if (name.text.trim().isEmpty || p == null) return null;
     if (startDate == null) return null;
     if ((frequency == 'custom' || frequency == 'other') &&
-        (ce == null || ce <= 0))
+        (ce == null || ce <= 0)) {
       return null;
+    }
     return RecurringPayment(
       id: editingId,
       name: name.text.trim(),
@@ -429,10 +430,12 @@ class _RecurringTabState extends State<_RecurringTab> {
     };
     DateTime? nextDate(RecurringPayment r) => nextDates[r];
     rows.sort((a, b) {
-      if (sortBy == 'name')
+      if (sortBy == 'name') {
         return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      if (sortBy == 'amount')
+      }
+      if (sortBy == 'amount') {
         return a.amountCents.abs().compareTo(b.amountCents.abs());
+      }
       final ad = nextDate(a), bd = nextDate(b);
       if (ad == null && bd == null) return a.name.compareTo(b.name);
       if (ad == null) return 1;
@@ -485,7 +488,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                 ),
                 SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: direction,
+                  initialValue: direction,
                   decoration: InputDecoration(labelText: 'Payment direction'),
                   items: const [
                     DropdownMenuItem(value: 'in', child: Text('Money in')),
@@ -520,7 +523,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                 LayoutBuilder(
                   builder: (context, constraints) {
                     Widget categoryField() => DropdownButtonFormField<String>(
-                      value: category,
+                      initialValue: category,
                       isExpanded: true,
                       decoration: InputDecoration(labelText: 'Category'),
                       items: [
@@ -537,7 +540,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                       onChanged: (v) => setState(() => category = v!),
                     );
                     Widget iconField() => DropdownButtonFormField<String>(
-                      value: iconKey,
+                      initialValue: iconKey,
                       isExpanded: true,
                       decoration: InputDecoration(labelText: 'Icon'),
                       items: [
@@ -573,7 +576,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                 ),
                 SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: frequency,
+                  initialValue: frequency,
                   decoration: InputDecoration(labelText: 'Repeat'),
                   items: [
                     for (final e in freqs.entries)
@@ -583,7 +586,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                 ),
                 if (frequency == 'monthly')
                   DropdownButtonFormField<int>(
-                    value: dueDay,
+                    initialValue: dueDay,
                     decoration: InputDecoration(labelText: 'Due day'),
                     items: [
                       for (var i = 1; i <= 31; i++)
@@ -640,7 +643,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                       SizedBox(width: 8),
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: customUnit,
+                          initialValue: customUnit,
                           decoration: InputDecoration(labelText: 'Unit'),
                           items: const [
                             DropdownMenuItem(
@@ -664,7 +667,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                 ],
                 SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: rule,
+                  initialValue: rule,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'Working-day rule',

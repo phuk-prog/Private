@@ -179,8 +179,9 @@ class SecureAuth {
   static Future<Map<String, String>?> readVerifier() async {
     final hash = await _storage.read(key: _hashKey);
     final salt = await _storage.read(key: _saltKey);
-    if (hash == null || salt == null || hash.isEmpty || salt.isEmpty)
+    if (hash == null || salt == null || hash.isEmpty || salt.isEmpty) {
       return null;
+    }
     final algorithm = await _storage.read(key: _algorithmKey);
     return {'hash': hash, 'salt': salt, 'algorithm': algorithm ?? 'sha256-v0'};
   }

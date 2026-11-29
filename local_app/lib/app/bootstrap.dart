@@ -678,6 +678,7 @@ class PreDatabaseRecoveryPanel extends StatefulWidget {
   final Future<void> Function() onRecovered;
 
   const PreDatabaseRecoveryPanel({
+    super.key,
     required this.phase,
     required this.failureType,
     required this.failureMessage,

@@ -7,7 +7,17 @@
     "lib/backup_service.dart": 85,
     "lib/excel_importer.dart": 85,
     "lib/secure_auth.dart": 90,
-    "lib/services/apk_update_verifier.dart": 90
+    "lib/services/apk_update_verifier.dart": 90,
+    "lib/security.dart": 95,
+    "lib/models.dart": 70,
+    "lib/app/balance_policies.dart": 95,
+    "lib/app/calendar_policies.dart": 90,
+    "lib/app/region_change_policy.dart": 95,
+    "lib/services/app_lock_controller.dart": 85,
+    "lib/services/banking_foundation.dart": 85,
+    "lib/services/banking_lifecycle.dart": 90,
+    "lib/services/local_sync_protocol.dart": 88,
+    "lib/services/online_backup.dart": 85
   },
   "size": {
     "debug-apk": {

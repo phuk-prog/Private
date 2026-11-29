@@ -18,6 +18,7 @@ class _SettingsTab extends StatefulWidget {
 class _SettingsTabState extends State<_SettingsTab>
     with _SettingsAppearanceModule, _SettingsConnectionsUpdatesModule {
   bool _settingsSectionOpen = false;
+  @override
   final AsyncActionGuard _asyncActions = AsyncActionGuard();
   static const _recoveryBackupAction = 'recovery-backup';
   static const _restoreAction = 'restore-backup';
@@ -87,8 +88,9 @@ class _SettingsTabState extends State<_SettingsTab>
                     errorText: confirmError,
                   ),
                   onChanged: (_) {
-                    if (confirmError != null)
+                    if (confirmError != null) {
                       setDialogState(() => confirmError = null);
+                    }
                   },
                 ),
             ],
@@ -229,8 +231,9 @@ class _SettingsTabState extends State<_SettingsTab>
     if (_pinChangeBusy) return;
     _pinChangeBusy = true;
     try {
-      if (widget.store.pinEnabled && !await _reauthenticateSecurityChange())
+      if (widget.store.pinEnabled && !await _reauthenticateSecurityChange()) {
         return;
+      }
       if (!await _guardSensitiveContinuation(context)) return;
 
       final previousPinEnabled = widget.store.pinEnabled;
@@ -468,10 +471,11 @@ class _SettingsTabState extends State<_SettingsTab>
             passphrase: passphrase,
           );
         } catch (e) {
-          if (mounted)
+          if (mounted) {
             ScaffoldMessenger.of(
               context,
             ).showSnackBar(SnackBar(content: Text('Backup rejected: $e')));
+          }
           return;
         }
       }
@@ -590,8 +594,9 @@ class _SettingsTabState extends State<_SettingsTab>
         }
         return;
       }
-      if (asSync)
+      if (asSync) {
         widget.store.setLastSync(DateTime.now(), 'Imported transfer file');
+      }
       widget.onChanged();
       widget.onAppSettingsChanged();
       if (mounted) {
@@ -676,6 +681,7 @@ class _SettingsTabState extends State<_SettingsTab>
     );
   }
 
+  @override
   Future<void> openGithubUpdates() async {
     final uri = Uri.parse(
       'https://github.com/phuk-prog/Private/actions/workflows/local-only-build.yml',
@@ -688,6 +694,7 @@ class _SettingsTabState extends State<_SettingsTab>
     }
   }
 
+  @override
   Future<void> _showSettingsSection(String title, Widget child) async {
     if (_settingsSectionOpen) return;
     _settingsSectionOpen = true;
@@ -944,7 +951,7 @@ class _SettingsTabState extends State<_SettingsTab>
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: widget.store.region,
+            initialValue: widget.store.region,
             decoration: const InputDecoration(
               labelText: 'Location / bank holidays',
             ),
@@ -1084,7 +1091,7 @@ class _SettingsTabState extends State<_SettingsTab>
                 value: snapshot.data ?? false,
                 onChanged: (value) async {
                   if (value && !await SecureAuth.biometricAvailable()) {
-                    if (mounted)
+                    if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
@@ -1092,6 +1099,7 @@ class _SettingsTabState extends State<_SettingsTab>
                           ),
                         ),
                       );
+                    }
                     return;
                   }
                   await SecureAuth.setBiometricEnabled(value);
@@ -1101,7 +1109,7 @@ class _SettingsTabState extends State<_SettingsTab>
             ),
           if (widget.store.pinEnabled)
             DropdownButtonFormField<int>(
-              value: widget.store.lockTimeoutSeconds,
+              initialValue: widget.store.lockTimeoutSeconds,
               decoration: const InputDecoration(labelText: 'Lock again'),
               items: const [
                 DropdownMenuItem(
@@ -1222,7 +1230,7 @@ class _SettingsTabState extends State<_SettingsTab>
                 : ListView.separated(
                     shrinkWrap: true,
                     itemCount: backups.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, index) {
                       final item = backups[index];
                       final sizeMb = item.sizeBytes / (1024 * 1024);
@@ -1316,7 +1324,7 @@ class _SettingsTabState extends State<_SettingsTab>
           ),
           if (automaticDays > 0)
             DropdownButtonFormField<int>(
-              value: const [1, 7, 14, 30, 60, 90].contains(automaticDays)
+              initialValue: const [1, 7, 14, 30, 60, 90].contains(automaticDays)
                   ? automaticDays
                   : -1,
               decoration: const InputDecoration(
@@ -1513,10 +1521,11 @@ class _SettingsTabState extends State<_SettingsTab>
               );
               if (confirmed != true || !context.mounted) return;
               final uri = await BackupService.exportCsvReport(widget.store);
-              if (context.mounted && uri != null)
+              if (context.mounted && uri != null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('CSV report saved')),
                 );
+              }
             },
           ),
           ListTile(
@@ -1615,7 +1624,7 @@ class _SettingsTabState extends State<_SettingsTab>
             subtitle: Text(
               health == 'ok'
                   ? 'Everything looks good'
-                  : 'Database check needs attention: ${health}',
+                  : 'Database check needs attention: $health',
             ),
             trailing: Text(
               health == 'ok' ? 'Good' : 'Check',
@@ -2052,8 +2061,9 @@ String _dateText(DateTime d) {
 
 String _frequencyText(RecurringPayment r) {
   if (r.frequency == 'monthly') return 'Monthly • day ${r.dueDay ?? 1}';
-  if (r.frequency == 'custom' || r.frequency == 'other')
+  if (r.frequency == 'custom' || r.frequency == 'other') {
     return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
+  }
   const labels = {
     'weekly': 'Weekly',
     'every_2_weeks': 'Every 2 weeks',
@@ -2084,10 +2094,10 @@ String _payoffDuration(DateTime target) {
     target.day,
   ).difference(DateTime(today.year, today.month, today.day)).inDays;
   if (days <= 0) return 'Paid off';
-  if (days < 14) return '${days} days';
+  if (days < 14) return '$days days';
   if (days < 60) return '${(days / 7).ceil()} weeks';
   if (days < 730) return '${(days / 30.44).ceil()} months';
   final years = days ~/ 365;
   final months = ((days % 365) / 30.44).round();
-  return months == 0 ? '${years} years' : '${years} years ${months} months';
+  return months == 0 ? '$years years' : '$years years $months months';
 }

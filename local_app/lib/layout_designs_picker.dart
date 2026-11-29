@@ -448,8 +448,9 @@ class _MoneyLayoutPreviewState extends State<MoneyLayoutPreview> {
     }
 
     if (l.navigation != MoneyLayoutNav.rail &&
-        l.navigation != MoneyLayoutNav.side)
+        l.navigation != MoneyLayoutNav.side) {
       return content;
+    }
     return FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(),
       child: Row(

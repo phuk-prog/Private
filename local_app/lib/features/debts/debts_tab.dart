@@ -256,6 +256,7 @@ class _DebtsTabState extends State<_DebtsTab> {
       if (editingId == id) reset();
       if (mounted) setState(() {});
 
+      if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
@@ -623,6 +624,7 @@ class _DebtsTabState extends State<_DebtsTab> {
     );
     if (ok == true) {
       if (p.id == null) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(

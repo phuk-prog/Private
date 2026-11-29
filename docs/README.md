@@ -12,8 +12,9 @@ Tracks the approved audit backlog. Each entry in `audit_items` has one of these 
 | `verified` | Implemented and verified |
 
 `stage` names the current work phase and `checkpoint` records the last milestone.
-Update item states in this file as work lands. Keep `not_yet_implemented` and
-`not_yet_verified` consistent with the item states.
+Update item states in this file as work lands. `not_yet_implemented` counts items that are `open` or `partial`;
+`not_yet_verified` counts every item that is not `verified`. Keep both consistent
+with the item states.
 
 ## `security/money-calendar-app-signing-certificate.pem`
 

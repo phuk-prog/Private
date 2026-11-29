@@ -146,6 +146,7 @@ class _SettingsTabState extends State<_SettingsTab>
     final biometricEnabled = await SecureAuth.biometricEnabled();
     final biometricAvailable =
         biometricEnabled && await SecureAuth.biometricAvailable();
+    if (!mounted) return false;
     final choice = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -182,6 +183,7 @@ class _SettingsTabState extends State<_SettingsTab>
     final ok = choice == '__biometric__'
         ? await SecureAuth.authenticateBiometric()
         : await SecureAuth.verifyCurrentPin(choice);
+    if (!mounted) return false;
     if (ok && !await _guardSensitiveContinuation(context)) return false;
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -234,6 +236,7 @@ class _SettingsTabState extends State<_SettingsTab>
       if (widget.store.pinEnabled && !await _reauthenticateSecurityChange()) {
         return;
       }
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
 
       final previousPinEnabled = widget.store.pinEnabled;
@@ -242,6 +245,7 @@ class _SettingsTabState extends State<_SettingsTab>
       final a = TextEditingController(), b = TextEditingController();
       final pinFocus = FocusNode(), confirmPinFocus = FocusNode();
       String? pinError, confirmPinError;
+      if (!mounted) return;
       final p = await showDialog<String>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
@@ -317,6 +321,7 @@ class _SettingsTabState extends State<_SettingsTab>
       pinFocus.dispose();
       confirmPinFocus.dispose();
       if (p == null) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
 
       final salt = PinSecurity.newSalt();
@@ -383,7 +388,9 @@ class _SettingsTabState extends State<_SettingsTab>
     _pinChangeBusy = true;
     try {
       if (!await _reauthenticateSecurityChange()) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
+      if (!mounted) return;
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -402,6 +409,7 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (ok != true) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
 
       final previousPinEnabled = widget.store.pinEnabled;
@@ -456,6 +464,7 @@ class _SettingsTabState extends State<_SettingsTab>
     await _asyncActions.run<void>(_restoreAction, () async {
       final path = await BackupService.chooseRestoreFile();
       if (path == null) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       BackupPreview preview;
       String? passphrase;
@@ -488,6 +497,7 @@ class _SettingsTabState extends State<_SettingsTab>
           preview.schemaVersion == currentDatabaseSchemaVersion
           ? 'Current schema'
           : 'Compatible older schema';
+      if (!mounted) return;
       final ok = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -530,6 +540,7 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (ok != true) return;
+      if (!mounted) return;
       final restorePreferences = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -552,11 +563,13 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (restorePreferences == null) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       final safety = await BackupService.createSafetyBackup(
         widget.store,
         reason: 'before-restore',
       );
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       try {
         widget.store.restoreFromBackup(
@@ -639,11 +652,13 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (ok != true) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       await BackupService.createSafetyBackup(
         widget.store,
         reason: 'before-reset',
       );
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       widget.store.clearFinancialData();
       widget.onChanged();
@@ -1091,7 +1106,7 @@ class _SettingsTabState extends State<_SettingsTab>
                 value: snapshot.data ?? false,
                 onChanged: (value) async {
                   if (value && !await SecureAuth.biometricAvailable()) {
-                    if (mounted) {
+                    if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
@@ -1195,6 +1210,7 @@ class _SettingsTabState extends State<_SettingsTab>
     await _asyncActions.run<void>(_recoveryBackupAction, () async {
       final passphrase = await _transferPassphrase(confirm: true);
       if (passphrase == null) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       final uri = await BackupService.exportRecoveryBackup(
         widget.store,
@@ -1202,6 +1218,7 @@ class _SettingsTabState extends State<_SettingsTab>
       );
       if (context.mounted && uri != null) {
         setState(() {});
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -1522,6 +1539,7 @@ class _SettingsTabState extends State<_SettingsTab>
               if (confirmed != true || !context.mounted) return;
               final uri = await BackupService.exportCsvReport(widget.store);
               if (context.mounted && uri != null) {
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('CSV report saved')),
                 );

@@ -75,10 +75,12 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
                       );
                       final path = file?.path;
                       if (path == null) return;
+                      if (!mounted) return;
                       if (!await _guardSensitiveContinuation(context)) return;
                       try {
                         final verified = await ApkUpdateVerifier.verify(path);
                         if (!context.mounted) return;
+                        if (!mounted) return;
                         final ok = await showDialog<bool>(
                           context: context,
                           builder: (dialogContext) => AlertDialog(
@@ -138,14 +140,17 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
                           ),
                         );
                         if (ok != true) return;
+                        if (!mounted) return;
                         if (!await _guardSensitiveContinuation(context)) return;
                         await BackupService.createSafetyBackup(
                           widget.store,
                           reason: 'before-update',
                         );
+                        if (!mounted) return;
                         if (!await _guardSensitiveContinuation(context)) return;
                         final result = await OpenFilex.open(path);
                         if (context.mounted && result.type != ResultType.done) {
+                          if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
@@ -157,6 +162,7 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
                       } catch (e, stack) {
                         await LocalDiagnostics.record(e, stack);
                         if (context.mounted) {
+                          if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text(

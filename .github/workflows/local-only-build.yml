@@ -195,20 +195,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/diagnostics
-          flutter analyze --no-fatal-infos 2>&1 | tee build/diagnostics/flutter-analyze.log
-          # Ratchet: only the known use_build_context_synchronously backlog is
-          # tolerated. Any other info-level lint fails the build, and that
-          # backlog may not grow beyond its current size.
-          if grep -E '^\s+info ' build/diagnostics/flutter-analyze.log |
-            grep -v 'use_build_context_synchronously'; then
-            echo "New analyzer infos found (see above)."
-            exit 1
-          fi
-          BCS_COUNT=$(grep -cE '^\s+info .*use_build_context_synchronously' build/diagnostics/flutter-analyze.log || true)
-          if [ "$BCS_COUNT" -gt 31 ]; then
-            echo "use_build_context_synchronously infos grew to $BCS_COUNT (baseline 31)."
-            exit 1
-          fi
+          flutter analyze 2>&1 | tee build/diagnostics/flutter-analyze.log
 
       - name: Diagnose accessibility guideline hang
         working-directory: local_app

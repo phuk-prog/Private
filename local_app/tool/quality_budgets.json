@@ -17,7 +17,11 @@
     "lib/services/banking_foundation.dart": 85,
     "lib/services/banking_lifecycle.dart": 90,
     "lib/services/local_sync_protocol.dart": 88,
-    "lib/services/online_backup.dart": 85
+    "lib/services/online_backup.dart": 85,
+    "lib/database/backup.dart": 88,
+    "lib/database/bank.dart": 85,
+    "lib/database/schema.dart": 85,
+    "lib/database/sync.dart": 75
   },
   "size": {
     "debug-apk": {

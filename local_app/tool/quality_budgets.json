@@ -21,7 +21,9 @@
     "lib/database/backup.dart": 88,
     "lib/database/bank.dart": 85,
     "lib/database/schema.dart": 85,
-    "lib/database/sync.dart": 75
+    "lib/database/sync.dart": 75,
+    "lib/database/preferences.dart": 80,
+    "lib/features/settings/settings_health.dart": 90
   },
   "size": {
     "debug-apk": {

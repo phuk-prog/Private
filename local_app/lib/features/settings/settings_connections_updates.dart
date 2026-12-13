@@ -22,29 +22,20 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
             title: Text('Money Calendar $appDisplayVersion'),
             subtitle: const Text('Private Android development build.'),
           ),
-          DropdownButtonFormField<String>(
-            initialValue: widget.store.updateChannel,
-            decoration: const InputDecoration(labelText: 'Update channel'),
-            items: const [
-              DropdownMenuItem(value: 'stable', child: Text('Stable')),
-              DropdownMenuItem(
-                value: 'test',
-                child: Text('Test / review builds'),
-              ),
-            ],
-            onChanged: (v) {
-              if (v != null) {
-                widget.store.setUpdateChannel(v);
-                if (mounted) setState(() {});
-              }
-            },
+          const ListTile(
+            leading: Icon(Icons.update_disabled_outlined),
+            title: Text('Automatic updates are unavailable'),
+            subtitle: Text(
+              'Download a private build from GitHub, then use the verified APK '
+              'installer below. Stable and test channels are not available yet.',
+            ),
           ),
           const SizedBox(height: 8),
           ListTile(
             leading: const Icon(Icons.travel_explore),
-            title: const Text('Check for update'),
+            title: const Text('Open private builds on GitHub'),
             subtitle: const Text(
-              'Automatic signed-feed checking is approved. Until the private release feed is configured, this opens the authenticated GitHub build source.',
+              'Opens GitHub in your browser. Sign in with an account that has access to this private repository.',
             ),
             trailing: const Icon(Icons.open_in_new),
             onTap: openGithubUpdates,
@@ -109,13 +100,9 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
                                   ),
                                   SelectableText(verified.signingSha256),
                                   const SizedBox(height: 8),
-                                  Text(
-                                    'Selected channel: '
-                                    '${widget.store.updateChannel == 'test' ? 'Test / review' : 'Stable'}',
-                                  ),
                                   const Text(
-                                    'Channel metadata and release notes are not yet '
-                                    'cryptographically published inside the local APK.',
+                                    'This manual installer checks app identity and version. '
+                                    'It does not verify a stable or test channel.',
                                   ),
                                   const Text(
                                     'Database migration compatibility metadata is not yet '
@@ -181,7 +168,7 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
     );
   }
 
-  Future<void> _showConnections() async {
+  Future<void> _showConnections({String? section}) async {
     final states = widget.store.bankConnectionStates();
     final needsAction = states.any(
       (state) =>
@@ -192,86 +179,81 @@ mixin _SettingsConnectionsUpdatesModule on State<_SettingsTab> {
     );
 
     await _showSettingsSection(
-      'Connections',
+      section == 'banking'
+          ? 'Connected banking'
+          : section == 'sync'
+          ? 'Home Wi-Fi sync'
+          : 'Connections',
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.devices_other_outlined),
-            title: Text('Home Wi-Fi sync'),
-            subtitle: Text(
-              'Approved for secure same-network pairing using a QR or one-time code. '
-              'Pairing and Sync now controls will only appear once authenticated encryption, '
-              'conflict handling and atomic incoming-apply protection are complete.',
-            ),
-            trailing: Chip(label: Text('SETUP')),
-            isThreeLine: true,
-          ),
-          const Divider(height: 24),
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.account_balance_outlined),
-            title: Text('Connected banking'),
-            subtitle: Text(
-              'Read-only only. Moneyhub is the first provider target; payments and transfers '
-              'remain impossible. Connect/Refresh/Reconnect controls appear only when the '
-              'registered provider configuration is present.',
-            ),
-            isThreeLine: true,
-          ),
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.info_outline),
-            title: Text('Banking status'),
-            subtitle: Text(
-              'Booked transactions become actuals. Pending transactions stay temporary, '
-              'and only verified booked balances can correct Money Calendar automatically.',
-            ),
-            isThreeLine: true,
-          ),
-          for (final state in states)
-            ListTile(
+          if (section != 'banking') ...[
+            const ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                state.status == 'active'
-                    ? Icons.account_balance_rounded
-                    : state.status == 'disconnected'
-                    ? Icons.link_off_rounded
-                    : Icons.warning_amber_rounded,
-              ),
-              title: Text(
-                state.providerKey == 'moneyhub'
-                    ? 'Moneyhub'
-                    : state.providerKey,
-              ),
+              leading: Icon(Icons.devices_other_outlined),
+              title: Text('Home Wi-Fi sync'),
               subtitle: Text(
-                [
-                  bankConnectionStatusLabel(state.status),
-                  if (state.lastSuccessfulSyncAt != null)
-                    'Last sync ${_dateText(state.lastSuccessfulSyncAt!)} ${_timeText(state.lastSuccessfulSyncAt!)}',
-                  if (state.consentExpiresAt != null)
-                    'Consent until ${_dateText(state.consentExpiresAt!)}',
-                ].join(' • '),
+                'Unavailable in this build. Devices cannot pair or exchange financial '
+                'records. Continue using this device locally.',
               ),
-              isThreeLine:
-                  state.lastSuccessfulSyncAt != null ||
-                  state.consentExpiresAt != null,
+              isThreeLine: true,
             ),
-          if (needsAction)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: ListTile(
+          ],
+          if (section == null) const Divider(height: 24),
+          if (section != 'sync') ...[
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.account_balance_outlined),
+              title: Text('Connected banking'),
+              subtitle: Text(
+                'Live bank connections are unavailable in this build. No bank data '
+                'is fetched and existing local records remain available.',
+              ),
+              isThreeLine: true,
+            ),
+            for (final state in states)
+              ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.security_update_warning_outlined),
-                title: Text('Bank action may be required'),
-                subtitle: Text(
-                  'Live reconnect controls will appear when the secure provider connection is enabled. '
-                  'Your local financial history stays available in the meantime.',
+                leading: Icon(
+                  state.status == 'active'
+                      ? Icons.account_balance_rounded
+                      : state.status == 'disconnected'
+                      ? Icons.link_off_rounded
+                      : Icons.warning_amber_rounded,
                 ),
-                isThreeLine: true,
+                title: Text(
+                  state.providerKey == 'moneyhub'
+                      ? 'Moneyhub'
+                      : state.providerKey,
+                ),
+                subtitle: Text(
+                  [
+                    bankConnectionStatusLabel(state.status),
+                    if (state.lastSuccessfulSyncAt != null)
+                      'Last sync ${_dateText(state.lastSuccessfulSyncAt!)} ${_timeText(state.lastSuccessfulSyncAt!)}',
+                    if (state.consentExpiresAt != null)
+                      'Consent until ${_dateText(state.consentExpiresAt!)}',
+                  ].join(' • '),
+                ),
+                isThreeLine:
+                    state.lastSuccessfulSyncAt != null ||
+                    state.consentExpiresAt != null,
               ),
-            ),
+            if (needsAction)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.security_update_warning_outlined),
+                  title: Text('Bank action may be required'),
+                  subtitle: Text(
+                    'This saved connection needs attention, but this build cannot reconnect. '
+                    'Your local history stays available; check your bank directly for current balances.',
+                  ),
+                  isThreeLine: true,
+                ),
+              ),
+          ],
         ],
       ),
     );

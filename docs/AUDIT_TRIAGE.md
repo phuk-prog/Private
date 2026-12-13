@@ -94,3 +94,37 @@ Cannot be completed from code alone:
 3. Tier 3 items 1-4 and 7 (S10-08, S09-14, S09-13, S10-03, S06-03).
 4. Verify Tier 2 by theme.
 5. Decide Tier 4 direction (isolate, sync, update system) before starting any of it.
+
+
+## Settings task completion review — 13 December 2026
+
+The current development baseline is PR #49 at
+`43f0a1b77eee76b6434fef705fb11f1fd3c47e43`, with successful CI run #832
+(`46309076023`). That run is baseline evidence, not proof of the changes in this
+batch. The state map contains 101 verified, 54 uploaded, 25 open and 20 partial
+items: 45 not yet implemented and 99 not yet verified. Earlier checkpoint totals
+and device waivers remain historical records; none is silently converted into
+current device or CI evidence.
+
+This batch corrects settings destinations, health-check status and availability
+messaging. It also extracts database preferences, Calendar grid/forecast views,
+and focused settings modules. S02-10 remains partial because recurring/debt and
+snapshot persistence still share the main database module. The sync transport,
+notification scheduler and authenticated update feed remain separate projects.
+No audit item is promoted before its own acceptance evidence is established.
+
+New regression suites: `settings_health_test.dart` covers neutral/busy/success,
+invalid results, failure/retry, duplicate checks and disposal; and
+`settings_destinations_test.dart` covers every settings search entry, return
+navigation and narrow/wide large-text reachability. Existing database, backup,
+Calendar, update-verifier, security and accessibility tests remain required.
+
+Local verification completed against source
+`edd38ff36c4c014ec7e34b8ea3eea5fe8830c888`: all 381 Flutter tests and 14 Python
+gate tests passed, formatting was clean and analysis found no issues. All 24
+coverage gates passed, including 100% for the new health controller and 80.08%
+for the extracted database preferences (80% minimum retained). The canonical
+preflight has no blockers; source/fixture warnings were reviewed, and the broad
+filename exclusions in its leftover scanner were supplemented with a source
+scan. Independent review found no blocking defect. This is local verification,
+not a new GitHub build, physical-device acceptance or signed APK delivery.

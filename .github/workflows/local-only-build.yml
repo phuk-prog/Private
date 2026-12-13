@@ -19,6 +19,9 @@ on:
       - '.github/workflows/local-only-build.yml'
       - '.github/dependabot.yml'
 
+env:
+  MONEY_CALENDAR_BUILD_TOOLS: '36.0.0'
+
 permissions:
   contents: read
 
@@ -120,6 +123,13 @@ jobs:
           restore-keys: |
             money-calendar-gradle-${{ runner.os }}-9.3.1-
 
+      - name: Install pinned Android verification tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
+            "build-tools;$MONEY_CALENDAR_BUILD_TOOLS"
+
       - name: Validate offline Android project
         shell: bash
         run: |
@@ -216,6 +226,16 @@ jobs:
           mkdir -p build/diagnostics
           flutter test --coverage --reporter expanded 2>&1 | tee build/diagnostics/flutter-test.log
 
+      - name: Verify visible release identity in About
+        working-directory: local_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter test test/settings_destinations_test.dart \
+            --plain-name 'About shows the injected release version and build' \
+            --dart-define=MONEY_CALENDAR_VERSION_NAME="$APP_VERSION" \
+            --dart-define=MONEY_CALENDAR_BUILD_CODE="$BUILD_CODE"
+
       - name: Enforce risk-based coverage
         working-directory: local_app
         shell: bash
@@ -246,18 +266,18 @@ jobs:
           test -f "$APK"
           test -f "$AAB"
 
-          AAPT=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -1)
-          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -1)
+          AAPT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/$MONEY_CALENDAR_BUILD_TOOLS/aapt"
+          APKSIGNER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/$MONEY_CALENDAR_BUILD_TOOLS/apksigner"
           APKANALYZER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer"
           test -x "$AAPT"
           test -x "$APKSIGNER"
           test -x "$APKANALYZER"
 
           "$AAPT" dump badging "$APK" | tee /tmp/release-apk-badging.txt
-          grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/release-apk-badging.txt
-          grep -q "versionCode='$BUILD_CODE'" /tmp/release-apk-badging.txt
-          grep -q "versionName='$APP_VERSION'" /tmp/release-apk-badging.txt
-          grep -q "application-label:'Money Calendar'" /tmp/release-apk-badging.txt
+          grep -Fq "package: name='uk.local.moneycalendar.money_calendar'" /tmp/release-apk-badging.txt
+          grep -Fq "versionCode='$BUILD_CODE'" /tmp/release-apk-badging.txt
+          grep -Fq "versionName='$APP_VERSION'" /tmp/release-apk-badging.txt
+          grep -Fq "application-label:'Money Calendar'" /tmp/release-apk-badging.txt
 
           "$APKANALYZER" manifest permissions "$APK" | tee /tmp/release-apk-permissions.txt
           for forbidden_permission in \
@@ -373,6 +393,13 @@ jobs:
     environment: release-signing
 
     steps:
+      - name: Checkout exact tested verification source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.android-ci.outputs.source_sha }}
+          persist-credentials: false
+          sparse-checkout: local_app/tool
+
       - name: Download unsigned release input
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
@@ -385,6 +412,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Install pinned Android verification tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
+            "build-tools;$MONEY_CALENDAR_BUILD_TOOLS"
+
+      - name: Download pinned bundle manifest verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar \
+            --output /tmp/money-calendar-bundletool-1.18.2.jar
+          echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  /tmp/money-calendar-bundletool-1.18.2.jar" \
+            | sha256sum --check -
+
       - name: Sign and verify release artifacts
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -395,10 +439,46 @@ jobs:
         run: |
           set -euo pipefail
           EXPECTED_SOURCE_SHA="${{ needs.android-ci.outputs.source_sha }}"
+          EXPECTED_APP_VERSION="${{ needs.android-ci.outputs.app_version }}"
+          EXPECTED_BUILD_CODE="${{ needs.android-ci.outputs.build_code }}"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          umask 077
+          trap 'rm -f /tmp/money-calendar-release.jks /tmp/money-calendar-release-certificate.pem' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          verify_bundle_identity() {
+            test "$(java -jar /tmp/money-calendar-bundletool-1.18.2.jar dump manifest \
+              --bundle="$1" --xpath=/manifest/@package)" = 'uk.local.moneycalendar.money_calendar'
+            test "$(java -jar /tmp/money-calendar-bundletool-1.18.2.jar dump manifest \
+              --bundle="$1" --xpath=/manifest/@android:versionName)" = "$EXPECTED_APP_VERSION"
+            test "$(java -jar /tmp/money-calendar-bundletool-1.18.2.jar dump manifest \
+              --bundle="$1" --xpath=/manifest/@android:versionCode)" = "$EXPECTED_BUILD_CODE"
+          }
+          python3 - <<'PYHASH'
+          import hashlib
+          import pathlib
+          import re
+          text = pathlib.Path('unsigned/build-info.txt').read_text()
+          for label, name in (
+              ('Unsigned APK SHA-256:', 'app-release-unsigned.apk'),
+              ('Unsigned AAB SHA-256:', 'app-release-unsigned.aab'),
+              ('Dependency SBOM SHA-256:', 'money-calendar.cdx.json'),
+          ):
+              match = re.search(re.escape(label) + r'\n([0-9a-f]{64})  [^\n]+', text)
+              if not match:
+                  raise SystemExit('Missing producer integrity evidence')
+              digest = hashlib.sha256()
+              with pathlib.Path('unsigned', name).open('rb') as stream:
+                  for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                      digest.update(chunk)
+              if digest.hexdigest() != match.group(1):
+                  raise SystemExit('Producer artifact hash mismatch')
+          PYHASH
           if ! grep -Fxq "Commit: $EXPECTED_SOURCE_SHA" unsigned/build-info.txt; then
             echo "Unsigned release evidence SHA does not match the authorized source SHA."
             exit 1
           fi
+          verify_bundle_identity unsigned/app-release-unsigned.aab
           for value in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!value:-}" ]; then
               echo "Protected release-signing secret $value is not configured."
@@ -408,8 +488,17 @@ jobs:
 
           echo "$ANDROID_KEYSTORE_B64" | base64 -d > /tmp/money-calendar-release.jks
           chmod 600 /tmp/money-calendar-release.jks
+          EXPECTED_SIGNER_SHA256="f947892a5ae8d061f3b064f15af5c9db58ced07200a82dfad62586f3e25aeac7"
+          keytool -exportcert -rfc \
+            -keystore /tmp/money-calendar-release.jks \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" \
+            -file /tmp/money-calendar-release-certificate.pem
+          ALIAS_SIGNER_SHA256=$(openssl x509 -in /tmp/money-calendar-release-certificate.pem \
+            -outform DER | sha256sum | cut -d ' ' -f 1)
+          test "$ALIAS_SIGNER_SHA256" = "$EXPECTED_SIGNER_SHA256"
 
-          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -1)
+          APKSIGNER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/$MONEY_CALENDAR_BUILD_TOOLS/apksigner"
           test -x "$APKSIGNER"
           mkdir -p signed
 
@@ -430,7 +519,7 @@ jobs:
             "$ANDROID_KEY_ALIAS"
 
           "$APKSIGNER" verify --verbose --print-certs "signed/money Calendar.apk" | tee /tmp/apk-signing.txt
-          EXPECTED_SIGNER_SHA256="f947892a5ae8d061f3b064f15af5c9db58ced07200a82dfad62586f3e25aeac7"
+          grep -Fxq 'Number of signers: 1' /tmp/apk-signing.txt
           ACTUAL_SIGNER_SHA256=$(sed -nE 's/^.*certificate SHA-256 digest: ([0-9A-Fa-f]+)$/\1/p' /tmp/apk-signing.txt | head -1 | tr 'A-F' 'a-f')
           test -n "$ACTUAL_SIGNER_SHA256"
           if [ "$ACTUAL_SIGNER_SHA256" != "$EXPECTED_SIGNER_SHA256" ]; then
@@ -461,7 +550,15 @@ jobs:
             signed/app-release.aab \
             "$ANDROID_KEY_ALIAS" | tee /tmp/aab-signing.txt
 
+          java local_app/tool/VerifyAab.java signed/app-release.aab "$EXPECTED_SIGNER_SHA256"
+          verify_bundle_identity signed/app-release.aab
+          AAPT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/$MONEY_CALENDAR_BUILD_TOOLS/aapt"
+          "$AAPT" dump badging "signed/money Calendar.apk" | tee /tmp/signed-apk-badging.txt
+          grep -Fq "package: name='uk.local.moneycalendar.money_calendar'" /tmp/signed-apk-badging.txt
+          grep -Fq "versionName='$EXPECTED_APP_VERSION'" /tmp/signed-apk-badging.txt
+          grep -Fq "versionCode='$EXPECTED_BUILD_CODE'" /tmp/signed-apk-badging.txt
           APKANALYZER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/apkanalyzer"
+          test -x "$APKANALYZER"
           if [ -x "$APKANALYZER" ]; then
             "$APKANALYZER" manifest permissions "signed/money Calendar.apk" | tee /tmp/release-permissions.txt
             if ! grep -Fq 'android.permission.REQUEST_INSTALL_PACKAGES' /tmp/release-permissions.txt; then
@@ -491,7 +588,7 @@ jobs:
 
       - name: Remove temporary signing key
         if: always()
-        run: rm -f /tmp/money-calendar-release.jks
+        run: rm -f /tmp/money-calendar-release.jks /tmp/money-calendar-release-certificate.pem
 
       - name: Upload trusted signed release
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

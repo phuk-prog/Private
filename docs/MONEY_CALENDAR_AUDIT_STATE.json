@@ -470,5 +470,98 @@
         "High-risk sync, destructive-backup failure, supply-chain, release-provenance and profile-performance items with explicit remaining requirements stay open."
       ]
     }
+  },
+  "review_batches": {
+    "settings_task_completion_2026_12_13": {
+      "task_base_sha": "43f0a1b77eee76b6434fef705fb11f1fd3c47e43",
+      "development_pr": 49,
+      "baseline_ci": {
+        "run_id": 46309076023,
+        "run_number": 832,
+        "conclusion": "success",
+        "scope": "Historical baseline only; does not verify this batch."
+      },
+      "scope": [
+        "Dedicated settings destinations and search routing",
+        "Explicit unavailable reminders, Wi-Fi sync, banking and automatic update states",
+        "Manual private-build link and safe browser-launch failure",
+        "Neutral, busy, completed and failed integrity-check states",
+        "Calendar rendering, settings sections and database preference module extraction"
+      ],
+      "state_reconciliation": {
+        "verified": 101,
+        "uploaded": 54,
+        "open": 25,
+        "partial": 20,
+        "not_yet_implemented": 45,
+        "not_yet_verified": 99
+      },
+      "audit_status_policy": "Existing verified labels retain their original historical evidence. No item is promoted solely from source presence, a previous CI run or a physical-device waiver.",
+      "related_items": {
+        "S02-10": "Remains partial: preferences extracted; recurring/debt/snapshot persistence is still in database.dart.",
+        "S08-10": "Calendar rendering extraction only. Existing day semantics and accessibility tests remain required; this batch does not prove TalkBack traversal.",
+        "S09-19": "Accessibility controls now refresh the open section immediately and persist across reopening; a single staged Apply transaction remains outside this batch.",
+        "S12-09": "New integrity-check status is a live region. Broader backup, sync, update and recalculation announcements remain outside this batch.",
+        "S16-04": "Stable/test channel selection is unavailable until authenticated channel metadata is enforced; the existing stored preference is preserved.",
+        "S16-06": "No signed update manifest or private feed is deployed by this presentation change."
+      },
+      "verification": {
+        "type": "local executable verification; not GitHub CI or signed delivery",
+        "tested_source_sha": "edd38ff36c4c014ec7e34b8ea3eea5fe8830c888",
+        "runtime": "Flutter 3.47.5 / Dart 3.13.4",
+        "new_focused_tests": 25,
+        "complete_flutter_tests": 381,
+        "python_gate_tests": 14,
+        "dart_format": "103 files; no changes required",
+        "analysis": "No issues found",
+        "canonical_preflight": "No blockers; review warnings dispositioned",
+        "coverage_gates": "24 of 24 passed; no existing threshold reduced",
+        "new_health_controller_coverage_percent": 100.0,
+        "extracted_preferences_coverage_percent": 80.08,
+        "independent_source_review": "No blocking defects; reset sequence copy corrected",
+        "full_repository_scan": "Canonical scanner plus supplemental source scan of database/backup code excluded by broad filename rules; removed settings API references absent.",
+        "unavailable_evidence": [
+          "Physical-device install and TalkBack",
+          "New GitHub CI run",
+          "APK/AAB build and signed download delivery"
+        ]
+      },
+      "remaining_boundaries": [
+        "No new network transport, bank provider, notification scheduler or signed update feed enabled.",
+        "No schema, finance-rule, app-version, package or signing-identity change.",
+        "Physical-device install, TalkBack and performance evidence is not produced by source review."
+      ],
+      "release_preparation": {
+        "status": "Authorized upload and signed CI preparation; no new delivery claimed yet",
+        "candidate_visible_version": "0.08",
+        "source_version": "0.0.8+833",
+        "previous_verified_delivery": {
+          "version": "0.07",
+          "build": 832,
+          "source_sha": "43f0a1b77eee76b6434fef705fb11f1fd3c47e43",
+          "run_id": 46309076023,
+          "artifact_id": 15329128967,
+          "apk_sha256": "10dfbd9e1e730053c7d13099edda87f2d022574728c622443b9e7a4a1ec02f9b",
+          "aab_sha256": "bb3a6c3926cf4fe40799c5080d6189a64ddc0d74882dd14505674f8fbab60b20"
+        },
+        "previous_artifact_verification": "APK cryptographic verification passed with one pinned signer. AAB manifest version/build matched and every payload verified with one pinned signer and one SignerInfo.",
+        "signer_sha256": "f947892a5ae8d061f3b064f15af5c9db58ced07200a82dfad62586f3e25aeac7",
+        "verification_tools": {
+          "android_build_tools": "36.0.0",
+          "bundletool": "1.18.2",
+          "bundletool_sha256": "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584"
+        },
+        "guards": [
+          "Producer hashes and exact source binding before parsing/signing",
+          "Cleanup traps registered before signing material is created",
+          "Protected key alias certificate matches independently pinned signer",
+          "Exactly one cryptographically verified APK signer",
+          "AAB duplicate/orphan/multiple SignerInfo/unsigned/tampered payload rejection",
+          "Actual APK/AAB package/version/build checked before delivery",
+          "Literal APK identity gates reject regex lookalikes"
+        ],
+        "retry_policy": "Retries retain visible version 0.08; Android versionCode is assigned by the exact CI run number."
+      }
+    }
   }
 }

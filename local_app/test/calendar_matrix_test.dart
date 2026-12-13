@@ -265,7 +265,14 @@ void main() {
     final todayKey = ValueKey(
       'calendar-day-${now.year}-${now.month}-${now.day}',
     );
-    await tester.ensureVisible(find.byKey(todayKey));
+    // Centre the cell in every scrollable ancestor so it is neither
+    // off-screen nor covered by the floating navigation bar, whichever
+    // weekday the month happens to start on.
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(todayKey)),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(todayKey));
     await tester.pumpAndSettle();
 

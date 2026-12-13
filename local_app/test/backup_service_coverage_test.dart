@@ -146,17 +146,13 @@ void main() {
     'automatic safety backup is checksummed and keeps generational copies',
     () async {
       final safety = Directory(
-        dir.path + Platform.pathSeparator + 'safety_backups',
+        '${dir.path}${Platform.pathSeparator}safety_backups',
       )..createSync(recursive: true);
       for (var i = 0; i < 2; i++) {
         final old = File(
-          safety.path +
-              Platform.pathSeparator +
-              'money-calendar-auto-old-' +
-              i.toString() +
-              '.sqlite',
+          '${safety.path}${Platform.pathSeparator}money-calendar-auto-old-$i.sqlite',
         )..writeAsStringSync('old');
-        File(old.path + '.sha256').writeAsStringSync('old');
+        File('${old.path}.sha256').writeAsStringSync('old');
         old.setLastModifiedSync(DateTime(2000, 1, i + 1));
       }
 
@@ -167,7 +163,7 @@ void main() {
       );
 
       expect(created.existsSync(), isTrue);
-      expect(File(created.path + '.sha256').existsSync(), isTrue);
+      expect(File('${created.path}.sha256').existsSync(), isTrue);
       expect(store.lastAutomaticBackupAt, isNotNull);
       final autoFiles = safety
           .listSync()
@@ -186,15 +182,11 @@ void main() {
     'pre-destructive safety backups retain a bounded rollback window',
     () async {
       final safety = Directory(
-        dir.path + Platform.pathSeparator + 'safety_backups',
+        '${dir.path}${Platform.pathSeparator}safety_backups',
       )..createSync(recursive: true);
       for (var i = 0; i < 11; i++) {
         final old = File(
-          safety.path +
-              Platform.pathSeparator +
-              'money-calendar-before-old-' +
-              i.toString().padLeft(2, '0') +
-              '.sqlite',
+          '${safety.path}${Platform.pathSeparator}money-calendar-before-old-${i.toString().padLeft(2, '0')}.sqlite',
         )..writeAsStringSync('old');
         old.setLastModifiedSync(DateTime(2000, 1, i + 1));
       }
@@ -322,15 +314,11 @@ void main() {
     'automatic Safety Backup retention keeps bounded daily weekly monthly generations',
     () async {
       final safety = Directory(
-        dir.path + Platform.pathSeparator + 'safety_backups',
+        '${dir.path}${Platform.pathSeparator}safety_backups',
       )..createSync(recursive: true);
       for (var i = 0; i < 40; i++) {
         final old = File(
-          safety.path +
-              Platform.pathSeparator +
-              'money-calendar-auto-seed-' +
-              i.toString().padLeft(2, '0') +
-              '.sqlite',
+          '${safety.path}${Platform.pathSeparator}money-calendar-auto-seed-${i.toString().padLeft(2, '0')}.sqlite',
         )..writeAsStringSync('seed');
         old.setLastModifiedSync(
           DateTime(2026, 9, 30).subtract(Duration(days: i)),

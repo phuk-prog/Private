@@ -56,7 +56,7 @@ void main() {
 
       final dir = Directory.systemTemp.createTempSync('excel_coverage_');
       final store = await LocalDatabase.openAtPath(
-        dir.path + Platform.pathSeparator + 'test.sqlite',
+        '${dir.path}${Platform.pathSeparator}test.sqlite',
       );
       addTearDown(() {
         store.close();

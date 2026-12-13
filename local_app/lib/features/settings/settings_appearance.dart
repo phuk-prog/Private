@@ -96,7 +96,7 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
     }
   }
 
-  Future<void> _showAppearance() async {
+  Future<void> _showAppearance({String section = 'appearance'}) async {
     Widget groupTitle(String label) => Builder(
       builder: (sectionContext) {
         final theme = Theme.of(sectionContext);
@@ -121,228 +121,207 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
       },
     );
 
-    void saved() {
-      if (!mounted) return;
-      widget.onAppSettingsChanged();
-      setState(() {});
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Appearance applied.')));
-    }
-
     final activeLayout = moneyLayout(widget.store.layoutStyle);
     await _showSettingsSection(
-      'Appearance & display',
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          groupTitle('Presets'),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              Icons.palette_outlined,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            title: const Text('App layout'),
-            subtitle: Text('${activeLayout.name}\n${activeLayout.description}'),
-            isThreeLine: true,
-            trailing: OutlinedButton(
-              onPressed: _chooseAppLayout,
-              child: const Text('Change'),
-            ),
-          ),
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: 10),
-              child: Text(
-                '16 themed layouts • miniature previews use demo data only.',
-                style: TextStyle(fontSize: 11),
-              ),
-            ),
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.restore),
-            title: const Text('Restore preset defaults'),
-            subtitle: const Text(
-              'Reset accent and spacing; keep accessibility preferences.',
-            ),
-            onTap: _restorePresetDefaults,
-          ),
-          groupTitle('Colour & Brightness'),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            value: widget.store.themeMode,
-            decoration: const InputDecoration(labelText: 'Theme mode'),
-            items: const [
-              DropdownMenuItem(value: 'dark', child: Text('Dark')),
-              DropdownMenuItem(value: 'light', child: Text('Light')),
-              DropdownMenuItem(value: 'system', child: Text('System')),
-            ],
-            onChanged: (v) {
-              if (v != null) {
-                widget.store.setThemeMode(v);
-                saved();
-              }
-            },
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<int>(
-            isExpanded: true,
-            value: widget.store.brightnessLevel,
-            decoration: const InputDecoration(labelText: 'App brightness'),
-            items: const [
-              DropdownMenuItem(value: 1, child: Text('Level 1 • darkest')),
-              DropdownMenuItem(value: 2, child: Text('Level 2')),
-              DropdownMenuItem(value: 3, child: Text('Level 3 • brightest')),
-            ],
-            onChanged: (v) {
-              if (v != null) {
-                widget.store.setBrightnessLevel(v);
-                saved();
-              }
-            },
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            value: widget.store.accentColor,
-            decoration: const InputDecoration(labelText: 'Accent colour'),
-            items: const [
-              DropdownMenuItem(value: 'teal', child: Text('Preset accent')),
-              DropdownMenuItem(value: 'blue', child: Text('Blue')),
-              DropdownMenuItem(value: 'purple', child: Text('Purple')),
-              DropdownMenuItem(value: 'orange', child: Text('Orange')),
-              DropdownMenuItem(value: 'coral', child: Text('Coral')),
-              DropdownMenuItem(value: 'pink', child: Text('Pink')),
-            ],
-            onChanged: (v) {
-              if (v != null) {
-                widget.store.setAccentColor(v);
-                saved();
-              }
-            },
-          ),
-          groupTitle('Surfaces & Borders'),
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Surface depth, borders and component geometry come from the '
-                'selected preset. Preset accent restores its native emphasis colour.',
-              ),
-            ),
-          ),
-          groupTitle('Layout & Navigation'),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            value: widget.store.layoutDensity,
-            decoration: const InputDecoration(labelText: 'Layout density'),
-            items: const [
-              DropdownMenuItem(
-                value: 'comfortable',
-                child: Text('Comfortable'),
-              ),
-              DropdownMenuItem(value: 'compact', child: Text('Compact')),
-            ],
-            onChanged: (v) {
-              if (v != null) {
-                widget.store.setLayoutDensity(v);
-                saved();
-              }
-            },
-          ),
-          groupTitle('Calendar Display'),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            value: widget.store.currencyCode,
-            decoration: const InputDecoration(labelText: 'Currency'),
-            items: const [
-              DropdownMenuItem(value: 'GBP', child: Text('GBP (£)')),
-              DropdownMenuItem(value: 'EUR', child: Text('Euro (€)')),
-              DropdownMenuItem(value: 'USD', child: Text('Dollar (\$)')),
-            ],
-            onChanged: widget.store.hasFinancialData
-                ? null
-                : (v) {
+      section == 'accessibility' ? 'Accessibility' : 'Appearance & display',
+      StatefulBuilder(
+        builder: (sectionContext, setSectionState) {
+          void saved() {
+            if (!mounted) return;
+            widget.onAppSettingsChanged();
+            setState(() {});
+            if (sectionContext.mounted) setSectionState(() {});
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Appearance applied.')),
+            );
+          }
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (section == 'appearance') ...[
+                groupTitle('Presets'),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.palette_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('App layout'),
+                  subtitle: Text(
+                    '${activeLayout.name}\n${activeLayout.description}',
+                  ),
+                  isThreeLine: true,
+                  trailing: OutlinedButton(
+                    onPressed: _chooseAppLayout,
+                    child: const Text('Change'),
+                  ),
+                ),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      '16 themed layouts • miniature previews use demo data only.',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.restore),
+                  title: const Text('Restore preset defaults'),
+                  subtitle: const Text(
+                    'Reset accent and spacing; keep accessibility preferences.',
+                  ),
+                  onTap: _restorePresetDefaults,
+                ),
+                groupTitle('Colour & Brightness'),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: widget.store.themeMode,
+                  decoration: const InputDecoration(labelText: 'Theme mode'),
+                  items: const [
+                    DropdownMenuItem(value: 'dark', child: Text('Dark')),
+                    DropdownMenuItem(value: 'light', child: Text('Light')),
+                    DropdownMenuItem(value: 'system', child: Text('System')),
+                  ],
+                  onChanged: (v) {
                     if (v != null) {
-                      widget.store.setCurrencyCode(v);
+                      widget.store.setThemeMode(v);
                       saved();
                     }
                   },
-          ),
-          if (widget.store.hasFinancialData)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text(
-                'Currency is locked because financial amounts already exist. '
-                'Changing currency requires an explicit conversion, not a symbol change.',
-              ),
-            ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            value: widget.store.dateFormat,
-            decoration: const InputDecoration(labelText: 'Date format'),
-            items: const [
-              DropdownMenuItem(value: 'DD/MM/YYYY', child: Text('DD/MM/YYYY')),
-              DropdownMenuItem(value: 'MM/DD/YYYY', child: Text('MM/DD/YYYY')),
-              DropdownMenuItem(value: 'YYYY-MM-DD', child: Text('YYYY-MM-DD')),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  initialValue: widget.store.brightnessLevel,
+                  decoration: const InputDecoration(
+                    labelText: 'App brightness',
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 1,
+                      child: Text('Level 1 • darkest'),
+                    ),
+                    DropdownMenuItem(value: 2, child: Text('Level 2')),
+                    DropdownMenuItem(
+                      value: 3,
+                      child: Text('Level 3 • brightest'),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      widget.store.setBrightnessLevel(v);
+                      saved();
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: widget.store.accentColor,
+                  decoration: const InputDecoration(labelText: 'Accent colour'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'teal',
+                      child: Text('Preset accent'),
+                    ),
+                    DropdownMenuItem(value: 'blue', child: Text('Blue')),
+                    DropdownMenuItem(value: 'purple', child: Text('Purple')),
+                    DropdownMenuItem(value: 'orange', child: Text('Orange')),
+                    DropdownMenuItem(value: 'coral', child: Text('Coral')),
+                    DropdownMenuItem(value: 'pink', child: Text('Pink')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      widget.store.setAccentColor(v);
+                      saved();
+                    }
+                  },
+                ),
+                groupTitle('Surfaces & Borders'),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'Surface depth, borders and component geometry come from the '
+                      'selected preset. Preset accent restores its native emphasis colour.',
+                    ),
+                  ),
+                ),
+                groupTitle('Layout & Navigation'),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: widget.store.layoutDensity,
+                  decoration: const InputDecoration(
+                    labelText: 'Layout density',
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'comfortable',
+                      child: Text('Comfortable'),
+                    ),
+                    DropdownMenuItem(value: 'compact', child: Text('Compact')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      widget.store.setLayoutDensity(v);
+                      saved();
+                    }
+                  },
+                ),
+              ],
+              if (section == 'accessibility') ...[
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: widget.store.textSize,
+                  decoration: const InputDecoration(labelText: 'Text size'),
+                  items: const [
+                    DropdownMenuItem(value: 'small', child: Text('Small')),
+                    DropdownMenuItem(value: 'normal', child: Text('Normal')),
+                    DropdownMenuItem(value: 'large', child: Text('Large')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      widget.store.setTextSize(v);
+                      saved();
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.contrast),
+                  title: const Text('High contrast'),
+                  subtitle: const Text(
+                    'Increase edge and text contrast for readability',
+                  ),
+                  value: widget.store.highContrast,
+                  onChanged: (v) {
+                    widget.store.setHighContrast(v);
+                    saved();
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.animation),
+                  title: const Text('Reduce animation'),
+                  subtitle: const Text(
+                    'Minimise motion effects and animated transitions',
+                  ),
+                  value: widget.store.reduceAnimation,
+                  onChanged: (v) {
+                    widget.store.setReduceAnimation(v);
+                    saved();
+                  },
+                ),
+              ],
             ],
-            onChanged: (v) {
-              if (v != null) {
-                widget.store.setDateFormat(v);
-                saved();
-              }
-            },
-          ),
-          groupTitle('Accessibility'),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            value: widget.store.textSize,
-            decoration: const InputDecoration(labelText: 'Text size'),
-            items: const [
-              DropdownMenuItem(value: 'small', child: Text('Small')),
-              DropdownMenuItem(value: 'normal', child: Text('Normal')),
-              DropdownMenuItem(value: 'large', child: Text('Large')),
-            ],
-            onChanged: (v) {
-              if (v != null) {
-                widget.store.setTextSize(v);
-                saved();
-              }
-            },
-          ),
-          const SizedBox(height: 10),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.contrast),
-            title: const Text('High contrast'),
-            subtitle: const Text(
-              'Increase edge and text contrast for readability',
-            ),
-            value: widget.store.highContrast,
-            onChanged: (v) {
-              widget.store.setHighContrast(v);
-              saved();
-            },
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.animation),
-            title: const Text('Reduce animation'),
-            subtitle: const Text(
-              'Minimise motion effects and animated transitions',
-            ),
-            value: widget.store.reduceAnimation,
-            onChanged: (v) {
-              widget.store.setReduceAnimation(v);
-              saved();
-            },
-          ),
-        ],
+          );
+        },
       ),
     );
   }

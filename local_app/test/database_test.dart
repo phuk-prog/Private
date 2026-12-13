@@ -1704,7 +1704,7 @@ void main() {
         dropColumnIfExists(item.$1, item.$2);
       }
       raw.execute('PRAGMA user_version = 2');
-      raw.dispose();
+      raw.close();
 
       store.restoreFromBackup(sourcePath);
 
@@ -1735,7 +1735,7 @@ void main() {
 
     final raw = sqlite3.open(path);
     raw.execute('PRAGMA user_version = 3');
-    raw.dispose();
+    raw.close();
 
     store = await LocalDatabase.openAtPath(path);
     expect(store.schemaVersion, currentDatabaseSchemaVersion);
@@ -1795,7 +1795,7 @@ void main() {
         dropColumnIfExists(item.$1, item.$2);
       }
       raw.execute('PRAGMA user_version = 2');
-      raw.dispose();
+      raw.close();
 
       store = await LocalDatabase.openAtPath(path);
 
@@ -1882,7 +1882,7 @@ void main() {
       dropColumnIfExists('balance_accounts', 'provider_account_ref');
       dropColumnIfExists('balance_accounts', 'connection_ref');
       raw.execute('PRAGMA user_version = 1');
-      raw.dispose();
+      raw.close();
 
       store = await LocalDatabase.openAtPath(path);
       expect(store.schemaVersion, currentDatabaseSchemaVersion);
@@ -1914,7 +1914,7 @@ void main() {
 
       final raw = sqlite3.open(backupPath);
       raw.execute('DELETE FROM settings');
-      raw.dispose();
+      raw.close();
 
       expect(
         () => store.verifyCreatedBackup(backupPath),
@@ -1933,7 +1933,7 @@ void main() {
 
       final raw = sqlite3.open(backupPath);
       raw.execute('DROP TABLE sync_write_context');
-      raw.dispose();
+      raw.close();
 
       expect(
         () => store.verifyCreatedBackup(backupPath),
@@ -3376,7 +3376,7 @@ void main() {
     raw.execute('DROP TABLE IF EXISTS sync_incoming_receipts');
     raw.execute('DROP TABLE IF EXISTS sync_apply_context');
     raw.execute('PRAGMA user_version = 8');
-    raw.dispose();
+    raw.close();
 
     final migrated = await LocalDatabase.openAtPath(path);
     expect(migrated.schemaVersion, 9);

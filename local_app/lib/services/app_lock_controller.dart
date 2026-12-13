@@ -53,12 +53,10 @@ class SensitiveActionContinuationGuard {
 class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
   AppLockController({
     required bool pinEnabled,
-    required int lockTimeoutSeconds,
-    required bool screenPrivacyEnabled,
+    required this._lockTimeoutSeconds,
+    required this._screenPrivacyEnabled,
     required bool initiallyUnlocked,
   }) : _pinEnabled = pinEnabled,
-       _lockTimeoutSeconds = lockTimeoutSeconds,
-       _screenPrivacyEnabled = screenPrivacyEnabled,
        _unlocked = initiallyUnlocked || !pinEnabled;
 
   bool _pinEnabled;

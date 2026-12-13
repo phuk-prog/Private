@@ -786,10 +786,7 @@ Color moneyReadableHighlight(
           moneyContrastRatio(candidate, alternateBackground) >= minimumRatio);
   if (passes(requested)) return requested;
 
-  final backgrounds = <Color>[
-    background,
-    if (alternateBackground != null) alternateBackground,
-  ];
+  final backgrounds = <Color>[background, ?alternateBackground];
   final averageLuminance =
       backgrounds.fold<double>(
         0,

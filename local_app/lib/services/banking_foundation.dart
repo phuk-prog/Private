@@ -168,8 +168,9 @@ class BankTransactionMatcher {
     for (final rule in recurring) {
       if (!rule.active ||
           rule.id == null ||
-          rule.direction != transaction.direction)
+          rule.direction != transaction.direction) {
         continue;
+      }
       final candidates = recurringOccurrences(
         rule,
         transaction.date.subtract(const Duration(days: 4)),
@@ -199,8 +200,9 @@ class BankTransactionMatcher {
         }
         final percentTolerance = (rule.amountCents.abs() * 5 / 100).round();
         final tolerance = percentTolerance > 500 ? percentTolerance : 500;
-        if (dateDistance <= 3 && amountDelta <= tolerance)
+        if (dateDistance <= 3 && amountDelta <= tolerance) {
           review.add(candidate);
+        }
       }
     }
 
@@ -257,7 +259,7 @@ class BankingFoundationService {
         return account;
       }
     }
-    throw ArgumentError('Unknown account id: ' + accountId.toString());
+    throw ArgumentError('Unknown account id: $accountId');
   }
 
   BankTransactionIngestResult ingestTransaction(BankTransactionInput input) {

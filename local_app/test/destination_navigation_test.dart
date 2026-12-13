@@ -285,6 +285,10 @@ void main() {
                     'Tap to open day details. Long press for quick actions.',
           )
           .first;
+      // The first day may sit in a horizontally scrolled-off column
+      // (e.g. months starting on a Sunday), so bring it on screen first.
+      await Scrollable.ensureVisible(tester.element(day), alignment: 0.5);
+      await _pumpUi(tester);
       await tester.longPress(day);
       await _pumpUi(tester);
       await tester.tap(find.text('Balance check'));

@@ -62,17 +62,20 @@ DateTime advanceFrequency(
   }
 
   if (f == 'weekly') return _addCalendarDays(from, 7);
-  if (f == 'every_2_weeks' || f == 'two_weekly' || f == 'fortnightly')
+  if (f == 'every_2_weeks' || f == 'two_weekly' || f == 'fortnightly') {
     return _addCalendarDays(from, 14);
-  if (f == 'every_4_weeks' || f == '4_weeks' || f == 'four_weekly')
+  }
+  if (f == 'every_4_weeks' || f == '4_weeks' || f == 'four_weekly') {
     return _addCalendarDays(from, 28);
+  }
   if (f == 'monthly') return addAnchoredMonths(1);
   if (f == 'quarterly') return addAnchoredMonths(3);
   if (f == 'yearly' || f == 'annually') return addAnchoredMonths(12);
   if (f == 'custom' || f == 'other') {
     final n = customEvery ?? 0;
-    if (n <= 0)
+    if (n <= 0) {
       throw ArgumentError('Custom interval must be greater than zero');
+    }
     final u = (customUnit ?? '').toLowerCase();
     if (u == 'days' || u == 'day') return _addCalendarDays(from, n);
     if (u == 'weeks' || u == 'week') return _addCalendarDays(from, n * 7);
@@ -556,8 +559,9 @@ List<MoneyEvent> generateEvents({
 
 bool activityEventIsPlanned(MoneyEvent event, DateTime asOf) {
   if (event.kind == 'recurring' || event.kind == 'debt_repayment') return true;
-  if (event.kind == 'one_off' || event.kind == 'balance_anchor')
+  if (event.kind == 'one_off' || event.kind == 'balance_anchor') {
     return event.date.isAfter(day(asOf));
+  }
   return false;
 }
 
@@ -641,8 +645,9 @@ List<MoneyEvent> activityEvents({
 
   for (final debt in debts) {
     for (final payment in recordedDebtPayments(debt, cutoff)) {
-      if (payment.date.isBefore(from) || payment.date.isAfter(through))
+      if (payment.date.isBefore(from) || payment.date.isAfter(through)) {
         continue;
+      }
       out.add(
         MoneyEvent(
           day(payment.date),
@@ -690,8 +695,9 @@ List<MoneyEvent> activityEvents({
 }
 
 bool activityEventCountsAsRecordedMovement(MoneyEvent event, DateTime asOf) {
-  if (event.kind == 'balance_anchor' || event.kind == 'actual_recurring')
+  if (event.kind == 'balance_anchor' || event.kind == 'actual_recurring') {
     return false;
+  }
   return !activityEventIsPlanned(event, asOf);
 }
 
@@ -1003,10 +1009,11 @@ ForecastProjection projectForecast({
 
   int moneyIn = 0, moneyOut = 0;
   for (final e in events) {
-    if (e.amountCents >= 0)
+    if (e.amountCents >= 0) {
       moneyIn += e.amountCents;
-    else
+    } else {
       moneyOut += e.amountCents.abs();
+    }
   }
 
   int? balance = opening;
@@ -1078,7 +1085,9 @@ ForecastProjection projectForecast({
   }
 
   final upcoming = <MoneyEvent>[];
-  for (final d in days) upcoming.addAll(d.events);
+  for (final d in days) {
+    upcoming.addAll(d.events);
+  }
   upcoming.sort((a, b) {
     final byDate = a.date.compareTo(b.date);
     return byDate != 0 ? byDate : a.name.compareTo(b.name);

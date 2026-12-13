@@ -18,19 +18,25 @@ class _SettingsTab extends StatefulWidget {
 class _SettingsTabState extends State<_SettingsTab>
     with _SettingsAppearanceModule, _SettingsConnectionsUpdatesModule {
   bool _settingsSectionOpen = false;
+  @override
   final AsyncActionGuard _asyncActions = AsyncActionGuard();
   static const _recoveryBackupAction = 'recovery-backup';
   static const _restoreAction = 'restore-backup';
   static const _safetyBackupAction = 'safety-backup';
-  static const _integrityAction = 'integrity-check';
-  String? _lastIntegrityResult;
+  late final SettingsHealthController _health;
   bool _resetBusy = false;
   bool _pinChangeBusy = false;
   @override
   void initState() {
     super.initState();
     _asyncActions.addListener(_asyncActionChanged);
+    _health = SettingsHealthController(
+      check: widget.store.verifyIntegrityInBackground,
+    );
+    _health.addListener(_asyncActionChanged);
   }
+
+  void _updateSettings(VoidCallback update) => setState(update);
 
   void _asyncActionChanged() {
     if (mounted) setState(() {});
@@ -40,6 +46,8 @@ class _SettingsTabState extends State<_SettingsTab>
   void dispose() {
     _asyncActions.removeListener(_asyncActionChanged);
     _asyncActions.dispose();
+    _health.removeListener(_asyncActionChanged);
+    _health.dispose();
     super.dispose();
   }
 
@@ -87,8 +95,9 @@ class _SettingsTabState extends State<_SettingsTab>
                     errorText: confirmError,
                   ),
                   onChanged: (_) {
-                    if (confirmError != null)
+                    if (confirmError != null) {
                       setDialogState(() => confirmError = null);
+                    }
                   },
                 ),
             ],
@@ -144,6 +153,7 @@ class _SettingsTabState extends State<_SettingsTab>
     final biometricEnabled = await SecureAuth.biometricEnabled();
     final biometricAvailable =
         biometricEnabled && await SecureAuth.biometricAvailable();
+    if (!mounted) return false;
     final choice = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -180,6 +190,7 @@ class _SettingsTabState extends State<_SettingsTab>
     final ok = choice == '__biometric__'
         ? await SecureAuth.authenticateBiometric()
         : await SecureAuth.verifyCurrentPin(choice);
+    if (!mounted) return false;
     if (ok && !await _guardSensitiveContinuation(context)) return false;
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -229,8 +240,10 @@ class _SettingsTabState extends State<_SettingsTab>
     if (_pinChangeBusy) return;
     _pinChangeBusy = true;
     try {
-      if (widget.store.pinEnabled && !await _reauthenticateSecurityChange())
+      if (widget.store.pinEnabled && !await _reauthenticateSecurityChange()) {
         return;
+      }
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
 
       final previousPinEnabled = widget.store.pinEnabled;
@@ -239,6 +252,7 @@ class _SettingsTabState extends State<_SettingsTab>
       final a = TextEditingController(), b = TextEditingController();
       final pinFocus = FocusNode(), confirmPinFocus = FocusNode();
       String? pinError, confirmPinError;
+      if (!mounted) return;
       final p = await showDialog<String>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
@@ -314,6 +328,7 @@ class _SettingsTabState extends State<_SettingsTab>
       pinFocus.dispose();
       confirmPinFocus.dispose();
       if (p == null) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
 
       final salt = PinSecurity.newSalt();
@@ -380,7 +395,9 @@ class _SettingsTabState extends State<_SettingsTab>
     _pinChangeBusy = true;
     try {
       if (!await _reauthenticateSecurityChange()) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
+      if (!mounted) return;
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -399,6 +416,7 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (ok != true) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
 
       final previousPinEnabled = widget.store.pinEnabled;
@@ -453,6 +471,7 @@ class _SettingsTabState extends State<_SettingsTab>
     await _asyncActions.run<void>(_restoreAction, () async {
       final path = await BackupService.chooseRestoreFile();
       if (path == null) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       BackupPreview preview;
       String? passphrase;
@@ -468,10 +487,11 @@ class _SettingsTabState extends State<_SettingsTab>
             passphrase: passphrase,
           );
         } catch (e) {
-          if (mounted)
+          if (mounted) {
             ScaffoldMessenger.of(
               context,
             ).showSnackBar(SnackBar(content: Text('Backup rejected: $e')));
+          }
           return;
         }
       }
@@ -484,6 +504,7 @@ class _SettingsTabState extends State<_SettingsTab>
           preview.schemaVersion == currentDatabaseSchemaVersion
           ? 'Current schema'
           : 'Compatible older schema';
+      if (!mounted) return;
       final ok = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -526,6 +547,7 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (ok != true) return;
+      if (!mounted) return;
       final restorePreferences = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -548,11 +570,13 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (restorePreferences == null) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       final safety = await BackupService.createSafetyBackup(
         widget.store,
         reason: 'before-restore',
       );
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       try {
         widget.store.restoreFromBackup(
@@ -590,8 +614,9 @@ class _SettingsTabState extends State<_SettingsTab>
         }
         return;
       }
-      if (asSync)
+      if (asSync) {
         widget.store.setLastSync(DateTime.now(), 'Imported transfer file');
+      }
       widget.onChanged();
       widget.onAppSettingsChanged();
       if (mounted) {
@@ -634,11 +659,13 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
       );
       if (ok != true) return;
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       await BackupService.createSafetyBackup(
         widget.store,
         reason: 'before-reset',
       );
+      if (!mounted) return;
       if (!await _guardSensitiveContinuation(context)) return;
       widget.store.clearFinancialData();
       widget.onChanged();
@@ -676,18 +703,25 @@ class _SettingsTabState extends State<_SettingsTab>
     );
   }
 
+  @override
   Future<void> openGithubUpdates() async {
     final uri = Uri.parse(
       'https://github.com/phuk-prog/Private/actions/workflows/local-only-build.yml',
     );
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Could not open GitHub.')));
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (error, stack) {
+      await LocalDiagnostics.record(error, stack);
     }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Could not open GitHub. Try again in your browser.'),
+      ),
+    );
   }
 
+  @override
   Future<void> _showSettingsSection(String title, Widget child) async {
     if (_settingsSectionOpen) return;
     _settingsSectionOpen = true;
@@ -801,903 +835,55 @@ class _SettingsTabState extends State<_SettingsTab>
     );
   }
 
-  Future<void> _showCalendarSettings() async {
-    await _showSettingsSection(
-      'Calendar & planning',
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.warning_amber_outlined),
-            title: const Text('Low balance threshold'),
-            subtitle: Text(
-              'Highlight calendar days below ${_money(widget.store.lowBalanceThresholdCents)}',
-            ),
-            trailing: TextButton(
-              onPressed: () async {
-                final c = TextEditingController(
-                  text: formatFinancialAmount(
-                    widget.store.lowBalanceThresholdCents,
-                  ),
-                );
-                final v = await showDialog<int>(
-                  context: context,
-                  builder: (d) => AlertDialog(
-                    title: const Text('Low balance threshold'),
-                    content: TextField(
-                      controller: c,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Amount $_currencySymbol',
-                      ),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(d),
-                        child: const Text('Cancel'),
-                      ),
-                      FilledButton(
-                        onPressed: () {
-                          final result = parseFinancialAmount(
-                            c.text,
-                            allowNegative: true,
-                          );
-                          if (!result.isValid) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  financialInputErrorText(
-                                    result.error,
-                                    fieldName: 'Low balance threshold',
-                                  ),
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          Navigator.pop(d, result.minorUnits);
-                        },
-                        child: const Text('Save'),
-                      ),
-                    ],
-                  ),
-                );
-                c.dispose();
-                if (v != null) {
-                  widget.store.setLowBalanceThresholdCents(v);
-                  widget.onChanged();
-                  if (mounted) setState(() {});
-                }
-              },
-              child: const Text('Change'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            leading: const Icon(Icons.account_balance_outlined),
-            title: const Text('Bank balance correction threshold'),
-            subtitle: Text(
-              'When connected banking is enabled, replace the calculated cash balance when the bank differs by at least ${_money(widget.store.bankBalanceCorrectionThresholdCents)}.',
-            ),
-            trailing: TextButton(
-              onPressed: () async {
-                final c = TextEditingController(
-                  text: formatFinancialAmount(
-                    widget.store.bankBalanceCorrectionThresholdCents,
-                  ),
-                );
-                final v = await showDialog<int>(
-                  context: context,
-                  builder: (d) => AlertDialog(
-                    title: const Text('Bank balance correction threshold'),
-                    content: TextField(
-                      controller: c,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: false,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Amount $_currencySymbol',
-                        helperText:
-                            'One app-wide threshold for all connected accounts.',
-                      ),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(d),
-                        child: const Text('Cancel'),
-                      ),
-                      FilledButton(
-                        onPressed: () {
-                          final result = parseFinancialAmount(c.text);
-                          if (!result.isValid) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  financialInputErrorText(
-                                    result.error,
-                                    fieldName: 'Correction threshold',
-                                  ),
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          Navigator.pop(d, result.minorUnits);
-                        },
-                        child: const Text('Save'),
-                      ),
-                    ],
-                  ),
-                );
-                c.dispose();
-                if (v != null) {
-                  widget.store.setBankBalanceCorrectionThresholdCents(v);
-                  if (mounted) setState(() {});
-                }
-              },
-              child: const Text('Change'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            value: widget.store.region,
-            decoration: const InputDecoration(
-              labelText: 'Location / bank holidays',
-            ),
-            items: const [
-              DropdownMenuItem(
-                value: 'england_wales',
-                child: Text('England & Wales'),
-              ),
-              DropdownMenuItem(value: 'scotland', child: Text('Scotland')),
-              DropdownMenuItem(
-                value: 'northern_ireland',
-                child: Text('Northern Ireland'),
-              ),
-            ],
-            onChanged: (v) async {
-              if (v == null || v == widget.store.region) return;
-              final through = day(
-                DateTime.now(),
-              ).subtract(const Duration(days: 1));
-              final frozen = buildRegionHistoryFreeze(
-                recurring: widget.store.recurringPayments(),
-                oldRegion: widget.store.region,
-                customHolidays: widget.store.holidays(),
-                through: through,
-              );
-              widget.store.setRegionPreservingHistory(
-                v,
-                through: through,
-                frozenOccurrences: frozen,
-              );
-              widget.onChanged();
-              if (mounted) setState(() {});
-            },
-          ),
-          const SizedBox(height: 10),
-          const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('Working-day rules'),
-            subtitle: Text(
-              'Regional bank holidays are used when recurring payments apply their working-day adjustment.',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showSecuritySettings() async {
-    await _showSettingsSection(
-      'Security & privacy',
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ListTile(
-            leading: Icon(Icons.enhanced_encryption_outlined),
-            title: Text('Encrypted local database'),
-            subtitle: Text(
-              'The live database is encrypted with a device key stored in secure system storage.',
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.lock_outline),
-            title: Text(
-              widget.store.pinEnabled ? 'PIN lock enabled' : 'PIN lock',
-            ),
-            subtitle: const Text(
-              'New or changed PINs use 6 digits. Existing 4-digit PINs continue to work until changed. Biometrics are available on supported devices.',
-            ),
-            trailing: FilledButton.tonal(
-              onPressed: () async {
-                await setPin();
-                if (mounted) setState(() {});
-              },
-              child: Text(widget.store.pinEnabled ? 'Change' : 'Set PIN'),
-            ),
-          ),
-          StatefulBuilder(
-            builder: (privacyContext, setPrivacyState) => SwitchListTile(
-              secondary: const Icon(Icons.visibility_off_outlined),
-              title: const Text('Protect screenshots and recent-app previews'),
-              subtitle: const Text(
-                'On by default for new installs. Turn this off only if you want to allow Android screenshots/screen recording where supported and unmask financial details in app previews.',
-              ),
-              value: widget.store.screenPrivacyEnabled,
-              onChanged: (value) async {
-                // The section route owns its own widget subtree, so parent
-                // Settings setState calls cannot refresh this already-pushed
-                // control. Rebuild the route-local switch after persistence.
-                final store = widget.store;
-                final onAppSettingsChanged = widget.onAppSettingsChanged;
-                final previous = store.screenPrivacyEnabled;
-                final applied = await ScreenPrivacy.setSecure(value);
-                if (!applied) {
-                  if (!privacyContext.mounted) return;
-                  ScaffoldMessenger.of(privacyContext).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Screen privacy could not be changed on this device. The saved setting was not changed.',
-                      ),
-                    ),
-                  );
-                  setPrivacyState(() {});
-                  return;
-                }
-                try {
-                  store.setScreenPrivacyEnabled(value);
-                  if (mounted) onAppSettingsChanged();
-                } catch (e, stack) {
-                  await LocalDiagnostics.record(e, stack);
-                  final restored = await ScreenPrivacy.setSecure(previous);
-                  if (!privacyContext.mounted) return;
-                  ScaffoldMessenger.of(privacyContext).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        restored
-                            ? 'Screen privacy setting could not be saved. The previous protection state was restored.'
-                            : 'Screen privacy setting could not be saved and the previous protection state could not be restored. Restart Money Calendar before relying on screenshot protection.',
-                      ),
-                    ),
-                  );
-                  setPrivacyState(() {});
-                  return;
-                }
-                if (privacyContext.mounted) setPrivacyState(() {});
-              },
-            ),
-          ),
-          if (widget.store.pinEnabled)
-            FutureBuilder<bool>(
-              future: SecureAuth.biometricEnabled(),
-              builder: (context, snapshot) => SwitchListTile(
-                secondary: const Icon(Icons.fingerprint),
-                title: const Text('Biometric unlock'),
-                subtitle: const Text(
-                  'Optional. Your PIN always remains available as the fallback.',
-                ),
-                value: snapshot.data ?? false,
-                onChanged: (value) async {
-                  if (value && !await SecureAuth.biometricAvailable()) {
-                    if (mounted)
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Biometric unlock is not available on this device.',
-                          ),
-                        ),
-                      );
-                    return;
-                  }
-                  await SecureAuth.setBiometricEnabled(value);
-                  if (mounted) setState(() {});
-                },
-              ),
-            ),
-          if (widget.store.pinEnabled)
-            DropdownButtonFormField<int>(
-              value: widget.store.lockTimeoutSeconds,
-              decoration: const InputDecoration(labelText: 'Lock again'),
-              items: const [
-                DropdownMenuItem(
-                  value: 0,
-                  child: Text('Immediately when backgrounded'),
-                ),
-                DropdownMenuItem(value: 60, child: Text('After 1 minute')),
-                DropdownMenuItem(value: 300, child: Text('After 5 minutes')),
-                DropdownMenuItem(value: -1, child: Text('When app is closed')),
-              ],
-              onChanged: (v) {
-                if (v != null) {
-                  widget.store.setLockTimeoutSeconds(v);
-                  if (mounted) setState(() {});
-                }
-              },
-            ),
-          if (widget.store.pinEnabled)
-            TextButton(
-              onPressed: disablePin,
-              child: const Text('Turn PIN off'),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<int?> _customAutomaticBackupDays() async {
-    final controller = TextEditingController(
-      text: widget.store.automaticBackupDays > 0
-          ? widget.store.automaticBackupDays.toString()
-          : '30',
-    );
-    final focus = FocusNode();
-    String? validation;
-    final result = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Custom automatic backup frequency'),
-          content: TextField(
-            controller: controller,
-            focusNode: focus,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Days',
-              helperText: 'Choose between 1 and 3650 days.',
-              errorText: validation,
-            ),
-            onChanged: (_) {
-              if (validation != null) setDialogState(() => validation = null);
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final days = int.tryParse(controller.text.trim());
-                if (days == null || days < 1 || days > 3650) {
-                  setDialogState(
-                    () => validation = 'Enter a whole number from 1 to 3650.',
-                  );
-                  focus.requestFocus();
-                  return;
-                }
-                Navigator.pop(dialogContext, days);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
-    );
-    controller.dispose();
-    focus.dispose();
-    return result;
-  }
-
-  Future<void> _createRecoveryBackup() async {
-    await _asyncActions.run<void>(_recoveryBackupAction, () async {
-      final passphrase = await _transferPassphrase(confirm: true);
-      if (passphrase == null) return;
-      if (!await _guardSensitiveContinuation(context)) return;
-      final uri = await BackupService.exportRecoveryBackup(
-        widget.store,
-        passphrase,
-      );
-      if (context.mounted && uri != null) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Recovery Backup created. Keep its passphrase somewhere safe.',
-            ),
-          ),
-        );
-      }
-    });
-  }
-
-  Future<void> _manageSafetyBackups() async {
-    var backups = await BackupService.listSafetyBackups(widget.store);
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Safety Backups'),
-          content: SizedBox(
-            width: 560,
-            child: backups.isEmpty
-                ? const Text(
-                    'No Safety Backups are stored in this installation yet.',
-                  )
-                : ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: backups.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final item = backups[index];
-                      final sizeMb = item.sizeBytes / (1024 * 1024);
-                      return ListTile(
-                        leading: Icon(
-                          item.verified
-                              ? Icons.verified_user_outlined
-                              : Icons.warning_amber_outlined,
-                        ),
-                        title: Text(
-                          item.reason == 'auto'
-                              ? 'Automatic Safety Backup'
-                              : item.reason.startsWith('before-')
-                              ? 'Pre-change Safety Backup'
-                              : 'Manual Safety Backup',
-                        ),
-                        subtitle: Text(
-                          '${_dateText(item.createdAt)} ${_timeText(item.createdAt)}'
-                          ' • ${sizeMb.toStringAsFixed(1)} MB'
-                          ' • ${item.verified ? 'verified' : 'verification failed'}',
-                        ),
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (action) async {
-                            if (action == 'delete') {
-                              await BackupService.deleteSafetyBackup(item);
-                            } else if (action == 'restore') {
-                              await BackupService.restoreSafetyBackup(
-                                widget.store,
-                                item,
-                              );
-                              widget.onChanged();
-                              widget.onAppSettingsChanged();
-                            }
-                            backups = await BackupService.listSafetyBackups(
-                              widget.store,
-                            );
-                            if (dialogContext.mounted) setDialogState(() {});
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'restore',
-                              enabled: item.verified,
-                              child: const Text('Restore verified backup'),
-                            ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Delete backup'),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showBackupSettings() async {
-    final layout = moneyLayout(widget.store.layoutStyle);
-    final colors = moneyLayoutColors(context, layout);
-    final automaticDays = widget.store.automaticBackupDays;
-    final lastAuto = widget.store.lastAutomaticBackupAt;
-    final lastRecovery = widget.store.lastBackupAt;
-
-    await _showSettingsSection(
-      'Backup & recovery',
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SwitchListTile(
-            secondary: const Icon(Icons.shield_outlined),
-            title: const Text('Automatic Safety Backup'),
-            subtitle: Text(
-              automaticDays <= 0
-                  ? 'Off by default. Safety Backups stay inside this installation.'
-                  : 'Runs after the app is usable when due • every $automaticDays day${automaticDays == 1 ? '' : 's'}',
-            ),
-            value: automaticDays > 0,
-            onChanged: (enabled) {
-              widget.store.setAutomaticBackupDays(enabled ? 30 : 0);
-              if (mounted) setState(() {});
-            },
-          ),
-          if (automaticDays > 0)
-            DropdownButtonFormField<int>(
-              value: const [1, 7, 14, 30, 60, 90].contains(automaticDays)
-                  ? automaticDays
-                  : -1,
-              decoration: const InputDecoration(
-                labelText: 'Automatic Safety Backup frequency',
-              ),
-              items: const [
-                DropdownMenuItem(value: 1, child: Text('Daily')),
-                DropdownMenuItem(value: 7, child: Text('Every 7 days')),
-                DropdownMenuItem(value: 14, child: Text('Every 14 days')),
-                DropdownMenuItem(value: 30, child: Text('Every 30 days')),
-                DropdownMenuItem(value: 60, child: Text('Every 60 days')),
-                DropdownMenuItem(value: 90, child: Text('Every 90 days')),
-                DropdownMenuItem(value: -1, child: Text('Custom…')),
-              ],
-              onChanged: (value) async {
-                if (value == null) return;
-                if (value == -1) {
-                  final custom = await _customAutomaticBackupDays();
-                  if (custom == null) return;
-                  widget.store.setAutomaticBackupDays(custom);
-                } else {
-                  widget.store.setAutomaticBackupDays(value);
-                }
-                if (mounted) setState(() {});
-              },
-            ),
-          const SizedBox(height: 10),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.restore_outlined),
-              title: const Text('Safety Backup'),
-              subtitle: Text(
-                lastAuto == null
-                    ? 'No automatic Safety Backup yet. These use the installation key and are for rollback/recovery inside this install.'
-                    : 'Last automatic Safety Backup ${_dateText(lastAuto)} at ${_timeText(lastAuto)}',
-              ),
-              trailing: Text(
-                automaticDays <= 0 ? 'Manual only' : 'Protected',
-                style: TextStyle(
-                  color: colors.positive,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _asyncActions.isRunning(_safetyBackupAction)
-                  ? null
-                  : () async {
-                      await _asyncActions.run<
-                        void
-                      >(_safetyBackupAction, () async {
-                        await BackupService.createSafetyBackup(
-                          widget.store,
-                          reason: 'manual-safety',
-                        );
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Safety Backup created inside this installation.',
-                              ),
-                            ),
-                          );
-                        }
-                      });
-                    },
-              icon: const Icon(Icons.shield_outlined),
-              label: Text(
-                _asyncActions.isRunning(_safetyBackupAction)
-                    ? 'Creating Safety Backup…'
-                    : 'Create Safety Backup now',
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.history_outlined),
-            title: const Text('Manage Safety Backups'),
-            subtitle: const Text(
-              'Review verification status, restore a known-good copy or delete an old backup.',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _manageSafetyBackups,
-          ),
-          const Divider(height: 26),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.lock_reset),
-              title: const Text('Recovery Backup'),
-              subtitle: Text(
-                lastRecovery == null
-                    ? 'Passphrase protected. Use this after uninstall/reinstall or on another device.'
-                    : 'Last Recovery Backup ${_dateText(lastRecovery)} at ${_timeText(lastRecovery)}',
-              ),
-            ),
-          ),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _asyncActions.isRunning(_recoveryBackupAction)
-                  ? null
-                  : _createRecoveryBackup,
-              icon: const Icon(Icons.save_alt),
-              label: Text(
-                _asyncActions.isRunning(_recoveryBackupAction)
-                    ? 'Creating Recovery Backup…'
-                    : 'Create Recovery Backup',
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.restore_page_outlined),
-            title: const Text('Restore Recovery Backup'),
-            subtitle: Text(
-              _asyncActions.isRunning(_restoreAction)
-                  ? 'Restore in progress…'
-                  : 'Inspect the encrypted backup before replacing current financial data.',
-            ),
-            trailing: _asyncActions.isRunning(_restoreAction)
-                ? const SizedBox.square(
-                    dimension: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.chevron_right),
-            onTap: _asyncActions.isRunning(_restoreAction) ? null : restore,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showDataHistory() async {
-    await _showSettingsSection(
-      'Data & history',
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.verified_user_outlined),
-            title: const Text('Verify data'),
-            subtitle: const Text(
-              'Run SQLite integrity and relationship checks without changing your data',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _asyncActions.isRunning(_integrityAction)
-                ? null
-                : () async {
-                    final result = await _asyncActions.run<String>(
-                      _integrityAction,
-                      widget.store.verifyIntegrityInBackground,
-                    );
-                    if (result == null || !mounted) return;
-                    setState(() => _lastIntegrityResult = result);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          result == 'ok'
-                              ? 'Database check passed'
-                              : 'Database check: $result',
-                        ),
-                      ),
-                    );
-                  },
-          ),
-          ListTile(
-            leading: const Icon(Icons.table_view_outlined),
-            title: const Text('Export CSV report'),
-            subtitle: const Text(
-              'Readable balances, recurring payments and debts.',
-            ),
-            onTap: () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text('Export plaintext CSV?'),
-                  content: const Text(
-                    'CSV reports are not encrypted. They contain readable financial '
-                    'information such as balances, recurring payments and debts. '
-                    'Anyone who can access the saved file may be able to read it.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext, false),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      child: const Text('Export plaintext CSV'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed != true || !context.mounted) return;
-              final uri = await BackupService.exportCsvReport(widget.store);
-              if (context.mounted && uri != null)
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('CSV report saved')),
-                );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.file_open),
-            title: const Text('Import original Excel workbook'),
-            subtitle: const Text(
-              'Parses locally in the background, validates the workbook and shows a preview before any database write.',
-            ),
-            onTap: widget.onImport,
-          ),
-          ListTile(
-            leading: const Icon(Icons.history),
-            title: const Text('Change history'),
-            subtitle: Text(
-              '${widget.store.recentAudit(limit: 100).length} recent recorded changes',
-            ),
-            onTap: () async {
-              final rows = widget.store.recentAudit(limit: 100);
-              await showDialog<void>(
-                context: context,
-                builder: (d) => AlertDialog(
-                  title: const Text('Recent changes'),
-                  content: SizedBox(
-                    width: 500,
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        if (rows.isEmpty)
-                          const Text('No recorded changes yet.'),
-                        for (final r in rows)
-                          ListTile(
-                            dense: true,
-                            title: Text('${r['action']} • ${r['entity_type']}'),
-                            subtitle: Text(
-                              '${r['created_at']}  ${r['details'] ?? ''}',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(d),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_sweep_outlined, color: Colors.red),
-            title: const Text('Reset financial data'),
-            subtitle: const Text('Creates a safety backup first.'),
-            onTap: resetData,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showHelpAbout() async {
-    final layout = moneyLayout(widget.store.layoutStyle);
-    final colors = moneyLayoutColors(context, layout);
-
-    final health = await widget.store.verifyIntegrityInBackground();
-    final sizeMb = widget.store.databaseSizeBytes / (1024 * 1024);
-    await _showSettingsSection(
-      'Help, diagnostics & about',
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: Icon(Icons.help_outline),
-            title: Text('Offline help'),
-            onTap: showHelp,
-          ),
-          ListTile(
-            leading: const Icon(Icons.school_outlined),
-            title: const Text('Replay tutorial'),
-            subtitle: const Text(
-              'Interactive demo data only — nothing is saved to your finances.',
-            ),
-            onTap: () async {
-              await Navigator.of(context).push<bool>(
-                MaterialPageRoute<bool>(builder: (_) => const TutorialFlow()),
-              );
-            },
-          ),
-          ListTile(
-            leading: Icon(
-              health == 'ok' ? Icons.favorite : Icons.warning_amber_rounded,
-              color: health == 'ok' ? colors.positive : colors.negative,
-            ),
-            title: Text('App health'),
-            subtitle: Text(
-              health == 'ok'
-                  ? 'Everything looks good'
-                  : 'Database check needs attention: ${health}',
-            ),
-            trailing: Text(
-              health == 'ok' ? 'Good' : 'Check',
-              style: TextStyle(
-                color: health == 'ok' ? colors.positive : colors.negative,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          ListTile(
-            leading: Icon(Icons.description_outlined),
-            title: Text('Export diagnostic report'),
-            subtitle: Text(
-              'Technical information only — no financial values, names, PINs or encryption keys',
-            ),
-            trailing: Icon(Icons.chevron_right),
-            onTap: () async {
-              await BackupService.exportDiagnosticReport(widget.store);
-            },
-          ),
-          ListTile(
-            leading: Icon(Icons.storage_outlined),
-            title: Text('Technical information'),
-            subtitle: Text(
-              'Database ${sizeMb.toStringAsFixed(2)} MB • Last startup ${widget.store.lastSuccessfulStartup == null ? 'unknown' : '${_dateText(widget.store.lastSuccessfulStartup!)} ${_timeText(widget.store.lastSuccessfulStartup!)}'}',
-            ),
-          ),
-          ListTile(
-            leading: Icon(Icons.folder_outlined),
-            title: Text('Database location'),
-            subtitle: SelectableText(widget.store.path),
-          ),
-          ListTile(
-            leading: Icon(Icons.wifi_off),
-            title: Text('Local-first'),
-            subtitle: Text(
-              'Core financial data remains on-device. Optional online modules are explicit opt-in; this build has no bank/cloud sync enabled and no analytics, ads or telemetry.',
-            ),
-          ),
-          ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('Money Calendar $appDisplayVersion'),
-            subtitle: Text('Android • private local-first build'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _openSettingsSearchEntry(SettingsSearchEntry entry) {
     switch (entry.id) {
       case 'appearance':
-      case 'accessibility':
         _showAppearance();
         break;
+      case 'accessibility':
+        _showAppearance(section: 'accessibility');
+        break;
       case 'calendar':
-      case 'money-region':
         _showCalendarSettings();
         break;
+      case 'money-region':
+        _showMoneySettings();
+        break;
       case 'security':
-      case 'danger':
         _showSecuritySettings();
+        break;
+      case 'danger':
+        _showDangerZone();
         break;
       case 'backup':
         _showBackupSettings();
         break;
       case 'sync':
+        _showConnections(section: 'sync');
+        break;
       case 'banking':
-        _showConnections();
+        _showConnections(section: 'banking');
         break;
       case 'updates':
         _showUpdates();
         break;
       case 'data':
+        _showDataSettings();
+        break;
       case 'history':
-        _showDataHistory();
+        _showHistory();
         break;
       case 'notifications':
+        _showReminders();
+        break;
       case 'help':
+        _showHelp();
+        break;
       case 'diagnostics':
+        _showDiagnostics();
+        break;
       case 'about':
-        _showHelpAbout();
+        _showAbout();
         break;
     }
   }
@@ -1739,6 +925,7 @@ class _SettingsTabState extends State<_SettingsTab>
                         itemBuilder: (_, index) {
                           final entry = matches[index];
                           return ListTile(
+                            key: ValueKey('settings-search-${entry.id}'),
                             title: Text(entry.title),
                             subtitle: Text(entry.section),
                             trailing: const Icon(Icons.chevron_right),
@@ -1771,7 +958,7 @@ class _SettingsTabState extends State<_SettingsTab>
         automaticDays > 0 &&
         (lastAutomatic == null ||
             DateTime.now().difference(lastAutomatic).inDays >= automaticDays);
-    final integrity = _lastIntegrityResult;
+    final integrityProblem = _health.phase == SettingsHealthPhase.problem;
     final bankStates = widget.store.bankConnectionStates();
     final bankNeedsAction = bankStates.any(
       (state) =>
@@ -1805,11 +992,11 @@ class _SettingsTabState extends State<_SettingsTab>
           text: 'Bank connection needs attention',
           action: _showConnections,
         ),
-      if (integrity != null && integrity != 'ok')
+      if (integrityProblem)
         (
           icon: Icons.warning_amber_rounded,
           text: 'Data integrity check needs attention',
-          action: _showHelpAbout,
+          action: _showDiagnostics,
         ),
     ];
 
@@ -1826,7 +1013,7 @@ class _SettingsTabState extends State<_SettingsTab>
         title: 'Accessibility',
         subtitle:
             '${widget.store.textSize} text • ${widget.store.highContrast ? 'high contrast' : 'standard contrast'}',
-        action: _showAppearance,
+        action: () => _showAppearance(section: 'accessibility'),
       ),
       (
         icon: Icons.calendar_month_outlined,
@@ -1840,7 +1027,7 @@ class _SettingsTabState extends State<_SettingsTab>
         title: 'Money & regional settings',
         subtitle:
             '${widget.store.currencySymbol} • ${_regionLabel(widget.store.region)}',
-        action: _showCalendarSettings,
+        action: _showMoneySettings,
       ),
       (
         icon: Icons.security_outlined,
@@ -1863,61 +1050,59 @@ class _SettingsTabState extends State<_SettingsTab>
         icon: Icons.hub_outlined,
         title: 'Connections',
         subtitle: bankStates.isEmpty
-            ? 'Home Wi-Fi sync • banking setup'
+            ? 'Wi-Fi sync and banking unavailable'
             : (bankNeedsAction
-                  ? 'Banking action required'
-                  : '${bankStates.length} bank connection${bankStates.length == 1 ? '' : 's'} • Home Wi-Fi'),
+                  ? 'Saved bank status needs review'
+                  : '${bankStates.length} saved connection${bankStates.length == 1 ? '' : 's'} • live sync unavailable'),
         action: _showConnections,
       ),
       (
         icon: Icons.system_update_alt,
         title: 'Updates',
-        subtitle: '$appDisplayVersion • ${widget.store.updateChannel} channel',
+        subtitle: '$appDisplayVersion • manual private downloads',
         action: _showUpdates,
       ),
       (
         icon: Icons.import_export,
         title: 'Data, import & export',
-        subtitle: 'Import • export • verify data',
-        action: _showDataHistory,
+        subtitle: 'Excel import • CSV export',
+        action: _showDataSettings,
       ),
       (
         icon: Icons.history,
         title: 'History & audit trail',
         subtitle: 'Review data history and audit information',
-        action: _showDataHistory,
+        action: _showHistory,
       ),
       (
         icon: Icons.notifications_outlined,
         title: 'Notifications & reminders',
-        subtitle: 'Payment and app reminders',
-        action: _showHelpAbout,
+        subtitle: 'Unavailable in this build',
+        action: _showReminders,
       ),
       (
         icon: Icons.help_outline,
         title: 'Help & tutorial',
         subtitle: 'Help • replay tutorial',
-        action: _showHelpAbout,
+        action: _showHelp,
       ),
       (
         icon: Icons.monitor_heart_outlined,
         title: 'Diagnostics & app health',
-        subtitle: integrity == 'ok'
-            ? 'Data integrity OK'
-            : 'Attention required',
-        action: _showHelpAbout,
+        subtitle: _health.label,
+        action: _showDiagnostics,
       ),
       (
         icon: Icons.info_outline,
         title: 'About & technical information',
         subtitle: 'Money Calendar $appDisplayVersion',
-        action: _showHelpAbout,
+        action: _showAbout,
       ),
       (
         icon: Icons.warning_amber_rounded,
         title: 'Danger zone',
         subtitle: 'Protected reset and destructive actions',
-        action: _showSecuritySettings,
+        action: _showDangerZone,
       ),
     ];
 
@@ -2052,8 +1237,9 @@ String _dateText(DateTime d) {
 
 String _frequencyText(RecurringPayment r) {
   if (r.frequency == 'monthly') return 'Monthly • day ${r.dueDay ?? 1}';
-  if (r.frequency == 'custom' || r.frequency == 'other')
+  if (r.frequency == 'custom' || r.frequency == 'other') {
     return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
+  }
   const labels = {
     'weekly': 'Weekly',
     'every_2_weeks': 'Every 2 weeks',
@@ -2084,10 +1270,10 @@ String _payoffDuration(DateTime target) {
     target.day,
   ).difference(DateTime(today.year, today.month, today.day)).inDays;
   if (days <= 0) return 'Paid off';
-  if (days < 14) return '${days} days';
+  if (days < 14) return '$days days';
   if (days < 60) return '${(days / 7).ceil()} weeks';
   if (days < 730) return '${(days / 30.44).ceil()} months';
   final years = days ~/ 365;
   final months = ((days % 365) / 30.44).round();
-  return months == 0 ? '${years} years' : '${years} years ${months} months';
+  return months == 0 ? '$years years' : '$years years $months months';
 }

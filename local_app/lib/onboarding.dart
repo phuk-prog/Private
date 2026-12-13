@@ -381,7 +381,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
         child: Column(
           children: [
             DropdownButtonFormField<String>(
-              value: _region,
+              initialValue: _region,
               decoration: const InputDecoration(
                 labelText: 'UK region / bank holidays',
               ),
@@ -402,7 +402,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
-              value: _currencyChoice,
+              initialValue: _currencyChoice,
               decoration: const InputDecoration(labelText: 'Currency'),
               items: [
                 DropdownMenuItem(

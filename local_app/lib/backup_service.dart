@@ -211,7 +211,7 @@ class BackupService {
     final stamp =
         '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
     final target = File(
-      '${backupDir.path}${Platform.pathSeparator}money-calendar-${reason}-${stamp}.sqlite',
+      '${backupDir.path}${Platform.pathSeparator}money-calendar-$reason-$stamp.sqlite',
     );
     await store.exportEncryptedCopy(target.path);
     final checksum = await _verifyCreatedBackup(store, target);

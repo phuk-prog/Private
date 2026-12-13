@@ -1,3 +1,4 @@
+// ignore_for_file: avoid_print -- progress output is intentional for CI diagnostics.
 import 'dart:io';
 
 import 'package:flutter/material.dart';

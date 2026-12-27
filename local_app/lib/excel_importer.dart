@@ -575,7 +575,7 @@ class ExcelImporter {
     }
     final serial = double.tryParse(raw);
     if (serial != null && serial > 0) {
-      return DateTime(1899, 12, 30).add(Duration(days: serial.floor()));
+      return DateTime(1899, 12, 30 + serial.floor());
     }
     return null;
   }

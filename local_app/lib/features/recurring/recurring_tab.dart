@@ -263,11 +263,10 @@ class _RecurringTabState extends State<_RecurringTab> {
   ({DateTime through, List<PaymentOccurrence> occurrences}) historySnapshot(
     RecurringPayment r,
   ) {
-    final through = day(DateTime.now()).subtract(const Duration(days: 1));
-    final start =
-        r.frozenThrough?.add(const Duration(days: 1)) ??
-        r.startDate ??
-        DateTime(2000, 1, 1);
+    final through = addCalendarDays(day(DateTime.now()), -1);
+    final start = r.frozenThrough == null
+        ? r.startDate ?? DateTime(2000, 1, 1)
+        : addCalendarDays(r.frozenThrough!, 1);
     if (start.isAfter(through)) {
       return (through: through, occurrences: <PaymentOccurrence>[]);
     }
@@ -403,7 +402,7 @@ class _RecurringTabState extends State<_RecurringTab> {
         )
         .toList();
     final previewStart = day(DateTime.now());
-    final previewEnd = previewStart.add(const Duration(days: 1100));
+    final previewEnd = addCalendarDays(previewStart, 1100);
     final previewHolidays = holidaysForRange(
       previewStart,
       previewEnd,

@@ -172,15 +172,15 @@ class BankTransactionMatcher {
         continue;
       final candidates = recurringOccurrences(
         rule,
-        transaction.date.subtract(const Duration(days: 4)),
-        transaction.date.add(const Duration(days: 4)),
+        addCalendarDays(transaction.date, -4),
+        addCalendarDays(transaction.date, 4),
         holidays,
       );
       for (final event in candidates) {
-        final dateDistance = event.date
-            .difference(day(transaction.date))
-            .inDays
-            .abs();
+        final dateDistance = calendarDaysBetween(
+          transaction.date,
+          event.date,
+        ).abs();
         final amountDelta = (event.amountCents.abs() - txAmount).abs();
         final candidate = _MatchCandidate(
           recurring: rule,
@@ -325,8 +325,8 @@ class BankingFoundationService {
       );
     }
 
-    final rangeStart = input.date.subtract(const Duration(days: 10));
-    final rangeEnd = input.date.add(const Duration(days: 10));
+    final rangeStart = addCalendarDays(input.date, -10);
+    final rangeEnd = addCalendarDays(input.date, 10);
     final holidays = holidaysForRange(
       rangeStart,
       rangeEnd,

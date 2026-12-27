@@ -15,7 +15,7 @@ Map<int, List<PaymentOccurrence>> buildRegionHistoryFreeze({
     if (id == null) continue;
     final start = rule.frozenThrough == null
         ? day(rule.startDate ?? DateTime(2000, 1, 1))
-        : day(rule.frozenThrough!).add(const Duration(days: 1));
+        : addCalendarDays(day(rule.frozenThrough!), 1);
     if (start.isAfter(cutoff)) {
       result[id] = const <PaymentOccurrence>[];
       continue;

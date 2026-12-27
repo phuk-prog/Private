@@ -216,6 +216,12 @@ jobs:
           mkdir -p build/diagnostics
           flutter test --coverage --reporter expanded 2>&1 | tee build/diagnostics/flutter-test.log
 
+      - name: UK clock-change regression tests
+        working-directory: local_app
+        env:
+          TZ: Europe/London
+        run: flutter test test/projection_continuity_test.dart test/engine_test.dart --reporter expanded
+
       - name: Enforce risk-based coverage
         working-directory: local_app
         shell: bash

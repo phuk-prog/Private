@@ -961,9 +961,7 @@ class _SettingsTabState extends State<_SettingsTab>
             ],
             onChanged: (v) async {
               if (v == null || v == widget.store.region) return;
-              final through = day(
-                DateTime.now(),
-              ).subtract(const Duration(days: 1));
+              final through = addCalendarDays(day(DateTime.now()), -1);
               final frozen = buildRegionHistoryFreeze(
                 recurring: widget.store.recurringPayments(),
                 oldRegion: widget.store.region,
@@ -2077,12 +2075,7 @@ String _debtFrequencyText(String f) {
 }
 
 String _payoffDuration(DateTime target) {
-  final today = DateTime.now();
-  final days = DateTime(
-    target.year,
-    target.month,
-    target.day,
-  ).difference(DateTime(today.year, today.month, today.day)).inDays;
+  final days = calendarDaysBetween(DateTime.now(), target);
   if (days <= 0) return 'Paid off';
   if (days < 14) return '${days} days';
   if (days < 60) return '${(days / 7).ceil()} weeks';

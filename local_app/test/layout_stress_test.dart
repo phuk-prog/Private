@@ -89,6 +89,38 @@ void main() {
     }
   });
 
+  testWidgets('all presets fit a Pixel 8 with system bars', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 52, bottom: 24);
+    tester.view.viewPadding = const FakeViewPadding(top: 52, bottom: 24);
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.textScaleFactorTestValue = 1.0;
+    });
+
+    for (final layout in moneyLayouts) {
+      for (final textScale in const [1.0, 2.0]) {
+        await pumpApp(
+          tester,
+          size: const Size(412, 915),
+          layout: layout.id,
+          textScale: textScale,
+        );
+        final month = find.byTooltip('Choose month');
+        expect(month, findsOneWidget);
+        expect(
+          tester.getTopLeft(month).dy,
+          greaterThanOrEqualTo(52),
+          reason: '${layout.name} must stay below the status bar.',
+        );
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${layout.name} must not overflow at $textScale text.',
+        );
+      }
+    }
+  });
+
   testWidgets(
     'wide-focused presets expose a deliberate pinned-detail workspace only when wide',
     (tester) async {

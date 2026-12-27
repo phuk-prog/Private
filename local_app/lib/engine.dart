@@ -36,9 +36,19 @@ int signedPaymentAmount(int amountCents, String direction) {
 }
 
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);
-DateTime _addCalendarDays(DateTime from, int days) => from.isUtc
+
+/// Moves by calendar days rather than fixed 24-hour periods, so local dates
+/// stay on the intended day when the clocks change.
+DateTime addCalendarDays(DateTime from, int days) => from.isUtc
     ? DateTime.utc(from.year, from.month, from.day + days)
     : DateTime(from.year, from.month, from.day + days);
+
+/// Whole calendar days from [from] to [to], unaffected by clock changes.
+int calendarDaysBetween(DateTime from, DateTime to) => DateTime.utc(
+  to.year,
+  to.month,
+  to.day,
+).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 
 DateTime addMonths(DateTime d, int months) {
   final first = DateTime(d.year, d.month + months, 1);
@@ -61,11 +71,11 @@ DateTime advanceFrequency(
     return DateTime(first.year, first.month, targetDay);
   }
 
-  if (f == 'weekly') return _addCalendarDays(from, 7);
+  if (f == 'weekly') return addCalendarDays(from, 7);
   if (f == 'every_2_weeks' || f == 'two_weekly' || f == 'fortnightly')
-    return _addCalendarDays(from, 14);
+    return addCalendarDays(from, 14);
   if (f == 'every_4_weeks' || f == '4_weeks' || f == 'four_weekly')
-    return _addCalendarDays(from, 28);
+    return addCalendarDays(from, 28);
   if (f == 'monthly') return addAnchoredMonths(1);
   if (f == 'quarterly') return addAnchoredMonths(3);
   if (f == 'yearly' || f == 'annually') return addAnchoredMonths(12);
@@ -74,8 +84,8 @@ DateTime advanceFrequency(
     if (n <= 0)
       throw ArgumentError('Custom interval must be greater than zero');
     final u = (customUnit ?? '').toLowerCase();
-    if (u == 'days' || u == 'day') return _addCalendarDays(from, n);
-    if (u == 'weeks' || u == 'week') return _addCalendarDays(from, n * 7);
+    if (u == 'days' || u == 'day') return addCalendarDays(from, n);
+    if (u == 'weeks' || u == 'week') return addCalendarDays(from, n * 7);
     if (u == 'months' || u == 'month') return addAnchoredMonths(n);
   }
   throw ArgumentError('Unsupported frequency: $frequency');
@@ -87,15 +97,15 @@ bool sameDay(DateTime a, DateTime b) =>
 DateTime _nthWeekday(int year, int month, int weekday, int n) {
   var d = DateTime(year, month, 1);
   while (d.weekday != weekday) {
-    d = d.add(const Duration(days: 1));
+    d = addCalendarDays(d, 1);
   }
-  return d.add(Duration(days: 7 * (n - 1)));
+  return addCalendarDays(d, 7 * (n - 1));
 }
 
 DateTime _lastWeekday(int year, int month, int weekday) {
   var d = lastDayOfMonth(year, month);
   while (d.weekday != weekday) {
-    d = d.subtract(const Duration(days: 1));
+    d = addCalendarDays(d, -1);
   }
   return d;
 }
@@ -123,7 +133,7 @@ DateTime _substituteIfWeekend(DateTime d, Set<DateTime> used) {
   while (x.weekday == DateTime.saturday ||
       x.weekday == DateTime.sunday ||
       used.any((u) => sameDay(u, x))) {
-    x = x.add(const Duration(days: 1));
+    x = addCalendarDays(x, 1);
   }
   return x;
 }
@@ -139,8 +149,8 @@ Set<DateTime> regionalBankHolidays(int year, String region) {
   if (region == 'scotland') addObserved(DateTime(year, 1, 2));
 
   final easter = _easterSunday(year);
-  out.add(easter.subtract(const Duration(days: 2))); // Good Friday
-  out.add(easter.add(const Duration(days: 1))); // Easter Monday
+  out.add(addCalendarDays(easter, -2)); // Good Friday
+  out.add(addCalendarDays(easter, 1)); // Easter Monday
 
   out.add(_nthWeekday(year, 5, DateTime.monday, 1));
   out.add(_lastWeekday(year, 5, DateTime.monday));
@@ -184,7 +194,7 @@ bool isWorkingDay(DateTime d, Set<DateTime> holidays) {
 DateTime nextWorkingDay(DateTime d, Set<DateTime> holidays) {
   var x = day(d);
   while (!isWorkingDay(x, holidays)) {
-    x = x.add(const Duration(days: 1));
+    x = addCalendarDays(x, 1);
   }
   return x;
 }
@@ -192,7 +202,7 @@ DateTime nextWorkingDay(DateTime d, Set<DateTime> holidays) {
 DateTime previousWorkingDay(DateTime d, Set<DateTime> holidays) {
   var x = day(d);
   while (!isWorkingDay(x, holidays)) {
-    x = x.subtract(const Duration(days: 1));
+    x = addCalendarDays(x, -1);
   }
   return x;
 }
@@ -271,8 +281,7 @@ List<MoneyEvent> recurringOccurrences(
   if (rule.startDate == null) return const [];
   var base = day(rule.startDate!);
   var guard = 0;
-  while (!base.isAfter(day(end).add(const Duration(days: 31))) &&
-      guard++ < 20000) {
+  while (!base.isAfter(addCalendarDays(day(end), 31)) && guard++ < 20000) {
     final actual = applyWorkingDayRule(base, rule.workingDayRule, holidays);
     if (!actual.isBefore(day(start)) &&
         !actual.isAfter(day(end)) &&
@@ -660,7 +669,7 @@ List<MoneyEvent> activityEvents({
   if (includePlannedFuture && through.isAfter(cutoff)) {
     final futureStart = from.isAfter(cutoff)
         ? from
-        : cutoff.add(const Duration(days: 1));
+        : addCalendarDays(cutoff, 1);
     if (!futureStart.isAfter(through)) {
       out.addAll(
         generateEvents(
@@ -776,8 +785,12 @@ int? balanceAtEndOfDay({
   required List<Debt> debts,
   List<PaymentOccurrence> paymentOccurrences = const [],
   required Set<DateTime> holidays,
+  DateTime? asOf,
 }) {
   final through = day(target);
+  // Scheduled debt payments start at the as-of date. Using a future target as
+  // that date would drop every payment planned between today and the target.
+  final debtAsOf = day(asOf ?? target);
   final candidates =
       anchors.where((anchor) => !anchor.date.isAfter(through)).toList()
         ..sort((a, b) => a.date.compareTo(b.date));
@@ -799,16 +812,18 @@ int? balanceAtEndOfDay({
       holidays: holidays,
       start: anchor.date,
       end: anchor.date,
-      debtAsOf: through,
+      debtAsOf: debtAsOf,
     );
-    for (final event in sameDayEvents.where(
-      (event) => _eventIsAfterBankAnchor(event, anchor),
-    )) {
+    for (final event in _eventsForAnchorDay(
+      sameDayEvents,
+      anchor,
+      debts,
+    ).where((event) => _eventIsAfterBankAnchor(event, anchor))) {
       balance += event.amountCents;
     }
   }
 
-  final afterAnchor = anchor.date.add(const Duration(days: 1));
+  final afterAnchor = addCalendarDays(anchor.date, 1);
   if (!afterAnchor.isAfter(through)) {
     for (final event in generateEvents(
       recurring: recurring,
@@ -818,7 +833,7 @@ int? balanceAtEndOfDay({
       holidays: holidays,
       start: afterAnchor,
       end: through,
-      debtAsOf: through,
+      debtAsOf: debtAsOf,
     )) {
       balance += event.amountCents;
     }
@@ -841,7 +856,8 @@ MonthProjection projectMonth({
   final start = DateTime(year, month, 1);
   final end = lastDayOfMonth(year, month);
   final opening = balanceAtEndOfDay(
-    target: start.subtract(const Duration(days: 1)),
+    target: addCalendarDays(start, -1),
+    asOf: asOf,
     anchors: anchors,
     recurring: recurring,
     oneOffs: oneOffs,
@@ -950,11 +966,7 @@ DateTime forecastEndForMonths(DateTime start, int months) {
   final firstOfTarget = DateTime(start.year, start.month + months, 1);
   final targetLast = lastDayOfMonth(firstOfTarget.year, firstOfTarget.month);
   final targetDay = start.day.clamp(1, targetLast.day).toInt();
-  return DateTime(
-    firstOfTarget.year,
-    firstOfTarget.month,
-    targetDay,
-  ).subtract(const Duration(days: 1));
+  return DateTime(firstOfTarget.year, firstOfTarget.month, targetDay - 1);
 }
 
 ForecastProjection projectForecast({
@@ -972,7 +984,8 @@ ForecastProjection projectForecast({
   final from = day(start);
   final through = day(end);
   final opening = balanceAtEndOfDay(
-    target: from.subtract(const Duration(days: 1)),
+    target: addCalendarDays(from, -1),
+    asOf: asOf,
     anchors: anchors,
     recurring: recurring,
     oneOffs: oneOffs,
@@ -1017,7 +1030,7 @@ ForecastProjection projectForecast({
   for (
     var date = from;
     !date.isAfter(through);
-    date = date.add(const Duration(days: 1))
+    date = addCalendarDays(date, 1)
   ) {
     final anchor = anchorMap[_key(date)];
     final rawDayEvents = [...?byDay[_key(date)]];

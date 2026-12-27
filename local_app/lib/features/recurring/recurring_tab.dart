@@ -58,6 +58,7 @@ class _RecurringTabState extends State<_RecurringTab> {
       sortBy = 'next';
   String direction = 'out', category = 'Other', iconKey = 'repeat';
   DateTime? startDate, endDate;
+  int? accountId;
   int? editingId;
   bool editingActive = true;
 
@@ -67,6 +68,7 @@ class _RecurringTabState extends State<_RecurringTab> {
       amount.text.trim().isNotEmpty ||
       startDate != null ||
       endDate != null ||
+      accountId != null ||
       frequency != 'monthly' ||
       direction != 'out' ||
       category != 'Other' ||
@@ -128,6 +130,7 @@ class _RecurringTabState extends State<_RecurringTab> {
       customUnit = r.customUnit ?? 'days';
       startDate = r.startDate;
       endDate = r.endDate;
+      accountId = r.accountId;
       direction = r.direction;
       category = r.category;
       iconKey = r.iconKey;
@@ -153,6 +156,7 @@ class _RecurringTabState extends State<_RecurringTab> {
       customUnit = r.customUnit ?? 'days';
       startDate = r.startDate;
       endDate = r.endDate;
+      accountId = r.accountId;
     });
     if (_blocks) _openForm();
     _notifyDraftState();
@@ -175,6 +179,7 @@ class _RecurringTabState extends State<_RecurringTab> {
       customUnit = 'days';
       startDate = null;
       endDate = null;
+      accountId = null;
       _adding = false;
     });
     _notifyDraftState();
@@ -263,6 +268,7 @@ class _RecurringTabState extends State<_RecurringTab> {
           ? customUnit
           : null,
       active: editingActive,
+      accountId: accountId,
     );
   }
 
@@ -295,6 +301,7 @@ class _RecurringTabState extends State<_RecurringTab> {
             direction: r.direction,
             category: r.category,
             iconKey: r.iconKey,
+            accountId: r.accountId,
           ),
       ],
     );
@@ -571,6 +578,12 @@ class _RecurringTabState extends State<_RecurringTab> {
                       errorText: amountError,
                     ),
                     onChanged: (_) => setState(() => amountError = null),
+                  ),
+                  _AccountField(
+                    store: widget.store,
+                    label: _accountFieldLabel(direction),
+                    value: accountId,
+                    onChanged: (v) => setState(() => accountId = v),
                   ),
                   SizedBox(height: 8),
                   LayoutBuilder(
@@ -859,7 +872,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                     ),
                     title: r.name,
                     detail:
-                        '${_frequencyText(r)}\n${!r.active
+                        '${_accountLabel(widget.store, r.accountId) == null ? '' : '${_accountLabel(widget.store, r.accountId)}\n'}${_frequencyText(r)}\n${!r.active
                             ? 'Paused'
                             : nextDate(r) == null
                             ? 'No future payment'
@@ -902,7 +915,7 @@ class _RecurringTabState extends State<_RecurringTab> {
                   ),
                 ),
                 subtitle: Text(
-                  '${r.direction == 'in' ? 'Money in' : 'Money out'} • ${r.category}\n${_money(r.amountCents)} • ${_frequencyText(r)} • ${nextDate(r) == null ? 'No future payment' : 'Next ${_dateText(nextDate(r)!)}'}',
+                  '${r.direction == 'in' ? 'Money in' : 'Money out'} • ${r.category}${_accountLabel(widget.store, r.accountId) == null ? '' : ' • ${_accountLabel(widget.store, r.accountId)}'}\n${_money(r.amountCents)} • ${_frequencyText(r)} • ${nextDate(r) == null ? 'No future payment' : 'Next ${_dateText(nextDate(r)!)}'}',
                   style: TextStyle(color: r.active ? null : colors.muted),
                 ),
                 isThreeLine: true,

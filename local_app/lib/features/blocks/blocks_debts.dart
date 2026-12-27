@@ -38,6 +38,7 @@ class _BlocksDebtSummaryState extends State<_BlocksDebtSummary> {
             ),
         ],
         balanceAnchors: d.balanceAnchors,
+        paymentAccountId: d.paymentAccountId,
       ),
       DateTime.now(),
     );

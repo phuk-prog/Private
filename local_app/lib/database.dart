@@ -548,7 +548,8 @@ class LocalDatabase {
           custom_every INTEGER,
           custom_unit TEXT,
           active INTEGER NOT NULL DEFAULT 1,
-          frozen_through TEXT
+          frozen_through TEXT,
+          account_id INTEGER
         );
 
         CREATE TABLE payment_occurrences (
@@ -560,6 +561,7 @@ class LocalDatabase {
           direction TEXT NOT NULL,
           category TEXT NOT NULL DEFAULT 'Other',
           icon_key TEXT NOT NULL DEFAULT 'repeat',
+          account_id INTEGER,
           UNIQUE(recurring_payment_id, occurrence_date)
         );
 
@@ -605,7 +607,8 @@ class LocalDatabase {
           source_type TEXT NOT NULL DEFAULT 'manual',
           provider_key TEXT,
           provider_account_ref TEXT,
-          connection_ref TEXT
+          connection_ref TEXT,
+          owner TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE balance_account_entries (
@@ -689,7 +692,8 @@ class LocalDatabase {
           payment_start_date TEXT NOT NULL,
           custom_every INTEGER,
           custom_unit TEXT,
-          active INTEGER NOT NULL DEFAULT 1
+          active INTEGER NOT NULL DEFAULT 1,
+          payment_account_id INTEGER
         );
 
         CREATE TABLE debt_repayments (
@@ -1553,6 +1557,29 @@ class LocalDatabase {
     }
   }
 
+  void _migrateV9ToV10() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _dropAllSyncTriggers();
+      for (final (table, column, definition) in const [
+        ('recurring_payments', 'account_id', 'INTEGER'),
+        ('payment_occurrences', 'account_id', 'INTEGER'),
+        ('balance_accounts', 'owner', "TEXT NOT NULL DEFAULT ''"),
+        ('debts', 'payment_account_id', 'INTEGER'),
+      ]) {
+        if (!_columnNames(db, table).contains(column)) {
+          db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+        }
+      }
+      _recreateAllSyncTriggers();
+      db.execute('PRAGMA user_version = 10');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -1588,6 +1615,10 @@ class LocalDatabase {
         case 8:
           _migrateV8ToV9();
           version = 9;
+          break;
+        case 9:
+          _migrateV9ToV10();
+          version = 10;
           break;
         default:
           throw StateError(
@@ -1636,6 +1667,7 @@ class LocalDatabase {
             frozenThrough: r['frozen_through'] == null
                 ? null
                 : _parseDate(r['frozen_through']),
+            accountId: r['account_id'] as int?,
           ),
         )
         .toList(growable: false);
@@ -1652,6 +1684,7 @@ class LocalDatabase {
             direction: r['direction'] as String?,
             category: (r['category'] as String?) ?? 'Other',
             iconKey: (r['icon_key'] as String?) ?? 'repeat',
+            accountId: r['account_id'] as int?,
           ),
         )
         .toList(growable: false);
@@ -1711,6 +1744,7 @@ class LocalDatabase {
           (r) => FinanceAccount(
             id: r['id'] as int,
             name: r['name'] as String,
+            owner: (r['owner'] as String?) ?? '',
             accountType: r['account_type'] as String,
             accountKind: (r['account_kind'] as String?) ?? 'cash',
             linkedDebtId: r['linked_debt_id'] as int?,
@@ -1818,6 +1852,7 @@ class LocalDatabase {
             balanceAnchors: List<DebtBalanceAnchor>.unmodifiable(
               anchorsByDebt[debtId] ?? const <DebtBalanceAnchor>[],
             ),
+            paymentAccountId: r['payment_account_id'] as int?,
           );
         })
         .toList(growable: false);
@@ -2056,8 +2091,8 @@ class LocalDatabase {
           db.execute(
             '''INSERT OR IGNORE INTO payment_occurrences(
               recurring_payment_id,occurrence_date,name,amount_cents,
-              direction,category,icon_key
-            ) VALUES(?,?,?,?,?,?,?)''',
+              direction,category,icon_key,account_id
+            ) VALUES(?,?,?,?,?,?,?,?)''',
             [
               recurringId,
               _date(occurrence.date),
@@ -2066,6 +2101,7 @@ class LocalDatabase {
               occurrence.direction,
               occurrence.category,
               occurrence.iconKey,
+              occurrence.accountId,
             ],
           );
         }
@@ -2603,7 +2639,7 @@ class LocalDatabase {
 
   int insertBalanceAccount(FinanceAccount account) {
     db.execute(
-      'INSERT INTO balance_accounts(name,account_type,account_kind,linked_debt_id,active,source_type,provider_key,provider_account_ref,connection_ref) VALUES(?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO balance_accounts(name,account_type,account_kind,linked_debt_id,active,source_type,provider_key,provider_account_ref,connection_ref,owner) VALUES(?,?,?,?,?,?,?,?,?,?)',
       [
         account.name,
         account.accountType,
@@ -2614,6 +2650,7 @@ class LocalDatabase {
         account.providerKey,
         account.providerAccountRef,
         account.connectionRef,
+        account.owner.trim(),
       ],
     );
     final id = db.lastInsertRowId;
@@ -2625,7 +2662,7 @@ class LocalDatabase {
     if (account.id == null)
       throw ArgumentError('Account id is required for update');
     db.execute(
-      'UPDATE balance_accounts SET name=?,account_type=?,account_kind=?,linked_debt_id=?,active=?,source_type=?,provider_key=?,provider_account_ref=?,connection_ref=? WHERE id=?',
+      'UPDATE balance_accounts SET name=?,account_type=?,account_kind=?,linked_debt_id=?,active=?,source_type=?,provider_key=?,provider_account_ref=?,connection_ref=?,owner=? WHERE id=?',
       [
         account.name,
         account.accountType,
@@ -2636,6 +2673,7 @@ class LocalDatabase {
         account.providerKey,
         account.providerAccountRef,
         account.connectionRef,
+        account.owner.trim(),
         account.id,
       ],
     );
@@ -2938,8 +2976,11 @@ class LocalDatabase {
 
   static const Map<String, Map<String, String>>
   _syncRelationships = <String, Map<String, String>>{
+    'recurring_payment': <String, String>{'account_id': 'balance_account'},
+    'debt': <String, String>{'payment_account_id': 'balance_account'},
     'payment_occurrence': <String, String>{
       'recurring_payment_id': 'recurring_payment',
+      'account_id': 'balance_account',
     },
     'one_off': <String, String>{
       'account_id': 'balance_account',
@@ -4169,8 +4210,8 @@ class LocalDatabase {
   void addRecurring(RecurringPayment r) {
     validatePaymentAmountDirection(r.amountCents, r.direction);
     db.execute(
-      '''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+      '''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through,account_id)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
       [
         r.name,
         r.amountCents,
@@ -4186,6 +4227,7 @@ class LocalDatabase {
         r.customUnit,
         r.active ? 1 : 0,
         r.frozenThrough == null ? null : _date(r.frozenThrough!),
+        r.accountId,
       ],
     );
     _auditFinancialMutation('insert', 'recurring_payment', r.name);
@@ -4197,7 +4239,7 @@ class LocalDatabase {
     validatePaymentAmountDirection(r.amountCents, r.direction);
     db.execute(
       '''UPDATE recurring_payments
-      SET name=?, amount_cents=?, direction=?, category=?, icon_key=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, custom_every=?, custom_unit=?, active=?, frozen_through=?
+      SET name=?, amount_cents=?, direction=?, category=?, icon_key=?, frequency=?, due_day=?, start_date=?, end_date=?, working_day_rule=?, custom_every=?, custom_unit=?, active=?, frozen_through=?, account_id=?
       WHERE id=?''',
       [
         r.name,
@@ -4214,6 +4256,7 @@ class LocalDatabase {
         r.customUnit,
         r.active ? 1 : 0,
         r.frozenThrough == null ? null : _date(r.frozenThrough!),
+        r.accountId,
         r.id,
       ],
     );
@@ -4232,8 +4275,8 @@ class LocalDatabase {
       db.execute(
         '''INSERT OR IGNORE INTO payment_occurrences(
           recurring_payment_id,occurrence_date,name,amount_cents,
-          direction,category,icon_key
-        ) VALUES(?,?,?,?,?,?,?)''',
+          direction,category,icon_key,account_id
+        ) VALUES(?,?,?,?,?,?,?,?)''',
         [
           recurringId,
           _date(occurrence.date),
@@ -4242,9 +4285,46 @@ class LocalDatabase {
           occurrence.direction,
           occurrence.category,
           occurrence.iconKey,
+          occurrence.accountId,
         ],
       );
     }
+  }
+
+  /// Payments recorded before an account was chosen follow the first account
+  /// chosen. History that already has an account is never moved.
+  void _fillMissingOccurrenceAccount(int recurringId, int? accountId) {
+    if (accountId == null) return;
+    db.execute(
+      'UPDATE payment_occurrences SET account_id=? '
+      'WHERE recurring_payment_id=? AND account_id IS NULL',
+      [accountId, recurringId],
+    );
+  }
+
+  /// Chooses the account for a payment that did not have one.
+  void assignRecurringAccount(int id, int accountId) {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('UPDATE recurring_payments SET account_id=? WHERE id=?', [
+        accountId,
+        id,
+      ]);
+      _fillMissingOccurrenceAccount(id, accountId);
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _auditFinancialMutation('update', 'recurring_payment', id.toString());
+  }
+
+  void assignDebtAccount(int id, int accountId) {
+    db.execute('UPDATE debts SET payment_account_id=? WHERE id=?', [
+      accountId,
+      id,
+    ]);
+    _auditFinancialMutation('update', 'debt', id.toString());
   }
 
   void freezeRecurringHistory(
@@ -4296,7 +4376,7 @@ class LocalDatabase {
            SET name=?,amount_cents=?,direction=?,category=?,icon_key=?,
                frequency=?,due_day=?,start_date=?,end_date=?,
                working_day_rule=?,custom_every=?,custom_unit=?,active=?,
-               frozen_through=?
+               frozen_through=?,account_id=?
            WHERE id=?''',
         [
           updated.name,
@@ -4313,9 +4393,11 @@ class LocalDatabase {
           updated.customUnit,
           updated.active ? 1 : 0,
           _date(through),
+          updated.accountId,
           id,
         ],
       );
+      _fillMissingOccurrenceAccount(id, updated.accountId);
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -4380,8 +4462,8 @@ class LocalDatabase {
         '''INSERT INTO recurring_payments(
           id,name,amount_cents,direction,category,icon_key,frequency,due_day,
           start_date,end_date,working_day_rule,custom_every,custom_unit,
-          active,frozen_through
-        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+          active,frozen_through,account_id
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
         [
           id,
           recurring.name,
@@ -4400,6 +4482,7 @@ class LocalDatabase {
           recurring.frozenThrough == null
               ? null
               : _date(recurring.frozenThrough!),
+          recurring.accountId,
         ],
       );
       for (final occurrenceId in occurrenceIds) {
@@ -4436,9 +4519,10 @@ class LocalDatabase {
     required DateTime paymentStartDate,
     int? customEvery,
     String? customUnit,
+    int? paymentAccountId,
   }) {
     db.execute(
-      'INSERT INTO debts(name,original_balance_cents,default_payment_cents,payment_frequency,payment_start_date,custom_every,custom_unit,active) VALUES(?,?,?,?,?,?,?,1)',
+      'INSERT INTO debts(name,original_balance_cents,default_payment_cents,payment_frequency,payment_start_date,custom_every,custom_unit,payment_account_id,active) VALUES(?,?,?,?,?,?,?,?,1)',
       [
         name,
         originalBalanceCents,
@@ -4447,6 +4531,7 @@ class LocalDatabase {
         _date(paymentStartDate),
         customEvery,
         customUnit,
+        paymentAccountId,
       ],
     );
     final id = db.lastInsertRowId;
@@ -4482,7 +4567,7 @@ class LocalDatabase {
     db.execute(
       'UPDATE debts SET name=?,original_balance_cents=?,default_payment_cents=?,'
       'payment_frequency=?,payment_start_date=?,custom_every=?,custom_unit=?,'
-      'active=? WHERE id=?',
+      'active=?,payment_account_id=? WHERE id=?',
       [
         d.name,
         original,
@@ -4492,6 +4577,7 @@ class LocalDatabase {
         d.customEvery,
         d.customUnit,
         d.active ? 1 : 0,
+        d.paymentAccountId,
         id,
       ],
     );
@@ -4649,8 +4735,9 @@ class LocalDatabase {
       db.execute(
         '''INSERT INTO debts(
           id,name,original_balance_cents,default_payment_cents,
-          payment_frequency,payment_start_date,custom_every,custom_unit,active
-        ) VALUES(?,?,?,?,?,?,?,?,?)''',
+          payment_frequency,payment_start_date,custom_every,custom_unit,active,
+          payment_account_id
+        ) VALUES(?,?,?,?,?,?,?,?,?,?)''',
         [
           id,
           debt.name,
@@ -4661,6 +4748,7 @@ class LocalDatabase {
           debt.customEvery,
           debt.customUnit,
           debt.active ? 1 : 0,
+          debt.paymentAccountId,
         ],
       );
 

@@ -46,6 +46,13 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterUsableFrame());
   }
 
+  @override
+  void didUpdateWidget(covariant MoneyCalendarHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Other layouts have no account filter, so never leave one applied there.
+    if (_scope != null && !_blocks) projection = _projectCurrentMonth();
+  }
+
   void _asyncActionChanged() {
     if (mounted) setState(() {});
   }
@@ -57,18 +64,45 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     super.dispose();
   }
 
+  AccountScope? _scope;
+  late FinanceInputs _inputs;
+
+  FinanceInputs _currentInputs() {
+    final all = _allInputs(widget.store);
+    // Drop a filter whose account was removed, or that this layout can't show.
+    if (!_blocks ||
+        !accountScopes(
+          widget.store.balanceAccounts(),
+        ).any((scope) => scope.sameAs(_scope))) {
+      _scope = null;
+    }
+    final scope = _scope;
+    return scope == null
+        ? all
+        : all.forAccounts(
+            scope.accountIds,
+            widget.store.financialSnapshot.balanceEntries,
+          );
+  }
+
+  void _selectScope(AccountScope? scope) {
+    _scope = scope;
+    _refresh();
+  }
+
   MonthProjection _projectCurrentMonth() {
     final asOf = DateTime.now();
+    _inputs = _currentInputs();
     return projectMonth(
       year: selectedMonth.year,
       month: selectedMonth.month,
       asOf: asOf,
       thresholdCents: widget.store.lowBalanceThresholdCents,
-      anchors: widget.store.anchors(),
-      recurring: widget.store.recurringPayments(),
-      oneOffs: widget.store.oneOffs(),
-      debts: widget.store.debts(),
-      paymentOccurrences: widget.store.paymentOccurrences(),
+      anchors: _inputs.anchors,
+      recurring: _inputs.recurring,
+      oneOffs: _inputs.oneOffs,
+      debts: _inputs.debts,
+      paymentOccurrences: _inputs.occurrences,
       holidays: holidaysForRange(
         DateTime(selectedMonth.year, selectedMonth.month, 1),
         DateTime(selectedMonth.year, selectedMonth.month + 1, 0),
@@ -278,6 +312,9 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     return switch (target) {
       AppDestination.calendar => _CalendarTab(
         key: _calendarKey,
+        inputs: _inputs,
+        scope: _scope,
+        onScope: _selectScope,
         onModeChanged: (mode) => setState(() => _calendarMode = mode),
         store: widget.store,
         projection: projection,

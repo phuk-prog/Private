@@ -49,6 +49,7 @@ class _DebtsTabState extends State<_DebtsTab> {
 
   String frequency = 'monthly';
   DateTime first = DateTime.now();
+  int? accountId;
   int? editingId;
 
   bool get hasUnsavedDraft =>
@@ -57,6 +58,7 @@ class _DebtsTabState extends State<_DebtsTab> {
       total.text.trim().isNotEmpty ||
       payment.text.trim().isNotEmpty ||
       frequency != 'monthly' ||
+      accountId != null ||
       !sameDay(first, DateTime.now());
 
   void _notifyDraftState() {
@@ -117,6 +119,7 @@ class _DebtsTabState extends State<_DebtsTab> {
       _clearValidation();
       frequency = 'monthly';
       first = DateTime.now();
+      accountId = null;
       editingId = null;
       _adding = false;
     });
@@ -160,6 +163,7 @@ class _DebtsTabState extends State<_DebtsTab> {
       _clearValidation();
       frequency = d.paymentFrequency;
       first = d.paymentStartDate;
+      accountId = d.paymentAccountId;
       editingId = d.id;
     });
     if (_blocks) _openForm();
@@ -208,6 +212,7 @@ class _DebtsTabState extends State<_DebtsTab> {
         p,
         paymentFrequency: frequency,
         paymentStartDate: first,
+        paymentAccountId: accountId,
       );
     } else {
       final old = widget.store.debts().firstWhere((d) => d.id == editingId);
@@ -225,6 +230,7 @@ class _DebtsTabState extends State<_DebtsTab> {
           repayments: old.repayments,
           paymentChanges: old.paymentChanges,
           balanceAnchors: old.balanceAnchors,
+          paymentAccountId: accountId,
         ),
       );
     }
@@ -667,6 +673,7 @@ class _DebtsTabState extends State<_DebtsTab> {
     repayments: d.repayments,
     paymentChanges: d.paymentChanges,
     balanceAnchors: d.balanceAnchors,
+    paymentAccountId: d.paymentAccountId,
   );
 
   Future<void> setDebtActive(Debt d, bool active) async {
@@ -898,6 +905,10 @@ class _DebtsTabState extends State<_DebtsTab> {
                 ),
               ],
             ),
+            if (_accountLabel(widget.store, d.paymentAccountId) != null)
+              Text(
+                'Paid from ${_accountLabel(widget.store, d.paymentAccountId)}',
+              ),
             if (!d.active)
               const Chip(label: Text('Archived • future projections paused'))
             else if (p.outstandingCents == 0 && !_blocks)
@@ -1234,6 +1245,12 @@ class _DebtsTabState extends State<_DebtsTab> {
                       errorText: paymentError,
                     ),
                     onChanged: (_) => setState(() => paymentError = null),
+                  ),
+                  _AccountField(
+                    store: widget.store,
+                    label: 'Payments come out of',
+                    value: accountId,
+                    onChanged: (v) => setState(() => accountId = v),
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(

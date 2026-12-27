@@ -3365,37 +3365,40 @@ void main() {
     }
   });
 
-  test('schema 8 migrates sync apply/conflict state to schema 9', () async {
-    final path = '${dir.path}${Platform.pathSeparator}sync-v8.sqlite';
-    final v8 = await LocalDatabase.openAtPath(path);
-    v8.close();
-    final raw = sqlite3.open(path);
-    raw.execute('DROP TABLE IF EXISTS sync_peer_acknowledgements');
-    raw.execute('DROP TABLE IF EXISTS sync_peers');
-    raw.execute('DROP TABLE IF EXISTS sync_conflicts');
-    raw.execute('DROP TABLE IF EXISTS sync_incoming_receipts');
-    raw.execute('DROP TABLE IF EXISTS sync_apply_context');
-    raw.execute('PRAGMA user_version = 8');
-    raw.dispose();
+  test(
+    'schema 8 migrates sync apply/conflict state to the current schema',
+    () async {
+      final path = '${dir.path}${Platform.pathSeparator}sync-v8.sqlite';
+      final v8 = await LocalDatabase.openAtPath(path);
+      v8.close();
+      final raw = sqlite3.open(path);
+      raw.execute('DROP TABLE IF EXISTS sync_peer_acknowledgements');
+      raw.execute('DROP TABLE IF EXISTS sync_peers');
+      raw.execute('DROP TABLE IF EXISTS sync_conflicts');
+      raw.execute('DROP TABLE IF EXISTS sync_incoming_receipts');
+      raw.execute('DROP TABLE IF EXISTS sync_apply_context');
+      raw.execute('PRAGMA user_version = 8');
+      raw.dispose();
 
-    final migrated = await LocalDatabase.openAtPath(path);
-    expect(migrated.schemaVersion, 9);
-    final tables = migrated.db
-        .select("SELECT name FROM sqlite_master WHERE type='table'")
-        .map((row) => row['name'].toString())
-        .toSet();
-    expect(
-      tables,
-      containsAll(<String>{
-        'sync_apply_context',
-        'sync_incoming_receipts',
-        'sync_conflicts',
-        'sync_peers',
-        'sync_peer_acknowledgements',
-      }),
-    );
-    migrated.close();
-  });
+      final migrated = await LocalDatabase.openAtPath(path);
+      expect(migrated.schemaVersion, currentDatabaseSchemaVersion);
+      final tables = migrated.db
+          .select("SELECT name FROM sqlite_master WHERE type='table'")
+          .map((row) => row['name'].toString())
+          .toSet();
+      expect(
+        tables,
+        containsAll(<String>{
+          'sync_apply_context',
+          'sync_incoming_receipts',
+          'sync_conflicts',
+          'sync_peers',
+          'sync_peer_acknowledgements',
+        }),
+      );
+      migrated.close();
+    },
+  );
 
   test(
     'two databases replay sync idempotently and resolve relationships by UID',

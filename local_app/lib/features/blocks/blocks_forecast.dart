@@ -9,6 +9,7 @@ class _BlocksForecast extends StatelessWidget {
   final VoidCallback onShowMore;
   final ValueChanged<MoneyEvent> onOpenEvent;
   final VoidCallback onBalanceCheck;
+  final _AccountsView accounts;
 
   const _BlocksForecast({
     required this.forecast,
@@ -19,6 +20,7 @@ class _BlocksForecast extends StatelessWidget {
     required this.onShowMore,
     required this.onOpenEvent,
     required this.onBalanceCheck,
+    required this.accounts,
   });
 
   @override
@@ -37,6 +39,7 @@ class _BlocksForecast extends StatelessWidget {
       children: [
         const _BlocksHeader('Forecast'),
         const SizedBox(height: 8),
+        if (accounts.chips != null) accounts.chips!,
         Wrap(
           spacing: 8,
           children: [
@@ -50,7 +53,9 @@ class _BlocksForecast extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         _message(palette),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        accounts.card,
+        const SizedBox(height: 8),
         _BlocksCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -16,6 +16,9 @@ class _ReconcileTabState extends State<_ReconcileTab> {
   DateTime date = day(DateTime.now());
   final Map<int, TextEditingController> _values = {};
 
+  /// Accounts whose box shows a worked-out balance rather than a saved one.
+  final Set<int> _expected = {};
+
   @override
   void initState() {
     super.initState();
@@ -86,7 +89,11 @@ class _ReconcileTabState extends State<_ReconcileTab> {
 
   int? _signedCents(FinanceAccount account) {
     if (account.id == null) return null;
-    final result = parseFinancialAmount(_controllerFor(account).text);
+    // A bank account can be overdrawn, but an amount owed is always positive.
+    final result = parseFinancialAmount(
+      _controllerFor(account).text,
+      allowNegative: !account.isLiability,
+    );
     final cents = result.minorUnits;
     if (cents == null) return null;
     return account.isLiability ? -cents : cents;
@@ -120,12 +127,23 @@ class _ReconcileTabState extends State<_ReconcileTab> {
         if (e.accountId != null) e.accountId!: e,
     };
     final debts = widget.store.debts();
+    _expected.clear();
+    final worked = <int, int>{
+      if (sameDay(date, DateTime.now()))
+        for (final o in _accountOutlooks(widget.store))
+          if (o.balanceTodayCents != null) o.account.id!: o.balanceTodayCents!,
+    };
     for (final account in widget.store.balanceAccounts()) {
       if (account.id == null) continue;
       final c = _controllerFor(account);
       final entry = byId[account.id!];
       if (entry != null) {
-        c.text = formatFinancialAmount(entry.amountCents.abs());
+        c.text = formatFinancialAmount(
+          account.isLiability ? entry.amountCents.abs() : entry.amountCents,
+        );
+      } else if (worked.containsKey(account.id)) {
+        c.text = formatFinancialAmount(worked[account.id]!);
+        _expected.add(account.id!);
       } else {
         c.clear();
         if (account.isLiability &&
@@ -148,6 +166,14 @@ class _ReconcileTabState extends State<_ReconcileTab> {
   Future<void> editAccount([FinanceAccount? existing]) async {
     final name = TextEditingController(text: existing?.name ?? '');
     final nameFocus = FocusNode();
+    final owner = TextEditingController(text: existing?.owner ?? '');
+    final ownerChoices = <String>{
+      for (final a in widget.store.balanceAccounts())
+        if (a.owner.isNotEmpty) a.owner,
+      'Me',
+      'Partner',
+      'Joint',
+    };
     String? nameError;
     var type = existing?.accountType ?? 'current';
     var kind = existing?.accountKind ?? _kindForType(type);
@@ -177,6 +203,29 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                     onChanged: (_) {
                       if (nameError != null) setD(() => nameError = null);
                     },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: owner,
+                    decoration: const InputDecoration(
+                      labelText: 'Whose account is it?',
+                    ),
+                    onChanged: (_) => setD(() {}),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final choice in ownerChoices)
+                          ChoiceChip(
+                            label: Text(choice),
+                            selected: owner.text.trim() == choice,
+                            onSelected: (_) => setD(() => owner.text = choice),
+                          ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
@@ -311,6 +360,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                 final account = FinanceAccount(
                   id: existing?.id,
                   name: trimmed,
+                  owner: owner.text.trim(),
                   accountType: savedType,
                   accountKind: savedKind,
                   linkedDebtId: savedKind == 'liability' ? linked : null,
@@ -334,6 +384,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
       ),
     );
     name.dispose();
+    owner.dispose();
     nameFocus.dispose();
     if (saved == true) {
       _loadForDate(date, notify: false);
@@ -548,9 +599,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
     if (accounts.any((a) => _signedCents(a) == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Enter a valid positive balance or amount owed for every account.',
-          ),
+          content: Text('Enter a balance or amount owed for every account.'),
         ),
       );
       return;
@@ -689,7 +738,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                       ),
                     ),
                     title: Text(
-                      account.name,
+                      account.label,
                       style: TextStyle(fontWeight: FontWeight.w800),
                     ),
                     subtitle: Text(
@@ -782,7 +831,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                                 SizedBox(width: 7),
                                 Expanded(
                                   child: Text(
-                                    account.name,
+                                    account.label,
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                     ),
@@ -805,7 +854,7 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                               controller: _controllerFor(account),
                               keyboardType: TextInputType.numberWithOptions(
                                 decimal: true,
-                                signed: false,
+                                signed: !account.isLiability,
                               ),
                               decoration: InputDecoration(
                                 labelText: account.isLiability
@@ -813,7 +862,11 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                                     : 'Current balance $_currencySymbol',
                                 helperText: account.isLiability
                                     ? 'Enter the amount owed as a positive number.'
-                                    : null,
+                                    : _expected.contains(account.id)
+                                    ? 'What we expect today. Change it if the bank '
+                                          'shows something different.'
+                                    : 'Use a minus sign if it is overdrawn.',
+                                helperMaxLines: 3,
                               ),
                               onChanged: (_) => setState(() {}),
                             ),

@@ -10,6 +10,9 @@ class _CalendarTab extends StatefulWidget {
   final ValueChanged<int?> onRecurringRequested;
   final ValueChanged<int?> onDebtRequested;
   final ValueChanged<String>? onModeChanged;
+  final FinanceInputs inputs;
+  final AccountScope? scope;
+  final ValueChanged<AccountScope?>? onScope;
   const _CalendarTab({
     super.key,
     required this.store,
@@ -21,6 +24,9 @@ class _CalendarTab extends StatefulWidget {
     required this.onRecurringRequested,
     required this.onDebtRequested,
     this.onModeChanged,
+    required this.inputs,
+    this.scope,
+    this.onScope,
   });
   @override
   State<_CalendarTab> createState() => _CalendarTabState();
@@ -157,6 +163,7 @@ class _CalendarTabState extends State<_CalendarTab>
     onOpenEvent: _openForecastSource,
     onBalanceCheck: widget.onBalanceCheckRequested,
     onForecast: () => showMode('forecast'),
+    accounts: _accountsView(),
   );
 
   Widget _blocksForecast() => _BlocksForecast(
@@ -171,7 +178,47 @@ class _CalendarTabState extends State<_CalendarTab>
     onShowMore: () => setState(() => _forecastVisibleUpcomingCount += 80),
     onOpenEvent: _openForecastSource,
     onBalanceCheck: () => widget.onBalanceCheckRequested(day(DateTime.now())),
+    accounts: _accountsView(),
   );
+
+  _AccountsView _accountsView() {
+    final outlooks = _accountOutlooks(widget.store);
+    final unassigned = _unassignedPayments(widget.store);
+    void open(AccountOutlook o) =>
+        widget.onScope?.call(AccountScope(o.account.label, {o.account.id!}));
+    return _AccountsView(
+      chips: outlooks.isEmpty
+          ? null
+          : _AccountChips(
+              scopes: accountScopes(widget.store.balanceAccounts()),
+              selected: widget.scope,
+              outlooks: outlooks,
+              onSelect: (scope) => widget.onScope?.call(scope),
+            ),
+      banners: [
+        for (final o in outlooks)
+          if (o.isShort &&
+              (widget.scope == null ||
+                  widget.scope!.accountIds.contains(o.account.id)))
+            _ShortAccountBanner(outlook: o, onTap: () => open(o)),
+      ],
+      card: _AccountOutlookCard(
+        outlooks: outlooks,
+        unassigned: unassigned.payments.length + unassigned.debts.length,
+        onOpen: open,
+        onAssign: _chooseAccounts,
+        onBalance: () => widget.onBalanceCheckRequested(day(DateTime.now())),
+      ),
+    );
+  }
+
+  Future<void> _chooseAccounts() async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _AssignAccountsDialog(store: widget.store),
+    );
+    if (saved == true) widget.onChanged();
+  }
 
   void _goToToday() {
     final today = day(DateTime.now());
@@ -204,7 +251,7 @@ class _CalendarTabState extends State<_CalendarTab>
   }
 
   BalanceAnchor? _anchorFor(DateTime date) {
-    for (final a in widget.store.anchors()) {
+    for (final a in widget.inputs.anchors) {
       if (sameDay(a.date, date)) return a;
     }
     return null;
@@ -324,6 +371,12 @@ class _CalendarTabState extends State<_CalendarTab>
         existing?.category ?? (direction == 'in' ? 'Income' : 'Other');
     var iconKey =
         existing?.iconKey ?? (direction == 'in' ? 'salary' : 'repeat');
+    // Adding while looking at one account almost always means that account.
+    var accountId = existing == null
+        ? (widget.scope?.accountIds.length == 1
+              ? widget.scope!.accountIds.single
+              : null)
+        : existing.accountId;
 
     final saved = await showDialog<bool>(
       context: context,
@@ -376,6 +429,12 @@ class _CalendarTabState extends State<_CalendarTab>
                       helperText:
                           'Enter a positive amount. Money Calendar applies ${direction == 'in' ? '+' : '−'} automatically.',
                     ),
+                  ),
+                  _AccountField(
+                    store: widget.store,
+                    label: _accountFieldLabel(direction),
+                    value: accountId,
+                    onChanged: (v) => setD(() => accountId = v),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -488,7 +547,7 @@ class _CalendarTabState extends State<_CalendarTab>
                   category: category,
                   iconKey: iconKey,
                   sourceType: existing?.sourceType ?? 'manual',
-                  accountId: existing?.accountId,
+                  accountId: accountId,
                   externalReference: existing?.externalReference,
                   matchState: existing?.matchState ?? 'not_applicable',
                   matchedRecurringPaymentId:
@@ -585,11 +644,11 @@ class _CalendarTabState extends State<_CalendarTab>
       end: end,
       asOf: start,
       thresholdCents: widget.store.lowBalanceThresholdCents,
-      anchors: widget.store.anchors(),
-      recurring: widget.store.recurringPayments(),
-      oneOffs: widget.store.oneOffs(),
-      debts: widget.store.debts(),
-      paymentOccurrences: widget.store.paymentOccurrences(),
+      anchors: widget.inputs.anchors,
+      recurring: widget.inputs.recurring,
+      oneOffs: widget.inputs.oneOffs,
+      debts: widget.inputs.debts,
+      paymentOccurrences: widget.inputs.occurrences,
       holidays: holidaysForRange(
         start,
         end,

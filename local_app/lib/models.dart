@@ -15,6 +15,9 @@ class RecurringPayment {
   final bool active;
   final DateTime? frozenThrough;
 
+  /// The account this money goes into or comes out of.
+  final int? accountId;
+
   const RecurringPayment({
     this.id,
     required this.name,
@@ -31,6 +34,7 @@ class RecurringPayment {
     this.customUnit,
     this.active = true,
     this.frozenThrough,
+    this.accountId,
   }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
 
   RecurringPayment copyWith({
@@ -55,6 +59,7 @@ class RecurringPayment {
     bool? active,
     DateTime? frozenThrough,
     bool clearFrozenThrough = false,
+    int? accountId,
   }) => RecurringPayment(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -73,6 +78,7 @@ class RecurringPayment {
     frozenThrough: clearFrozenThrough
         ? null
         : (frozenThrough ?? this.frozenThrough),
+    accountId: accountId ?? this.accountId,
   );
 
   int get unsignedAmountCents => amountCents.abs();
@@ -87,6 +93,7 @@ class PaymentOccurrence {
   final String direction;
   final String category;
   final String iconKey;
+  final int? accountId;
 
   const PaymentOccurrence({
     this.id,
@@ -97,6 +104,7 @@ class PaymentOccurrence {
     String? direction,
     this.category = 'Other',
     this.iconKey = 'repeat',
+    this.accountId,
   }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
 }
 
@@ -129,6 +137,9 @@ class BalanceAnchor {
 class FinanceAccount {
   final int? id;
   final String name;
+
+  /// Whose account this is, such as Me, Partner or Joint. Empty if not set.
+  final String owner;
   final String accountType;
   final String accountKind;
   final int? linkedDebtId;
@@ -141,6 +152,7 @@ class FinanceAccount {
   const FinanceAccount({
     this.id,
     required this.name,
+    this.owner = '',
     required this.accountType,
     required this.accountKind,
     this.linkedDebtId,
@@ -154,9 +166,15 @@ class FinanceAccount {
   bool get isLiability => accountKind == 'liability';
   bool get isConnected => sourceType == 'connected';
 
+  /// The name shown when choosing or filtering by account.
+  String get label => owner.isEmpty || owner.toLowerCase() == name.toLowerCase()
+      ? name
+      : '$owner • $name';
+
   FinanceAccount copyWith({
     int? id,
     String? name,
+    String? owner,
     String? accountType,
     String? accountKind,
     int? linkedDebtId,
@@ -172,6 +190,7 @@ class FinanceAccount {
   }) => FinanceAccount(
     id: id ?? this.id,
     name: name ?? this.name,
+    owner: owner ?? this.owner,
     accountType: accountType ?? this.accountType,
     accountKind: accountKind ?? this.accountKind,
     linkedDebtId: clearLinkedDebt ? null : (linkedDebtId ?? this.linkedDebtId),
@@ -510,6 +529,9 @@ class Debt {
   final List<DebtPaymentChange> paymentChanges;
   final List<DebtBalanceAnchor> balanceAnchors;
 
+  /// The account the payments come out of.
+  final int? paymentAccountId;
+
   const Debt({
     this.id,
     required this.name,
@@ -524,6 +546,7 @@ class Debt {
     this.repayments = const [],
     this.paymentChanges = const [],
     this.balanceAnchors = const [],
+    this.paymentAccountId,
   });
 }
 

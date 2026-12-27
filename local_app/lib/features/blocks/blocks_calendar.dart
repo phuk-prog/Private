@@ -16,6 +16,7 @@ class _BlocksCalendar extends StatelessWidget {
   final ValueChanged<MoneyEvent> onOpenEvent;
   final ValueChanged<DateTime> onBalanceCheck;
   final VoidCallback onForecast;
+  final _AccountsView accounts;
 
   const _BlocksCalendar({
     required this.projection,
@@ -33,6 +34,7 @@ class _BlocksCalendar extends StatelessWidget {
     required this.onOpenEvent,
     required this.onBalanceCheck,
     required this.onForecast,
+    required this.accounts,
   });
 
   static List<MoneyEvent> _payments(DayProjection d) =>
@@ -49,6 +51,14 @@ class _BlocksCalendar extends StatelessWidget {
       key: const Key('calendar-page-scroll'),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
+        if (accounts.chips != null) ...[
+          accounts.chips!,
+          const SizedBox(height: 8),
+        ],
+        for (final banner in accounts.banners) ...[
+          banner,
+          const SizedBox(height: 8),
+        ],
         _headline(palette, today, currentMonth),
         const SizedBox(height: 12),
         _monthRow(context, palette, currentMonth),
@@ -60,6 +70,8 @@ class _BlocksCalendar extends StatelessWidget {
         _legend(palette),
         const SizedBox(height: 12),
         if (selected != null) _dayPanel(context, palette, selected!),
+        const SizedBox(height: 8),
+        accounts.card,
         const SizedBox(height: 8),
         _BlocksPair([
           _BlocksFact(

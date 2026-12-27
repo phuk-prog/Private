@@ -9,7 +9,9 @@ class _CalendarTab extends StatefulWidget {
   final ValueChanged<DateTime> onBalanceCheckRequested;
   final ValueChanged<int?> onRecurringRequested;
   final ValueChanged<int?> onDebtRequested;
+  final ValueChanged<String>? onModeChanged;
   const _CalendarTab({
+    super.key,
     required this.store,
     required this.projection,
     required this.selectedMonth,
@@ -18,6 +20,7 @@ class _CalendarTab extends StatefulWidget {
     required this.onBalanceCheckRequested,
     required this.onRecurringRequested,
     required this.onDebtRequested,
+    this.onModeChanged,
   });
   @override
   State<_CalendarTab> createState() => _CalendarTabState();
@@ -123,6 +126,52 @@ class _CalendarTabState extends State<_CalendarTab>
     }
     _scheduleCalendarHorizontalPosition(weekday: selected.weekday);
   }
+
+  /// Shows 'calendar', 'forecast' or 'activity'.
+  void showMode(String mode) {
+    if (!mounted) return;
+    setState(() {
+      showingForecast = mode == 'forecast';
+      showingActivity = mode == 'activity';
+    });
+    widget.onModeChanged?.call(mode);
+  }
+
+  void _moveMonth(int step) => widget.onMonthChanged(
+    DateTime(widget.selectedMonth.year, widget.selectedMonth.month + step, 1),
+  );
+
+  Widget _blocksCalendar() => _BlocksCalendar(
+    projection: widget.projection,
+    selectedMonth: widget.selectedMonth,
+    selected: _selectedDay(),
+    eventIcon: _eventIcon,
+    eventStatus: _eventStatus,
+    onChooseMonth: _showMonthPicker,
+    onMoveMonth: _moveMonth,
+    onToday: _goToToday,
+    onAdd: (date) => _showAddMenu(date ?? _defaultAddDate()),
+    onSelectDay: (d) => setState(() => selectedDayDate = d.date),
+    onDayMenu: (d) => _showDayQuickMenu(d, wide: false),
+    onOpenDay: _showDayDialog,
+    onOpenEvent: _openForecastSource,
+    onBalanceCheck: widget.onBalanceCheckRequested,
+    onForecast: () => showMode('forecast'),
+  );
+
+  Widget _blocksForecast() => _BlocksForecast(
+    forecast: _forecastProjection(),
+    months: forecastMonths,
+    visibleCount: _forecastVisibleUpcomingCount,
+    eventIcon: _eventIcon,
+    onMonths: (m) => setState(() {
+      forecastMonths = m;
+      _forecastVisibleUpcomingCount = 80;
+    }),
+    onShowMore: () => setState(() => _forecastVisibleUpcomingCount += 80),
+    onOpenEvent: _openForecastSource,
+    onBalanceCheck: () => widget.onBalanceCheckRequested(day(DateTime.now())),
+  );
 
   void _goToToday() {
     final today = day(DateTime.now());
@@ -2569,9 +2618,11 @@ class _CalendarTabState extends State<_CalendarTab>
     if (showingActivity) {
       body = _activity(context);
     } else if (showingForecast) {
-      body = _forecast(context);
+      body = layout.isColourBlocks ? _blocksForecast() : _forecast(context);
     } else if (!wide) {
-      body = _calendar(context, wide: false);
+      body = layout.isColourBlocks
+          ? _blocksCalendar()
+          : _calendar(context, wide: false);
     } else {
       final selected = _selectedDay();
       body = Row(
@@ -2624,7 +2675,7 @@ class _CalendarTabState extends State<_CalendarTab>
     }
     return Column(
       children: [
-        _forecastModeSwitch(),
+        if (!layout.isColourBlocks) _forecastModeSwitch(),
         Expanded(child: body),
       ],
     );

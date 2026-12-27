@@ -22,6 +22,11 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       GlobalKey<_RecurringTabState>();
   final GlobalKey<_DebtsTabState> _debtsKey = GlobalKey<_DebtsTabState>();
 
+  final GlobalKey<_CalendarTabState> _calendarKey =
+      GlobalKey<_CalendarTabState>();
+  String _calendarMode = 'calendar';
+  bool get _blocks => moneyLayout(widget.store.layoutStyle).isColourBlocks;
+
   AppDestination destination = AppDestination.calendar;
   final List<AppDestination> _contextHistory = <AppDestination>[];
   late MonthProjection projection;
@@ -140,6 +145,101 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         destination = _contextHistory.removeLast();
         _loadedTabs.add(destination);
       });
+    } else if (_calendarModeNeedsBack) {
+      _showCalendarMode('calendar');
+    }
+  }
+
+  bool get _calendarModeNeedsBack =>
+      _blocks &&
+      destination == AppDestination.calendar &&
+      _calendarMode != 'calendar';
+
+  void _showCalendarMode(String mode) {
+    _selectDestination(AppDestination.calendar);
+    _calendarKey.currentState?.showMode(mode);
+  }
+
+  int get _blocksNavigationIndex => switch (destination) {
+    AppDestination.calendar => switch (_calendarMode) {
+      'forecast' => 2,
+      'activity' => 4,
+      _ => 0,
+    },
+    AppDestination.recurring => 1,
+    AppDestination.debts => 3,
+    AppDestination.balance || AppDestination.settings => 4,
+  };
+
+  Future<void> _selectBlocksNavigation(int index) async {
+    switch (index) {
+      case 0:
+        _showCalendarMode('calendar');
+      case 1:
+        _selectDestination(AppDestination.recurring);
+      case 2:
+        _showCalendarMode('forecast');
+      case 3:
+        _selectDestination(AppDestination.debts);
+      default:
+        await _showMoreMenu();
+    }
+  }
+
+  Future<void> _showMoreMenu() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        Widget item(String value, IconData icon, String title, String detail) =>
+            ListTile(
+              leading: Icon(icon),
+              title: Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(detail),
+              onTap: () => Navigator.pop(sheetContext, value),
+            );
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                item(
+                  'balance',
+                  Icons.account_balance_wallet_rounded,
+                  'Balance',
+                  'Your accounts and balance checks',
+                ),
+                item(
+                  'activity',
+                  Icons.receipt_long_rounded,
+                  'Activity',
+                  'Search what has gone in and out',
+                ),
+                item(
+                  'settings',
+                  Icons.settings_rounded,
+                  'Settings',
+                  'Appearance, security and backups',
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case 'balance':
+        _selectDestination(AppDestination.balance);
+      case 'activity':
+        _showCalendarMode('activity');
+      case 'settings':
+        _selectDestination(AppDestination.settings);
     }
   }
 
@@ -177,6 +277,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if (!_loadedTabs.contains(target)) return const SizedBox.shrink();
     return switch (target) {
       AppDestination.calendar => _CalendarTab(
+        key: _calendarKey,
+        onModeChanged: (mode) => setState(() => _calendarMode = mode),
         store: widget.store,
         projection: projection,
         selectedMonth: selectedMonth,
@@ -510,76 +612,118 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       );
     }
 
+    if (_blocks) {
+      bottomNavigation = NavigationBar(
+        height: layout.navExtent,
+        selectedIndex: _blocksNavigationIndex,
+        onDestinationSelected: _selectBlocksNavigation,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.calendar_month_rounded),
+            label: 'Calendar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.repeat_rounded),
+            label: 'Recurring',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.trending_up_rounded),
+            label: 'Forecast',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.payments_rounded),
+            label: 'Debts',
+          ),
+          NavigationDestination(icon: Icon(Icons.menu_rounded), label: 'More'),
+        ],
+      );
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      body = AnnotatedRegion<SystemUiOverlayStyle>(
+        value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+            .copyWith(statusBarColor: Colors.transparent),
+        child: SafeArea(bottom: false, child: body),
+      );
+    }
+
     body = MoneyThemeBackdrop(layout: layout, child: body);
 
     return PopScope<Object?>(
-      canPop: _contextHistory.isEmpty && !_hasUnsavedFinancialDraft,
+      canPop:
+          _contextHistory.isEmpty &&
+          !_hasUnsavedFinancialDraft &&
+          !_calendarModeNeedsBack,
       onPopInvokedWithResult: (didPop, result) async {
         if (!didPop) await _handleInterceptedBack();
       },
       child: Scaffold(
-        appBar: AppBar(
-          toolbarHeight:
-              layout.calendarStructure == MoneyCalendarStructure.minimal
-              ? 68
-              : layout.calendarStructure == MoneyCalendarStructure.planner
-              ? 90
-              : 82,
-          titleSpacing: 16,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Money Calendar',
-                style: TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.5,
+        appBar: _blocks
+            ? null
+            : AppBar(
+                toolbarHeight:
+                    layout.calendarStructure == MoneyCalendarStructure.minimal
+                    ? 68
+                    : layout.calendarStructure == MoneyCalendarStructure.planner
+                    ? 90
+                    : 82,
+                titleSpacing: 16,
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Money Calendar',
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Plan today. A calmer tomorrow.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.68),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                'Plan today. A calmer tomorrow.',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.68),
-                ),
-              ),
-            ],
-          ),
-          bottom: topNavigation,
-          actions: [
-            Container(
-              margin: const EdgeInsets.fromLTRB(4, 15, 10, 15),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(
-                  (layout.buttonRadius + 8).clamp(4.0, 34.0).toDouble(),
-                ),
-                border: Border.all(color: colors.secondary, width: 1.2),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.bolt_rounded, size: 15, color: colors.secondary),
-                  const SizedBox(width: 4),
-                  Text(
-                    'LOCAL',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w900,
-                      color: colors.secondary,
+                bottom: topNavigation,
+                actions: [
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(4, 15, 10, 15),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(
+                        (layout.buttonRadius + 8).clamp(4.0, 34.0).toDouble(),
+                      ),
+                      border: Border.all(color: colors.secondary, width: 1.2),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.bolt_rounded,
+                          size: 15,
+                          color: colors.secondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'LOCAL',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                            color: colors.secondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
         drawer: layout.navigation == MoneyLayoutNav.drawer
             ? FocusTraversalGroup(
                 policy: ReadingOrderTraversalPolicy(),

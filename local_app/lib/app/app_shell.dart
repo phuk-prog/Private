@@ -157,8 +157,8 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         ? ThemeMode.system
         : ThemeMode.dark;
     final layout = moneyLayout(preferences.layoutStyle);
-    final accent = preferences.accentColor == 'teal'
-        ? layout.primary
+    Color accentIn(Brightness brightness) => preferences.accentColor == 'teal'
+        ? layout.forBrightness(brightness).primary
         : _accentFor(preferences.accentColor);
     final compact = preferences.layoutDensity == 'compact';
     return MaterialApp(
@@ -168,7 +168,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
       theme: moneyLayoutTheme(
         layout: layout,
         brightness: Brightness.light,
-        accent: accent,
+        accent: accentIn(Brightness.light),
         compact: compact,
         highContrast: preferences.highContrast,
         brightnessLevel: preferences.brightnessLevel,
@@ -177,7 +177,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
       darkTheme: moneyLayoutTheme(
         layout: layout,
         brightness: Brightness.dark,
-        accent: accent,
+        accent: accentIn(Brightness.dark),
         compact: compact,
         highContrast: preferences.highContrast,
         brightnessLevel: preferences.brightnessLevel,

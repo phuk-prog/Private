@@ -18,6 +18,7 @@ enum MoneyCalendarStructure {
   glass,
   minimal,
   insights,
+  colourBlocks,
 }
 
 enum MoneyAddPlacement {
@@ -160,6 +161,15 @@ extension MoneyLayoutDesignTokens on MoneyLayoutSpec {
       borderWidth: 1,
       controlHorizontalPadding: 16,
     ),
+    MoneyCalendarStructure.colourBlocks => const MoneyLayoutTokens(
+      pagePadding: 16,
+      sectionGap: 12,
+      titleSize: 22,
+      bodySize: 15,
+      iconSize: 24,
+      borderWidth: 1,
+      controlHorizontalPadding: 18,
+    ),
     MoneyCalendarStructure.glass => const MoneyLayoutTokens(
       pagePadding: 14,
       sectionGap: 10,
@@ -181,6 +191,8 @@ extension MoneyLayoutDesignTokens on MoneyLayoutSpec {
     ),
   };
 }
+
+const int colourBlocksLayoutId = 16;
 
 const moneyLayouts = <MoneyLayoutSpec>[
   MoneyLayoutSpec(
@@ -666,10 +678,77 @@ const moneyLayouts = <MoneyLayoutSpec>[
     navExtent: 66,
     addPlacement: MoneyAddPlacement.closingCard,
   ),
+  MoneyLayoutSpec(
+    id: colourBlocksLayoutId,
+    name: 'Colour Blocks',
+    description:
+        'Bold colour-coded payments, the whole week on screen and your balance up top.',
+    dark: false,
+    wideFocused: false,
+    navigation: MoneyLayoutNav.bottom,
+    calendarStructure: MoneyCalendarStructure.colourBlocks,
+    canvas: Color(0xFFE9EDF7),
+    surface: Color(0xFFFFFFFF),
+    surfaceAlt: Color(0xFFF1F4FB),
+    primary: Color(0xFF3A45D6),
+    secondary: Color(0xFFB8358F),
+    border: Color(0xFF7D88AE),
+    positive: Color(0xFF0B7A5B),
+    negative: Color(0xFFB3261E),
+    muted: Color(0xFF4A5478),
+    dayTotal: Color(0xFF3A45D6),
+    radius: 20,
+    buttonRadius: 23,
+    cardElevation: 0,
+    motifIcon: Icons.grid_view_rounded,
+    buttonHeight: 50,
+    navExtent: 74,
+    addPlacement: MoneyAddPlacement.monthBar,
+  ),
 ];
 
 MoneyLayoutSpec moneyLayout(int index) =>
     moneyLayouts[index.clamp(0, moneyLayouts.length - 1).toInt()];
+
+const _colourBlocksDark = MoneyLayoutSpec(
+  id: colourBlocksLayoutId,
+  name: 'Colour Blocks',
+  description:
+      'Bold colour-coded payments, the whole week on screen and your balance up top.',
+  dark: true,
+  wideFocused: false,
+  navigation: MoneyLayoutNav.bottom,
+  calendarStructure: MoneyCalendarStructure.colourBlocks,
+  canvas: Color(0xFF0B1026),
+  surface: Color(0xFF1B2348),
+  surfaceAlt: Color(0xFF252F5C),
+  primary: Color(0xFFF5C022),
+  secondary: Color(0xFFBBA8F7),
+  border: Color(0xFF7F8BB8),
+  positive: Color(0xFF4FD3A5),
+  negative: Color(0xFFFF9A8F),
+  muted: Color(0xFFAEB7DC),
+  dayTotal: Color(0xFF3A45D6),
+  radius: 20,
+  buttonRadius: 23,
+  cardElevation: 0,
+  motifIcon: Icons.grid_view_rounded,
+  buttonHeight: 50,
+  navExtent: 74,
+  addPlacement: MoneyAddPlacement.monthBar,
+);
+
+extension MoneyLayoutBrightness on MoneyLayoutSpec {
+  bool get isColourBlocks =>
+      calendarStructure == MoneyCalendarStructure.colourBlocks;
+
+  /// Colour Blocks has its own light and dark palettes. Other presets keep a
+  /// single native palette.
+  MoneyLayoutSpec forBrightness(Brightness brightness) =>
+      isColourBlocks && brightness == Brightness.dark
+      ? _colourBlocksDark
+      : this;
+}
 
 class MoneyThemeBackdrop extends StatelessWidget {
   final MoneyLayoutSpec layout;
@@ -683,6 +762,9 @@ class MoneyThemeBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (layout.isColourBlocks) {
+      return Material(color: theme.scaffoldBackgroundColor, child: child);
+    }
     final nativeBrightness =
         layout.dark == (theme.brightness == Brightness.dark);
     final backdropStart = nativeBrightness
@@ -854,9 +936,10 @@ class MoneyLayoutColors {
 /// is used, rather than trusting the raw preset swatch.
 MoneyLayoutColors moneyLayoutColors(
   BuildContext context,
-  MoneyLayoutSpec layout,
+  MoneyLayoutSpec preset,
 ) {
   final theme = Theme.of(context);
+  final layout = preset.forBrightness(theme.brightness);
   final scheme = theme.colorScheme;
   final nativeBrightness = layout.dark == (theme.brightness == Brightness.dark);
   final canvas = nativeBrightness
@@ -941,7 +1024,9 @@ ThemeData moneyLayoutTheme({
   required int brightnessLevel,
   required bool reduceAnimation,
 }) {
+  layout = layout.forBrightness(brightness);
   final isDark = brightness == Brightness.dark;
+  final fontFamily = layout.isColourBlocks ? 'Figtree' : null;
   final nativeBrightness = layout.dark == isDark;
   final seeded = ColorScheme.fromSeed(
     seedColor: accent,
@@ -1007,6 +1092,7 @@ ThemeData moneyLayoutTheme({
   final onNegative = moneyReadableForeground(negative);
   final tokens = layout.tokens;
   final baseTextTheme = ThemeData(
+    fontFamily: fontFamily,
     brightness: brightness,
     useMaterial3: true,
   ).textTheme;
@@ -1053,6 +1139,7 @@ ThemeData moneyLayoutTheme({
       : const PageTransitionsTheme();
 
   return ThemeData(
+    fontFamily: fontFamily,
     colorScheme: scheme,
     brightness: brightness,
     useMaterial3: true,
@@ -1074,6 +1161,7 @@ ThemeData moneyLayoutTheme({
       elevation: layout.cardElevation,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
+        fontFamily: fontFamily,
         fontSize: tokens.titleSize,
         fontWeight: FontWeight.w900,
         color: onSurface,
@@ -1085,10 +1173,14 @@ ThemeData moneyLayoutTheme({
       margin: EdgeInsets.symmetric(vertical: tokens.sectionGap / 2),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(layout.radius),
-        side: BorderSide(
-          color: border,
-          width: highContrast ? tokens.borderWidth + 0.5 : tokens.borderWidth,
-        ),
+        side: layout.isColourBlocks && !highContrast
+            ? BorderSide.none
+            : BorderSide(
+                color: border,
+                width: highContrast
+                    ? tokens.borderWidth + 0.5
+                    : tokens.borderWidth,
+              ),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
@@ -1197,7 +1289,7 @@ ThemeData moneyLayoutTheme({
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: surface,
-      textStyle: TextStyle(color: onSurface),
+      textStyle: TextStyle(color: onSurface, fontFamily: fontFamily),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(layout.buttonRadius),
         side: BorderSide(color: border),
@@ -1271,7 +1363,7 @@ ThemeData moneyLayoutTheme({
     chipTheme: ChipThemeData(
       backgroundColor: surfaceAlt,
       selectedColor: primary.withValues(alpha: isDark ? 0.26 : 0.20),
-      labelStyle: TextStyle(color: onSurface),
+      labelStyle: TextStyle(color: onSurface, fontFamily: fontFamily),
       side: BorderSide(color: border),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(layout.buttonRadius),
@@ -1282,6 +1374,12 @@ ThemeData moneyLayoutTheme({
       textColor: onSurface,
       contentPadding: EdgeInsets.symmetric(horizontal: tokens.pagePadding),
     ),
+    bottomSheetTheme: layout.isColourBlocks
+        ? BottomSheetThemeData(
+            backgroundColor: surface,
+            modalBackgroundColor: surface,
+          )
+        : null,
     dialogTheme: DialogThemeData(
       backgroundColor: surface,
       shape: RoundedRectangleBorder(
@@ -1291,6 +1389,7 @@ ThemeData moneyLayoutTheme({
     snackBarTheme: SnackBarThemeData(
       backgroundColor: primary,
       contentTextStyle: TextStyle(
+        fontFamily: fontFamily,
         color: onPrimary,
         fontWeight: FontWeight.w700,
       ),

@@ -46,7 +46,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 80));
   }
 
-  testWidgets('all sixteen presets survive large system text on a phone', (
+  testWidgets('all presets survive large system text on a phone', (
     tester,
   ) async {
     addTearDown(() {

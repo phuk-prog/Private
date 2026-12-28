@@ -71,8 +71,6 @@ class _BlocksCalendar extends StatelessWidget {
         const SizedBox(height: 12),
         if (selected != null) _dayPanel(context, palette, selected!),
         const SizedBox(height: 8),
-        accounts.card,
-        const SizedBox(height: 8),
         _BlocksPair([
           _BlocksFact(
             label: 'Month opens at',

@@ -12,6 +12,9 @@ class _CalendarTab extends StatefulWidget {
   final ValueChanged<String>? onModeChanged;
   final FinanceInputs inputs;
   final AccountScope? scope;
+
+  /// Opens 'duplicates' or 'reminders'.
+  final ValueChanged<String>? onOpenPage;
   final ValueChanged<AccountScope?>? onScope;
   const _CalendarTab({
     super.key,
@@ -26,6 +29,7 @@ class _CalendarTab extends StatefulWidget {
     this.onModeChanged,
     required this.inputs,
     this.scope,
+    this.onOpenPage,
     this.onScope,
   });
   @override
@@ -35,6 +39,7 @@ class _CalendarTab extends StatefulWidget {
 class _CalendarTabState extends State<_CalendarTab>
     with _CalendarActivityModule {
   DateTime? selectedDayDate;
+  bool showingHome = true;
   bool showingForecast = false;
   bool showingActivity = false;
   int forecastMonths = 1;
@@ -133,10 +138,11 @@ class _CalendarTabState extends State<_CalendarTab>
     _scheduleCalendarHorizontalPosition(weekday: selected.weekday);
   }
 
-  /// Shows 'calendar', 'forecast' or 'activity'.
+  /// Shows 'home', 'calendar', 'forecast' or 'activity'.
   void showMode(String mode) {
     if (!mounted) return;
     setState(() {
+      showingHome = mode == 'home';
       showingForecast = mode == 'forecast';
       showingActivity = mode == 'activity';
     });
@@ -156,7 +162,7 @@ class _CalendarTabState extends State<_CalendarTab>
     onChooseMonth: _showMonthPicker,
     onMoveMonth: _moveMonth,
     onToday: _goToToday,
-    onAdd: (date) => _showAddMenu(date ?? _defaultAddDate()),
+    onAdd: (date) => _quickAdd(date ?? _defaultAddDate()),
     onSelectDay: (d) => setState(() => selectedDayDate = d.date),
     onDayMenu: (d) => _showDayQuickMenu(d, wide: false),
     onOpenDay: _showDayDialog,
@@ -165,6 +171,117 @@ class _CalendarTabState extends State<_CalendarTab>
     onForecast: () => showMode('forecast'),
     accounts: _accountsView(),
   );
+
+  Future<void> _quickAdd(DateTime date) async {
+    final only = widget.scope?.accountIds.length == 1
+        ? widget.scope!.accountIds.single
+        : null;
+    if (await _showQuickAdd(
+      context,
+      widget.store,
+      date: date,
+      accountId: only,
+    )) {
+      widget.onChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Saved')));
+      }
+    }
+  }
+
+  Widget _blocksHome() {
+    final today = day(DateTime.now());
+    final from = addCalendarDays(today, -7);
+    final to = addCalendarDays(today, 14);
+    final raw = _allInputs(widget.store, early: false);
+    final scope = widget.scope;
+    return _BlocksHome(
+      forecast: _projectForecastFor(1),
+      keepBackCents: widget.store.lowBalanceThresholdCents,
+      bills: buildBills(
+        inputs: scope == null
+            ? raw
+            : raw.forAccounts(
+                scope.accountIds,
+                widget.store.financialSnapshot.balanceEntries,
+              ),
+        ticks: widget.store.billTicks(),
+        today: today,
+        from: from,
+        to: to,
+        holidays: holidaysForRange(
+          from,
+          to,
+          widget.store.region,
+          widget.store.holidays(),
+        ),
+      ),
+      duplicates: _storeDuplicates(widget.store).length,
+      remindersOff:
+          !_reminderOptions(widget.store).any &&
+          !_phoneCalendarOn(widget.store),
+      accounts: _accountsView(),
+      onTick: _tickBill,
+      onAdd: () => _quickAdd(today),
+      onCalendar: () => showMode('calendar'),
+      onForecast: () => showMode('forecast'),
+      onBalanceCheck: () => widget.onBalanceCheckRequested(today),
+      onDuplicates: () => widget.onOpenPage?.call('duplicates'),
+      onReminders: () => widget.onOpenPage?.call('reminders'),
+    );
+  }
+
+  void _tickBill(BillItem bill) {
+    final today = day(DateTime.now());
+    if (bill.kind == 'debt') {
+      if (bill.paid) {
+        for (final debt in widget.store.debts()) {
+          if (debt.id != bill.sourceId) continue;
+          for (final p in debt.repayments) {
+            if (p.id != null &&
+                p.isRecorded &&
+                !p.isExtra &&
+                sameDay(p.date, bill.date)) {
+              widget.store.deleteRepaymentById(p.id!);
+              break;
+            }
+          }
+        }
+      } else if (bill.date.isAfter(today)) {
+        // Recording it early would leave the scheduled payment in place too.
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'You can tick ${bill.name} from ${_shortDay(bill.date)}.',
+              ),
+            ),
+          );
+        return;
+      } else {
+        widget.store.insertRepayment(
+          bill.sourceId,
+          bill.date,
+          bill.amountCents.abs(),
+        );
+      }
+    } else if (bill.paid) {
+      widget.store.untickBill(bill.kind, bill.sourceId, bill.date);
+    } else {
+      widget.store.tickBill(
+        BillTick(
+          kind: bill.kind,
+          sourceId: bill.sourceId,
+          dueDate: bill.date,
+          paidOn: today,
+        ),
+      );
+    }
+    widget.onChanged();
+  }
 
   Widget _blocksForecast() => _BlocksForecast(
     forecast: _forecastProjection(),
@@ -636,9 +753,12 @@ class _CalendarTabState extends State<_CalendarTab>
     );
   }
 
-  ForecastProjection _forecastProjection() {
+  ForecastProjection _forecastProjection() =>
+      _projectForecastFor(forecastMonths);
+
+  ForecastProjection _projectForecastFor(int months) {
     final start = day(DateTime.now());
-    final end = forecastEndForMonths(start, forecastMonths);
+    final end = forecastEndForMonths(start, months);
     return projectForecast(
       start: start,
       end: end,
@@ -1211,18 +1331,21 @@ class _CalendarTabState extends State<_CalendarTab>
     final controllers = <TextEditingController>[
       for (final entry in entries)
         TextEditingController(
-          text: formatFinancialAmount(entry.amountCents.abs()),
+          text: formatFinancialAmount(
+            entry.isLiability ? entry.amountCents.abs() : entry.amountCents,
+          ),
         ),
     ];
     final legacy = entries.isEmpty
-        ? TextEditingController(
-            text: formatFinancialAmount(anchor.totalCents.abs()),
-          )
+        ? TextEditingController(text: formatFinancialAmount(anchor.totalCents))
         : null;
     var editDate = anchor.date;
 
     int? centsFor(int index) {
-      final result = parseFinancialAmount(controllers[index].text);
+      final result = parseFinancialAmount(
+        controllers[index].text,
+        allowNegative: !entries[index].isLiability,
+      );
       final cents = result.minorUnits;
       if (cents == null) return null;
       return entries[index].isLiability ? -cents : cents;
@@ -1230,7 +1353,11 @@ class _CalendarTabState extends State<_CalendarTab>
 
     int currentCash() {
       if (entries.isEmpty) {
-        return parseFinancialAmount(legacy!.text).minorUnits ?? 0;
+        return parseFinancialAmount(
+              legacy!.text,
+              allowNegative: true,
+            ).minorUnits ??
+            0;
       }
       var total = 0;
       for (var i = 0; i < entries.length; i++) {
@@ -1300,7 +1427,7 @@ class _CalendarTabState extends State<_CalendarTab>
                           controller: controllers[i],
                           keyboardType: TextInputType.numberWithOptions(
                             decimal: true,
-                            signed: false,
+                            signed: !entries[i].isLiability,
                           ),
                           decoration: InputDecoration(
                             labelText: entries[i].accountName,
@@ -1412,7 +1539,10 @@ class _CalendarTabState extends State<_CalendarTab>
               onPressed: () async {
                 int? legacyTotal;
                 if (entries.isEmpty) {
-                  final result = parseFinancialAmount(legacy!.text);
+                  final result = parseFinancialAmount(
+                    legacy!.text,
+                    allowNegative: true,
+                  );
                   if (!result.isValid) {
                     ScaffoldMessenger.of(this.context).showSnackBar(
                       SnackBar(
@@ -2674,7 +2804,9 @@ class _CalendarTabState extends State<_CalendarTab>
     final layout = moneyLayout(widget.store.layoutStyle);
     final landscapeWorkspace = wide && layout.wideFocused;
     Widget body;
-    if (showingActivity) {
+    if (layout.isColourBlocks && showingHome) {
+      body = _blocksHome();
+    } else if (showingActivity) {
       body = _activity(context);
     } else if (showingForecast) {
       body = layout.isColourBlocks ? _blocksForecast() : _forecast(context);

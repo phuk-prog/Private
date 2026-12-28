@@ -170,7 +170,20 @@ class _DebtsTabState extends State<_DebtsTab> {
     _notifyDraftState();
   }
 
-  void saveDebt() {
+  bool _saving = false;
+
+  /// Checking for duplicates may wait for an answer; a second tap is ignored.
+  Future<void> saveDebt() async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _saveDebtChecked();
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _saveDebtChecked() async {
     final nextNameError = name.text.trim().isEmpty
         ? 'Enter a debt name.'
         : null;
@@ -206,6 +219,20 @@ class _DebtsTabState extends State<_DebtsTab> {
 
     final t = totalResult.minorUnits!, p = paymentResult.minorUnits!;
     if (editingId == null) {
+      final ok = await _confirmNotDuplicate(
+        context,
+        widget.store,
+        debt: Debt(
+          id: unsavedEntryId,
+          name: name.text.trim(),
+          originalBalanceCents: t,
+          defaultPaymentCents: p,
+          paymentFrequency: frequency,
+          paymentStartDate: first,
+          paymentAccountId: accountId,
+        ),
+      );
+      if (!ok || !mounted) return;
       widget.store.insertDebt(
         name.text.trim(),
         t,

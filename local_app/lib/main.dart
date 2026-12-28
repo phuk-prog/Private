@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -22,6 +23,9 @@ import 'database.dart';
 import 'engine.dart';
 import 'excel_importer.dart';
 import 'finance/account_outlook.dart';
+import 'finance/bill_list.dart';
+import 'finance/duplicate_finder.dart';
+import 'finance/reminders.dart';
 import 'finance/financial_input.dart';
 import 'finance/money_display.dart';
 import 'features/settings/settings_search_catalog.dart';
@@ -34,6 +38,7 @@ import 'services/apk_update_verifier.dart';
 import 'services/app_lock_controller.dart';
 import 'services/banking_lifecycle.dart';
 import 'services/local_diagnostics.dart';
+import 'services/phone_link.dart';
 import 'services/screen_privacy.dart';
 
 part 'app/bootstrap.dart';
@@ -46,6 +51,9 @@ part 'features/blocks/blocks_accounts.dart';
 part 'features/blocks/blocks_common.dart';
 part 'features/blocks/blocks_calendar.dart';
 part 'features/blocks/blocks_forecast.dart';
+part 'features/blocks/blocks_home.dart';
+part 'features/blocks/blocks_quick_add.dart';
+part 'features/settings/settings_reminders.dart';
 part 'features/blocks/blocks_recurring.dart';
 part 'features/blocks/blocks_debts.dart';
 part 'features/recurring/recurring_tab.dart';

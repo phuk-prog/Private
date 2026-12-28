@@ -465,7 +465,7 @@ void main() {
     ) async {
       await open(tester, scale: 2);
       await tester.drag(
-        find.byKey(const Key('calendar-page-scroll')),
+        find.byKey(const Key('blocks-home')),
         const Offset(0, -1200),
       );
       await tester.pumpAndSettle();

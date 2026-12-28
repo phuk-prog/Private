@@ -148,9 +148,12 @@ const settingsSearchEntries = <SettingsSearchEntry>[
   ),
   SettingsSearchEntry(
     id: 'notifications',
-    title: 'Notifications & reminders',
-    section: 'Notifications & reminders',
+    title: 'Reminders & phone calendar',
+    section: 'Reminders & phone calendar',
     aliases: [
+      'notifications',
+      'google calendar',
+      'bills',
       'alerts',
       'reminder',
       'quiet hours',

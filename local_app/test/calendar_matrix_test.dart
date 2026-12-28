@@ -84,6 +84,11 @@ void main() {
       for (final layout in moneyLayouts) {
         for (final size in const [Size(390, 844), Size(1200, 760)]) {
           await launch(tester, layout: layout.id, size: size);
+          // Colour Blocks opens on Home; its calendar is one tap away.
+          if (layout.isColourBlocks) {
+            await tester.tap(find.text('Calendar').last);
+            await tester.pumpAndSettle();
+          }
 
           // Colour Blocks shows the balance once at the top and in the day
           // panel instead of repeating it in every phone day cell.
@@ -269,7 +274,12 @@ void main() {
     final todayKey = ValueKey(
       'calendar-day-${now.year}-${now.month}-${now.day}',
     );
-    await tester.ensureVisible(find.byKey(todayKey));
+    // Centred, so the navigation bar never covers the last week of a month.
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(todayKey)),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(todayKey));
     await tester.pumpAndSettle();
 

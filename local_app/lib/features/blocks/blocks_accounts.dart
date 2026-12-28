@@ -55,13 +55,16 @@ String? _accountLabel(LocalDatabase store, int? accountId) {
   return null;
 }
 
-FinanceInputs _allInputs(LocalDatabase store) => FinanceInputs(
-  anchors: store.anchors(),
-  recurring: store.recurringPayments(),
-  oneOffs: store.oneOffs(),
-  debts: store.debts(),
-  occurrences: store.paymentOccurrences(),
-);
+FinanceInputs _allInputs(LocalDatabase store, {bool early = true}) {
+  final inputs = FinanceInputs(
+    anchors: store.anchors(),
+    recurring: store.recurringPayments(),
+    oneOffs: store.oneOffs(),
+    debts: store.debts(),
+    occurrences: store.paymentOccurrences(),
+  );
+  return early ? applyEarlyPayments(inputs, store.billTicks()) : inputs;
+}
 
 /// Checks each account against its own payments for the next month.
 List<AccountOutlook> _accountOutlooks(LocalDatabase store) {

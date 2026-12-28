@@ -225,6 +225,8 @@ class _RecurringTabState extends State<_RecurringTab> {
     );
     if (x != null) {
       setState(() {
+        // One date is enough for a new monthly payment.
+        if (editingId == null && frequency == 'monthly') dueDay = x.day;
         startDate = x;
         startDateError = null;
       });
@@ -307,7 +309,20 @@ class _RecurringTabState extends State<_RecurringTab> {
     );
   }
 
-  void save() {
+  bool _saving = false;
+
+  /// Checking for duplicates may wait for an answer; a second tap is ignored.
+  Future<void> save() async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _saveChecked();
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _saveChecked() async {
     final amountResult = parseFinancialAmount(amount.text);
     final custom = int.tryParse(customEvery.text.trim());
     final nextNameError = name.text.trim().isEmpty
@@ -351,6 +366,12 @@ class _RecurringTabState extends State<_RecurringTab> {
     final item = draftRule();
     if (item == null) return;
     if (editingId == null) {
+      final ok = await _confirmNotDuplicate(
+        context,
+        widget.store,
+        recurring: item.copyWith(id: unsavedEntryId),
+      );
+      if (!ok || !mounted) return;
       widget.store.addRecurring(item);
     } else {
       final old = widget.store.recurringPayments().firstWhere(
@@ -502,7 +523,15 @@ class _RecurringTabState extends State<_RecurringTab> {
           _BlocksHeader(
             'Recurring',
             action: _adding || hasUnsavedDraft ? null : 'Add payment',
-            onAction: _openForm,
+            onAction: () async {
+              final added = await _showQuickAdd(
+                context,
+                widget.store,
+                date: DateTime.now(),
+                repeat: 'monthly',
+              );
+              if (added) widget.onChanged();
+            },
           ),
           const SizedBox(height: 10),
         ],
@@ -603,7 +632,14 @@ class _RecurringTabState extends State<_RecurringTab> {
                               ),
                             ),
                         ],
-                        onChanged: (v) => setState(() => category = v!),
+                        onChanged: (v) => setState(() {
+                          // Follow the category unless an icon was picked.
+                          if (iconKey == 'repeat' ||
+                              iconKey == iconForCategory(category)) {
+                            iconKey = iconForCategory(v!);
+                          }
+                          category = v!;
+                        }),
                       );
                       Widget iconField() => DropdownButtonFormField<String>(
                         value: iconKey,

@@ -129,6 +129,7 @@ void main() {
     ) async {
       seed();
       await open(tester);
+      await go(tester, 'Calendar');
       for (var n = 1; n <= 28; n++) {
         final rect = tester.getRect(dayCell(n));
         expect(rect.left, greaterThanOrEqualTo(0));
@@ -156,12 +157,15 @@ void main() {
       await open(tester);
       await go(tester, 'Forecast');
       expect(find.text('Your balance'), findsOneWidget);
-      // Android Back returns to the calendar instead of leaving the app.
+      // Android Back returns Home instead of leaving the app.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('blocks-home')), findsOneWidget);
+      await go(tester, 'Calendar');
       expect(find.byTooltip('Choose month'), findsOneWidget);
 
       for (final (choice, proof) in const [
+        ('Debts', 'Debts'),
         ('Balance', 'Accounts & Balance'),
         ('Activity', 'Activity'),
         ('Settings', 'Attention needed'),
@@ -182,17 +186,11 @@ void main() {
       expect(find.text('Payment name'), findsNothing);
       await tester.tap(find.text('Add payment'));
       await tester.pumpAndSettle();
-      expect(find.text('Payment name'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Cancel'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(find.text('Cancel'));
+      expect(find.text('What is it for?'), findsOneWidget);
+      await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.text('Payment name'), findsNothing);
+      expect(find.text('What is it for?'), findsNothing);
+      expect(store.recurringPayments(), isEmpty);
 
       store.addRecurring(
         RecurringPayment(
@@ -225,7 +223,9 @@ void main() {
         paymentStartDate: DateTime(now.year, now.month + 1, 10),
       );
       await open(tester);
-      await go(tester, 'Debts');
+      await go(tester, 'More');
+      await tester.tap(find.widgetWithText(ListTile, 'Debts'));
+      await tester.pumpAndSettle();
       expect(find.text('£1,900'), findsOneWidget);
       expect(find.text('19 payments to go'), findsOneWidget);
       await tester.tap(find.text('+£50'));
@@ -256,8 +256,8 @@ void main() {
         for (final label in const [
           'Recurring',
           'Forecast',
-          'Debts',
           'Calendar',
+          'Home',
         ]) {
           await go(tester, label);
           await tester.drag(

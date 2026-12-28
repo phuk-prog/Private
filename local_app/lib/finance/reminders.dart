@@ -107,6 +107,7 @@ List<PlannedReminder> planReminders({
     }
   }
   if (options.shortAccounts) {
+    final moves = suggestMoves(outlooks, now);
     for (final o in outlooks) {
       final date = o.firstShortDate;
       if (!o.isShort || date == null) continue;
@@ -119,7 +120,7 @@ List<PlannedReminder> planReminders({
         options.showDetails
             ? '${o.account.label} is running short'
             : 'An account is running short',
-        'Add ${money(o.shortByCents)} by ${dateText(date)} to cover its bills.',
+        moveAdvice(o, moves, money: money, dateText: dateText),
       );
     }
   }

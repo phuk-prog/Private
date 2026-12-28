@@ -202,63 +202,240 @@ void main() {
       );
     });
 
-    test('a bill paid early is taken off once, on the day it was paid', () {
-      final i = inputs(recurring: [rule(1, 'Rent', -50000, 15)]);
-      expect(month(i).closingBalanceCents, 50000);
-      final tick = BillTick(
-        kind: 'recurring',
-        sourceId: 1,
-        dueDate: DateTime(2027, 1, 15),
-        paidOn: DateTime(2027, 1, 8),
+    RecurringPayment moved(RecurringPayment r, DateTime from, DateTime to) =>
+        r.copyWith(movedDates: {from: to});
+
+    test('one payment can go early without changing the others', () {
+      final due = DateTime(2027, 1, 15);
+      final rent = moved(
+        rule(1, 'Rent', -50000, 15),
+        due,
+        DateTime(2027, 1, 8),
       );
-      final early = month(applyEarlyPayments(i, [tick]));
-      expect(early.closingBalanceCents, 50000);
+      final i = inputs(recurring: [rent]);
+      final forecast = month(i);
+      expect(forecast.closingBalanceCents, 50000);
       expect(
-        early.days
+        forecast.days
             .firstWhere((d) => d.date == DateTime(2027, 1, 8))
             .closingBalanceCents,
         50000,
       );
-      // Paid today, then the balance was checked: it is already gone.
+      expect(
+        [
+          for (final e in recurringOccurrences(
+            rent,
+            DateTime(2026, 12, 1),
+            DateTime(2027, 2, 28),
+            const {},
+          ))
+            e.date,
+        ],
+        [DateTime(2026, 12, 15), DateTime(2027, 1, 8), DateTime(2027, 2, 15)],
+      );
+      final item = bills(i).single;
+      expect(item.date, DateTime(2027, 1, 8));
+      expect(item.dueDate, due);
+
+      // Went before the last balance check, so it is already out of it.
+      final gone = moved(rent, due, DateTime(2027, 1, 4));
+      expect(month(inputs(recurring: [gone])).closingBalanceCents, 100000);
+      // The usual day was changed since, so the old move no longer applies.
+      expect(
+        [
+          for (final e in recurringOccurrences(
+            rent.copyWith(dueDay: 20),
+            DateTime(2027, 1, 1),
+            DateTime(2027, 1, 31),
+            const {},
+          ))
+            e.date,
+        ],
+        [DateTime(2027, 1, 20)],
+      );
+    });
+
+    test('a moved payment is never lost or repeated by saved history', () {
+      final rent = rule(1, 'Rent', -50000, 15);
+      final due = DateTime(2027, 1, 15);
+      List<DateTime> dates(RecurringPayment r) => [
+        for (final e in recurringOccurrences(
+          r,
+          DateTime(2027, 1, 1),
+          DateTime(2027, 1, 31),
+          const {},
+        ))
+          e.date,
+      ];
+      final early = moved(rent, due, DateTime(2027, 1, 8));
+      expect(
+        dates(early.copyWith(frozenThrough: DateTime(2027, 1, 10))),
+        isEmpty,
+      );
+      final late = moved(rent, due, DateTime(2027, 1, 25));
+      expect(dates(late.copyWith(frozenThrough: DateTime(2027, 1, 20))), [
+        DateTime(2027, 1, 25),
+      ]);
+    });
+
+    test('one debt payment can be moved and still counts once', () {
+      Debt moving(DateTime to, {List<DebtRepayment> paid = const []}) => Debt(
+        id: 1,
+        name: 'Loan',
+        originalBalanceCents: 30000,
+        defaultPaymentCents: 10000,
+        paymentStartDate: DateTime(2027, 1, 20),
+        repayments: paid,
+        movedDates: {DateTime(2027, 1, 20): to},
+      );
+      List<DateTime> dates(Debt d) => [
+        for (final p in plannedDebtPayments(d, today)) p.date,
+      ];
+      expect(dates(moving(DateTime(2027, 1, 9))), [
+        DateTime(2027, 1, 9),
+        DateTime(2027, 2, 20),
+        DateTime(2027, 3, 20),
+      ]);
+      expect(dates(moving(DateTime(2027, 2, 25))), [
+        DateTime(2027, 2, 20),
+        DateTime(2027, 2, 25),
+        DateTime(2027, 3, 20),
+      ]);
+      final paid = moving(
+        today,
+        paid: [DebtRepayment(id: 1, date: today, amountCents: 10000)],
+      );
+      expect(dates(paid), [DateTime(2027, 2, 20), DateTime(2027, 3, 20)]);
+    });
+
+    test('a one-off paid early counts on the day it was paid', () {
+      final i = inputs(
+        oneOffs: [
+          OneOffTransaction(
+            id: 4,
+            date: DateTime(2027, 1, 15),
+            name: 'Tyres',
+            amountCents: -20000,
+          ),
+        ],
+      );
       final checked = applyEarlyPayments(i, [
         BillTick(
-          kind: 'recurring',
-          sourceId: 1,
+          kind: 'one_off',
+          sourceId: 4,
           dueDate: DateTime(2027, 1, 15),
           paidOn: today,
         ),
       ]);
+      expect(month(i).closingBalanceCents, 80000);
       expect(month(checked).closingBalanceCents, 100000);
     });
 
-    test('ticking late does not move or repeat the payment', () {
-      final i = inputs(recurring: [rule(1, 'Rent', -50000, 4)]);
-      final late = applyEarlyPayments(i, [
-        BillTick(
-          kind: 'recurring',
-          sourceId: 1,
-          dueDate: DateTime(2027, 1, 4),
-          paidOn: today,
-        ),
-      ]);
-      expect(identical(late, i), isTrue);
+    test('the list and the forecast agree on every amount', () {
+      final i = inputs(
+        recurring: [
+          rule(1, 'Rent', -60000, 15),
+          rule(2, 'Wages', 200000, 22),
+          moved(
+            rule(3, 'Gym', -2000, 10),
+            DateTime(2027, 1, 10),
+            DateTime(2027, 1, 12),
+          ),
+        ],
+        debts: [loan(1, 'Loan')],
+        oneOffs: [
+          OneOffTransaction(
+            id: 1,
+            date: DateTime(2027, 1, 20),
+            name: 'Refund',
+            amountCents: 4000,
+          ),
+        ],
+      );
+      final forecast = month(i);
+      final list = buildBills(
+        inputs: i,
+        ticks: const [],
+        today: today,
+        from: addCalendarDays(today, 1),
+        to: DateTime(2027, 2, 5),
+        holidays: const {},
+        income: true,
+      );
+      expect(
+        list.fold<int>(0, (sum, b) => sum + b.amountCents),
+        forecast.closingBalanceCents! - 100000,
+      );
     });
 
-    test('safe to spend stops at payday and keeps some back', () {
-      final forecast = month(
+    SafeToSpend safe(
+      FinanceInputs i, {
+      int keepBack = 0,
+      FinanceInputs? saved,
+    }) {
+      ForecastProjection three(FinanceInputs x) => x.forecast(
+        start: today,
+        end: DateTime(2027, 4, 5),
+        thresholdCents: 0,
+        holidays: const {},
+      );
+      return safeToSpend(
+        three(i),
+        keepBack: keepBack,
+        savings: saved == null ? null : three(saved),
+      )!;
+    }
+
+    test('a high bill after payday lowers what is safe before it', () {
+      // £600 spare now, £800 after payday, then a £400 bill.
+      final result = safe(
+        inputs(
+          balance: 60000,
+          recurring: [
+            rule(1, 'Wages', 20000, 22, end: DateTime(2027, 1, 31)),
+            rule(2, 'Bill', -40000, 28, end: DateTime(2027, 1, 31)),
+          ],
+        ),
+      );
+      expect(result.payday, DateTime(2027, 1, 22));
+      expect(result.beforeCents, 60000);
+      expect(result.cents, 40000);
+      expect(result.heldForLater, 20000);
+      expect(result.lowestDate, DateTime(2027, 1, 28));
+    });
+
+    test('bills after payday that wages cover hold nothing back', () {
+      final result = safe(
         inputs(
           recurring: [
             rule(1, 'Rent', -60000, 15),
             rule(2, 'Interest', 100, 8),
             rule(3, 'Wages', 200000, 22),
-            rule(4, 'Big bill', -190000, 28),
+            rule(4, 'Big bill', -100000, 28),
           ],
         ),
+        keepBack: 10000,
       );
-      final safe = safeToSpend(forecast, keepBack: 10000)!;
-      expect(safe.until, DateTime(2027, 1, 22));
-      expect(safe.cents, 100000 + 100 - 60000 - 10000);
-      expect(safeToSpend(forecast, keepBack: 900000)!.cents, 0);
+      expect(result.payday, DateTime(2027, 1, 22), reason: 'not the interest');
+      expect(result.cents, 100000 + 100 - 60000 - 10000);
+      expect(result.heldForLater, 0);
+    });
+
+    test('a shortfall shows how much is missing', () {
+      final result = safe(
+        inputs(balance: 10000, recurring: [rule(1, 'Rent', -60000, 15)]),
+      );
+      expect(result.cents, 0);
+      expect(result.lowestCents, lessThan(0));
+    });
+
+    test('savings are not spending money', () {
+      final result = safe(
+        inputs(balance: 100000),
+        saved: inputs(balance: 70000),
+      );
+      expect(result.cents, 30000);
+      expect(result.savingsCents, 70000);
     });
 
     test('names suggest a category', () {
@@ -358,6 +535,7 @@ void main() {
       raw
         ..execute('DROP TABLE bill_ticks')
         ..execute('DROP TABLE app_options')
+        ..execute('DROP TABLE moved_payments')
         ..execute('PRAGMA user_version = 10')
         ..close();
       store = await LocalDatabase.openAtPath(path);
@@ -369,6 +547,41 @@ void main() {
       expect(store.option('reminders.bills'), '1');
     });
 
+    test(
+      'a moved payment is stored, put back and survives 0.10 data',
+      () async {
+        var store = await LocalDatabase.openAtPath(path);
+        store
+          ..addRecurring(rule(1, 'Rent', -85000, 1))
+          ..close();
+        final raw = sqlite3.open(path);
+        raw
+          ..execute('DROP TABLE moved_payments')
+          ..execute('PRAGMA user_version = 11')
+          ..close();
+        store = await LocalDatabase.openAtPath(path);
+        addTearDown(store.close);
+        expect(store.schemaVersion, currentDatabaseSchemaVersion);
+        final id = store.recurringPayments().single.id!;
+        final due = DateTime(2027, 2, 1), early = DateTime(2027, 1, 28);
+        store.movePayment('recurring', id, due, early);
+        expect(store.recurringPayments().single.movedDates, {due: early});
+        // Ticked off even earlier: it counts on the day it was paid.
+        final tick = BillTick(
+          kind: 'recurring',
+          sourceId: id,
+          dueDate: due,
+          paidOn: today,
+        );
+        store.tickBill(tick);
+        expect(store.recurringPayments().single.movedDates, {due: today});
+        store.untickBill('recurring', id, due);
+        expect(store.recurringPayments().single.movedDates, {due: early});
+        store.movePayment('recurring', id, due, null);
+        expect(store.recurringPayments().single.movedDates, isEmpty);
+      },
+    );
+
     test('backups carry ticks and kept pairs but not phone choices', () async {
       final store = await LocalDatabase.openAtPath(
         path,
@@ -379,6 +592,13 @@ void main() {
       store
         ..tickBill(
           BillTick(kind: 'recurring', sourceId: 3, dueDate: due, paidOn: today),
+        )
+        ..addRecurring(rule(3, 'Rent', -85000, 1))
+        ..movePayment(
+          'recurring',
+          1,
+          DateTime(2027, 2, 1),
+          DateTime(2027, 1, 30),
         )
         ..keepDuplicate('a|b')
         ..setOption('phone_calendar', '1');
@@ -393,6 +613,9 @@ void main() {
       store.restoreFromBackup(copy, passphrase: passphrase);
       expect(store.billTicks().single.dueDate, due);
       expect(store.keptDuplicates(), {'a|b'});
+      expect(store.recurringPayments().single.movedDates, {
+        DateTime(2027, 2, 1): DateTime(2027, 1, 30),
+      });
       expect(store.option('phone_calendar'), '0');
     });
 
@@ -499,11 +722,81 @@ void main() {
       expect(saved.dueDay, date.day);
       expect(saved.startDate, date);
 
-      expect(find.text('Bills to pay'), findsOneWidget);
+      expect(find.text('Money in and out'), findsOneWidget);
+      expect(find.text('£400'), findsWidgets);
       await tapVisible(tester, find.byType(Checkbox).first);
       expect(store.billTicks(), hasLength(1));
       await tapVisible(tester, find.byType(Checkbox).first);
       expect(store.billTicks(), isEmpty);
+    });
+
+    testWidgets('the list shows everything and one date can be changed', (
+      tester,
+    ) async {
+      final due = addCalendarDays(date, 10);
+      store
+        ..addRecurring(
+          RecurringPayment(
+            name: 'Rent',
+            amountCents: -40000,
+            frequency: 'every_4_weeks',
+            startDate: due,
+          ),
+        )
+        ..addRecurring(
+          RecurringPayment(
+            name: 'Wages',
+            amountCents: 150000,
+            frequency: 'every_4_weeks',
+            startDate: addCalendarDays(date, 7),
+          ),
+        );
+      await open(tester);
+      expect(find.text('Spare after payday'), findsOneWidget);
+      expect(find.text('Rent'), findsOneWidget);
+      expect(find.text('Wages'), findsOneWidget);
+      await tapVisible(tester, find.textContaining('Show everything'));
+      expect(find.text('Rent'), findsAtLeastNWidgets(3));
+      await tapVisible(tester, find.text('Coming in'));
+      expect(find.text('Rent'), findsNothing);
+      await tapVisible(tester, find.text('Going out'));
+      expect(find.text('Wages'), findsNothing);
+
+      await tapVisible(tester, find.text('Rent').first);
+      await tester.tap(find.text('Change this date only'));
+      await tester.pumpAndSettle();
+      final target = addCalendarDays(due, due.day > 1 ? -1 : 1);
+      await tester.tap(find.text('${target.day}').last);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(store.recurringPayments().first.movedDates, {due: target});
+      expect(find.textContaining('Moved from'), findsOneWidget);
+
+      await tapVisible(tester, find.text('Rent').first);
+      await tester.tap(find.textContaining('Put back to'));
+      await tester.pumpAndSettle();
+      expect(store.recurringPayments().first.movedDates, isEmpty);
+    });
+
+    testWidgets('a debt payment made early can be ticked and unticked', (
+      tester,
+    ) async {
+      store.insertDebt(
+        'Car loan',
+        50000,
+        10000,
+        paymentStartDate: addCalendarDays(date, 3),
+      );
+      await open(tester);
+      await tapVisible(tester, find.byType(Checkbox).first);
+      expect(
+        sameDay(store.debts().single.repayments.single.date, date),
+        isTrue,
+      );
+      expect(plannedDebtPayments(store.debts().single, date), hasLength(4));
+      await tapVisible(tester, find.byType(Checkbox).first);
+      expect(store.debts().single.repayments, isEmpty);
+      expect(store.debts().single.movedDates, isEmpty);
     });
 
     testWidgets('adding the same thing warns, and duplicates can be removed', (

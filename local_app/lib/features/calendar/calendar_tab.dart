@@ -166,7 +166,7 @@ class _CalendarTabState extends State<_CalendarTab>
     onSelectDay: (d) => setState(() => selectedDayDate = d.date),
     onDayMenu: (d) => _showDayQuickMenu(d, wide: false),
     onOpenDay: _showDayDialog,
-    onOpenEvent: _openForecastSource,
+    onOpenEvent: _openPaymentEvent,
     onBalanceCheck: widget.onBalanceCheckRequested,
     onForecast: () => showMode('forecast'),
     accounts: _accountsView(),
@@ -194,11 +194,12 @@ class _CalendarTabState extends State<_CalendarTab>
   Widget _blocksHome() {
     final today = day(DateTime.now());
     final from = addCalendarDays(today, -7);
-    final to = addCalendarDays(today, 14);
+    final to = forecastEndForMonths(today, 3);
     final raw = _allInputs(widget.store, early: false);
     final scope = widget.scope;
     return _BlocksHome(
-      forecast: _projectForecastFor(1),
+      forecast: _projectForecastFor(3),
+      savings: _savingsForecast(widget.store, widget.inputs, scope, to),
       keepBackCents: widget.store.lowBalanceThresholdCents,
       bills: buildBills(
         inputs: scope == null
@@ -211,6 +212,7 @@ class _CalendarTabState extends State<_CalendarTab>
         today: today,
         from: from,
         to: to,
+        income: true,
         holidays: holidaysForRange(
           from,
           to,
@@ -223,7 +225,11 @@ class _CalendarTabState extends State<_CalendarTab>
           !_reminderOptions(widget.store).any &&
           !_phoneCalendarOn(widget.store),
       accounts: _accountsView(),
+      accountLabel: (id) => _accountLabel(widget.store, id),
       onTick: _tickBill,
+      onOpen: (b) => b.paid
+          ? _openForecastSource(_eventForBill(b))
+          : _openPaymentEvent(_eventForBill(b)),
       onAdd: () => _quickAdd(today),
       onCalendar: () => showMode('calendar'),
       onForecast: () => showMode('forecast'),
@@ -245,42 +251,144 @@ class _CalendarTabState extends State<_CalendarTab>
                 !p.isExtra &&
                 sameDay(p.date, bill.date)) {
               widget.store.deleteRepaymentById(p.id!);
+              // Ticked before it was due, so it goes back to its usual date.
+              if (bill.dueDate.isAfter(today)) {
+                widget.store.movePayment(
+                  'debt',
+                  bill.sourceId,
+                  bill.dueDate,
+                  null,
+                );
+              }
               break;
             }
           }
         }
-      } else if (bill.date.isAfter(today)) {
-        // Recording it early would leave the scheduled payment in place too.
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                'You can tick ${bill.name} from ${_shortDay(bill.date)}.',
-              ),
-            ),
-          );
-        return;
       } else {
+        final early = bill.date.isAfter(today);
+        if (early) {
+          widget.store.movePayment('debt', bill.sourceId, bill.dueDate, today);
+        }
         widget.store.insertRepayment(
           bill.sourceId,
-          bill.date,
+          early ? today : bill.date,
           bill.amountCents.abs(),
         );
       }
     } else if (bill.paid) {
-      widget.store.untickBill(bill.kind, bill.sourceId, bill.date);
+      widget.store.untickBill(bill.kind, bill.sourceId, bill.dueDate);
     } else {
       widget.store.tickBill(
         BillTick(
           kind: bill.kind,
           sourceId: bill.sourceId,
-          dueDate: bill.date,
+          dueDate: bill.dueDate,
           paidOn: today,
         ),
       );
     }
     widget.onChanged();
+  }
+
+  MoneyEvent _eventForBill(BillItem b) => MoneyEvent(
+    b.date,
+    b.name,
+    b.amountCents,
+    b.kind == 'debt' ? 'debt_repayment' : b.kind,
+    sourceId: b.sourceId,
+    scheduledDate: b.isMoved ? b.dueDate : null,
+  );
+
+  Future<void> _openPaymentEvent(MoneyEvent e) =>
+      e.sourceId != null &&
+          (e.kind == 'recurring' || e.kind == 'debt_repayment')
+      ? _openPayment(e)
+      : _openForecastSource(e);
+
+  /// Offers to change just this payment's date, or the payment itself.
+  Future<void> _openPayment(MoneyEvent e) async {
+    final due = e.scheduledDate ?? day(e.date);
+    final kind = e.kind == 'recurring' ? 'recurring' : 'debt';
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        Widget option(
+          String value,
+          IconData icon,
+          String title,
+          String detail,
+        ) => ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(detail),
+          onTap: () => Navigator.pop(sheetContext, value),
+        );
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: Text(
+                    '${e.name}, ${_shortMoney(e.amountCents.abs())}',
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                  subtitle: Text(
+                    e.scheduledDate == null
+                        ? _shortDay(e.date)
+                        : '${_shortDay(e.date)}, moved from ${_shortDay(due)}',
+                  ),
+                ),
+                option(
+                  'move',
+                  Icons.edit_calendar_rounded,
+                  'Change this date only',
+                  'Every other payment stays the same',
+                ),
+                if (e.scheduledDate != null)
+                  option(
+                    'reset',
+                    Icons.undo_rounded,
+                    'Put back to ${_shortDay(due)}',
+                    'The usual date',
+                  ),
+                option(
+                  'edit',
+                  Icons.edit_rounded,
+                  kind == 'debt' ? 'Open the debt' : 'Edit every payment',
+                  'Amount, dates and account',
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'edit') return _openForecastSource(e);
+    DateTime? to;
+    if (choice == 'move') {
+      final first = addCalendarDays(due, -60);
+      final last = addCalendarDays(due, 60);
+      to = await showDatePicker(
+        context: context,
+        helpText: 'New date for this payment',
+        initialDate: day(e.date),
+        firstDate: e.date.isBefore(first) ? day(e.date) : first,
+        lastDate: e.date.isAfter(last) ? day(e.date) : last,
+      );
+      if (to == null || !mounted) return;
+    }
+    widget.store.movePayment(kind, e.sourceId!, due, to);
+    widget.onChanged();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('${e.name} is now on ${_shortDay(to ?? due)}')),
+      );
   }
 
   Widget _blocksForecast() => _BlocksForecast(
@@ -293,13 +401,14 @@ class _CalendarTabState extends State<_CalendarTab>
       _forecastVisibleUpcomingCount = 80;
     }),
     onShowMore: () => setState(() => _forecastVisibleUpcomingCount += 80),
-    onOpenEvent: _openForecastSource,
+    onOpenEvent: _openPaymentEvent,
     onBalanceCheck: () => widget.onBalanceCheckRequested(day(DateTime.now())),
     accounts: _accountsView(),
   );
 
   _AccountsView _accountsView() {
     final outlooks = _accountOutlooks(widget.store);
+    final moves = suggestMoves(outlooks, DateTime.now());
     final unassigned = _unassignedPayments(widget.store);
     void open(AccountOutlook o) =>
         widget.onScope?.call(AccountScope(o.account.label, {o.account.id!}));
@@ -317,10 +426,11 @@ class _CalendarTabState extends State<_CalendarTab>
           if (o.isShort &&
               (widget.scope == null ||
                   widget.scope!.accountIds.contains(o.account.id)))
-            _ShortAccountBanner(outlook: o, onTap: () => open(o)),
+            _ShortAccountBanner(outlook: o, moves: moves, onTap: () => open(o)),
       ],
       card: _AccountOutlookCard(
         outlooks: outlooks,
+        moves: moves,
         unassigned: unassigned.payments.length + unassigned.debts.length,
         onOpen: open,
         onAssign: _chooseAccounts,

@@ -1582,7 +1582,8 @@ class LocalDatabase {
     }
   }
 
-  /// Ticked bills, and small choices such as reminder times. Neither is synced.
+  /// Ticked bills, single payments moved to another day, and small choices such
+  /// as reminder times. None of them is synced.
   static void _createBillTables(Database database) {
     database.execute('''
       CREATE TABLE IF NOT EXISTS bill_ticks (
@@ -1590,6 +1591,15 @@ class LocalDatabase {
         source_id INTEGER NOT NULL,
         due_date TEXT NOT NULL,
         paid_on TEXT NOT NULL,
+        PRIMARY KEY(source_kind, source_id, due_date)
+      )
+    ''');
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS moved_payments (
+        source_kind TEXT NOT NULL,
+        source_id INTEGER NOT NULL,
+        due_date TEXT NOT NULL,
+        new_date TEXT NOT NULL,
         PRIMARY KEY(source_kind, source_id, due_date)
       )
     ''');
@@ -1606,6 +1616,18 @@ class LocalDatabase {
     try {
       _createBillTables(db);
       db.execute('PRAGMA user_version = 11');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  void _migrateV11ToV12() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _createBillTables(db);
+      db.execute('PRAGMA user_version = 12');
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
@@ -1657,6 +1679,10 @@ class LocalDatabase {
           _migrateV10ToV11();
           version = 11;
           break;
+        case 11:
+          _migrateV11ToV12();
+          version = 12;
+          break;
         default:
           throw StateError(
             'No database migration is registered from schema version $version.',
@@ -1681,6 +1707,7 @@ class LocalDatabase {
 
   FinancialSnapshot _loadFinancialSnapshot() {
     _financialSnapshotLoadCount++;
+    final moved = _movedDates();
     final recurring = db
         .select('SELECT * FROM recurring_payments ORDER BY name')
         .map(
@@ -1705,6 +1732,7 @@ class LocalDatabase {
                 ? null
                 : _parseDate(r['frozen_through']),
             accountId: r['account_id'] as int?,
+            movedDates: moved['recurring|${r['id']}'] ?? const {},
           ),
         )
         .toList(growable: false);
@@ -1890,6 +1918,7 @@ class LocalDatabase {
               anchorsByDebt[debtId] ?? const <DebtBalanceAnchor>[],
             ),
             paymentAccountId: r['payment_account_id'] as int?,
+            movedDates: moved['debt|$debtId'] ?? const {},
           );
         })
         .toList(growable: false);
@@ -2609,6 +2638,7 @@ class LocalDatabase {
     db.execute('DELETE FROM recurring_payments');
     db.execute('DELETE FROM bank_holidays');
     db.execute('DELETE FROM bill_ticks');
+    db.execute('DELETE FROM moved_payments');
     db.execute("DELETE FROM app_options WHERE name LIKE 'keep_both:%'");
     db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
   }
@@ -4647,6 +4677,51 @@ class LocalDatabase {
 
   void keepDuplicate(String pairKey) => setOption('$_keepBoth$pairKey', '1');
 
+  /// Single payments that go on another day, by payment. A bill ticked off
+  /// before it was due counts on the day it was paid.
+  Map<String, Map<DateTime, DateTime>> _movedDates() {
+    final out = <String, Map<DateTime, DateTime>>{};
+    void move(String key, DateTime due, DateTime to) =>
+        out.putIfAbsent(key, () => {})[day(due)] = day(to);
+    for (final row in db.select('SELECT * FROM moved_payments')) {
+      move(
+        '${row['source_kind']}|${row['source_id']}',
+        _parseDate(row['due_date']),
+        _parseDate(row['new_date']),
+      );
+    }
+    for (final tick in billTicks()) {
+      if (tick.kind != 'recurring') continue;
+      final key = 'recurring|${tick.sourceId}';
+      final due = day(tick.dueDate);
+      if (day(tick.paidOn).isBefore(out[key]?[due] ?? due)) {
+        move(key, due, tick.paidOn);
+      }
+    }
+    return out;
+  }
+
+  /// Moves one payment to another day. Null puts it back to its usual date.
+  /// [kind] is 'recurring' or 'debt'.
+  void movePayment(String kind, int sourceId, DateTime due, DateTime? to) {
+    if (to == null || _date(to) == _date(due)) {
+      db.execute(
+        'DELETE FROM moved_payments WHERE source_kind=? AND source_id=? '
+        'AND due_date=?',
+        [kind, sourceId, _date(due)],
+      );
+    } else {
+      db.execute(
+        'INSERT INTO moved_payments(source_kind,source_id,due_date,new_date) '
+        'VALUES(?,?,?,?) ON CONFLICT(source_kind,source_id,due_date) '
+        'DO UPDATE SET new_date=excluded.new_date',
+        [kind, sourceId, _date(due), _date(to)],
+      );
+    }
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('move', 'payment', kind);
+  }
+
   List<BillTick> billTicks() => [
     for (final row in db.select('SELECT * FROM bill_ticks ORDER BY due_date'))
       BillTick(
@@ -4664,6 +4739,7 @@ class LocalDatabase {
       'DO UPDATE SET paid_on=excluded.paid_on',
       [tick.kind, tick.sourceId, _date(tick.dueDate), _date(tick.paidOn)],
     );
+    _invalidateFinancialSnapshot();
     _auditFinancialMutation('tick', 'bill', tick.kind);
   }
 
@@ -4673,6 +4749,7 @@ class LocalDatabase {
       'AND due_date=?',
       [kind, sourceId, _date(dueDate)],
     );
+    _invalidateFinancialSnapshot();
     _auditFinancialMutation('untick', 'bill', kind);
   }
 
@@ -5289,6 +5366,7 @@ class LocalDatabase {
         db.execute('DELETE FROM recurring_payments');
         db.execute('DELETE FROM bank_holidays');
         db.execute('DELETE FROM bill_ticks');
+        db.execute('DELETE FROM moved_payments');
         db.execute("DELETE FROM app_options WHERE name LIKE 'keep_both:%'");
         db.execute('DELETE FROM sync_write_context');
         db.execute('DELETE FROM sync_change_journal');
@@ -5313,6 +5391,7 @@ class LocalDatabase {
           'balance_reconciliations',
           'bank_holidays',
           'bill_ticks',
+          'moved_payments',
         ]) {
           _copyCommonColumnsFrom(restoreDb, table);
         }

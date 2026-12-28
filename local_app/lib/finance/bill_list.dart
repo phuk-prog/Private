@@ -22,46 +22,55 @@ class BillTick {
 String billKey(String kind, int id, DateTime due) =>
     '$kind|$id|${due.year}-${due.month}-${due.day}';
 
+/// One payment in the money in and out list.
 class BillItem {
   final String kind;
   final int sourceId;
+
+  /// The day it goes, or went.
   final DateTime date;
+
+  /// The usual date. Differs from [date] when this one payment was moved or
+  /// paid early.
+  final DateTime dueDate;
   final String name;
 
-  /// Always negative: this is money going out.
+  /// Negative for money going out.
   final int amountCents;
   final String category;
   final String iconKey;
+  final int? accountId;
   final bool paid;
   const BillItem({
     required this.kind,
     required this.sourceId,
     required this.date,
+    DateTime? dueDate,
     required this.name,
     required this.amountCents,
     required this.category,
     required this.iconKey,
+    this.accountId,
     required this.paid,
-  });
+  }) : dueDate = dueDate ?? date;
 
-  String get key => billKey(kind, sourceId, date);
+  String get key => billKey(kind, sourceId, dueDate);
+  bool get isIncome => amountCents > 0;
+  bool get isMoved => !sameDay(date, dueDate);
+
+  /// Where it sits in a list. Something ticked off early stays put.
+  DateTime get listDate => paid && date.isBefore(dueDate) ? dueDate : date;
 }
 
-/// Moves a bill that was paid early to the day it was paid. Without this, a
-/// balance check made after paying would have the bill taken off again when it
-/// falls due. Late ticks change nothing: the forecast already took the bill
-/// off on its due date.
+/// Counts a one-off that was paid early on the day it was paid. Without this,
+/// a balance check made after paying would have it taken off again when it
+/// falls due. Recurring payments already carry this in their moved dates.
 FinanceInputs applyEarlyPayments(FinanceInputs inputs, List<BillTick> ticks) {
-  final early = [
+  final paidOn = {
     for (final t in ticks)
-      if (t.isEarly) t,
-  ];
-  if (early.isEmpty) return inputs;
-  final rules = {for (final r in inputs.recurring) r.id: r};
-  final moved = {
-    for (final t in early)
-      if (t.kind == 'one_off') t.sourceId: t.paidOn,
+      if (t.kind == 'one_off' && t.isEarly) t.sourceId: day(t.paidOn),
   };
+  if (paidOn.isEmpty) return inputs;
   return FinanceInputs(
     anchors: inputs.anchors,
     recurring: inputs.recurring,
@@ -69,28 +78,13 @@ FinanceInputs applyEarlyPayments(FinanceInputs inputs, List<BillTick> ticks) {
     occurrences: inputs.occurrences,
     oneOffs: [
       for (final t in inputs.oneOffs)
-        moved.containsKey(t.id) ? t.copyWith(date: day(moved[t.id]!)) : t,
-      for (final t in early)
-        if (t.kind == 'recurring' && rules[t.sourceId] != null)
-          // Uses the same matching the app already applies to bank payments:
-          // this stands in for the scheduled one.
-          OneOffTransaction(
-            date: day(t.paidOn),
-            name: rules[t.sourceId]!.name,
-            amountCents: rules[t.sourceId]!.amountCents,
-            category: rules[t.sourceId]!.category,
-            iconKey: rules[t.sourceId]!.iconKey,
-            accountId: rules[t.sourceId]!.accountId,
-            sourceType: 'bank',
-            matchState: 'matched',
-            matchedRecurringPaymentId: t.sourceId,
-            matchedScheduledDate: day(t.dueDate),
-          ),
+        paidOn.containsKey(t.id) ? t.copyWith(date: paidOn[t.id]) : t,
     ],
   );
 }
 
-/// Bills between [from] and [to], oldest first, each marked paid or not.
+/// Payments between [from] and [to], oldest first, each marked paid or not.
+/// Money coming in is left out unless [income] is set.
 List<BillItem> buildBills({
   required FinanceInputs inputs,
   required List<BillTick> ticks,
@@ -98,11 +92,14 @@ List<BillItem> buildBills({
   required DateTime from,
   required DateTime to,
   required Set<DateTime> holidays,
+  bool income = false,
 }) {
   final now = day(today);
   final ticked = {
     for (final t in ticks) billKey(t.kind, t.sourceId, t.dueDate),
   };
+  final ruleAccounts = {for (final r in inputs.recurring) r.id: r.accountId};
+  final oneOffAccounts = {for (final t in inputs.oneOffs) t.id: t.accountId};
   final items = <BillItem>[];
   for (final e in generateEvents(
     recurring: inputs.recurring,
@@ -115,108 +112,166 @@ List<BillItem> buildBills({
     debtAsOf: now,
   )) {
     final id = e.sourceId;
-    if (e.amountCents >= 0 || id == null) continue;
+    if (id == null || e.amountCents == 0) continue;
+    if (e.amountCents > 0 && !income) continue;
     final kind = e.kind == 'one_off' ? 'one_off' : 'recurring';
     // A one-off dated in the past was entered because it already happened.
     if (kind == 'one_off' && (e.sourceType == 'bank' || e.date.isBefore(now))) {
       continue;
     }
+    final due = e.scheduledDate ?? e.date;
     items.add(
       BillItem(
         kind: kind,
         sourceId: id,
         date: e.date,
+        dueDate: due,
         name: e.name,
         amountCents: e.amountCents,
         category: e.category,
         iconKey: e.iconKey,
-        paid: ticked.contains(billKey(kind, id, e.date)),
+        accountId: kind == 'one_off' ? oneOffAccounts[id] : ruleAccounts[id],
+        paid: ticked.contains(billKey(kind, id, due)),
       ),
     );
   }
   for (final debt in inputs.debts) {
     if (debt.id == null) continue;
-    BillItem item(DateTime date, int cents, bool paid) => BillItem(
-      kind: 'debt',
-      sourceId: debt.id!,
-      date: day(date),
-      name: debt.name,
-      amountCents: -cents,
-      category: 'Debt',
-      iconKey: 'debt',
-      paid: paid,
-    );
+    BillItem item(DateTime date, DateTime? due, int cents, bool paid) =>
+        BillItem(
+          kind: 'debt',
+          sourceId: debt.id!,
+          date: day(date),
+          dueDate: due,
+          name: debt.name,
+          amountCents: -cents,
+          category: 'Debt',
+          iconKey: 'debt',
+          accountId: debt.paymentAccountId,
+          paid: paid,
+        );
+    final usual = {for (final m in debt.movedDates.entries) m.value: m.key};
     final recorded = <DateTime>{};
     for (final p in debt.repayments) {
       if (!p.isRecorded || p.isExtra) continue;
       final date = day(p.date);
       recorded.add(date);
       if (!date.isBefore(day(from)) && !date.isAfter(day(to))) {
-        items.add(item(date, p.amountCents, true));
+        items.add(item(date, usual[date], p.amountCents, true));
       }
     }
     for (final p in plannedDebtPayments(debt, from)) {
       if (p.date.isAfter(day(to))) break;
       if (!recorded.contains(day(p.date))) {
-        items.add(item(p.date, p.amountCents, false));
+        items.add(item(p.date, p.scheduledDate, p.amountCents, false));
       }
     }
   }
   items.sort((a, b) {
-    final byDate = a.date.compareTo(b.date);
+    final byDate = a.listDate.compareTo(b.listDate);
     return byDate != 0 ? byDate : a.name.compareTo(b.name);
   });
   return items;
 }
 
-/// Money that can be spent without missing a bill before the next payday.
+/// Money that can be spent without missing a bill, before or after payday.
 class SafeToSpend {
+  /// Never negative.
   final int cents;
-  final DateTime until;
-  final bool untilPayday;
-  const SafeToSpend(this.cents, this.until, {required this.untilPayday});
+
+  /// The next day a main amount of money comes in, if there is one.
+  final DateTime? payday;
+  final DateTime through;
+
+  /// What the lowest point leaves spare, on its own, before payday and from
+  /// payday onwards. Negative when the bills need more than there is.
+  final int beforeCents;
+  final int? afterCents;
+
+  /// The lowest the balance gets, and when.
+  final int lowestCents;
+  final DateTime lowestDate;
+  final int savingsCents;
+  const SafeToSpend({
+    required this.cents,
+    required this.payday,
+    required this.through,
+    required this.beforeCents,
+    required this.afterCents,
+    required this.lowestCents,
+    required this.lowestDate,
+    required this.savingsCents,
+  });
+
+  /// Money that is there before payday but is needed for bills after it.
+  int get heldForLater => beforeCents <= cents ? 0 : beforeCents - cents;
 }
 
-/// The lowest the balance gets before payday, less the amount the user likes to
-/// keep back. Never negative. Null when there is no balance to work from.
-SafeToSpend? safeToSpend(ForecastProjection forecast, {required int keepBack}) {
+/// Looks at every bill in the forecast, not only those before payday: money
+/// spent now is not there for a later bill either. [savings] is what the
+/// savings accounts will hold, which is not counted as spending money.
+/// Null when there is no balance to work from.
+SafeToSpend? safeToSpend(
+  ForecastProjection forecast, {
+  required int keepBack,
+  ForecastProjection? savings,
+}) {
+  final saved = <DateTime, int>{
+    for (final d in savings?.days ?? const <DayProjection>[])
+      if (d.closingBalanceCents != null) d.date: d.closingBalanceCents!,
+  };
   final days = [
     for (final d in forecast.days)
-      if (d.closingBalanceCents != null) d,
+      if (d.closingBalanceCents != null)
+        (date: d.date, cents: d.closingBalanceCents! - (saved[d.date] ?? 0)),
   ];
   if (days.isEmpty) return null;
   final today = days.first.date;
-  // Small amounts, such as interest or a refund, are not a payday.
+  final incoming = [
+    for (final e in forecast.upcoming)
+      if (e.kind != 'balance_anchor' &&
+          e.amountCents > 0 &&
+          e.date.isAfter(today))
+        e,
+  ];
+  // The main money of the next few weeks. Small amounts such as interest are
+  // not a payday, and a large one-off months away does not hide the wages.
+  final soon = [
+    for (final e in incoming)
+      if (!e.date.isAfter(addCalendarDays(today, 35))) e,
+  ];
+  final pool = soon.isEmpty ? incoming : soon;
   var largest = 0;
-  for (final e in forecast.upcoming) {
-    if (e.kind != 'balance_anchor' &&
-        e.date.isAfter(today) &&
-        e.amountCents > largest) {
-      largest = e.amountCents;
-    }
+  for (final e in pool) {
+    if (e.amountCents > largest) largest = e.amountCents;
   }
   DateTime? payday;
-  if (largest > 0) {
-    for (final e in forecast.upcoming) {
-      if (e.kind != 'balance_anchor' &&
-          e.date.isAfter(today) &&
-          e.amountCents * 2 >= largest &&
-          (payday == null || e.date.isBefore(payday))) {
-        payday = day(e.date);
-      }
+  for (final e in pool) {
+    if (e.amountCents * 2 >= largest &&
+        (payday == null || e.date.isBefore(payday))) {
+      payday = day(e.date);
     }
   }
-  int? lowest;
+  var lowest = days.first;
+  int? before, after;
   for (final d in days) {
-    if (payday != null && !d.date.isBefore(payday)) break;
-    final value = d.closingBalanceCents!;
-    if (lowest == null || value < lowest) lowest = value;
+    if (d.cents < lowest.cents) lowest = d;
+    if (payday == null || d.date.isBefore(payday)) {
+      if (before == null || d.cents < before) before = d.cents;
+    } else if (after == null || d.cents < after) {
+      after = d.cents;
+    }
   }
-  final spare = (lowest ?? days.first.closingBalanceCents!) - keepBack;
+  final spare = lowest.cents - keepBack;
   return SafeToSpend(
-    spare < 0 ? 0 : spare,
-    payday ?? days.last.date,
-    untilPayday: payday != null,
+    cents: spare < 0 ? 0 : spare,
+    payday: payday,
+    through: days.last.date,
+    beforeCents: before! - keepBack,
+    afterCents: after == null ? null : after - keepBack,
+    lowestCents: lowest.cents,
+    lowestDate: lowest.date,
+    savingsCents: saved[today] ?? 0,
   );
 }
 

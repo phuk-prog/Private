@@ -135,6 +135,65 @@ void main() {
       );
     });
 
+    test('money is moved from the right account', () {
+      AccountOutlook outlook(int id, String type, int lowest) => AccountOutlook(
+        account: FinanceAccount(
+          id: id,
+          name: 'A$id',
+          accountType: type,
+          accountKind: 'cash',
+        ),
+        balanceTodayCents: 0,
+        lowestCents: lowest,
+        lowestDate: today,
+        firstShortDate: lowest < 0 ? DateTime(2027, 1, 10) : null,
+        moneyInCents: 0,
+        moneyOutCents: 0,
+        through: through,
+      );
+      String plan(List<AccountOutlook> all) => [
+        for (final m in suggestMoves(all, today))
+          '${m.from.name}>${m.to.name} ${m.cents}',
+      ].join(', ');
+      final bills = outlook(1, 'current', -20000);
+      // Everyday money before savings, even when savings hold more.
+      expect(
+        plan([
+          bills,
+          outlook(2, 'savings', 90000),
+          outlook(3, 'current', 30000),
+        ]),
+        'A3>A1 20000',
+      );
+      // One account that covers it all before splitting it.
+      expect(
+        plan([
+          bills,
+          outlook(2, 'savings', 90000),
+          outlook(3, 'current', 5000),
+        ]),
+        'A2>A1 20000',
+      );
+      expect(
+        plan([bills, outlook(2, 'savings', 9000), outlook(3, 'current', 5000)]),
+        'A3>A1 5000, A2>A1 9000',
+      );
+      // The same spare money is not offered twice.
+      expect(
+        plan([
+          bills,
+          outlook(4, 'current', -20000),
+          outlook(3, 'current', 30000),
+        ]),
+        'A3>A1 20000, A3>A4 10000',
+      );
+      expect(suggestMoves([bills, outlook(2, 'current', 0)], today), isEmpty);
+      expect(
+        suggestMoves([bills, outlook(3, 'current', 30000)], today).single.by,
+        DateTime(2027, 1, 9),
+      );
+    });
+
     test('an account without a balance is unknown, not short', () {
       final result = check(
         3,
@@ -390,11 +449,18 @@ void main() {
     ) async {
       await open(tester);
       expect(find.text('£2,100'), findsWidgets);
-      expect(find.textContaining('Joint • Bills runs short'), findsOneWidget);
+      expect(
+        find.textContaining('Joint • Bills cannot cover its bills'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Move £750 from Me • Barclays by'),
+        findsOneWidget,
+      );
       await tester.tap(find.widgetWithText(ChoiceChip, 'Me'));
       await tester.pumpAndSettle();
       expect(find.text('£2,000'), findsWidgets);
-      expect(find.textContaining('Add £750 to cover'), findsNothing);
+      expect(find.textContaining('Move £750'), findsNothing);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Joint'));
       await tester.pumpAndSettle();
       expect(find.text('£100'), findsWidgets);

@@ -10,6 +10,7 @@ class _BlocksPalette {
   final Color soft;
   final Color primary;
   final Color negative;
+  final Color positive;
 
   const _BlocksPalette({
     required this.brightness,
@@ -20,13 +21,11 @@ class _BlocksPalette {
     required this.soft,
     required this.primary,
     required this.negative,
+    required this.positive,
   });
 
   factory _BlocksPalette.of(BuildContext context) {
-    final colors = moneyLayoutColors(
-      context,
-      moneyLayout(colourBlocksLayoutId),
-    );
+    final colors = moneyLayoutColors(context, colourBlocks);
     return _BlocksPalette(
       brightness: Theme.of(context).brightness,
       ground: colors.canvas,
@@ -36,6 +35,7 @@ class _BlocksPalette {
       soft: colors.muted,
       primary: colors.primary,
       negative: colors.negative,
+      positive: colors.positive,
     );
   }
 
@@ -45,6 +45,24 @@ class _BlocksPalette {
   Color get action => const Color(0xFF3A45D6);
   Color get warning => const Color(0xFFF5C022);
   Color get good => const Color(0xFF0B7A5B);
+
+  Color get selected => brightness == Brightness.dark
+      ? const Color(0xFFF5C022)
+      : const Color(0xFF10183A);
+
+  Color get edge => brightness == Brightness.dark
+      ? const Color(0xFF7F8BB8)
+      : const Color(0xFF7D88AE);
+
+  /// Thin lines between rows.
+  Color get line => brightness == Brightness.dark
+      ? const Color(0xFF38427A)
+      : const Color(0xFFE1E6F3);
+
+  /// Behind switches and folded sections.
+  Color get track => brightness == Brightness.dark
+      ? const Color(0xFF2C376B)
+      : const Color(0xFFD3DAEC);
 
   Color category(String name) => categoryColour(name, brightness);
 }
@@ -146,22 +164,27 @@ class _BlocksHeader extends StatelessWidget {
           header: true,
           child: Text(title, style: _blocksDisplay(30, palette.ink)),
         ),
-        if (action != null)
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: palette.action,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: onAction,
-            icon: const Icon(Icons.add_rounded),
-            label: Text(
-              action!,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
+        if (action != null) _AddButton(action!, onAction),
       ],
     );
   }
+}
+
+class _AddButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  const _AddButton(this.label, this.onPressed);
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    style: FilledButton.styleFrom(
+      backgroundColor: _BlocksPalette.of(context).action,
+      foregroundColor: Colors.white,
+    ),
+    onPressed: onPressed,
+    icon: const Icon(Icons.add_rounded),
+    label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+  );
 }
 
 class _CategoryChip extends StatelessWidget {
@@ -192,18 +215,22 @@ class _BlocksPaymentRow extends StatelessWidget {
   final String detail;
   final String amount;
   final String? amountDetail;
-  final Widget? trailing;
   final VoidCallback? onTap;
   final bool struck;
+
+  /// Money coming in is shown in green.
+  final bool positive;
+  final Widget? trailing;
   const _BlocksPaymentRow({
     required this.leading,
     required this.title,
     required this.detail,
     required this.amount,
     this.amountDetail,
-    this.trailing,
     this.onTap,
     this.struck = false,
+    this.positive = false,
+    this.trailing,
   });
 
   @override
@@ -221,7 +248,7 @@ class _BlocksPaymentRow extends StatelessWidget {
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
-            color: palette.ink,
+            color: positive ? palette.positive : palette.ink,
           ),
         ),
         if (amountDetail != null)
@@ -270,7 +297,7 @@ class _BlocksPaymentRow extends StatelessWidget {
               child: FittedBox(fit: BoxFit.scaleDown, child: value),
             ),
           ],
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );

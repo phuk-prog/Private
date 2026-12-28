@@ -8,7 +8,7 @@ import '../database.dart';
 import 'backup_io.dart';
 
 /// Provider-neutral remote object metadata. Providers must never receive a
-/// plaintext Money Calendar database, PIN, biometric key, bank token, signing
+/// plaintext BudgetMate database, PIN, biometric key, bank token, signing
 /// material, or encryption key.
 class OnlineBackupObject {
   final String id;

@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../app/app_metadata.dart';
+
 class RecoveryRequiredState {
   final String operation;
   final String message;
@@ -96,6 +98,12 @@ class LocalDiagnostics {
           if (previous is Map<String, dynamic>) {
             previousPhase = previous['phase']?.toString();
             failures = (previous['consecutive_failures'] as num?)?.toInt() ?? 0;
+            // Installing another build may be what fixes startup, so failures
+            // of the last one do not count against it.
+            if (previous['build'] != appBuildCode) {
+              previousPhase = null;
+              failures = 0;
+            }
           }
         } catch (_) {}
       }
@@ -109,6 +117,7 @@ class LocalDiagnostics {
       final payload = jsonEncode(<String, Object?>{
         'version': 2,
         'phase': phase,
+        'build': appBuildCode,
         'consecutive_failures': failures,
         'recorded_at': DateTime.now().toUtc().toIso8601String(),
       });
@@ -222,7 +231,7 @@ class LocalDiagnostics {
       final state = RecoveryRequiredState(
         operation: 'Previous recovery failure',
         message:
-            'Money Calendar found a recovery-required marker that could '
+            'BudgetMate found a recovery-required marker that could '
             'not be read safely. Normal use stays blocked until a verified '
             'Recovery Backup succeeds.',
         failureType: e.runtimeType.toString(),
@@ -253,7 +262,7 @@ class LocalDiagnostics {
         ? await file.readAsLines()
         : const <String>[];
     final report = StringBuffer()
-      ..writeln('Money Calendar privacy-safe startup diagnostics')
+      ..writeln('BudgetMate privacy-safe startup diagnostics')
       ..writeln('Generated: ${DateTime.now().toUtc().toIso8601String()}')
       ..writeln()
       ..writeln(
@@ -267,7 +276,7 @@ class LocalDiagnostics {
       report.writeln(entry);
     }
     return FilePicker.saveFile(
-      fileName: 'money-calendar-startup-diagnostics.txt',
+      fileName: 'budgetmate-startup-diagnostics.txt',
       bytes: Uint8List.fromList(utf8.encode(report.toString())),
     );
   }
@@ -345,7 +354,7 @@ class RecoveryRequiredPanel extends StatelessWidget {
                     'Normal app use is blocked because the live database could '
                     'not be verified after a failed rollback. Do not reset, '
                     'overwrite or continue editing this installation. Close '
-                    'and reopen Money Calendar; use Recovery Mode to inspect '
+                    'and reopen BudgetMate; use Recovery Mode to inspect '
                     'and restore a verified Recovery Backup if required.',
                     textAlign: TextAlign.center,
                   ),
@@ -383,7 +392,7 @@ class _SafeErrorPanel extends StatelessWidget {
                   const Icon(Icons.error_outline, size: 48),
                   const SizedBox(height: 12),
                   const Text(
-                    'Money Calendar hit a local error.',
+                    'BudgetMate hit a local error.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                   ),

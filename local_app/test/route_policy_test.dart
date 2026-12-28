@@ -14,12 +14,11 @@ void main() {
       expect(route, isA<MaterialPageRoute<void>>());
       expect(route.settings.name, 'synthetic');
 
-      final layout = moneyLayouts.first;
+      final layout = colourBlocks;
       final reduced = moneyLayoutTheme(
         layout: layout,
         brightness: Brightness.light,
         accent: layout.primary,
-        compact: false,
         highContrast: false,
         brightnessLevel: 1,
         reduceAnimation: true,

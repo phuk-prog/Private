@@ -5,7 +5,7 @@ class ScreenPrivacy {
   static const MethodChannel _channel = MethodChannel('money_calendar/privacy');
 
   static Future<bool> setSecure(bool enabled) async {
-    // Money Calendar is Android-only today. Non-Android/widget hosts do not
+    // BudgetMate is Android-only today. Non-Android/widget hosts do not
     // provide the native channel, so treat them as a no-op success.
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
     try {

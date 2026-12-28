@@ -55,13 +55,31 @@ String? _accountLabel(LocalDatabase store, int? accountId) {
   return null;
 }
 
-FinanceInputs _allInputs(LocalDatabase store) => FinanceInputs(
-  anchors: store.anchors(),
-  recurring: store.recurringPayments(),
-  oneOffs: store.oneOffs(),
-  debts: store.debts(),
-  occurrences: store.paymentOccurrences(),
-);
+/// Everything saved. With [ticks], payments sit on the day the money really
+/// goes; without, on the day they were due, for lists that show both.
+FinanceInputs _allInputs(LocalDatabase store, {bool ticks = true}) {
+  final inputs = FinanceInputs(
+    anchors: store.anchors(),
+    recurring: store.recurringPayments(),
+    oneOffs: store.oneOffs(),
+    debts: store.debts(),
+    occurrences: store.paymentOccurrences(),
+  );
+  if (!ticks) return inputs;
+  final today = day(DateTime.now());
+  return applyTicks(
+    inputs,
+    ticks: store.billTicks(),
+    manual: store.manualPayments(),
+    today: today,
+    holidays: holidaysForRange(
+      addCalendarDays(today, -manualReachDays),
+      today,
+      store.region,
+      store.holidays(),
+    ),
+  );
+}
 
 /// Checks each account against its own payments for the next month.
 List<AccountOutlook> _accountOutlooks(LocalDatabase store) {
@@ -88,6 +106,49 @@ List<AccountOutlook> _accountOutlooks(LocalDatabase store) {
         holidays: holidays,
       ),
   ];
+}
+
+/// What savings accounts in the current view will hold. Null when that is not
+/// part of the same balance check, or when savings are all there is to see.
+ForecastProjection? _savingsForecast(
+  LocalDatabase store,
+  FinanceInputs inputs,
+  AccountScope? scope,
+  DateTime through,
+) {
+  final accounts = [
+    for (final a in spendingAccounts(store.balanceAccounts()))
+      if (scope == null || scope.accountIds.contains(a.id)) a,
+  ];
+  final ids = {
+    for (final a in accounts)
+      if (a.isSavings) a.id!,
+  };
+  if (ids.isEmpty || ids.length == accounts.length) return null;
+  final today = day(DateTime.now());
+  final savings = inputs.forAccounts(
+    ids,
+    store.financialSnapshot.balanceEntries,
+  );
+  DateTime? latest(FinanceInputs i) {
+    DateTime? out;
+    for (final a in i.anchors) {
+      final date = day(a.date);
+      if (!date.isAfter(today) && (out == null || date.isAfter(out))) {
+        out = date;
+      }
+    }
+    return out;
+  }
+
+  final checked = latest(savings);
+  if (checked == null || checked != latest(inputs)) return null;
+  return savings.forecast(
+    start: today,
+    end: through,
+    thresholdCents: 0,
+    holidays: holidaysForRange(today, through, store.region, store.holidays()),
+  );
 }
 
 typedef _Unassigned = ({List<RecurringPayment> payments, List<Debt> debts});
@@ -117,18 +178,6 @@ _Unassigned _unassignedPayments(LocalDatabase store) {
           d,
     ],
   );
-}
-
-/// The account pieces shared by the calendar and forecast screens.
-class _AccountsView {
-  final Widget? chips;
-  final List<Widget> banners;
-  final Widget card;
-  const _AccountsView({
-    required this.chips,
-    required this.banners,
-    required this.card,
-  });
 }
 
 class _AccountChips extends StatelessWidget {
@@ -186,129 +235,16 @@ class _AccountChips extends StatelessWidget {
   }
 }
 
-/// Answers "is there enough in each account to pay its bills?".
-class _AccountOutlookCard extends StatelessWidget {
-  final List<AccountOutlook> outlooks;
-  final int unassigned;
-  final ValueChanged<AccountOutlook> onOpen;
-  final VoidCallback onAssign;
-  final VoidCallback onBalance;
-  const _AccountOutlookCard({
-    required this.outlooks,
-    required this.unassigned,
-    required this.onOpen,
-    required this.onAssign,
-    required this.onBalance,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = _BlocksPalette.of(context);
-    if (outlooks.isEmpty) {
-      return _BlocksCard(
-        onTap: onBalance,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Split money by account',
-              style: _blocksDisplay(18, palette.ink, weight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Add each person\'s accounts to see if there is enough in each '
-              'one to pay its bills.',
-              style: TextStyle(fontSize: 15, color: palette.soft),
-            ),
-          ],
-        ),
-      );
-    }
-    return _BlocksCard(
-      child: Column(
-        key: const Key('account-outlook-card'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Enough for the bills?',
-            style: _blocksDisplay(18, palette.ink, weight: FontWeight.w700),
-          ),
-          Text(
-            'Up to ${_shortDay(outlooks.first.through)}',
-            style: TextStyle(fontSize: 13, color: palette.soft),
-          ),
-          const SizedBox(height: 4),
-          for (final o in outlooks) _row(palette, o),
-          if (unassigned > 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              '$unassigned ${unassigned == 1 ? 'payment has' : 'payments have'} '
-              'no account yet, so ${unassigned == 1 ? 'it is' : 'they are'} '
-              'not counted here.',
-              style: TextStyle(fontSize: 14, color: palette.ink),
-            ),
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton(
-                onPressed: onAssign,
-                child: const Text('Choose accounts'),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _row(_BlocksPalette palette, AccountOutlook o) {
-    final color = !o.isKnown
-        ? palette.cardAlt
-        : o.isShort
-        ? palette.warning
-        : palette.good;
-    final String detail;
-    if (!o.isKnown) {
-      detail = 'Add its balance to check';
-    } else if (o.isShort) {
-      detail =
-          '${_shortMoney(o.shortByCents)} short from ${_shortDay(o.firstShortDate ?? o.lowestDate!)}';
-    } else {
-      detail =
-          'Enough. Lowest ${_shortMoney(o.lowestCents)} on ${_shortDay(o.lowestDate!)}';
-    }
-    return _BlocksPaymentRow(
-      leading: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Icon(
-          !o.isKnown
-              ? Icons.help_outline_rounded
-              : o.isShort
-              ? Icons.warning_rounded
-              : Icons.check_rounded,
-          size: 24,
-          color: moneyReadableForeground(color),
-        ),
-      ),
-      title: o.account.label,
-      detail: detail,
-      amount: _shortMoney(o.balanceTodayCents),
-      amountDetail: o.isKnown ? '${_shortMoney(o.moneyOutCents)} due' : null,
-      onTap: () => o.isKnown ? onOpen(o) : onBalance(),
-    );
-  }
-}
-
 /// One warning per account that will run out, shown above the calendar.
 class _ShortAccountBanner extends StatelessWidget {
   final AccountOutlook outlook;
+  final List<AccountMove> moves;
   final VoidCallback onTap;
-  const _ShortAccountBanner({required this.outlook, required this.onTap});
+  const _ShortAccountBanner({
+    required this.outlook,
+    required this.moves,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -323,16 +259,30 @@ class _ShortAccountBanner extends StatelessWidget {
           Icon(Icons.warning_rounded, color: ink),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              '${outlook.account.label} runs short on '
-              '${_shortDay(outlook.firstShortDate ?? outlook.lowestDate!)}. '
-              'Add ${_shortMoney(outlook.shortByCents)} to cover its bills '
-              'up to ${_shortDay(outlook.through)}.',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: ink,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${outlook.account.label} cannot cover its bills from '
+                  '${_shortDay(outlook.firstShortDate ?? outlook.lowestDate!)}',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  moveAdvice(
+                    outlook,
+                    moves,
+                    today: DateTime.now(),
+                    money: _shortMoney,
+                    dateText: _shortDay,
+                  ),
+                  style: TextStyle(fontSize: 15, color: ink),
+                ),
+              ],
             ),
           ),
         ],

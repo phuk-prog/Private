@@ -10,6 +10,7 @@ import 'app/app_metadata.dart';
 import 'data/app_preferences.dart';
 import 'data/financial_snapshot.dart';
 import 'engine.dart';
+import 'finance/bill_list.dart';
 import 'models.dart';
 import 'services/local_sync_protocol.dart';
 
@@ -52,6 +53,15 @@ class StagedDatabaseRecovery {
     required this.livePath,
     required this.stagingPath,
   });
+}
+
+/// The saved data was last used by a later version of the app.
+class NewerDatabaseException implements Exception {
+  const NewerDatabaseException();
+
+  @override
+  String toString() =>
+      'This database was created by a newer BudgetMate version.';
 }
 
 class LocalDatabase {
@@ -314,13 +324,11 @@ class LocalDatabase {
         _traceOpen('create-schema-done');
       } else if (version == 0) {
         throw StateError(
-          'This database belongs to an older Money Calendar line. '
+          'This database belongs to an older BudgetMate line. '
           'This database format is not supported by the current app.',
         );
       } else if (version > currentDatabaseSchemaVersion) {
-        throw StateError(
-          'This database was created by a newer Money Calendar version.',
-        );
+        throw const NewerDatabaseException();
       } else if (version < currentDatabaseSchemaVersion) {
         await _createVerifiedMigrationSnapshot(
           opened,
@@ -864,6 +872,7 @@ class LocalDatabase {
         CREATE INDEX idx_debt_change_date ON debt_payment_changes(effective_date);
         CREATE INDEX idx_debt_anchor_date ON debt_balance_anchors(anchor_date);
       ''');
+      _createBillTables(db);
 
       for (final spec in const <(String, String, String)>[
         ('recurring_payments', 'recurring_payment', 'id'),
@@ -1580,6 +1589,59 @@ class LocalDatabase {
     }
   }
 
+  /// Ticked bills, single payments moved to another day, and small choices such
+  /// as reminder times. None of them is synced.
+  static void _createBillTables(Database database) {
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS bill_ticks (
+        source_kind TEXT NOT NULL,
+        source_id INTEGER NOT NULL,
+        due_date TEXT NOT NULL,
+        paid_on TEXT NOT NULL,
+        PRIMARY KEY(source_kind, source_id, due_date)
+      )
+    ''');
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS moved_payments (
+        source_kind TEXT NOT NULL,
+        source_id INTEGER NOT NULL,
+        due_date TEXT NOT NULL,
+        new_date TEXT NOT NULL,
+        PRIMARY KEY(source_kind, source_id, due_date)
+      )
+    ''');
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS app_options (
+        name TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+  }
+
+  void _migrateV10ToV11() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _createBillTables(db);
+      db.execute('PRAGMA user_version = 11');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  void _migrateV11ToV12() {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _createBillTables(db);
+      db.execute('PRAGMA user_version = 12');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   void _migrateFrom(int fromVersion) {
     var version = fromVersion;
     while (version < currentDatabaseSchemaVersion) {
@@ -1620,6 +1682,14 @@ class LocalDatabase {
           _migrateV9ToV10();
           version = 10;
           break;
+        case 10:
+          _migrateV10ToV11();
+          version = 11;
+          break;
+        case 11:
+          _migrateV11ToV12();
+          version = 12;
+          break;
         default:
           throw StateError(
             'No database migration is registered from schema version $version.',
@@ -1644,6 +1714,7 @@ class LocalDatabase {
 
   FinancialSnapshot _loadFinancialSnapshot() {
     _financialSnapshotLoadCount++;
+    final moved = _movedDates();
     final recurring = db
         .select('SELECT * FROM recurring_payments ORDER BY name')
         .map(
@@ -1668,6 +1739,7 @@ class LocalDatabase {
                 ? null
                 : _parseDate(r['frozen_through']),
             accountId: r['account_id'] as int?,
+            movedDates: moved['recurring|${r['id']}'] ?? const {},
           ),
         )
         .toList(growable: false);
@@ -1853,6 +1925,7 @@ class LocalDatabase {
               anchorsByDebt[debtId] ?? const <DebtBalanceAnchor>[],
             ),
             paymentAccountId: r['payment_account_id'] as int?,
+            movedDates: moved['debt|$debtId'] ?? const {},
           );
         })
         .toList(growable: false);
@@ -2571,6 +2644,9 @@ class LocalDatabase {
     db.execute('DELETE FROM one_off_transactions');
     db.execute('DELETE FROM recurring_payments');
     db.execute('DELETE FROM bank_holidays');
+    db.execute('DELETE FROM bill_ticks');
+    db.execute('DELETE FROM moved_payments');
+    db.execute('DELETE FROM app_options WHERE $_financialOptions');
     db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
   }
 
@@ -4207,7 +4283,7 @@ class LocalDatabase {
     _auditFinancialMutation('update', 'bank_connection', connectionRef);
   }
 
-  void addRecurring(RecurringPayment r) {
+  int addRecurring(RecurringPayment r) {
     validatePaymentAmountDirection(r.amountCents, r.direction);
     db.execute(
       '''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through,account_id)
@@ -4230,7 +4306,9 @@ class LocalDatabase {
         r.accountId,
       ],
     );
+    final id = db.lastInsertRowId;
     _auditFinancialMutation('insert', 'recurring_payment', r.name);
+    return id;
   }
 
   void updateRecurring(RecurringPayment r) {
@@ -4584,6 +4662,245 @@ class LocalDatabase {
     _auditFinancialMutation('update', 'debt', id.toString());
   }
 
+  String? option(String name) {
+    final rows = db.select('SELECT value FROM app_options WHERE name=?', [
+      name,
+    ]);
+    return rows.isEmpty ? null : rows.single['value']?.toString();
+  }
+
+  void setOption(String name, String value) => db.execute(
+    'INSERT INTO app_options(name,value) VALUES(?,?) '
+    'ON CONFLICT(name) DO UPDATE SET value=excluded.value',
+    [name, value],
+  );
+
+  static const _keepBoth = 'keep_both:';
+  static const _autoDebt = 'auto_debt:';
+  static const _financialOptions =
+      "name LIKE '$_keepBoth%' OR name LIKE '$_autoDebt%' "
+      "OR name LIKE '$_manual%'";
+  static const _manual = 'manual:';
+
+  /// Payments the user ticks off by hand, as 'kind|id', and the date that
+  /// started. Everything else counts as paid when its day comes.
+  Map<String, DateTime> manualPayments() => {
+    for (final row in db.select(
+      "SELECT name,value FROM app_options WHERE name LIKE '$_manual%'",
+    ))
+      row['name'].toString().substring(_manual.length): _parseDate(
+        row['value'],
+      ),
+  };
+
+  void setManualPayment(String kind, int id, bool manual, DateTime now) {
+    final name = '$_manual$kind|$id';
+    if (manual) {
+      setOption(name, _date(now));
+    } else {
+      db.execute('DELETE FROM app_options WHERE name=?', [name]);
+    }
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('update', 'payment_mode', kind);
+  }
+
+  /// Records each debt payment that has fallen due since this last ran, so the
+  /// debt goes down by itself. A debt seen for the first time starts from
+  /// [now]: earlier payments may already be in its balance. A payment the user
+  /// removes afterwards is not recorded again.
+  void recordDueDebtPayments(DateTime now) {
+    final today = day(now);
+    final manual = manualPayments();
+    for (final debt in debts()) {
+      final name = '$_autoDebt${debt.id}';
+      final saved = option(name);
+      final done = saved == null
+          ? addCalendarDays(today, -1)
+          : _parseDate(saved);
+      if (!done.isBefore(today)) continue;
+      final from = addCalendarDays(done, 1);
+      for (final p in plannedDebtPayments(debt, from)) {
+        if (p.date.isAfter(today)) break;
+        final recorded = debt.repayments.any(
+          (r) => r.isRecorded && !r.isExtra && sameDay(r.date, p.date),
+        );
+        final due = p.scheduledDate ?? p.date;
+        if (isManualPayment(manual, 'debt', debt.id!, due)) continue;
+        if (!recorded) insertRepayment(debt.id!, p.date, p.amountCents);
+      }
+      setOption(name, _date(today));
+    }
+  }
+
+  /// Changes the day one debt payment goes, whether or not it is recorded yet.
+  /// [due] is its usual date and [from] the day it is on now. Later payments
+  /// keep their usual dates.
+  void moveDebtPayment(
+    Debt debt, {
+    required DateTime due,
+    required DateTime from,
+    required DateTime to,
+    required int amountCents,
+    required DateTime now,
+  }) {
+    DebtRepayment? recorded;
+    for (final r in debt.repayments) {
+      if (r.id != null && r.isRecorded && !r.isExtra && sameDay(r.date, from)) {
+        recorded = r;
+      }
+    }
+    movePayment('debt', debt.id!, due, to);
+    if (day(to).isAfter(day(now))) {
+      if (recorded != null) deleteRepaymentById(recorded.id!);
+    } else if (recorded != null) {
+      updateRepayment(
+        recorded.id!,
+        date: to,
+        amountCents: amountCents,
+        status: recorded.status,
+      );
+    } else {
+      insertRepayment(debt.id!, to, amountCents);
+    }
+  }
+
+  /// Changes the day of a payment kept in history, where its rule no longer
+  /// applies.
+  void movePastPayment(int recurringId, DateTime from, DateTime to) {
+    db.execute(
+      'UPDATE OR IGNORE payment_occurrences SET occurrence_date=? '
+      'WHERE recurring_payment_id=? AND occurrence_date=?',
+      [_date(to), recurringId, _date(from)],
+    );
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('move', 'payment', 'recurring');
+  }
+
+  Set<String> keptDuplicates() => {
+    for (final row in db.select(
+      "SELECT name FROM app_options WHERE name LIKE '$_keepBoth%'",
+    ))
+      row['name'].toString().substring(_keepBoth.length),
+  };
+
+  void keepDuplicate(String pairKey) => setOption('$_keepBoth$pairKey', '1');
+
+  /// Single payments that go on another day, by payment. A bill ticked off
+  /// before it was due, or by hand, counts on the day it was paid.
+  Map<String, Map<DateTime, DateTime>> _movedDates() {
+    final out = <String, Map<DateTime, DateTime>>{};
+    void move(String key, DateTime due, DateTime to) =>
+        out.putIfAbsent(key, () => {})[day(due)] = day(to);
+    for (final row in db.select('SELECT * FROM moved_payments')) {
+      move(
+        '${row['source_kind']}|${row['source_id']}',
+        _parseDate(row['due_date']),
+        _parseDate(row['new_date']),
+      );
+    }
+    final manual = manualPayments();
+    for (final tick in billTicks()) {
+      if (tick.kind != 'recurring') continue;
+      final key = 'recurring|${tick.sourceId}';
+      final due = day(tick.dueDate);
+      if (day(tick.paidOn).isBefore(out[key]?[due] ?? due) ||
+          isManualPayment(manual, 'recurring', tick.sourceId, due)) {
+        move(key, due, tick.paidOn);
+      }
+    }
+    return out;
+  }
+
+  /// Moves one payment to another day. Null puts it back to its usual date.
+  /// [kind] is 'recurring' or 'debt'.
+  void movePayment(String kind, int sourceId, DateTime due, DateTime? to) {
+    if (to == null || _date(to) == _date(due)) {
+      db.execute(
+        'DELETE FROM moved_payments WHERE source_kind=? AND source_id=? '
+        'AND due_date=?',
+        [kind, sourceId, _date(due)],
+      );
+    } else {
+      db.execute(
+        'INSERT INTO moved_payments(source_kind,source_id,due_date,new_date) '
+        'VALUES(?,?,?,?) ON CONFLICT(source_kind,source_id,due_date) '
+        'DO UPDATE SET new_date=excluded.new_date',
+        [kind, sourceId, _date(due), _date(to)],
+      );
+    }
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('move', 'payment', kind);
+  }
+
+  List<BillTick> billTicks() => [
+    for (final row in db.select('SELECT * FROM bill_ticks ORDER BY due_date'))
+      BillTick(
+        kind: row['source_kind'].toString(),
+        sourceId: row['source_id'] as int,
+        dueDate: _parseDate(row['due_date']),
+        paidOn: _parseDate(row['paid_on']),
+      ),
+  ];
+
+  void tickBill(BillTick tick) {
+    db.execute(
+      'INSERT INTO bill_ticks(source_kind,source_id,due_date,paid_on) '
+      'VALUES(?,?,?,?) ON CONFLICT(source_kind,source_id,due_date) '
+      'DO UPDATE SET paid_on=excluded.paid_on',
+      [tick.kind, tick.sourceId, _date(tick.dueDate), _date(tick.paidOn)],
+    );
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('tick', 'bill', tick.kind);
+  }
+
+  void untickBill(String kind, int sourceId, DateTime dueDate) {
+    db.execute(
+      'DELETE FROM bill_ticks WHERE source_kind=? AND source_id=? '
+      'AND due_date=?',
+      [kind, sourceId, _date(dueDate)],
+    );
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('untick', 'bill', kind);
+  }
+
+  /// Deletes a payment that was entered twice. History up to the last balance
+  /// check stays, because that check already corrected for it. Anything after
+  /// it goes, since it is still being taken off the balance.
+  void deleteDuplicateRecurring(
+    RecurringPayment recurring,
+    Iterable<PaymentOccurrence> occurrences,
+    DateTime through,
+  ) {
+    final id = recurring.id;
+    if (id == null) throw ArgumentError('Recurring payment id is required');
+    final checks = anchors().where((a) => !a.date.isAfter(through));
+    final lastCheck = checks.isEmpty ? null : checks.last.date;
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _insertFrozenRecurringOccurrences(
+        id,
+        occurrences.where(
+          (o) => lastCheck != null && !o.date.isAfter(lastCheck),
+        ),
+      );
+      db.execute(
+        'DELETE FROM payment_occurrences WHERE recurring_payment_id=? '
+        'AND occurrence_date>?',
+        [id, lastCheck == null ? '' : _date(lastCheck)],
+      );
+      db.execute('DELETE FROM recurring_payments WHERE id=?', [id]);
+      db.execute(
+        "DELETE FROM bill_ticks WHERE source_kind='recurring' AND source_id=?",
+        [id],
+      );
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    _auditFinancialMutation('delete', 'recurring_payment', id.toString());
+  }
+
   int insertRepayment(
     int debtId,
     DateTime date,
@@ -4894,7 +5211,7 @@ class LocalDatabase {
     }
     if (version < 1 || version > currentDatabaseSchemaVersion) {
       throw const FormatException(
-        'This backup is not from a supported Money Calendar database format.',
+        'This backup is not from a supported BudgetMate database format.',
       );
     }
 
@@ -5099,7 +5416,7 @@ class LocalDatabase {
         if (sourceSignature.join('\n') != liveSignature.join('\n')) {
           throw FormatException(
             'Current-schema backup table $table does not match the '
-            'Money Calendar schema.',
+            'BudgetMate schema.',
           );
         }
       }
@@ -5158,6 +5475,9 @@ class LocalDatabase {
         db.execute('DELETE FROM one_off_transactions');
         db.execute('DELETE FROM recurring_payments');
         db.execute('DELETE FROM bank_holidays');
+        db.execute('DELETE FROM bill_ticks');
+        db.execute('DELETE FROM moved_payments');
+        db.execute('DELETE FROM app_options WHERE $_financialOptions');
         db.execute('DELETE FROM sync_write_context');
         db.execute('DELETE FROM sync_change_journal');
         db.execute('DELETE FROM sync_entity_versions');
@@ -5180,8 +5500,19 @@ class LocalDatabase {
           'balance_account_entries',
           'balance_reconciliations',
           'bank_holidays',
+          'bill_ticks',
+          'moved_payments',
         ]) {
           _copyCommonColumnsFrom(restoreDb, table);
+        }
+        // Reminder and phone-calendar choices belong to this phone, so only the
+        // options about the finances themselves travel with them.
+        if (version >= 11) {
+          for (final row in restoreDb.select(
+            'SELECT name,value FROM app_options WHERE $_financialOptions',
+          )) {
+            setOption(row['name'].toString(), row['value'].toString());
+          }
         }
 
         final sourceVersionTables = restoreDb
@@ -5442,7 +5773,7 @@ class LocalDatabase {
     }
 
     throw const FormatException(
-      'Backup is encrypted with another key or is not a readable Money Calendar backup.',
+      'Backup is encrypted with another key or is not a readable BudgetMate backup.',
     );
   }
 
@@ -5517,9 +5848,7 @@ class LocalDatabase {
       if (version < 1 ||
           version > currentDatabaseSchemaVersion ||
           !tables.containsAll(required))
-        throw const FormatException(
-          'This is not a valid Money Calendar backup.',
-        );
+        throw const FormatException('This is not a valid BudgetMate backup.');
       _validateRestoreSource(source, version);
       int count(String table) =>
           (source.select('SELECT COUNT(*) AS n FROM $table').first['n']

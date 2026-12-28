@@ -3,18 +3,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Scaled so the artwork stays inside the adaptive-icon safe zone. -->
-    <group android:scaleX="0.56" android:scaleY="0.56" android:translateX="18.72" android:translateY="24.88">
-    <path android:fillColor="#EAF4FB" android:pathData="M18,23H90V88H18Z"/>
-    <path android:fillColor="#F2C94C" android:pathData="M18,23H90V39H18Z"/>
-    <path android:fillColor="#123C63" android:pathData="M31,16H37V30H31Z M71,16H77V30H71Z"/>
-    <path android:fillColor="#9FC2DD" android:pathData="M27,48H39V58H27Z M48,48H60V58H48Z M69,48H81V58H69Z M27,65H39V75H27Z M48,65H60V75H48Z"/>
-    <path android:fillColor="#F2C94C" android:pathData="M64,60 A22,22 0,1 0,108 60 A22,22 0,1 0,64 60"/>
+    <!-- A pound coin, kept inside the 66dp adaptive-icon safe zone. -->
+    <path android:fillColor="#E0A100" android:pathData="M24,54A30,30 0,1 1 84,54A30,30 0,1 1 24,54Z"/>
+    <path android:fillColor="#FFC93C" android:pathData="M28,54A26,26 0,1 1 80,54A26,26 0,1 1 28,54Z"/>
     <path
-        android:strokeColor="#123C63"
-        android:strokeWidth="4"
+        android:strokeColor="#0B2E26"
+        android:strokeWidth="6.6"
         android:strokeLineCap="round"
+        android:strokeLineJoin="round"
         android:fillColor="@android:color/transparent"
-        android:pathData="M94,54 C92,47 80,47 80,56 C80,62 83,66 78,72 H95 M76,62 H90"/>
-    </group>
+        android:pathData="M64,45.7C63,39.7 58.5,37.7 55,37.7C49,37.7 46,41.7 46,47.2C46,54.7 50.5,58.7 47,65.7L44,70.2H66"/>
+    <path
+        android:strokeColor="#0B2E26"
+        android:strokeWidth="6.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M42,55.7H60"/>
 </vector>

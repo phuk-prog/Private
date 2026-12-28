@@ -117,7 +117,7 @@ class BackupService {
       final bytes = await source.readAsBytes();
       final now = DateTime.now();
       final name =
-          'money-calendar-recovery-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.sqlite';
+          'budgetmate-recovery-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.sqlite';
       final uri = await io.saveFile(
         fileName: name,
         // File.readAsBytes already returns Uint8List. Reuse it rather than
@@ -489,7 +489,7 @@ class BackupService {
     final exists = await database.exists();
     final size = exists ? await database.length() : 0;
     final b = StringBuffer()
-      ..writeln('Money Calendar startup diagnostic report')
+      ..writeln('BudgetMate startup diagnostic report')
       ..writeln('Generated: ${now.toIso8601String()}')
       ..writeln('App: $appDisplayVersion')
       ..writeln('Platform: ${Platform.operatingSystem}')
@@ -505,7 +505,7 @@ class BackupService {
       );
     final bytes = Uint8List.fromList(utf8.encode(b.toString()));
     return io.saveFile(
-      fileName: 'money-calendar-startup-diagnostics.txt',
+      fileName: 'budgetmate-startup-diagnostics.txt',
       bytes: bytes,
     );
   }
@@ -517,7 +517,7 @@ class BackupService {
     final now = DateTime.now();
     final integrity = await store.verifyIntegrityInBackground();
     final b = StringBuffer()
-      ..writeln('Money Calendar diagnostic report')
+      ..writeln('BudgetMate diagnostic report')
       ..writeln('Generated: ${now.toIso8601String()}')
       ..writeln('App: $appDisplayVersion')
       ..writeln('Platform: ${Platform.operatingSystem}')
@@ -550,10 +550,7 @@ class BackupService {
         'transaction names, PIN data and encryption keys.',
       );
     final bytes = Uint8List.fromList(utf8.encode(b.toString()));
-    return io.saveFile(
-      fileName: 'money-calendar-diagnostics.txt',
-      bytes: bytes,
-    );
+    return io.saveFile(fileName: 'budgetmate-diagnostics.txt', bytes: bytes);
   }
 
   static Future<Uri?> exportCsvReport(
@@ -601,6 +598,6 @@ class BackupService {
       );
     }
     final bytes = Uint8List.fromList(utf8.encode(b.toString()));
-    return io.saveFile(fileName: 'money-calendar-report.csv', bytes: bytes);
+    return io.saveFile(fileName: 'budgetmate-report.csv', bytes: bytes);
   }
 }

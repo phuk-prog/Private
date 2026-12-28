@@ -56,7 +56,7 @@ class ReleaseIdentityWorkflowTests(unittest.TestCase):
             '--dart-define=MONEY_CALENDAR_BUILD_CODE="$BUILD_CODE"',
             "versionName='$APP_VERSION'",
             "versionCode='$BUILD_CODE'",
-            'echo "Money Calendar $APP_VERSION"',
+            'echo "BudgetMate $APP_VERSION"',
             'echo "Android build code: $BUILD_CODE"',
             "money-calendar-android-${{ needs.android-ci.outputs.app_version }}-build${{ needs.android-ci.outputs.build_code }}-${{ needs.android-ci.outputs.source_sha }}-release",
         ):
@@ -71,7 +71,7 @@ class ReleaseIdentityWorkflowTests(unittest.TestCase):
             re.MULTILINE,
         )
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "0.0.9")
+        self.assertEqual(match.group(1), "0.0.15")
         self.assertGreaterEqual(int(match.group(2)), 753)
 
 

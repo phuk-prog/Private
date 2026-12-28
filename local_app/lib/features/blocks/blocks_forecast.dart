@@ -4,23 +4,19 @@ class _BlocksForecast extends StatelessWidget {
   final ForecastProjection forecast;
   final int months;
   final int visibleCount;
-  final IconData Function(MoneyEvent) eventIcon;
   final ValueChanged<int> onMonths;
   final VoidCallback onShowMore;
   final ValueChanged<MoneyEvent> onOpenEvent;
   final VoidCallback onBalanceCheck;
-  final _AccountsView accounts;
 
   const _BlocksForecast({
     required this.forecast,
     required this.months,
     required this.visibleCount,
-    required this.eventIcon,
     required this.onMonths,
     required this.onShowMore,
     required this.onOpenEvent,
     required this.onBalanceCheck,
-    required this.accounts,
   });
 
   @override
@@ -34,104 +30,54 @@ class _BlocksForecast extends StatelessWidget {
         .toList();
     final visible = upcoming.take(visibleCount).toList();
     final remaining = upcoming.length - visible.length;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        const _BlocksHeader('Forecast'),
-        const SizedBox(height: 8),
-        if (accounts.chips != null) accounts.chips!,
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final m in const [1, 3, 6, 12])
-              ChoiceChip(
-                label: Text(m == 1 ? '1 month' : '$m months'),
-                selected: months == m,
-                onSelected: (_) => onMonths(m),
-              ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _spaced([
+        _Segments<int>(
+          options: const {1: '1 month', 3: '3', 6: '6', 12: '1 year'},
+          selected: months,
+          onChanged: onMonths,
         ),
-        const SizedBox(height: 10),
         _message(palette),
-        const SizedBox(height: 8),
-        accounts.card,
-        const SizedBox(height: 8),
         _BlocksCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Your balance',
-                style: _blocksDisplay(18, palette.ink, weight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 210,
-                width: double.infinity,
-                child: _BlocksBalanceChart(forecast: forecast),
-              ),
-            ],
+          child: SizedBox(
+            height: 180,
+            width: double.infinity,
+            child: _BlocksBalanceChart(forecast: forecast),
           ),
         ),
-        const SizedBox(height: 8),
         _BlocksPair([
+          _BlocksFact(label: 'In', value: _shortMoney(forecast.moneyInCents)),
+          _BlocksFact(label: 'Out', value: _shortMoney(forecast.moneyOutCents)),
           _BlocksFact(
-            label: 'Money in',
-            value: _shortMoney(forecast.moneyInCents),
-          ),
-          _BlocksFact(
-            label: 'Money out',
-            value: _shortMoney(forecast.moneyOutCents),
-          ),
-          _BlocksFact(
-            label: 'Ends at',
+            label: 'Ends with',
             value: _shortMoney(forecast.closingBalanceCents),
           ),
         ]),
-        const SizedBox(height: 8),
-        _BlocksCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Coming up',
-                style: _blocksDisplay(18, palette.ink, weight: FontWeight.w700),
+        const _Heading('Coming up'),
+        if (visible.isEmpty)
+          const _Note('Nothing is planned in this time.')
+        else
+          _RowsCard([
+            for (final e in visible)
+              _BlocksPaymentRow(
+                leading: _CategoryChip(
+                  category: e.category,
+                  icon: _eventIcon(e),
+                ),
+                title: e.name,
+                detail: _dayName(e.date),
+                amount: _shortMoney(e.amountCents, signed: true),
+                amountDetail: closing[day(e.date)] == null
+                    ? null
+                    : '${_shortMoney(closing[day(e.date)])} left',
+                positive: e.amountCents > 0,
+                onTap: () => onOpenEvent(e),
               ),
-              const SizedBox(height: 4),
-              if (visible.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'Nothing is scheduled in this period.',
-                    style: TextStyle(fontSize: 15, color: palette.soft),
-                  ),
-                ),
-              for (final e in visible)
-                _BlocksPaymentRow(
-                  leading: _CategoryChip(
-                    category: e.category,
-                    icon: eventIcon(e),
-                  ),
-                  title: e.name,
-                  detail: _shortDay(e.date),
-                  amount: _shortMoney(e.amountCents, signed: true),
-                  amountDetail: closing[day(e.date)] == null
-                      ? null
-                      : '${_shortMoney(closing[day(e.date)])} left',
-                  onTap: () => onOpenEvent(e),
-                ),
-              if (remaining > 0)
-                TextButton.icon(
-                  onPressed: onShowMore,
-                  icon: const Icon(Icons.expand_more),
-                  label: Text(
-                    'Show ${remaining > 80 ? 80 : remaining} more payments',
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
+          ]),
+        if (remaining > 0)
+          _SoftButton('Show more ($remaining left)', onShowMore),
+      ]),
     );
   }
 
@@ -144,8 +90,7 @@ class _BlocksForecast extends StatelessWidget {
     VoidCallback? onTap;
     if (lowest == null || lowestDate == null) {
       title = 'Add your balance';
-      detail =
-          'Money Calendar needs a starting balance before it can forecast.';
+      detail = 'Then you can see how long your money lasts.';
       color = palette.hero;
       onTap = onBalanceCheck;
     } else if (forecast.firstLowBalanceDate != null) {
@@ -163,9 +108,10 @@ class _BlocksForecast extends StatelessWidget {
         }
       }
     } else {
-      title = 'You stay above $limit';
+      title = 'You have enough';
       detail =
-          'Your lowest point is ${_shortMoney(lowest)} on ${_shortDay(lowestDate)}.';
+          'Your lowest point is ${_shortMoney(lowest)} on ${_shortDay(lowestDate)}, '
+          'above your $limit limit.';
     }
     final foreground = moneyReadableForeground(color);
     return _BlocksCard(
@@ -205,7 +151,7 @@ class _BlocksBalanceChart extends StatelessWidget {
     if (values.isEmpty) {
       return Center(
         child: Text(
-          'Add a balance check to start forecasting.',
+          'Add your balance to see this.',
           textAlign: TextAlign.center,
           style: TextStyle(color: palette.soft),
         ),

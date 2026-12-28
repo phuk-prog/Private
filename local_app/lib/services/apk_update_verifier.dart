@@ -44,7 +44,7 @@ class ApkUpdateVerifier {
         (await _channel.invokeMethod<num>('currentVersionCode'))?.toInt() ?? -1;
 
     if (packageName != androidPackageId) {
-      throw const FormatException('This APK is not a Money Calendar update.');
+      throw const FormatException('This APK is not a BudgetMate update.');
     }
     if (versionName.isEmpty || versionCode < 1) {
       throw const FormatException('This APK has invalid version information.');
@@ -53,17 +53,17 @@ class ApkUpdateVerifier {
         installedSigner.isEmpty ||
         candidateSigner != installedSigner) {
       throw const FormatException(
-        'This APK was not signed by the installed Money Calendar identity.',
+        'This APK was not signed by the installed BudgetMate identity.',
       );
     }
     if (installedVersionCode < 1) {
       throw const FormatException(
-        'Android could not read the installed Money Calendar version.',
+        'Android could not read the installed BudgetMate version.',
       );
     }
     if (versionCode <= installedVersionCode) {
       throw FormatException(
-        'This APK is not newer than Money Calendar $appDisplayVersion.',
+        'This APK is not newer than BudgetMate $appDisplayVersion.',
       );
     }
 

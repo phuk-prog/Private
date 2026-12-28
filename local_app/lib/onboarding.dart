@@ -121,12 +121,11 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
             await SecureAuth.readVerifier() != null;
         if (!existingCanRemain) {
           if (value != _pinConfirm.text.trim() ||
-              (value.length != 4 && value.length != 6) ||
-              !RegExp(r'^\d+$').hasMatch(value)) {
+              !SecureAuth.isValidNewPin(value)) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Choose a matching 4 or 6 digit PIN.'),
+                  content: Text('Enter the same 6 digit PIN in both boxes.'),
                 ),
               );
             }
@@ -214,7 +213,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
   @override
   Widget build(BuildContext context) {
     final title = switch (_step) {
-      0 => 'Welcome to Money Calendar',
+      0 => 'Welcome to BudgetMate',
       1 => 'Protect your money plan',
       2 => 'Set your region and currency',
       _ => 'Add an opening balance',
@@ -230,7 +229,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: Text('Money Calendar $appDisplayVersion')),
+      appBar: AppBar(title: Text('BudgetMate $appDisplayVersion')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -305,7 +304,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Use app lock'),
               subtitle: const Text(
-                'Lock immediately when Money Calendar leaves the foreground.',
+                'Lock immediately when BudgetMate leaves the foreground.',
               ),
               value: _useLock,
               onChanged: (value) => setState(() {
@@ -319,9 +318,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(
-                  labelText: '4 or 6 digit PIN',
-                ),
+                decoration: const InputDecoration(labelText: '6 digit PIN'),
               ),
               const SizedBox(height: 8),
               TextField(
@@ -381,6 +378,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
         child: Column(
           children: [
             DropdownButtonFormField<String>(
+              isExpanded: true,
               value: _region,
               decoration: const InputDecoration(
                 labelText: 'UK region / bank holidays',
@@ -402,6 +400,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               value: _currencyChoice,
               decoration: const InputDecoration(labelText: 'Currency'),
               items: [
@@ -458,7 +457,7 @@ class _FirstRunOnboardingState extends State<FirstRunOnboarding> {
                 final chosen = await showDatePicker(
                   context: context,
                   firstDate: DateTime(2000),
-                  lastDate: DateTime(2100),
+                  lastDate: DateTime.now(),
                   initialDate: _openingDate,
                 );
                 if (chosen != null) setState(() => _openingDate = chosen);
@@ -525,7 +524,7 @@ class _TutorialFlowState extends State<TutorialFlow> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('How Money Calendar works'),
+        title: const Text('How BudgetMate works'),
         actions: [
           TextButton(onPressed: _finish, child: const Text('Skip tutorial')),
         ],
@@ -543,42 +542,42 @@ class _TutorialFlowState extends State<TutorialFlow> {
                     icon: Icons.calendar_month,
                     title: 'Calendar',
                     subtitle:
-                        'Every visible day shows its end-of-day available-cash balance.',
+                        'Each day shows what you will have left at the end of it.',
                     child: _calendarDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.show_chart,
-                    title: 'Forecast & Activity',
+                    title: 'Ahead and Activity',
                     subtitle:
-                        'Forecast looks ahead using the same rules as Calendar. Activity explains what was entered or recorded.',
+                        'On the Calendar, tap “Ahead” to see where your balance is going. Activity, under More, lists everything in and out.',
                     child: _forecastDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.repeat,
                     title: 'Recurring',
                     subtitle:
-                        'Schedule income and bills once. Working-day rules decide where dates land.',
+                        'Tap Add once for each wage or bill. You choose what happens on weekends and bank holidays.',
                     child: _recurringDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.account_balance_wallet,
-                    title: 'Accounts & Balance',
+                    title: 'Accounts',
                     subtitle:
-                        'Balance checks reset the Calendar from a real confirmed available-cash figure.',
+                        'Tap “Update balances” and enter what your bank shows. Your calendar starts from there.',
                     child: _balanceDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.payments,
                     title: 'Debts',
                     subtitle:
-                        'Recorded payments reduce debt; future payments remain projections and the final one is capped.',
+                        'Your usual payments are recorded on the day, so what you owe goes down by itself. Debts are under More.',
                     child: _debtDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.settings,
-                    title: 'Settings & backups',
+                    title: 'More',
                     subtitle:
-                        'Security, appearance, recovery backups and optional automatic safety backups live here.',
+                        'Debts, reminders, settings, backups and help are here.',
                     child: _settingsDemo(),
                   ),
                 ],
@@ -686,7 +685,7 @@ class _TutorialFlowState extends State<TutorialFlow> {
                             padding: const EdgeInsets.all(5),
                             color: Theme.of(context).colorScheme.primary,
                             child: Text(
-                              'EOD ${item.$2}',
+                              'Ends with ${item.$2}',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Theme.of(context).colorScheme.onPrimary,
@@ -739,7 +738,7 @@ class _TutorialFlowState extends State<TutorialFlow> {
         children: const [
           ListTile(
             leading: Icon(Icons.trending_up),
-            title: Text('3 month projected closing balance'),
+            title: Text('Balance in 3 months'),
             trailing: Text('£2,410.00'),
           ),
           ListTile(
@@ -756,9 +755,7 @@ class _TutorialFlowState extends State<TutorialFlow> {
           ListTile(
             leading: Icon(Icons.history),
             title: Text('Activity'),
-            subtitle: Text(
-              'Search recorded and planned items without counting balance corrections as spending.',
-            ),
+            subtitle: Text('Search everything in and out'),
           ),
         ],
       ),
@@ -814,14 +811,11 @@ class _TutorialFlowState extends State<TutorialFlow> {
           ),
           ListTile(
             leading: Icon(Icons.credit_card),
-            title: Text('Credit card • liability'),
+            title: Text('Credit card'),
             trailing: Text('£760.00 owed'),
           ),
           Divider(),
-          ListTile(
-            title: Text('Available cash used by Calendar'),
-            trailing: Text('£3,582.20'),
-          ),
+          ListTile(title: Text('You can spend'), trailing: Text('£3,582.20')),
         ],
       ),
     );
@@ -834,7 +828,7 @@ class _TutorialFlowState extends State<TutorialFlow> {
           const ListTile(
             leading: Icon(Icons.credit_card),
             title: Text('Credit card'),
-            subtitle: Text('Current amount owed'),
+            subtitle: Text('Left to pay'),
             trailing: Text('£760.00'),
           ),
           const LinearProgressIndicator(value: .55),
@@ -842,14 +836,11 @@ class _TutorialFlowState extends State<TutorialFlow> {
             initiallyExpanded: _debtExpanded,
             onExpansionChanged: (value) =>
                 setState(() => _debtExpanded = value),
-            title: const Text('Future payment schedule'),
+            title: const Text('Next payments'),
             children: const [
               ListTile(title: Text('01 Oct'), trailing: Text('£180.00')),
               ListTile(title: Text('01 Nov'), trailing: Text('£180.00')),
-              ListTile(
-                title: Text('Final payment'),
-                trailing: Text('£40.00 • capped'),
-              ),
+              ListTile(title: Text('Final payment'), trailing: Text('£40.00')),
             ],
           ),
         ],
@@ -863,21 +854,21 @@ class _TutorialFlowState extends State<TutorialFlow> {
         children: const [
           ListTile(
             leading: Icon(Icons.security_outlined),
-            title: Text('Security & privacy'),
+            title: Text('Lock and privacy'),
           ),
           ListTile(
             leading: Icon(Icons.backup_outlined),
-            title: Text('Backup & sync'),
-            subtitle: Text('Automatic safety backups are off by default'),
+            title: Text('Backups'),
+            subtitle: Text('Backing up by itself is off to start with'),
           ),
           ListTile(
             leading: Icon(Icons.lock_reset),
-            title: Text('Recovery Backup'),
-            subtitle: Text('Passphrase protected for reinstall/another device'),
+            title: Text('Save a copy to keep'),
+            subtitle: Text('Has its own password, for a new phone'),
           ),
           ListTile(
             leading: Icon(Icons.palette_outlined),
-            title: Text('Appearance & display'),
+            title: Text('Look and text size'),
           ),
         ],
       ),

@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/app/app_metadata.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/finance/account_outlook.dart';
-import 'package:money_calendar/layout_designs.dart';
 import 'package:money_calendar/main.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -132,6 +131,65 @@ void main() {
           oneOffs: [gift],
         ).lowestCents,
         10000,
+      );
+    });
+
+    test('money is moved from the right account', () {
+      AccountOutlook outlook(int id, String type, int lowest) => AccountOutlook(
+        account: FinanceAccount(
+          id: id,
+          name: 'A$id',
+          accountType: type,
+          accountKind: 'cash',
+        ),
+        balanceTodayCents: 0,
+        lowestCents: lowest,
+        lowestDate: today,
+        firstShortDate: lowest < 0 ? DateTime(2027, 1, 10) : null,
+        moneyInCents: 0,
+        moneyOutCents: 0,
+        through: through,
+      );
+      String plan(List<AccountOutlook> all) => [
+        for (final m in suggestMoves(all, today))
+          '${m.from.name}>${m.to.name} ${m.cents}',
+      ].join(', ');
+      final bills = outlook(1, 'current', -20000);
+      // Everyday money before savings, even when savings hold more.
+      expect(
+        plan([
+          bills,
+          outlook(2, 'savings', 90000),
+          outlook(3, 'current', 30000),
+        ]),
+        'A3>A1 20000',
+      );
+      // One account that covers it all before splitting it.
+      expect(
+        plan([
+          bills,
+          outlook(2, 'savings', 90000),
+          outlook(3, 'current', 5000),
+        ]),
+        'A2>A1 20000',
+      );
+      expect(
+        plan([bills, outlook(2, 'savings', 9000), outlook(3, 'current', 5000)]),
+        'A3>A1 5000, A2>A1 9000',
+      );
+      // The same spare money is not offered twice.
+      expect(
+        plan([
+          bills,
+          outlook(4, 'current', -20000),
+          outlook(3, 'current', 30000),
+        ]),
+        'A3>A1 20000, A3>A4 10000',
+      );
+      expect(suggestMoves([bills, outlook(2, 'current', 0)], today), isEmpty);
+      expect(
+        suggestMoves([bills, outlook(3, 'current', 30000)], today).single.by,
+        DateTime(2027, 1, 9),
       );
     });
 
@@ -328,9 +386,7 @@ void main() {
       store = await LocalDatabase.openAtPath(
         '${directory.path}${Platform.pathSeparator}ui.sqlite',
       );
-      store
-        ..setOnboardingComplete(true)
-        ..setLayoutStyle(colourBlocksLayoutId);
+      store..setOnboardingComplete(true);
       int add(String owner, String name) => store.insertBalanceAccount(
         FinanceAccount(
           name: name,
@@ -390,11 +446,18 @@ void main() {
     ) async {
       await open(tester);
       expect(find.text('£2,100'), findsWidgets);
-      expect(find.textContaining('Joint • Bills runs short'), findsOneWidget);
+      expect(
+        find.textContaining('Joint • Bills cannot cover its bills'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Move £750 from Me • Barclays by'),
+        findsOneWidget,
+      );
       await tester.tap(find.widgetWithText(ChoiceChip, 'Me'));
       await tester.pumpAndSettle();
       expect(find.text('£2,000'), findsWidgets);
-      expect(find.textContaining('Add £750 to cover'), findsNothing);
+      expect(find.textContaining('Move £750'), findsNothing);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Joint'));
       await tester.pumpAndSettle();
       expect(find.text('£100'), findsWidgets);
@@ -407,16 +470,11 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      final button = find.text('Choose accounts');
-      await tester.scrollUntilVisible(
-        button,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.textContaining('1 payment has no account'), findsOneWidget);
-      await tester.ensureVisible(button);
+      await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
-      await tester.tap(button);
+      expect(find.textContaining('1 payment has no account'), findsOneWidget);
+      expect(find.textContaining('£750 short from'), findsOneWidget);
+      await tester.tap(find.text('Choose accounts'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<int?>));
       await tester.pumpAndSettle();
@@ -431,33 +489,18 @@ void main() {
 
     testWidgets('an overdrawn balance can be saved', (tester) async {
       await open(tester);
-      await tester.tap(find.text('More'));
+      await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ListTile, 'Balance'));
+      await tester.tap(find.text('Update balances'));
       await tester.pumpAndSettle();
-      final boxes = find.widgetWithText(TextField, 'Current balance £');
-      await tester.scrollUntilVisible(
-        boxes.first,
-        200,
-        scrollable: find.byType(Scrollable).hitTestable().first,
-      );
-      await tester.enterText(boxes.first, '-25.50');
-      final save = find.text('Save balance check');
-      await tester.scrollUntilVisible(
-        save,
-        200,
-        scrollable: find.byType(Scrollable).hitTestable().first,
-      );
-      await tester.ensureVisible(save);
-      await tester.pumpAndSettle();
-      await tester.tap(save);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Replace'));
+      await tester.enterText(find.byKey(ValueKey('balance-$mine')), '-25.50');
+      await tester.tap(find.text('Save balances'));
       await tester.pumpAndSettle();
       expect(
         store.accountEntriesForDate(today).map((e) => e.amountCents),
         contains(-2550),
       );
+      expect(find.text('Balances saved'), findsOneWidget);
     });
 
     testWidgets('account screens hold together at double text size', (
@@ -465,11 +508,11 @@ void main() {
     ) async {
       await open(tester, scale: 2);
       await tester.drag(
-        find.byKey(const Key('calendar-page-scroll')),
+        find.byKey(const Key('blocks-home')),
         const Offset(0, -1200),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Forecast'));
+      await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });

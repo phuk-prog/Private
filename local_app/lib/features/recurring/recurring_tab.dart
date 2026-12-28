@@ -1,928 +1,436 @@
 part of '../../main.dart';
 
+const _frequencies = {
+  'weekly': 'Every week',
+  'every_2_weeks': 'Every 2 weeks',
+  'every_4_weeks': 'Every 4 weeks',
+  'monthly': 'Every month',
+  'quarterly': 'Every 3 months',
+  'yearly': 'Every year',
+  'custom': 'Something else',
+};
+
+String _repeatText(RecurringPayment r) {
+  if (r.frequency == 'monthly') {
+    return 'Every month, on the ${_ordinal(r.dueDay ?? 1)}';
+  }
+  if (r.frequency == 'custom' || r.frequency == 'other') {
+    return 'Every ${r.customEvery ?? 1} ${r.customUnit ?? 'days'}';
+  }
+  return _frequencies[r.frequency] ?? r.frequency.replaceAll('_', ' ');
+}
+
+String _ordinal(int n) {
+  if (n >= 11 && n <= 13) return '${n}th';
+  return switch (n % 10) {
+    1 => '${n}st',
+    2 => '${n}nd',
+    3 => '${n}rd',
+    _ => '${n}th',
+  };
+}
+
+Set<DateTime> _holidays(LocalDatabase store, DateTime start, DateTime end) =>
+    holidaysForRange(start, end, store.region, store.holidays());
+
+List<DateTime> _nextDates(LocalDatabase store, RecurringPayment r, int count) {
+  final start = day(DateTime.now());
+  final end = addCalendarDays(start, 1100);
+  return recurringOccurrences(
+    r,
+    start,
+    end,
+    _holidays(store, start, end),
+  ).take(count).map((e) => e.date).toList();
+}
+
+/// Past occurrences are frozen before a rule changes, so history never moves.
+({DateTime through, List<PaymentOccurrence> occurrences}) _frozenHistory(
+  LocalDatabase store,
+  RecurringPayment r,
+) {
+  final through = addCalendarDays(day(DateTime.now()), -1);
+  final start = r.frozenThrough == null
+      ? r.startDate ?? DateTime(2000, 1, 1)
+      : addCalendarDays(r.frozenThrough!, 1);
+  if (start.isAfter(through)) {
+    return (through: through, occurrences: <PaymentOccurrence>[]);
+  }
+  final events = recurringOccurrences(
+    r,
+    start,
+    through,
+    _holidays(store, start, through),
+  );
+  return (
+    through: through,
+    occurrences: [
+      for (final e in events)
+        PaymentOccurrence(
+          recurringPaymentId: r.id,
+          date: e.date,
+          name: r.name,
+          amountCents: e.amountCents,
+          direction: r.direction,
+          category: r.category,
+          iconKey: r.iconKey,
+          accountId: r.accountId,
+        ),
+    ],
+  );
+}
+
+RecurringPayment? _recurringById(LocalDatabase store, int id) {
+  for (final r in store.recurringPayments()) {
+    if (r.id == id) return r;
+  }
+  return null;
+}
+
 class _RecurringTab extends StatefulWidget {
-  final LocalDatabase store;
-  final VoidCallback onChanged;
-  final VoidCallback onDraftStateChanged;
-  const _RecurringTab({
-    super.key,
-    required this.store,
-    required this.onChanged,
-    required this.onDraftStateChanged,
-  });
+  final _Hub hub;
+  const _RecurringTab({required this.hub});
+
   @override
   State<_RecurringTab> createState() => _RecurringTabState();
 }
 
 class _RecurringTabState extends State<_RecurringTab> {
-  void beginEditById(int id) {
-    for (final r in widget.store.recurringPayments()) {
-      if (r.id == id) {
-        edit(r);
-        return;
-      }
-    }
-  }
+  /// Searching only helps once the list no longer fits on a screen or two.
+  static const _searchFrom = 10;
+  final _search = TextEditingController();
+  String _sort = 'next';
 
-  final name = TextEditingController(),
-      amount = TextEditingController(),
-      customEvery = TextEditingController(text: '1'),
-      search = TextEditingController();
-  final nameFocus = FocusNode(),
-      amountFocus = FocusNode(),
-      startDateFocus = FocusNode(),
-      customEveryFocus = FocusNode();
-  String? nameError, amountError, startDateError, customEveryError;
-
-  String? get _validationSummary {
-    final errors = <String?>[
-      nameError,
-      amountError,
-      startDateError,
-      customEveryError,
-    ].whereType<String>().toList();
-    return errors.isEmpty ? null : 'Form needs attention. ${errors.first}';
-  }
-
-  void _clearValidation() {
-    nameError = null;
-    amountError = null;
-    startDateError = null;
-    customEveryError = null;
-  }
-
-  int dueDay = 1;
-  String frequency = 'monthly',
-      rule = 'next_working_day',
-      customUnit = 'days',
-      sortBy = 'next';
-  String direction = 'out', category = 'Other', iconKey = 'repeat';
-  DateTime? startDate, endDate;
-  int? accountId;
-  int? editingId;
-  bool editingActive = true;
-
-  bool get hasUnsavedDraft =>
-      editingId != null ||
-      name.text.trim().isNotEmpty ||
-      amount.text.trim().isNotEmpty ||
-      startDate != null ||
-      endDate != null ||
-      accountId != null ||
-      frequency != 'monthly' ||
-      direction != 'out' ||
-      category != 'Other' ||
-      iconKey != 'repeat' ||
-      rule != 'next_working_day' ||
-      customUnit != 'days' ||
-      customEvery.text.trim() != '1';
-
-  void _notifyDraftState() {
-    if (mounted) widget.onDraftStateChanged();
-  }
-
-  static const freqs = {
-    'weekly': 'Weekly',
-    'every_2_weeks': 'Every 2 weeks',
-    'monthly': 'Monthly',
-    'every_4_weeks': 'Every 4 weeks',
-    'quarterly': 'Quarterly',
-    'yearly': 'Yearly',
-    'custom': 'Custom',
-    'other': 'Other',
-  };
-  static const categories = _paymentCategories;
-  static const icons = _paymentIconLabels;
-
-  @override
-  void initState() {
-    super.initState();
-    name.addListener(_notifyDraftState);
-    amount.addListener(_notifyDraftState);
-    customEvery.addListener(_notifyDraftState);
-  }
+  LocalDatabase get store => widget.hub.store;
 
   @override
   void dispose() {
-    name.dispose();
-    amount.dispose();
-    customEvery.dispose();
-    search.dispose();
-    nameFocus.dispose();
-    amountFocus.dispose();
-    startDateFocus.dispose();
-    customEveryFocus.dispose();
-    _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
-  void edit(RecurringPayment r) {
-    name.text = r.name;
-    amount.text = formatFinancialAmount(r.amountCents.abs());
-    customEvery.text = (r.customEvery ?? 1).toString();
-    setState(() {
-      _clearValidation();
-      editingId = r.id;
-      editingActive = r.active;
-      dueDay = r.dueDay ?? 1;
-      frequency = r.frequency;
-      rule = r.workingDayRule;
-      customUnit = r.customUnit ?? 'days';
-      startDate = r.startDate;
-      endDate = r.endDate;
-      accountId = r.accountId;
-      direction = r.direction;
-      category = r.category;
-      iconKey = r.iconKey;
+  @override
+  Widget build(BuildContext context) {
+    final palette = _BlocksPalette.of(context);
+    final all = store.recurringPayments();
+    final next = <RecurringPayment, DateTime?>{
+      for (final r in all) r: _nextDates(store, r, 1).firstOrNull,
+    };
+    final searchable = all.length >= _searchFrom;
+    final wanted = searchable ? _search.text.trim().toLowerCase() : '';
+    final rows = all
+        .where((r) => r.name.toLowerCase().contains(wanted))
+        .toList();
+    rows.sort((a, b) {
+      if (_sort == 'name') {
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      }
+      if (_sort == 'amount') {
+        return b.amountCents.abs().compareTo(a.amountCents.abs());
+      }
+      final ad = next[a], bd = next[b];
+      if (ad == null || bd == null) {
+        return ad == bd
+            ? a.name.compareTo(b.name)
+            : ad == null
+            ? 1
+            : -1;
+      }
+      return ad.compareTo(bd);
     });
-    if (_blocks) _openForm();
-    _notifyDraftState();
-  }
-
-  void duplicate(RecurringPayment r) {
-    name.text = '${r.name} copy';
-    amount.text = formatFinancialAmount(r.amountCents.abs());
-    customEvery.text = (r.customEvery ?? 1).toString();
-    setState(() {
-      _clearValidation();
-      editingId = null;
-      editingActive = true;
-      dueDay = r.dueDay ?? 1;
-      frequency = r.frequency;
-      direction = r.direction;
-      category = r.category;
-      iconKey = r.iconKey;
-      rule = r.workingDayRule;
-      customUnit = r.customUnit ?? 'days';
-      startDate = r.startDate;
-      endDate = r.endDate;
-      accountId = r.accountId;
-    });
-    if (_blocks) _openForm();
-    _notifyDraftState();
-  }
-
-  void reset() {
-    name.clear();
-    amount.clear();
-    customEvery.text = '1';
-    setState(() {
-      _clearValidation();
-      editingId = null;
-      editingActive = true;
-      dueDay = 1;
-      frequency = 'monthly';
-      direction = 'out';
-      category = 'Other';
-      iconKey = 'repeat';
-      rule = 'next_working_day';
-      customUnit = 'days';
-      startDate = null;
-      endDate = null;
-      accountId = null;
-      _adding = false;
-    });
-    _notifyDraftState();
-  }
-
-  Future<bool> confirmDiscardDraftForBack() async {
-    if (!hasUnsavedDraft) return true;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Discard unsaved changes?'),
-        content: const Text(
-          'Changes made to this recurring payment have not been saved.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Discard'),
-          ),
-        ],
+    return _TabPage(
+      title: 'Recurring',
+      action: 'Add',
+      onAction: () => _openPage<void>(
+        context,
+        'recurring/add',
+        _RecurringForm(hub: widget.hub),
       ),
-    );
-    if (ok == true) reset();
-    return ok == true;
-  }
-
-  Future<void> cancelEdit() async {
-    if (await confirmDiscardDraftForBack() && mounted) {
-      setState(() => _adding = false);
-    }
-  }
-
-  Future<void> pickStart() async {
-    final x = await showDatePicker(
-      context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      initialDate: startDate ?? DateTime.now(),
-    );
-    if (x != null) {
-      setState(() {
-        startDate = x;
-        startDateError = null;
-      });
-      _notifyDraftState();
-    }
-  }
-
-  Future<void> pickEnd() async {
-    final x = await showDatePicker(
-      context: context,
-      firstDate: startDate ?? DateTime.now(),
-      lastDate: DateTime(2100),
-      initialDate: endDate ?? startDate ?? DateTime.now(),
-    );
-    if (x != null) setState(() => endDate = x);
-  }
-
-  RecurringPayment? draftRule() {
-    final amountResult = parseFinancialAmount(amount.text);
-    final p = amountResult.minorUnits,
-        ce = int.tryParse(customEvery.text.trim());
-    if (name.text.trim().isEmpty || p == null) return null;
-    if (startDate == null) return null;
-    if ((frequency == 'custom' || frequency == 'other') &&
-        (ce == null || ce <= 0))
-      return null;
-    return RecurringPayment(
-      id: editingId,
-      name: name.text.trim(),
-      amountCents: signedPaymentAmount(p, direction),
-      direction: direction,
-      category: category,
-      iconKey: iconKey,
-      frequency: frequency,
-      dueDay: frequency == 'monthly' ? dueDay : null,
-      startDate: startDate,
-      endDate: endDate,
-      workingDayRule: rule,
-      customEvery: (frequency == 'custom' || frequency == 'other') ? ce : null,
-      customUnit: (frequency == 'custom' || frequency == 'other')
-          ? customUnit
-          : null,
-      active: editingActive,
-      accountId: accountId,
-    );
-  }
-
-  ({DateTime through, List<PaymentOccurrence> occurrences}) historySnapshot(
-    RecurringPayment r,
-  ) {
-    final through = addCalendarDays(day(DateTime.now()), -1);
-    final start = r.frozenThrough == null
-        ? r.startDate ?? DateTime(2000, 1, 1)
-        : addCalendarDays(r.frozenThrough!, 1);
-    if (start.isAfter(through)) {
-      return (through: through, occurrences: <PaymentOccurrence>[]);
-    }
-    final holidays = holidaysForRange(
-      start,
-      through,
-      widget.store.region,
-      widget.store.holidays(),
-    );
-    final events = recurringOccurrences(r, start, through, holidays);
-    return (
-      through: through,
-      occurrences: [
-        for (final e in events)
-          PaymentOccurrence(
-            recurringPaymentId: r.id,
-            date: e.date,
-            name: r.name,
-            amountCents: e.amountCents,
-            direction: r.direction,
-            category: r.category,
-            iconKey: r.iconKey,
-            accountId: r.accountId,
+      children: [
+        if (all.isEmpty)
+          const _BlocksCard(
+            child: _Note(
+              'Add your wages, rent and bills here. Each one appears on the '
+              'calendar in its own colour.',
+            ),
+          )
+        else
+          _BlocksRecurringSummary(rules: all, store: store),
+        if (searchable)
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search_rounded),
+                    hintText: 'Search',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Sort',
+                icon: Icon(Icons.swap_vert_rounded, color: palette.ink),
+                onPressed: () async {
+                  final picked = await _choose<String>(
+                    context,
+                    title: 'Sort by',
+                    options: const {
+                      'next': 'Next date',
+                      'name': 'Name',
+                      'amount': 'Biggest first',
+                    },
+                    selected: _sort,
+                  );
+                  if (picked != null) setState(() => _sort = picked.value);
+                },
+              ),
+            ],
           ),
+        if (rows.isNotEmpty)
+          _RowsCard([
+            for (final r in rows)
+              _BlocksPaymentRow(
+                leading: _CategoryChip(
+                  category: r.category,
+                  icon: _paymentIcon(r.iconKey),
+                ),
+                title: r.name,
+                detail: !r.active
+                    ? 'Paused'
+                    : next[r] == null
+                    ? 'Finished'
+                    : 'Next: ${_onDay(next[r]!)}',
+                amount: _shortMoney(r.amountCents, signed: true),
+                positive: r.amountCents > 0,
+                struck: !r.active,
+                onTap: () => _openRecurring(context, widget.hub, r.id),
+              ),
+          ])
+        else if (all.isNotEmpty)
+          const _Note('No payments match that search.'),
       ],
     );
   }
+}
 
-  void save() {
-    final amountResult = parseFinancialAmount(amount.text);
-    final custom = int.tryParse(customEvery.text.trim());
-    final nextNameError = name.text.trim().isEmpty
-        ? 'Enter a payment name.'
-        : null;
-    final nextAmountError = amountResult.isValid
-        ? null
-        : financialInputErrorText(amountResult.error, fieldName: 'Amount');
-    final nextStartError = startDate == null
-        ? 'Choose an effective / first payment date.'
-        : null;
-    final nextCustomError =
-        (frequency == 'custom' || frequency == 'other') &&
-            (custom == null || custom <= 0)
-        ? 'Enter a whole number greater than zero.'
-        : null;
-
-    setState(() {
-      nameError = nextNameError;
-      amountError = nextAmountError;
-      startDateError = nextStartError;
-      customEveryError = nextCustomError;
-    });
-    if (nextNameError != null) {
-      nameFocus.requestFocus();
-      return;
-    }
-    if (nextAmountError != null) {
-      amountFocus.requestFocus();
-      return;
-    }
-    if (nextStartError != null) {
-      startDateFocus.requestFocus();
-      return;
-    }
-    if (nextCustomError != null) {
-      customEveryFocus.requestFocus();
-      return;
-    }
-
-    final item = draftRule();
-    if (item == null) return;
-    if (editingId == null) {
-      widget.store.addRecurring(item);
-    } else {
-      final old = widget.store.recurringPayments().firstWhere(
-        (r) => r.id == editingId,
-      );
-      final history = historySnapshot(old);
-      widget.store.updateRecurringWithFrozenHistory(
-        old,
-        item.copyWith(frozenThrough: history.through),
-        history.occurrences,
-        history.through,
-      );
-    }
-    widget.onChanged();
-    reset();
-    ScaffoldMessenger.of(
+void _openRecurring(BuildContext context, _Hub hub, int? id) {
+  if (id == null || _recurringById(hub.store, id) == null) {
+    _say(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Saved')));
+      'This is kept as history. The recurring payment has been deleted.',
+    );
+    return;
+  }
+  _openPage<void>(
+    context,
+    'recurring/payment',
+    _RecurringPage(hub: hub, id: id),
+  );
+}
+
+/// Everything about one recurring payment, with its actions.
+class _RecurringPage extends StatelessWidget {
+  final _Hub hub;
+  final int id;
+  const _RecurringPage({required this.hub, required this.id});
+
+  /// Explains a date that moved because of a weekend or bank holiday.
+  String _moved(RecurringPayment r, DateTime actual, Set<DateTime> holidays) {
+    if (r.workingDayRule != 'next_working_day' &&
+        r.workingDayRule != 'previous_working_day') {
+      return '';
+    }
+    final from = addCalendarDays(actual, -12), to = addCalendarDays(actual, 12);
+    for (final e in recurringOccurrences(
+      r.copyWith(workingDayRule: 'exact', clearFrozenThrough: true),
+      from,
+      to,
+      holidays,
+    )) {
+      if (sameDay(e.date, actual)) continue;
+      if (!sameDay(
+        applyWorkingDayRule(e.date, r.workingDayRule, holidays),
+        actual,
+      )) {
+        continue;
+      }
+      final why = e.date.weekday > DateTime.friday ? 'weekend' : 'bank holiday';
+      return 'Moved from ${_shortWeekdays[e.date.weekday - 1]} '
+          '${e.date.day}, $why';
+    }
+    return '';
   }
 
-  Future<void> remove(RecurringPayment r) async {
-    if (r.id == null) return;
-    final history = historySnapshot(r);
-    final deletedRule = r.copyWith(frozenThrough: history.through);
-    widget.store.deleteRecurringWithFrozenHistory(
+  void _toggle(BuildContext context, RecurringPayment r) {
+    final history = _frozenHistory(hub.store, r);
+    hub.store.updateRecurringWithFrozenHistory(
+      r,
+      r.copyWith(active: !r.active, frozenThrough: history.through),
+      history.occurrences,
+      history.through,
+    );
+    hub.changed();
+  }
+
+  void _delete(BuildContext context, RecurringPayment r) {
+    final history = _frozenHistory(hub.store, r);
+    hub.store.deleteRecurringWithFrozenHistory(
       r,
       history.occurrences,
       history.through,
     );
-    widget.onChanged();
-    if (mounted) setState(() {});
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Recurring payment deleted'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            widget.store.restoreRecurring(deletedRule);
-            widget.onChanged();
-            if (mounted) setState(() {});
-          },
-        ),
+    _say(
+      context,
+      '${r.name} deleted',
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          hub.store.restoreRecurring(
+            r.copyWith(frozenThrough: history.through),
+          );
+          hub.changed();
+        },
       ),
     );
+    Navigator.of(context).pop();
+    hub.changed();
   }
-
-  bool get _blocks => moneyLayout(widget.store.layoutStyle).isColourBlocks;
-  bool _adding = false;
-  final ScrollController _scroll = ScrollController();
-
-  void _openForm() {
-    setState(() => _adding = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
-    });
-  }
-
-  Widget _ruleMenu(RecurringPayment r) => PopupMenuButton<String>(
-    onSelected: (v) {
-      if (v == 'toggle') {
-        final history = historySnapshot(r);
-        widget.store.updateRecurringWithFrozenHistory(
-          r,
-          r.copyWith(active: !r.active, frozenThrough: history.through),
-          history.occurrences,
-          history.through,
-        );
-        widget.onChanged();
-        setState(() {});
-      }
-      if (v == 'edit') edit(r);
-      if (v == 'duplicate') duplicate(r);
-      if (v == 'delete') remove(r);
-    },
-    itemBuilder: (context) => [
-      PopupMenuItem(
-        value: 'toggle',
-        child: Text(r.active ? 'Pause' : 'Resume'),
-      ),
-      PopupMenuItem(value: 'edit', child: Text('Edit')),
-      PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-      PopupMenuItem(value: 'delete', child: Text('Delete')),
-    ],
-  );
 
   @override
-  Widget build(BuildContext context) {
-    final layout = moneyLayout(widget.store.layoutStyle);
-    final colors = moneyLayoutColors(context, layout);
-    final itemRadius = layout.id == 0
-        ? 12.0
-        : (layout.buttonRadius * 0.72).clamp(2.0, 18.0).toDouble();
-
-    var rows = widget.store
-        .recurringPayments()
-        .where(
-          (r) =>
-              r.name.toLowerCase().contains(search.text.trim().toLowerCase()),
-        )
-        .toList();
-    final previewStart = day(DateTime.now());
-    final previewEnd = addCalendarDays(previewStart, 1100);
-    final previewHolidays = holidaysForRange(
-      previewStart,
-      previewEnd,
-      widget.store.region,
-      widget.store.holidays(),
-    );
-    List<DateTime> previewFor(RecurringPayment r, {int count = 3}) {
-      final events = recurringOccurrences(
-        r,
-        previewStart,
-        previewEnd,
-        previewHolidays,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: hub,
+    builder: (context, _) {
+      final r = _recurringById(hub.store, id);
+      if (r == null) return const _Page(title: 'Payment', children: []);
+      final palette = _BlocksPalette.of(context);
+      final color = palette.category(r.category);
+      final ink = moneyReadableForeground(color);
+      final account = _accountLabel(hub.store, r.accountId);
+      final dates = _nextDates(hub.store, r, 3);
+      final holidays = dates.isEmpty
+          ? const <DateTime>{}
+          : _holidays(hub.store, dates.first, dates.last);
+      final small = TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: ink,
       );
-      return events.take(count).map((e) => e.date).toList();
-    }
-
-    final nextDates = <RecurringPayment, DateTime?>{
-      for (final r in rows)
-        r: (() {
-          final dates = previewFor(r, count: 1);
-          return dates.isEmpty ? null : dates.first;
-        })(),
-    };
-    DateTime? nextDate(RecurringPayment r) => nextDates[r];
-    rows.sort((a, b) {
-      if (sortBy == 'name')
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      if (sortBy == 'amount')
-        return a.amountCents.abs().compareTo(b.amountCents.abs());
-      final ad = nextDate(a), bd = nextDate(b);
-      if (ad == null && bd == null) return a.name.compareTo(b.name);
-      if (ad == null) return 1;
-      if (bd == null) return -1;
-      return ad.compareTo(bd);
-    });
-    final draft = draftRule();
-    final preview = draft == null ? <DateTime>[] : previewFor(draft);
-    final blocks = layout.isColourBlocks;
-    final allRules = widget.store.recurringPayments();
-    return ListView(
-      controller: _scroll,
-      padding: EdgeInsets.all(blocks ? 16 : 12),
-      children: [
-        if (blocks) ...[
-          _BlocksHeader(
-            'Recurring',
-            action: _adding || hasUnsavedDraft ? null : 'Add payment',
-            onAction: _openForm,
-          ),
-          const SizedBox(height: 10),
-        ],
-        if (!blocks || _adding || hasUnsavedDraft)
-          Card(
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    editingId == null
-                        ? 'Add recurring payment'
-                        : 'Edit recurring payment',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  if (_validationSummary != null) ...[
-                    const SizedBox(height: 8),
-                    Semantics(
-                      container: true,
-                      liveRegion: true,
-                      label: _validationSummary,
-                      child: Text(
-                        _validationSummary!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: 8),
-                  TextField(
-                    controller: name,
-                    focusNode: nameFocus,
-                    decoration: InputDecoration(
-                      labelText: 'Payment name',
-                      errorText: nameError,
-                    ),
-                    onChanged: (_) => setState(() => nameError = null),
-                  ),
-                  SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: direction,
-                    decoration: InputDecoration(labelText: 'Payment direction'),
-                    items: const [
-                      DropdownMenuItem(value: 'in', child: Text('Money in')),
-                      DropdownMenuItem(value: 'out', child: Text('Money out')),
-                    ],
-                    onChanged: (v) => setState(() {
-                      direction = v!;
-                      rule = defaultWorkingDayRuleForDirection(direction);
-                      if (category == 'Other' && direction == 'in') {
-                        category = 'Income';
-                        iconKey = 'salary';
-                      }
-                    }),
-                  ),
-                  SizedBox(height: 8),
-                  TextField(
-                    controller: amount,
-                    focusNode: amountFocus,
-                    keyboardType: TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: false,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Amount $_currencySymbol',
-                      helperText:
-                          'Enter a positive amount. Money Calendar applies ${direction == 'in' ? '+' : '−'} automatically.',
-                      errorText: amountError,
-                    ),
-                    onChanged: (_) => setState(() => amountError = null),
-                  ),
-                  _AccountField(
-                    store: widget.store,
-                    label: _accountFieldLabel(direction),
-                    value: accountId,
-                    onChanged: (v) => setState(() => accountId = v),
-                  ),
-                  SizedBox(height: 8),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      Widget categoryField() => DropdownButtonFormField<String>(
-                        value: category,
-                        isExpanded: true,
-                        decoration: InputDecoration(labelText: 'Category'),
-                        items: [
-                          for (final c in categories)
-                            DropdownMenuItem(
-                              value: c,
-                              child: Text(
-                                c,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (v) => setState(() => category = v!),
-                      );
-                      Widget iconField() => DropdownButtonFormField<String>(
-                        value: iconKey,
-                        isExpanded: true,
-                        decoration: InputDecoration(labelText: 'Icon'),
-                        items: [
-                          for (final e in icons.entries)
-                            DropdownMenuItem(
-                              value: e.key,
-                              child: Text(
-                                e.value,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (v) => setState(() => iconKey = v!),
-                      );
-                      if (constraints.maxWidth < 430) {
-                        return Column(
-                          children: [
-                            categoryField(),
-                            SizedBox(height: 8),
-                            iconField(),
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: categoryField()),
-                          SizedBox(width: 8),
-                          Expanded(child: iconField()),
-                        ],
-                      );
-                    },
-                  ),
-                  SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: frequency,
-                    decoration: InputDecoration(labelText: 'Repeat'),
-                    items: [
-                      for (final e in freqs.entries)
-                        DropdownMenuItem(value: e.key, child: Text(e.value)),
-                    ],
-                    onChanged: (v) => setState(() => frequency = v!),
-                  ),
-                  if (frequency == 'monthly')
-                    DropdownButtonFormField<int>(
-                      value: dueDay,
-                      decoration: InputDecoration(labelText: 'Due day'),
-                      items: [
-                        for (var i = 1; i <= 31; i++)
-                          DropdownMenuItem(value: i, child: Text('Day $i')),
-                      ],
-                      onChanged: (v) => setState(() => dueDay = v!),
-                    ),
-                  OutlinedButton.icon(
-                    focusNode: startDateFocus,
-                    onPressed: pickStart,
-                    icon: Icon(Icons.calendar_today),
-                    label: Text(
-                      startDate == null
-                          ? (frequency == 'monthly'
-                                ? 'Choose schedule effective date'
-                                : 'Choose known / first payment date')
-                          : (frequency == 'monthly'
-                                ? 'Effective from: ${_dateText(startDate!)}'
-                                : 'First payment: ${_dateText(startDate!)}'),
-                    ),
-                  ),
-                  if (startDateError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, left: 12),
-                      child: Semantics(
-                        liveRegion: true,
-                        label: startDateError,
-                        child: Text(
-                          startDateError!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (frequency == 'custom' || frequency == 'other') ...[
-                    SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: customEvery,
-                            focusNode: customEveryFocus,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: 'Every',
-                              errorText: customEveryError,
-                            ),
-                            onChanged: (_) =>
-                                setState(() => customEveryError = null),
-                          ),
-                        ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            value: customUnit,
-                            decoration: InputDecoration(labelText: 'Unit'),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'days',
-                                child: Text('Days'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'weeks',
-                                child: Text('Weeks'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'months',
-                                child: Text('Months'),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => customUnit = v!),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: rule,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Working-day rule',
-                      helperText: direction == 'in'
-                          ? 'Default: previous working day'
-                          : 'Default: next working day',
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'exact',
-                        child: Text('Exact date'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'next_working_day',
-                        child: Text('Next working day'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'previous_working_day',
-                        child: Text('Previous working day'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'first_working_day',
-                        child: Text('First working day'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'last_working_day',
-                        child: Text('Last working day'),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() => rule = v!),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: pickEnd,
-                    icon: Icon(Icons.event_busy),
-                    label: Text(
-                      endDate == null
-                          ? 'Optional end date'
-                          : 'Ends: ${_dateText(endDate!)}',
-                    ),
-                  ),
-                  if (endDate != null)
-                    TextButton(
-                      onPressed: () => setState(() => endDate = null),
-                      child: Text('Remove end date'),
-                    ),
-                  if (preview.isNotEmpty)
-                    Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Next dates: ${preview.map(_dateText).join(' • ')}',
-                      ),
-                    ),
-                  SizedBox(height: 8),
-                  FilledButton(
-                    onPressed: save,
-                    child: Text(
-                      editingId == null ? 'Add payment' : 'Save changes',
-                    ),
-                  ),
-                  if (editingId != null || blocks)
-                    TextButton(onPressed: cancelEdit, child: Text('Cancel')),
-                ],
+      return _Page(
+        title: r.name,
+        bottom: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _BigButton(
+              'Edit',
+              () => _openPage<void>(
+                context,
+                'recurring/edit',
+                _RecurringForm(hub: hub, existing: r),
               ),
             ),
-          ),
-        if (blocks) ...[
-          _BlocksRecurringSummary(
-            rules: allRules,
-            holidays: holidaysForRange(
-              DateTime(previewStart.year, previewStart.month, 1),
-              lastDayOfMonth(previewStart.year, previewStart.month),
-              widget.store.region,
-              widget.store.holidays(),
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (allRules.isEmpty)
-            _BlocksCard(
-              child: Text(
-                'Add your wages, rent and bills here. Each one appears on the '
-                'calendar in its own colour.',
-                style: TextStyle(fontSize: 15, color: colors.muted),
+            const SizedBox(height: 8),
+            _ButtonRow([
+              _SoftButton(
+                r.active ? 'Pause' : 'Resume',
+                () => _toggle(context, r),
               ),
-            ),
-        ],
-        if (!blocks || allRules.isNotEmpty)
-          Builder(
-            builder: (context) {
-              // Large text needs the full width for each control.
-              final stacked =
-                  blocks && MediaQuery.textScalerOf(context).scale(10) > 13;
-              final searchField = TextField(
-                controller: search,
-                decoration: InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  labelText: 'Search recurring payments',
+              _SoftButton(
+                'Copy',
+                () => _openPage<void>(
+                  context,
+                  'recurring/copy',
+                  _RecurringForm(hub: hub, copyOf: r),
                 ),
-                onChanged: (_) => setState(() {}),
-              );
-              final sortField = DropdownButton<String>(
-                isExpanded: stacked,
-                value: sortBy,
-                items: const [
-                  DropdownMenuItem(value: 'next', child: Text('Next date')),
-                  DropdownMenuItem(value: 'name', child: Text('Name')),
-                  DropdownMenuItem(value: 'amount', child: Text('Amount')),
-                ],
-                onChanged: (v) => setState(() => sortBy = v!),
-              );
-              if (stacked) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [searchField, sortField],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: searchField),
-                  SizedBox(width: 8),
-                  sortField,
-                ],
-              );
-            },
-          ),
-        if (blocks && rows.isNotEmpty) ...[
-          const SizedBox(height: 10),
+              ),
+              _SoftButton('Delete', () => _delete(context, r), danger: true),
+            ]),
+          ],
+        ),
+        children: [
           _BlocksCard(
-            padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+            color: color,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final r in rows)
-                  _BlocksPaymentRow(
-                    leading: _CategoryChip(
-                      category: r.category,
-                      icon: _paymentIcon(r.iconKey),
-                    ),
-                    title: r.name,
-                    detail:
-                        '${_accountLabel(widget.store, r.accountId) == null ? '' : '${_accountLabel(widget.store, r.accountId)}\n'}${_frequencyText(r)}\n${!r.active
-                            ? 'Paused'
-                            : nextDate(r) == null
-                            ? 'No future payment'
-                            : 'Next ${_shortDay(nextDate(r)!)}'}',
-                    amount: _shortMoney(r.amountCents, signed: true),
-                    struck: !r.active,
-                    trailing: _ruleMenu(r),
-                    onTap: () => edit(r),
-                  ),
+                Text(_repeatText(r), style: small),
+                _FitText(
+                  _shortMoney(r.amountCents.abs()),
+                  _blocksDisplay(48, ink),
+                ),
+                Text(
+                  account == null
+                      ? r.category
+                      : '${r.category}, ${r.direction == 'in' ? 'into' : 'from'} $account',
+                  style: small,
+                ),
               ],
             ),
           ),
+          _Heading(r.active ? 'Next dates' : 'Paused'),
+          if (!r.active)
+            const _Note('It is not on your calendar until you resume it.')
+          else if (dates.isEmpty)
+            const _Note('There are no more payments.')
+          else
+            _RowsCard([
+              for (final d in dates)
+                _ValueRow(
+                  _dayName(d),
+                  _shortMoney(r.amountCents.abs()),
+                  detail: _moved(r, d, holidays),
+                ),
+            ]),
+          if (r.endDate != null) _Note('Last date: ${_onDay(r.endDate!)}.'),
         ],
-        if (!blocks)
-          for (final r in rows)
-            Card(
-              child: ListTile(
-                leading: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color:
-                        (r.direction == 'in'
-                                ? colors.positive
-                                : colors.negative)
-                            .withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(itemRadius),
-                  ),
-                  child: Icon(
-                    _paymentIcon(r.iconKey),
-                    color: r.direction == 'in'
-                        ? colors.positive
-                        : colors.negative,
-                  ),
-                ),
-                title: Text(
-                  r.name,
-                  style: TextStyle(
-                    decoration: r.active ? null : TextDecoration.lineThrough,
-                  ),
-                ),
-                subtitle: Text(
-                  '${r.direction == 'in' ? 'Money in' : 'Money out'} • ${r.category}${_accountLabel(widget.store, r.accountId) == null ? '' : ' • ${_accountLabel(widget.store, r.accountId)}'}\n${_money(r.amountCents)} • ${_frequencyText(r)} • ${nextDate(r) == null ? 'No future payment' : 'Next ${_dateText(nextDate(r)!)}'}',
-                  style: TextStyle(color: r.active ? null : colors.muted),
-                ),
-                isThreeLine: true,
-                trailing: _ruleMenu(r),
+      );
+    },
+  );
+}
+
+/// A plain line with a value on the right.
+class _ValueRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final String detail;
+  const _ValueRow(this.label, this.value, {this.detail = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = _BlocksPalette.of(context);
+    final style = TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      color: palette.ink,
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 54),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: style),
+                  if (detail.isNotEmpty)
+                    Text(
+                      detail,
+                      style: TextStyle(fontSize: 14, color: palette.soft),
+                    ),
+                ],
               ),
             ),
-      ],
+            const SizedBox(width: 12),
+            _RowLabel(Text(value, textAlign: TextAlign.end, style: style)),
+          ],
+        ),
+      ),
     );
   }
 }

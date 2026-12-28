@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// Primary destination identity is shared by every navigation presentation.
-/// Integer indices exist only at the boundary with Material navigation widgets.
+/// The five pages on the bottom bar.
 enum AppDestination {
-  calendar('Calendar', Icons.calendar_month),
-  recurring('Recurring', Icons.repeat),
-  balance('Balance', Icons.account_balance_wallet),
-  debts('Debts', Icons.payments),
-  settings('Settings', Icons.settings);
+  home('Home', Icons.home_rounded),
+  calendar('Calendar', Icons.calendar_month_rounded),
+  recurring('Recurring', Icons.repeat_rounded),
+  accounts('Accounts', Icons.account_balance_wallet_rounded),
+  more('More', Icons.menu_rounded);
 
   const AppDestination(this.label, this.icon);
 

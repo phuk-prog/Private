@@ -122,4 +122,23 @@ void main() {
     await LocalDiagnostics.recordStartupPhase('ready', directory: dir);
     expect(await LocalDiagnostics.startupFailureCount(directory: dir), 0);
   });
+
+  test('failures from an earlier build do not block a new one', () async {
+    final dir = Directory.systemTemp.createTempSync('earlier_build_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    for (var i = 0; i < 4; i++) {
+      await LocalDiagnostics.recordStartupPhase(
+        'secure_storage',
+        directory: dir,
+      );
+    }
+    expect(await LocalDiagnostics.startupFailureCount(directory: dir), 3);
+    final file = dir.listSync().whereType<File>().single;
+    // Builds before this one did not write their number.
+    file.writeAsStringSync(
+      file.readAsStringSync().replaceFirst(RegExp(r'"build":\d+,'), ''),
+    );
+    await LocalDiagnostics.recordStartupPhase('secure_storage', directory: dir);
+    expect(await LocalDiagnostics.startupFailureCount(directory: dir), 0);
+  });
 }

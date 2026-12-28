@@ -1,4 +1,4 @@
-name: Build Money Calendar Android
+name: Build BudgetMate Android
 
 concurrency:
   group: money-calendar-${{ github.workflow }}-${{ github.ref }}
@@ -65,7 +65,7 @@ jobs:
           source_build = int(source_build)
           run_build = int(os.environ["GITHUB_RUN_NUMBER"])
           if source_build < 753:
-              raise SystemExit("Money Calendar source fallback build code must remain monotonic and >= 753")
+              raise SystemExit("BudgetMate source fallback build code must remain monotonic and >= 753")
           if run_build < source_build:
               raise SystemExit(
                   f"GitHub run number {run_build} is below source fallback build code {source_build}"
@@ -75,7 +75,7 @@ jobs:
           )
           if (major, minor) != (0, 0) or release_number < 1:
               raise SystemExit(
-                  "Money Calendar source version must use 0.0.N for visible release 0.NN"
+                  "BudgetMate source version must use 0.0.N for visible release 0.NN"
               )
           # The committed source release selects the visible version. Failed,
           # cancelled and incomplete retries reuse it; only versionCode follows
@@ -263,7 +263,7 @@ jobs:
           grep -q "package: name='uk.local.moneycalendar.money_calendar'" /tmp/release-apk-badging.txt
           grep -q "versionCode='$BUILD_CODE'" /tmp/release-apk-badging.txt
           grep -q "versionName='$APP_VERSION'" /tmp/release-apk-badging.txt
-          grep -q "application-label:'Money Calendar'" /tmp/release-apk-badging.txt
+          grep -q "application-label:'BudgetMate'" /tmp/release-apk-badging.txt
 
           "$APKANALYZER" manifest permissions "$APK" | tee /tmp/release-apk-permissions.txt
           for forbidden_permission in \
@@ -305,7 +305,7 @@ jobs:
           cp pubspec.lock build/release-candidate/pubspec.lock
           cp build/diagnostics/money-calendar.cdx.json build/release-candidate/money-calendar.cdx.json
           {
-            echo "Money Calendar $APP_VERSION"
+            echo "BudgetMate $APP_VERSION"
             echo "Android build code: $BUILD_CODE"
             echo "Commit: $SOURCE_SHA"
             echo "Signing mode: unsigned-release-candidate"

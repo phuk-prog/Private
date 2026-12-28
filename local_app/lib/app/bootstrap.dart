@@ -54,7 +54,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
           failurePhase = 'secure_storage';
           failureType = 'RepeatedStartupFailure';
           error =
-              'Money Calendar detected repeated startup failures before the '
+              'BudgetMate detected repeated startup failures before the '
               'first usable frame. Normal startup is paused so the encrypted '
               'database is not repeatedly retried without recovery options.';
           recoveryMode = true;
@@ -100,7 +100,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       setState(() {
         failurePhase = 'secure_storage';
         failureType = e.runtimeType.toString();
-        error = 'Money Calendar could not prepare its secure local storage.';
+        error = 'BudgetMate could not prepare its secure local storage.';
         loading = false;
       });
     }
@@ -157,11 +157,6 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         return;
       }
 
-      await applyNewLookOnce(
-        readMarker: SecureAuth.readNewLookMarker,
-        writeMarker: SecureAuth.writeNewLookMarker,
-        setLayout: db.setLayoutStyle,
-      );
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
       phase = 'recovery_finalize';
       await LocalDiagnostics.recordStartupPhase(
@@ -191,8 +186,8 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         failurePhase = 'database_key';
         failureType = e.runtimeType.toString();
         error =
-            'Your encrypted Money Calendar database is still preserved, but '
-            'its secure installation key is unavailable. Money Calendar did '
+            'Your encrypted BudgetMate database is still preserved, but '
+            'its secure installation key is unavailable. BudgetMate did '
             'not create a replacement key. Try again if secure storage may '
             'recover; otherwise restore from a Recovery Backup rather than '
             'deleting the existing database.';
@@ -204,8 +199,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
       setState(() {
         failurePhase = phase;
         failureType = e.runtimeType.toString();
-        error =
-            'The encrypted Money Calendar database could not be opened safely.';
+        error = 'The encrypted BudgetMate database could not be opened safely.';
         loading = false;
       });
     }
@@ -261,7 +255,6 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         ),
       ),
     );
-    controller.dispose();
     return result;
   }
 
@@ -429,7 +422,7 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
                             Text(error!, textAlign: TextAlign.center),
                             const SizedBox(height: 10),
                             const Text(
-                              'Money Calendar will not delete or replace the '
+                              'BudgetMate will not delete or replace the '
                               'failed database unless a Recovery Backup is '
                               'successfully decrypted, staged and verified first.',
                               textAlign: TextAlign.center,
@@ -622,7 +615,7 @@ class _PreDatabasePinGateState extends State<_PreDatabasePinGate> {
                     const Icon(Icons.lock, size: 52),
                     const SizedBox(height: 8),
                     Text(
-                      'Money Calendar',
+                      'BudgetMate',
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 16),
@@ -972,7 +965,7 @@ class _PreDatabaseRecoveryPanelState extends State<PreDatabaseRecoveryPanel> {
                       Text(widget.failureMessage, textAlign: TextAlign.center),
                       const SizedBox(height: 8),
                       const Text(
-                        'Money Calendar verifies the Recovery Backup in a '
+                        'BudgetMate verifies the Recovery Backup in a '
                         'separate encrypted staging database first. You can '
                         'review its record counts before the failed live '
                         'database is replaced; the failed database is then '

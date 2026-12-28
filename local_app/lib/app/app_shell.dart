@@ -94,7 +94,7 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
             child: Semantics(
               container: true,
               liveRegion: true,
-              label: 'Money Calendar recorded an unexpected local error.',
+              label: 'BudgetMate recorded an unexpected local error.',
               child: Material(
                 elevation: 6,
                 color: scheme.errorContainer,
@@ -156,29 +156,22 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
         : preferences.themeMode == 'system'
         ? ThemeMode.system
         : ThemeMode.dark;
-    final layout = moneyLayout(preferences.layoutStyle);
-    Color accentIn(Brightness brightness) => preferences.accentColor == 'teal'
-        ? layout.forBrightness(brightness).primary
-        : _accentFor(preferences.accentColor);
-    final compact = preferences.layoutDensity == 'compact';
     return MaterialApp(
       navigatorKey: _rootNavigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'Money Calendar',
+      title: 'BudgetMate',
       theme: moneyLayoutTheme(
-        layout: layout,
+        layout: colourBlocks,
         brightness: Brightness.light,
-        accent: accentIn(Brightness.light),
-        compact: compact,
+        accent: colourBlocks.primary,
         highContrast: preferences.highContrast,
         brightnessLevel: preferences.brightnessLevel,
         reduceAnimation: preferences.reduceAnimation,
       ),
       darkTheme: moneyLayoutTheme(
-        layout: layout,
+        layout: colourBlocksDark,
         brightness: Brightness.dark,
-        accent: accentIn(Brightness.dark),
-        compact: compact,
+        accent: colourBlocksDark.primary,
         highContrast: preferences.highContrast,
         brightnessLevel: preferences.brightnessLevel,
         reduceAnimation: preferences.reduceAnimation,
@@ -224,23 +217,6 @@ class _MoneyCalendarAppState extends State<MoneyCalendarApp> {
               onAppSettingsChanged: refreshPreferences,
             ),
     );
-  }
-}
-
-Color _accentFor(String value) {
-  switch (value) {
-    case 'blue':
-      return const Color(0xFF2AA8FF);
-    case 'purple':
-      return const Color(0xFF8B6CFF);
-    case 'orange':
-      return const Color(0xFFFFA24A);
-    case 'coral':
-      return const Color(0xFFFF6B73);
-    case 'pink':
-      return const Color(0xFFF56BC0);
-    default:
-      return const Color(0xFF20E6A1);
   }
 }
 
@@ -462,7 +438,7 @@ class _PinGateState extends State<_PinGate> {
           children: [
             Icon(Icons.lock_outline, size: 48, color: Colors.white),
             SizedBox(height: 8),
-            Text('Money Calendar', style: TextStyle(color: Colors.white)),
+            Text('BudgetMate', style: TextStyle(color: Colors.white)),
           ],
         ),
       ),
@@ -497,7 +473,7 @@ class _PinGateState extends State<_PinGate> {
                   const SizedBox(height: 8),
                   Text(
                     authLoadError ??
-                        'Money Calendar could not read secure app-lock storage.',
+                        'BudgetMate could not read secure app-lock storage.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
@@ -538,7 +514,7 @@ class _PinGateState extends State<_PinGate> {
                 children: [
                   const Icon(Icons.lock, size: 48),
                   Text(
-                    'Money Calendar',
+                    'BudgetMate',
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 12),

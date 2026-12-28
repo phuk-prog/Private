@@ -1,0 +1,46 @@
+part of '../../main.dart';
+
+class _MoreTab extends StatelessWidget {
+  final _Hub hub;
+  final VoidCallback onImport;
+  final VoidCallback onAppSettingsChanged;
+  const _MoreTab({
+    required this.hub,
+    required this.onImport,
+    required this.onAppSettingsChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) => _TabPage(
+    title: 'More',
+    children: [
+      _RowsCard([
+        _LinkRow(
+          'Activity',
+          detail: 'Search everything in and out',
+          onTap: () =>
+              _openPage<void>(context, 'activity', _ActivityPage(hub: hub)),
+        ),
+        _LinkRow(
+          'Settings',
+          detail: 'Look, lock, backups, currency',
+          onTap: () => _openPage<void>(
+            context,
+            'settings',
+            _SettingsPage(
+              hub: hub,
+              onImport: onImport,
+              onAppSettingsChanged: onAppSettingsChanged,
+            ),
+          ),
+        ),
+        _LinkRow(
+          'Help',
+          detail: 'Tutorial, app health, version',
+          onTap: () =>
+              _openPage<void>(context, 'help', _HelpPage(store: hub.store)),
+        ),
+      ]),
+    ],
+  );
+}

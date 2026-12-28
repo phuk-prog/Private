@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
-import 'package:money_calendar/layout_designs.dart';
 import 'package:money_calendar/main.dart';
 import 'package:money_calendar/secure_auth.dart';
 
@@ -93,10 +92,11 @@ void main() {
 
       await _expectAccessibilityGuidelines(tester, 'Calendar');
       const destinations = <String, String>{
-        'Recurring': 'Add recurring payment',
-        'Balance': 'Accounts & Balance',
-        'Debts': 'Add a debt',
-        'Settings': 'Appearance & display',
+        'Recurring':
+            'Add your wages, rent and bills here. Each one appears on the calendar in its own colour.',
+        'Accounts': 'You can spend',
+        'Debts': 'Add a loan or card to see when it will be paid off.',
+        'More': 'Search everything in and out',
       };
       for (final destination in destinations.entries) {
         await tester.tap(find.text(destination.key).last);
@@ -132,10 +132,10 @@ void main() {
     await tester.pumpWidget(MoneyCalendarApp(store: store));
     print('A11Y TRACE onboarding pumpWidget done');
     print('A11Y TRACE onboarding readiness start');
-    await _pumpUntilVisible(tester, find.text('Welcome to Money Calendar'));
+    await _pumpUntilVisible(tester, find.text('Welcome to BudgetMate'));
     print('A11Y TRACE onboarding readiness done');
 
-    expect(find.text('Welcome to Money Calendar'), findsOneWidget);
+    expect(find.text('Welcome to BudgetMate'), findsOneWidget);
     await _expectAccessibilityGuidelines(tester, 'Onboarding');
   }, timeout: const Timeout(Duration(minutes: 2)));
 
@@ -183,55 +183,18 @@ void main() {
     await _expectAccessibilityGuidelines(tester, 'Locked app');
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  testWidgets('all presets meet rendered text contrast in high-contrast mode', (
-    tester,
-  ) async {
-    final directory = Directory.systemTemp.createTempSync(
-      'money_calendar_a11y_contrast_',
-    );
-    final store = await _openDatabaseForWidgetTest(
-      tester,
-      '${directory.path}${Platform.pathSeparator}contrast.sqlite',
-    );
-    store.setOnboardingComplete(true);
-    store.setHighContrast(true);
-    _phoneSurface(tester);
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      store.close();
-      if (directory.existsSync()) directory.deleteSync(recursive: true);
-      _resetSurface(tester);
-    });
-
-    for (final layout in moneyLayouts) {
-      store.setLayoutStyle(layout.id);
-      await tester.pumpWidget(
-        MoneyCalendarApp(store: store, initiallyUnlocked: true),
-      );
-      await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
-      print('A11Y [${layout.name}] high-contrast textContrast start');
-      await expectLater(
-        tester,
-        meetsGuideline(textContrastGuideline),
-        reason:
-            '${layout.name} high-contrast Calendar must meet rendered text contrast.',
-      );
-      print('A11Y [${layout.name}] high-contrast textContrast done');
-      expect(tester.takeException(), isNull);
-    }
-  }, timeout: const Timeout(Duration(minutes: 2)));
-
   testWidgets(
-    'backup settings and layout picker run Flutter accessibility guidelines',
+    'light and dark meet rendered text contrast in high-contrast mode',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync(
-        'money_calendar_a11y_settings_',
+        'money_calendar_a11y_contrast_',
       );
       final store = await _openDatabaseForWidgetTest(
         tester,
-        '${directory.path}${Platform.pathSeparator}settings.sqlite',
+        '${directory.path}${Platform.pathSeparator}contrast.sqlite',
       );
       store.setOnboardingComplete(true);
+      store.setHighContrast(true);
       _phoneSurface(tester);
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -240,49 +203,20 @@ void main() {
         _resetSurface(tester);
       });
 
-      await tester.pumpWidget(
-        MoneyCalendarApp(store: store, initiallyUnlocked: true),
-      );
-      await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
-      await tester.tap(find.text('Settings').last);
-      await _pumpUntilVisible(tester, find.text('Appearance & display'));
-
-      final settingsList = find.byKey(const Key('settings-list'));
-      expect(settingsList, findsOneWidget);
-      await tester.dragUntilVisible(
-        find.text('Backup & recovery'),
-        settingsList,
-        const Offset(0, -280),
-      );
-      await tester.ensureVisible(find.text('Backup & recovery'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Backup & recovery'));
-      await _pumpUntilVisible(tester, find.text('Create Recovery Backup'));
-      await tester.pumpAndSettle();
-      expect(find.text('Create Recovery Backup'), findsOneWidget);
-      expect(find.text('Restore Recovery Backup'), findsOneWidget);
-      await _expectAccessibilityGuidelines(tester, 'Backup & recovery');
-      await tester.pageBack();
-      await _pumpUntilVisible(tester, find.text('Backup & recovery'));
-      await _pumpUntilVisible(tester, find.byKey(const Key('settings-list')));
-
-      await tester.dragUntilVisible(
-        find.text('Appearance & display'),
-        find.byKey(const Key('settings-list')),
-        const Offset(0, 280),
-      );
-      await tester.ensureVisible(find.text('Appearance & display').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Appearance & display').last);
-      await _pumpUntilVisible(tester, find.text('Restore preset defaults'));
-      await tester.pumpAndSettle();
-      await _expectAccessibilityGuidelines(tester, 'Appearance & display');
-
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Change'));
-      await _pumpUntilVisible(tester, find.byType(MoneyLayoutPicker));
-      await tester.pumpAndSettle();
-      expect(find.byType(MoneyLayoutPicker), findsOneWidget);
-      await _expectAccessibilityGuidelines(tester, 'Layout picker');
+      for (final mode in ['light', 'dark']) {
+        store.setThemeMode(mode);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          MoneyCalendarApp(store: store, initiallyUnlocked: true),
+        );
+        await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
+        await expectLater(
+          tester,
+          meetsGuideline(textContrastGuideline),
+          reason: 'High-contrast $mode Calendar must meet text contrast.',
+        );
+        expect(tester.takeException(), isNull);
+      }
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );

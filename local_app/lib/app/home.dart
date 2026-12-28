@@ -15,26 +15,16 @@ class MoneyCalendarHome extends StatefulWidget {
 }
 
 class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
-  late DateTime selectedMonth;
-  final GlobalKey<_ReconcileTabState> _balanceKey =
-      GlobalKey<_ReconcileTabState>();
-  final GlobalKey<_RecurringTabState> _recurringKey =
-      GlobalKey<_RecurringTabState>();
-  final GlobalKey<_DebtsTabState> _debtsKey = GlobalKey<_DebtsTabState>();
-
+  late final _Hub _hub = _Hub(store: widget.store);
   final GlobalKey<_CalendarTabState> _calendarKey =
       GlobalKey<_CalendarTabState>();
-  String _calendarMode = 'calendar';
-  bool get _blocks => moneyLayout(widget.store.layoutStyle).isColourBlocks;
-
+  late DateTime selectedMonth;
   AppDestination destination = AppDestination.calendar;
-  final List<AppDestination> _contextHistory = <AppDestination>[];
+  final Set<AppDestination> _loadedTabs = {AppDestination.calendar};
   late MonthProjection projection;
   final AsyncActionGuard _asyncActions = AsyncActionGuard();
   static const _importAction = 'excel-import';
-  bool get busy => _asyncActions.isRunning(_importAction);
   bool _startupReported = false;
-  final Set<AppDestination> _loadedTabs = {AppDestination.calendar};
 
   @override
   void initState() {
@@ -42,24 +32,15 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     final now = DateTime.now();
     selectedMonth = DateTime(now.year, now.month, 1);
     projection = _projectCurrentMonth();
-    _asyncActions.addListener(_asyncActionChanged);
+    _hub.addListener(_refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterUsableFrame());
   }
 
   @override
-  void didUpdateWidget(covariant MoneyCalendarHome oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Other layouts have no account filter, so never leave one applied there.
-    if (_scope != null && !_blocks) projection = _projectCurrentMonth();
-  }
-
-  void _asyncActionChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
   void dispose() {
-    _asyncActions.removeListener(_asyncActionChanged);
+    _hub
+      ..removeListener(_refresh)
+      ..dispose();
     _asyncActions.dispose();
     super.dispose();
   }
@@ -69,11 +50,10 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   FinanceInputs _currentInputs() {
     final all = _allInputs(widget.store);
-    // Drop a filter whose account was removed, or that this layout can't show.
-    if (!_blocks ||
-        !accountScopes(
-          widget.store.balanceAccounts(),
-        ).any((scope) => scope.sameAs(_scope))) {
+    // Drop a filter whose account was removed.
+    if (!accountScopes(
+      widget.store.balanceAccounts(),
+    ).any((scope) => scope.sameAs(_scope))) {
       _scope = null;
     }
     final scope = _scope;
@@ -115,9 +95,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   void _refresh() {
     // Financial writes already invalidate the immutable snapshot precisely.
     // Non-financial refreshes reuse it rather than decoding all history again.
-    final nextProjection = _projectCurrentMonth();
-    if (!mounted) return;
-    setState(() => projection = nextProjection);
+    final next = _projectCurrentMonth();
+    if (mounted) setState(() => projection = next);
   }
 
   Future<void> _afterUsableFrame() async {
@@ -131,224 +110,48 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     }
   }
 
-  void _selectDestination(AppDestination next) {
+  void _go(AppDestination next) {
     if (next == destination) return;
     setState(() {
-      _contextHistory.clear();
       destination = next;
       _loadedTabs.add(next);
     });
   }
 
-  void _selectContextualDestination(AppDestination next) {
-    if (next == destination) return;
-    setState(() {
-      _contextHistory.add(destination);
-      destination = next;
-      _loadedTabs.add(next);
-    });
-  }
+  bool get _ahead => _calendarKey.currentState?.ahead ?? false;
 
-  void _selectNavigationIndex(int index) {
-    if (index < 0 || index >= AppDestination.values.length) return;
-    _selectDestination(AppDestination.values[index]);
-  }
-
-  bool get _hasUnsavedFinancialDraft => switch (destination) {
-    AppDestination.recurring =>
-      _recurringKey.currentState?.hasUnsavedDraft ?? false,
-    AppDestination.debts => _debtsKey.currentState?.hasUnsavedDraft ?? false,
-    _ => false,
-  };
-
-  Future<bool> _confirmDiscardDraftForBack() async => switch (destination) {
-    AppDestination.recurring =>
-      await (_recurringKey.currentState?.confirmDiscardDraftForBack() ??
-          Future<bool>.value(true)),
-    AppDestination.debts =>
-      await (_debtsKey.currentState?.confirmDiscardDraftForBack() ??
-          Future<bool>.value(true)),
-    _ => true,
-  };
-
-  Future<void> _handleInterceptedBack() async {
-    if (!await _confirmDiscardDraftForBack()) return;
-    if (!mounted) return;
-    if (_contextHistory.isNotEmpty) {
-      setState(() {
-        destination = _contextHistory.removeLast();
-        _loadedTabs.add(destination);
-      });
-    } else if (_calendarModeNeedsBack) {
-      _showCalendarMode('calendar');
+  /// Back goes to the month view first, then leaves the app.
+  void _back() {
+    if (destination != AppDestination.calendar) {
+      _go(AppDestination.calendar);
+    } else {
+      _calendarKey.currentState?.showAhead(false);
     }
   }
 
-  bool get _calendarModeNeedsBack =>
-      _blocks &&
-      destination == AppDestination.calendar &&
-      _calendarMode != 'calendar';
-
-  void _showCalendarMode(String mode) {
-    _selectDestination(AppDestination.calendar);
-    _calendarKey.currentState?.showMode(mode);
-  }
-
-  int get _blocksNavigationIndex => switch (destination) {
-    AppDestination.calendar => switch (_calendarMode) {
-      'forecast' => 2,
-      'activity' => 4,
-      _ => 0,
-    },
-    AppDestination.recurring => 1,
-    AppDestination.debts => 3,
-    AppDestination.balance || AppDestination.settings => 4,
-  };
-
-  Future<void> _selectBlocksNavigation(int index) async {
-    switch (index) {
-      case 0:
-        _showCalendarMode('calendar');
-      case 1:
-        _selectDestination(AppDestination.recurring);
-      case 2:
-        _showCalendarMode('forecast');
-      case 3:
-        _selectDestination(AppDestination.debts);
-      default:
-        await _showMoreMenu();
-    }
-  }
-
-  Future<void> _showMoreMenu() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        Widget item(String value, IconData icon, String title, String detail) =>
-            ListTile(
-              leading: Icon(icon),
-              title: Text(
-                title,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(detail),
-              onTap: () => Navigator.pop(sheetContext, value),
-            );
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                item(
-                  'balance',
-                  Icons.account_balance_wallet_rounded,
-                  'Balance',
-                  'Your accounts and balance checks',
-                ),
-                item(
-                  'activity',
-                  Icons.receipt_long_rounded,
-                  'Activity',
-                  'Search what has gone in and out',
-                ),
-                item(
-                  'settings',
-                  Icons.settings_rounded,
-                  'Settings',
-                  'Appearance, security and backups',
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    if (!mounted) return;
-    switch (choice) {
-      case 'balance':
-        _selectDestination(AppDestination.balance);
-      case 'activity':
-        _showCalendarMode('activity');
-      case 'settings':
-        _selectDestination(AppDestination.settings);
-    }
-  }
-
-  void _draftStateChanged() {
-    if (mounted) setState(() {});
-  }
-
-  void _openBalanceCheckFor(DateTime date) {
-    _selectContextualDestination(AppDestination.balance);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _balanceKey.currentState?.beginForDate(date);
-    });
-  }
-
-  void _openRecurringSource(int? id) {
-    if (id == null) return;
-    _selectContextualDestination(AppDestination.recurring);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _recurringKey.currentState?.beginEditById(id);
-    });
-  }
-
-  void _openDebtSource(int? id) {
-    if (id == null) return;
-    _selectContextualDestination(AppDestination.debts);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _debtsKey.currentState?.beginEditById(id);
-    });
-  }
-
-  Widget _destinationPage(AppDestination target) {
+  Widget _tab(AppDestination target) {
     if (!_loadedTabs.contains(target)) return const SizedBox.shrink();
     return switch (target) {
       AppDestination.calendar => _CalendarTab(
         key: _calendarKey,
-        inputs: _inputs,
-        scope: _scope,
-        onScope: _selectScope,
-        onModeChanged: (mode) => setState(() => _calendarMode = mode),
-        store: widget.store,
+        hub: _hub,
         projection: projection,
         selectedMonth: selectedMonth,
-        onChanged: _refresh,
         onMonthChanged: (month) {
           selectedMonth = month;
           _refresh();
         },
-        onBalanceCheckRequested: _openBalanceCheckFor,
-        onRecurringRequested: _openRecurringSource,
-        onDebtRequested: _openDebtSource,
+        inputs: _inputs,
+        scope: _scope,
+        onScope: _selectScope,
+        onModeChanged: () => setState(() {}),
       ),
-      AppDestination.recurring => _RecurringTab(
-        key: _recurringKey,
-        store: widget.store,
-        onChanged: _refresh,
-        onDraftStateChanged: _draftStateChanged,
-      ),
-      AppDestination.balance => _ReconcileTab(
-        key: _balanceKey,
-        store: widget.store,
-        onChanged: _refresh,
-      ),
-      AppDestination.debts => _DebtsTab(
-        key: _debtsKey,
-        store: widget.store,
-        onChanged: _refresh,
-        onDraftStateChanged: _draftStateChanged,
-      ),
-      AppDestination.settings => _SettingsTab(
-        store: widget.store,
+      AppDestination.recurring => _RecurringTab(hub: _hub),
+      AppDestination.accounts => _AccountsTab(hub: _hub),
+      AppDestination.debts => _DebtsTab(hub: _hub),
+      AppDestination.more => _MoreTab(
+        hub: _hub,
         onImport: _importExcel,
-        onChanged: _refresh,
         onAppSettingsChanged: widget.onAppSettingsChanged,
       ),
     };
@@ -417,7 +220,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         )).path;
         if (!await _guardSensitiveContinuation(context)) return;
         final summary = prepared.apply(widget.store);
-        _refresh();
+        _hub.changed();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -472,326 +275,41 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   @override
   Widget build(BuildContext context) {
-    final layout = moneyLayout(widget.store.layoutStyle);
-    final colors = moneyLayoutColors(context, layout);
-    // Keep rail navigation on genuinely wide layouts only. This uses the
-    // same breakpoint as the Calendar detail-pane layout so phone and compact
-    // surfaces always retain enough width for seven readable EOD day cells.
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-    final useRail =
-        (layout.navigation == MoneyLayoutNav.rail && wide) ||
-        (layout.navigation == MoneyLayoutNav.side && wide);
-
-    final mainPages = IndexedStack(
-      index: destination.index,
-      children: [
-        for (final target in AppDestination.values) _destinationPage(target),
-      ],
-    );
-
-    Widget body;
-    if (busy) {
-      body = const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 12),
-            Text('Preparing import…'),
-          ],
-        ),
-      );
-    } else if (useRail) {
-      body = FocusTraversalGroup(
-        policy: ReadingOrderTraversalPolicy(),
-        child: Row(
-          children: [
-            NavigationRail(
-              minWidth: layout.navExtent.clamp(64.0, 92.0).toDouble(),
-              selectedIndex: destination.index,
-              onDestinationSelected: _selectNavigationIndex,
-              labelType: NavigationRailLabelType.all,
-              scrollable: true,
-              destinations: [
-                for (final target in AppDestination.values)
-                  NavigationRailDestination(
-                    icon: Icon(target.icon),
-                    label: Text(target.label),
-                  ),
-              ],
-            ),
-            const VerticalDivider(width: 1),
-            Expanded(child: mainPages),
-          ],
-        ),
-      );
-    } else {
-      body = mainPages;
-    }
-
-    PreferredSizeWidget? topNavigation;
-    if (layout.navigation == MoneyLayoutNav.top) {
-      final topNavBaseHeight = layout.navExtent.clamp(56.0, 82.0).toDouble();
-      final topNavTextScale = (MediaQuery.textScalerOf(context).scale(10) / 10)
-          .clamp(1.0, 2.0)
-          .toDouble();
-      final topNavHeight = (topNavBaseHeight + ((topNavTextScale - 1.0) * 56.0))
-          .clamp(topNavBaseHeight, 140.0)
-          .toDouble();
-      topNavigation = PreferredSize(
-        preferredSize: Size.fromHeight(topNavHeight),
-        child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          child: FocusTraversalGroup(
-            policy: OrderedTraversalPolicy(),
-            child: Row(
-              children: [
-                for (final target in AppDestination.values)
-                  Expanded(
-                    child: FocusTraversalOrder(
-                      order: NumericFocusOrder(target.index.toDouble()),
-                      child: Semantics(
-                        button: true,
-                        selected: destination == target,
-                        label: '${target.label} tab',
-                        excludeSemantics: true,
-                        child: InkWell(
-                          canRequestFocus: true,
-                          focusColor: Theme.of(
-                            context,
-                          ).colorScheme.primary.withValues(alpha: 0.12),
-                          onTap: () => _selectDestination(target),
-                          child: Container(
-                            height: topNavHeight,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: destination == target
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Colors.transparent,
-                                  width: 3,
-                                ),
-                              ),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  target.icon,
-                                  size: 18,
-                                  color: destination == target
-                                      ? Theme.of(context).colorScheme.primary
-                                      : colors.muted,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  target.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: destination == target
-                                        ? FontWeight.w900
-                                        : FontWeight.w600,
-                                    color: destination == target
-                                        ? Theme.of(context).colorScheme.primary
-                                        : colors.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    Widget? bottomNavigation;
-    if (!useRail &&
-        layout.navigation != MoneyLayoutNav.top &&
-        layout.navigation != MoneyLayoutNav.drawer) {
-      final bar = NavigationBar(
-        height: layout.navExtent.clamp(58.0, 88.0).toDouble(),
-        selectedIndex: destination.index,
-        onDestinationSelected: _selectNavigationIndex,
-        destinations: [
-          for (final target in AppDestination.values)
-            NavigationDestination(icon: Icon(target.icon), label: target.label),
-        ],
-      );
-      bottomNavigation = layout.navigation == MoneyLayoutNav.floating
-          ? SafeArea(
-              minimum: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(layout.radius + 8),
-                child: bar,
-              ),
-            )
-          : bar;
-    }
-    if (layout.navigation == MoneyLayoutNav.rail && !wide) {
-      bottomNavigation = NavigationBar(
-        height: layout.navExtent.clamp(58.0, 88.0).toDouble(),
-        selectedIndex: destination.index,
-        onDestinationSelected: _selectNavigationIndex,
-        destinations: [
-          for (final target in AppDestination.values)
-            NavigationDestination(icon: Icon(target.icon), label: target.label),
-        ],
-      );
-    }
-
-    if (_blocks) {
-      bottomNavigation = NavigationBar(
-        height: layout.navExtent,
-        selectedIndex: _blocksNavigationIndex,
-        onDestinationSelected: _selectBlocksNavigation,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_rounded),
-            label: 'Calendar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.repeat_rounded),
-            label: 'Recurring',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.trending_up_rounded),
-            label: 'Forecast',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.payments_rounded),
-            label: 'Debts',
-          ),
-          NavigationDestination(icon: Icon(Icons.menu_rounded), label: 'More'),
-        ],
-      );
-      final dark = Theme.of(context).brightness == Brightness.dark;
-      body = AnnotatedRegion<SystemUiOverlayStyle>(
-        value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
-            .copyWith(statusBarColor: Colors.transparent),
-        child: SafeArea(bottom: false, child: body),
-      );
-    }
-
-    body = MoneyThemeBackdrop(layout: layout, child: body);
-
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return PopScope<Object?>(
-      canPop:
-          _contextHistory.isEmpty &&
-          !_hasUnsavedFinancialDraft &&
-          !_calendarModeNeedsBack,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (!didPop) await _handleInterceptedBack();
+      canPop: destination == AppDestination.calendar && !_ahead,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
       },
       child: Scaffold(
-        appBar: _blocks
-            ? null
-            : AppBar(
-                toolbarHeight:
-                    layout.calendarStructure == MoneyCalendarStructure.minimal
-                    ? 68
-                    : layout.calendarStructure == MoneyCalendarStructure.planner
-                    ? 90
-                    : 82,
-                titleSpacing: 16,
-                title: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Money Calendar',
-                      style: TextStyle(
-                        fontSize: 25,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      'Plan today. A calmer tomorrow.',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.68),
-                      ),
-                    ),
-                  ],
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+              .copyWith(statusBarColor: Colors.transparent),
+          child: SafeArea(
+            bottom: false,
+            child: IndexedStack(
+              index: destination.index,
+              children: [
+                for (final target in AppDestination.values) _tab(target),
+              ],
+            ),
+          ),
+        ),
+        // Five labels cannot grow far before they stop fitting.
+        bottomNavigationBar: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.15,
+          child: NavigationBar(
+            selectedIndex: destination.index,
+            onDestinationSelected: (i) => _go(AppDestination.values[i]),
+            destinations: [
+              for (final target in AppDestination.values)
+                NavigationDestination(
+                  icon: Icon(target.icon),
+                  label: target.label,
                 ),
-                bottom: topNavigation,
-                actions: [
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(4, 15, 10, 15),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(
-                        (layout.buttonRadius + 8).clamp(4.0, 34.0).toDouble(),
-                      ),
-                      border: Border.all(color: colors.secondary, width: 1.2),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.bolt_rounded,
-                          size: 15,
-                          color: colors.secondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'LOCAL',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w900,
-                            color: colors.secondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-        drawer: layout.navigation == MoneyLayoutNav.drawer
-            ? FocusTraversalGroup(
-                policy: ReadingOrderTraversalPolicy(),
-                child: NavigationDrawer(
-                  selectedIndex: destination.index,
-                  onDestinationSelected: (index) {
-                    Navigator.of(context).pop();
-                    _selectNavigationIndex(index);
-                  },
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(28, 20, 16, 10),
-                      child: Text(
-                        'Money Calendar',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    for (final target in AppDestination.values)
-                      NavigationDrawerDestination(
-                        icon: Icon(target.icon),
-                        label: Text(target.label),
-                      ),
-                  ],
-                ),
-              )
-            : null,
-        body: body,
-        bottomNavigationBar: bottomNavigation,
+            ],
+          ),
+        ),
       ),
     );
   }

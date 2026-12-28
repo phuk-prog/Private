@@ -126,7 +126,7 @@ void main() {
       );
 
       expect(uri, isNotNull);
-      expect(io.lastFileName, startsWith('money-calendar-recovery-'));
+      expect(io.lastFileName, startsWith('budgetmate-recovery-'));
       expect(io.lastFileName, endsWith('.sqlite'));
       expect(io.lastBytes, isNotNull);
       expect(io.lastBytes, isNotEmpty);

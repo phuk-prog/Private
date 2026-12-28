@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/app/app_metadata.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/finance/account_outlook.dart';
-import 'package:money_calendar/layout_designs.dart';
 import 'package:money_calendar/main.dart';
 import 'package:money_calendar/models.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -328,9 +327,7 @@ void main() {
       store = await LocalDatabase.openAtPath(
         '${directory.path}${Platform.pathSeparator}ui.sqlite',
       );
-      store
-        ..setOnboardingComplete(true)
-        ..setLayoutStyle(colourBlocksLayoutId);
+      store..setOnboardingComplete(true);
       int add(String owner, String name) => store.insertBalanceAccount(
         FinanceAccount(
           name: name,
@@ -407,16 +404,11 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      final button = find.text('Choose accounts');
-      await tester.scrollUntilVisible(
-        button,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.textContaining('1 payment has no account'), findsOneWidget);
-      await tester.ensureVisible(button);
+      await tester.tap(find.text('Accounts'));
       await tester.pumpAndSettle();
-      await tester.tap(button);
+      expect(find.textContaining('1 payment has no account'), findsOneWidget);
+      expect(find.textContaining('£750 short from'), findsOneWidget);
+      await tester.tap(find.text('Choose accounts'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<int?>));
       await tester.pumpAndSettle();
@@ -431,33 +423,18 @@ void main() {
 
     testWidgets('an overdrawn balance can be saved', (tester) async {
       await open(tester);
-      await tester.tap(find.text('More'));
+      await tester.tap(find.text('Accounts'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ListTile, 'Balance'));
+      await tester.tap(find.text('Update balances'));
       await tester.pumpAndSettle();
-      final boxes = find.widgetWithText(TextField, 'Current balance £');
-      await tester.scrollUntilVisible(
-        boxes.first,
-        200,
-        scrollable: find.byType(Scrollable).hitTestable().first,
-      );
-      await tester.enterText(boxes.first, '-25.50');
-      final save = find.text('Save balance check');
-      await tester.scrollUntilVisible(
-        save,
-        200,
-        scrollable: find.byType(Scrollable).hitTestable().first,
-      );
-      await tester.ensureVisible(save);
-      await tester.pumpAndSettle();
-      await tester.tap(save);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Replace'));
+      await tester.enterText(find.byKey(ValueKey('balance-$mine')), '-25.50');
+      await tester.tap(find.text('Save balances'));
       await tester.pumpAndSettle();
       expect(
         store.accountEntriesForDate(today).map((e) => e.amountCents),
         contains(-2550),
       );
+      expect(find.text('Balances saved'), findsOneWidget);
     });
 
     testWidgets('account screens hold together at double text size', (
@@ -469,7 +446,7 @@ void main() {
         const Offset(0, -1200),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Forecast'));
+      await tester.tap(find.text('Accounts'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });

@@ -4,37 +4,25 @@ class _BlocksCalendar extends StatelessWidget {
   final MonthProjection projection;
   final DateTime selectedMonth;
   final DayProjection? selected;
-  final IconData Function(MoneyEvent) eventIcon;
-  final String Function(MoneyEvent) eventStatus;
   final VoidCallback onChooseMonth;
   final ValueChanged<int> onMoveMonth;
   final VoidCallback onToday;
-  final ValueChanged<DateTime?> onAdd;
   final ValueChanged<DayProjection> onSelectDay;
-  final ValueChanged<DayProjection> onDayMenu;
-  final ValueChanged<DayProjection> onOpenDay;
   final ValueChanged<MoneyEvent> onOpenEvent;
-  final ValueChanged<DateTime> onBalanceCheck;
-  final VoidCallback onForecast;
-  final _AccountsView accounts;
+  final VoidCallback onBalanceCheck;
+  final VoidCallback onAhead;
 
   const _BlocksCalendar({
     required this.projection,
     required this.selectedMonth,
     required this.selected,
-    required this.eventIcon,
-    required this.eventStatus,
     required this.onChooseMonth,
     required this.onMoveMonth,
     required this.onToday,
-    required this.onAdd,
     required this.onSelectDay,
-    required this.onDayMenu,
-    required this.onOpenDay,
     required this.onOpenEvent,
     required this.onBalanceCheck,
-    required this.onForecast,
-    required this.accounts,
+    required this.onAhead,
   });
 
   static List<MoneyEvent> _payments(DayProjection d) =>
@@ -47,42 +35,19 @@ class _BlocksCalendar extends StatelessWidget {
     final today = day(DateTime.now());
     final currentMonth =
         selectedMonth.year == today.year && selectedMonth.month == today.month;
-    return ListView(
-      key: const Key('calendar-page-scroll'),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (accounts.chips != null) ...[
-          accounts.chips!,
-          const SizedBox(height: 8),
-        ],
-        for (final banner in accounts.banners) ...[
-          banner,
-          const SizedBox(height: 8),
-        ],
         _headline(palette, today, currentMonth),
-        const SizedBox(height: 12),
-        _monthRow(context, palette, currentMonth),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
+        _monthRow(palette, currentMonth),
         _weekdays(palette),
         const SizedBox(height: 4),
         _grid(context, palette, today),
         const SizedBox(height: 12),
+        if (selected != null) _dayPanel(palette, selected!, today),
+        const SizedBox(height: 14),
         _legend(palette),
-        const SizedBox(height: 12),
-        if (selected != null) _dayPanel(context, palette, selected!),
-        const SizedBox(height: 8),
-        accounts.card,
-        const SizedBox(height: 8),
-        _BlocksPair([
-          _BlocksFact(
-            label: 'Month opens at',
-            value: _shortMoney(projection.openingBalanceCents),
-          ),
-          _BlocksFact(
-            label: 'Month ends at',
-            value: _shortMoney(projection.closingBalanceCents),
-          ),
-        ]),
       ],
     );
   }
@@ -107,7 +72,7 @@ class _BlocksCalendar extends StatelessWidget {
     if (balance == null || lowest == null) {
       return _BlocksCard(
         color: palette.hero,
-        onTap: () => onBalanceCheck(currentMonth ? today : selectedMonth),
+        onTap: onBalanceCheck,
         child: Row(
           children: [
             Expanded(
@@ -139,25 +104,20 @@ class _BlocksCalendar extends StatelessWidget {
             : '${_monthOnly(selectedMonth)} ends at',
         value: _shortMoney(balance),
         color: palette.hero,
-        size: 36,
+        size: 30,
       ),
       _BlocksFact(
         label:
             'Lowest, ${_shortWeekdays[lowestDate!.weekday - 1]} ${lowestDate.day}',
         value: _shortMoney(lowest),
         color: low ? palette.warning : palette.good,
-        size: 36,
-        onTap: currentMonth ? onForecast : null,
+        size: 30,
+        onTap: currentMonth ? onAhead : null,
       ),
     ]);
   }
 
-  Widget _monthRow(
-    BuildContext context,
-    _BlocksPalette palette,
-    bool currentMonth,
-  ) {
-    final showYear = selectedMonth.year != DateTime.now().year;
+  Widget _monthRow(_BlocksPalette palette, bool currentMonth) {
     Widget arrow(IconData icon, String tooltip, int step) => IconButton(
       onPressed: () => onMoveMonth(step),
       icon: Icon(icon, size: 28, color: palette.ink),
@@ -166,22 +126,21 @@ class _BlocksCalendar extends StatelessWidget {
     return Row(
       key: const Key('calendar-month-selector'),
       children: [
+        arrow(Icons.chevron_left_rounded, 'Previous month', -1),
+        // Balances the Today button so the month stays centred.
+        if (!currentMonth) const SizedBox(width: 48),
         Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Tooltip(
-              message: 'Choose month',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: onChooseMonth,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: _FitText(
-                    showYear
-                        ? _monthName(selectedMonth)
-                        : _monthOnly(selectedMonth),
-                    _blocksDisplay(30, palette.ink),
-                  ),
+          child: Tooltip(
+            message: 'Choose month',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onChooseMonth,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: _FitText(
+                  _monthName(selectedMonth),
+                  _blocksDisplay(20, palette.ink),
+                  alignment: Alignment.center,
                 ),
               ),
             ),
@@ -193,17 +152,7 @@ class _BlocksCalendar extends StatelessWidget {
             icon: Icon(Icons.today_rounded, color: palette.ink),
             tooltip: 'Today',
           ),
-        arrow(Icons.chevron_left_rounded, 'Previous month', -1),
         arrow(Icons.chevron_right_rounded, 'Next month', 1),
-        IconButton(
-          style: IconButton.styleFrom(
-            backgroundColor: palette.action,
-            foregroundColor: Colors.white,
-          ),
-          onPressed: () => onAdd(null),
-          icon: const Icon(Icons.add_rounded, color: Colors.white),
-          tooltip: 'Add',
-        ),
       ],
     );
   }
@@ -212,7 +161,7 @@ class _BlocksCalendar extends StatelessWidget {
     key: const Key('calendar-weekday-header'),
     children: [
       for (final (i, name) in _shortWeekdays.indexed) ...[
-        if (i > 0) const SizedBox(width: 4),
+        if (i > 0) const SizedBox(width: 3),
         Expanded(
           child: _FitText(
             name,
@@ -234,7 +183,7 @@ class _BlocksCalendar extends StatelessWidget {
         : projection.days.first.date.weekday - 1;
     final count = lead + projection.days.length;
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final height = 24 + 44 * scale;
+    final height = 16 + 44 * scale;
     return Column(
       children: [
         for (var row = 0; row * 7 < count; row++)
@@ -243,7 +192,7 @@ class _BlocksCalendar extends StatelessWidget {
             child: Row(
               children: [
                 for (var column = 0; column < 7; column++) ...[
-                  if (column > 0) const SizedBox(width: 4),
+                  if (column > 0) const SizedBox(width: 3),
                   Expanded(
                     child: SizedBox(
                       height: height,
@@ -267,19 +216,16 @@ class _BlocksCalendar extends StatelessWidget {
 
   Widget _cell(_BlocksPalette palette, DayProjection d, DateTime today) {
     final payments = _payments(d);
-    final net = dayAdjustmentCents(d);
     final isToday = sameDay(d.date, today);
     final isSelected = selected != null && sameDay(selected!.date, d.date);
     final hasAnchor = d.events.any((e) => e.kind == 'balance_anchor');
     final categories = <String>{
       for (final e in payments) normalisedCategory(e.category),
     }.toList();
-    final background = categories.isEmpty
-        ? palette.card
-        : palette.category(categories.first);
-    final foreground = categories.isEmpty
-        ? palette.ink
-        : moneyReadableForeground(background);
+    final background = isSelected ? palette.selected : palette.card;
+    final foreground = isSelected
+        ? moneyReadableForeground(background)
+        : palette.ink;
     final id = '${d.date.year}-${d.date.month}-${d.date.day}';
     final warn = d.lowBalance && !d.date.isBefore(today);
 
@@ -307,56 +253,51 @@ class _BlocksCalendar extends StatelessWidget {
       button: true,
       selected: isSelected,
       label: label.toString(),
-      hint: 'Tap to show this day. Long press for quick actions.',
+      hint: 'Tap to show this day.',
       onTap: () => onSelectDay(d),
-      onLongPress: () => onDayMenu(d),
       excludeSemantics: true,
       child: Container(
         key: ValueKey('calendar-day-surface-$id'),
-        foregroundDecoration: isSelected || isToday
+        foregroundDecoration: isToday && !isSelected
             ? BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: palette.ink,
-                  width: isSelected ? 3 : 2,
-                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: palette.primary, width: 2),
               )
             : null,
         child: Material(
           color: background,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: ValueKey('calendar-day-$id'),
             onTap: () => onSelectDay(d),
-            onLongPress: () => onDayMenu(d),
             child: Stack(
               children: [
                 Positioned.fill(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(3, 8, 3, 0),
+                    padding: const EdgeInsets.fromLTRB(3, 6, 3, 0),
                     child: Column(
                       children: [
-                        Text(
+                        _FitText(
                           '${d.date.day}',
-                          maxLines: 1,
-                          style: TextStyle(
+                          alignment: Alignment.center,
+                          TextStyle(
                             fontSize: 16,
                             height: 1.2,
                             fontWeight: FontWeight.w700,
                             color: foreground,
                           ),
                         ),
-                        if (payments.isNotEmpty || isToday)
+                        if (d.closingBalanceCents != null)
                           _FitText(
-                            payments.isEmpty
-                                ? 'Today'
-                                : _shortMoney(net, signed: true),
+                            _plainMoney(d.closingBalanceCents!),
                             TextStyle(
-                              fontSize: 12,
+                              fontSize: 12.5,
                               height: 1.25,
-                              fontWeight: FontWeight.w700,
-                              color: foreground,
+                              fontWeight: FontWeight.w600,
+                              color: warn && !isSelected
+                                  ? palette.negative
+                                  : foreground,
                             ),
                             alignment: Alignment.center,
                           ),
@@ -371,19 +312,21 @@ class _BlocksCalendar extends StatelessWidget {
                     child: Icon(
                       warn ? Icons.warning_rounded : Icons.tune_rounded,
                       size: 11,
-                      color: foreground,
+                      color: warn && !isSelected
+                          ? palette.negative
+                          : foreground,
                     ),
                   ),
-                if (categories.length > 1)
+                if (categories.isNotEmpty)
                   Positioned(
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    height: 11,
+                    height: 8,
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final name in categories.skip(1).take(3))
+                        for (final name in categories.take(4))
                           Expanded(
                             child: ColoredBox(color: palette.category(name)),
                           ),
@@ -437,14 +380,12 @@ class _BlocksCalendar extends StatelessWidget {
     );
   }
 
-  Widget _dayPanel(
-    BuildContext context,
-    _BlocksPalette palette,
-    DayProjection d,
-  ) {
-    final hasAnchor = d.events.any((e) => e.kind == 'balance_anchor');
+  Widget _dayPanel(_BlocksPalette palette, DayProjection d, DateTime today) {
+    final anchor = balanceAnchorAdjustmentCents(d);
     final payments = _payments(d);
+    final small = TextStyle(fontSize: 15, color: palette.soft);
     return _BlocksCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(
         key: const Key('blocks-day-panel'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -455,13 +396,13 @@ class _BlocksCalendar extends StatelessWidget {
             spacing: 12,
             children: [
               Text(
-                '${_shortWeekdays[d.date.weekday - 1]} ${d.date.day} ${_monthOnly(d.date)}',
-                style: _blocksDisplay(20, palette.ink, weight: FontWeight.w700),
+                sameDay(d.date, today) ? 'Today' : _shortDay(d.date),
+                style: _blocksDisplay(18, palette.ink),
               ),
               Text(
                 d.closingBalanceCents == null
-                    ? 'Balance not set'
-                    : 'Ends at ${_shortMoney(d.closingBalanceCents)}',
+                    ? 'No balance yet'
+                    : 'Ends with ${_shortMoney(d.closingBalanceCents)}',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -470,52 +411,66 @@ class _BlocksCalendar extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          if (d.lowBalance && !d.date.isBefore(today))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.warning_rounded,
+                    size: 18,
+                    color: palette.negative,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Under your ${_shortMoney(projection.thresholdCents)} limit',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: palette.negative,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (payments.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'Nothing going in or out',
-                style: TextStyle(fontSize: 15, color: palette.soft),
-              ),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text('Nothing going in or out', style: small),
             )
           else
             for (final e in payments)
               _BlocksPaymentRow(
                 leading: _CategoryChip(
                   category: e.category,
-                  icon: eventIcon(e),
+                  icon: _eventIcon(e),
                 ),
                 title: e.name,
-                detail: eventStatus(e),
+                detail: _eventStatus(e),
                 amount: _shortMoney(e.amountCents, signed: true),
+                positive: e.amountCents > 0,
                 onTap: () => onOpenEvent(e),
               ),
-          if (hasAnchor)
+          if (anchor != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'A balance check sets the balance for this day.',
-                style: TextStyle(fontSize: 13, color: palette.soft),
+                anchor == 0
+                    ? 'You checked your balance on this day.'
+                    : 'You checked your balance on this day. It was '
+                          '${_shortMoney(anchor.abs())} '
+                          '${anchor > 0 ? 'more' : 'less'} than expected.',
+                style: small,
               ),
             ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed: () => onAdd(d.date),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Add to this day'),
-              ),
-              OutlinedButton(
-                onPressed: () => onOpenDay(d),
-                child: const Text('Day details'),
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
 }
+
+/// An amount without the currency sign, for the small calendar squares.
+String _plainMoney(int cents) =>
+    _shortMoney(cents).replaceFirst(_currencySymbol, '');

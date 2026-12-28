@@ -165,7 +165,6 @@ class SecureAuth {
   static const _retryAfterKey = 'money_calendar_pin_retry_after';
   static const _biometricEnabledKey = 'money_calendar_biometric_enabled';
   static const _syncActorIdKey = 'money_calendar_sync_actor_id';
-  static const _newLookKey = 'money_calendar_colour_blocks_applied';
 
   static Future<void> saveVerifier(
     String hash,
@@ -350,11 +349,6 @@ class SecureAuth {
   static Future<void> persistRecoveryDatabaseHexKey(String key) =>
       persistDatabaseHexKeyForRecovery(key);
 
-  static Future<String?> readNewLookMarker() => _storage.read(key: _newLookKey);
-
-  static Future<void> writeNewLookMarker() =>
-      _storage.write(key: _newLookKey, value: '1');
-
   static Future<String> syncActorId() async {
     final existing = await _storage.read(key: _syncActorIdKey);
     final resolution = resolveSyncActorId(
@@ -398,7 +392,7 @@ class SecureAuth {
   static Future<bool> authenticateBiometric() async {
     try {
       return await _auth.authenticate(
-        localizedReason: 'Unlock Money Calendar',
+        localizedReason: 'Unlock BudgetMate',
         biometricOnly: true,
         persistAcrossBackgrounding: true,
       );

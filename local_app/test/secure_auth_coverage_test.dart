@@ -10,12 +10,6 @@ void main() {
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
   });
 
-  test('new look marker is remembered', () async {
-    expect(await SecureAuth.readNewLookMarker(), isNull);
-    await SecureAuth.writeNewLookMarker();
-    expect(await SecureAuth.readNewLookMarker(), isNotNull);
-  });
-
   test('resolution helpers fail closed on invalid generated identities', () {
     expect(
       () => resolveDatabaseHexKey(

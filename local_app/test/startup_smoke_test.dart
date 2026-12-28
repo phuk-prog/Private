@@ -43,7 +43,7 @@ void main() {
     await tester.pumpWidget(MoneyCalendarApp(store: db));
     await tester.pump();
 
-    expect(find.text('Welcome to Money Calendar'), findsOneWidget);
+    expect(find.text('Welcome to BudgetMate'), findsOneWidget);
     expect(find.text('Start setup'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -335,28 +335,20 @@ void main() {
       MoneyCalendarApp(store: db, initiallyUnlocked: true),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Settings').last);
-    await tester.pumpAndSettle();
-    final settingsList = find.byKey(const Key('settings-list'));
-    expect(settingsList, findsOneWidget);
-    await tester.dragUntilVisible(
-      find.text('Security & privacy'),
-      settingsList,
-      const Offset(0, -300),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Security & privacy'));
-    await tester.pumpAndSettle();
-    expect(find.text('Encrypted local database'), findsOneWidget);
+    for (final label in ['More', 'Settings', 'Lock and privacy']) {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Hide from screenshots'), findsOneWidget);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
     expect(find.byKey(const Key('app-lock-overlay')), findsOneWidget);
-    expect(find.text('Encrypted local database').hitTestable(), findsNothing);
+    expect(find.text('Hide from screenshots').hitTestable(), findsNothing);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text('Encrypted local database'), findsOneWidget);
+    expect(find.text('Hide from screenshots'), findsOneWidget);
     expect(find.byTooltip('Back'), findsOneWidget);
   });
 

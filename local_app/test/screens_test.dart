@@ -1,0 +1,726 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_calendar/database.dart';
+import 'package:money_calendar/engine.dart';
+import 'package:money_calendar/main.dart';
+import 'package:money_calendar/models.dart';
+
+/// Walks through the app the way someone would use it.
+void main() {
+  late Directory directory;
+  late LocalDatabase store;
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final monthStart = DateTime(now.year, now.month, 1);
+
+  setUp(() async {
+    directory = Directory.systemTemp.createTempSync('screens_');
+    store = await LocalDatabase.openAtPath('${directory.path}/test.sqlite');
+    store.setOnboardingComplete(true);
+  });
+  tearDown(() {
+    store.close();
+    directory.deleteSync(recursive: true);
+  });
+
+  Future<void> open(
+    WidgetTester tester, {
+    double scale = 1,
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    store.refreshFinancialSnapshot();
+    await tester.pumpWidget(
+      MoneyCalendarApp(store: store, initiallyUnlocked: true),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder.last);
+    await tester.pumpAndSettle();
+    await tester.tap(finder.last);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(WidgetTester tester, String text) =>
+      tap(tester, find.text(text));
+  Future<void> go(WidgetTester tester, String label) => tap(
+    tester,
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
+  );
+  Future<void> back(WidgetTester tester) => tap(tester, find.byTooltip('Back'));
+  Finder field(String label) => find.byKey(ValueKey('field-$label'));
+  Finder dayCell(int n) =>
+      find.byKey(ValueKey('calendar-day-${now.year}-${now.month}-$n'));
+  int selectedTab(WidgetTester tester) =>
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+
+  void addRent({DateTime? endDate}) => store.addRecurring(
+    RecurringPayment(
+      name: 'Rent',
+      amountCents: -85000,
+      category: 'Housing',
+      iconKey: 'home',
+      frequency: 'monthly',
+      dueDay: 5,
+      startDate: DateTime(now.year - 1, 1, 1),
+      endDate: endDate,
+      workingDayRule: 'next_working_day',
+    ),
+  );
+  int addAccount(String name, {bool owed = false, int? debt}) =>
+      store.insertBalanceAccount(
+        FinanceAccount(
+          name: name,
+          accountType: owed ? 'loan' : 'current',
+          accountKind: owed ? 'liability' : 'cash',
+          linkedDebtId: debt,
+        ),
+      );
+  int addLoan(String name) =>
+      store.insertDebt(name, 100000, 10000, paymentStartDate: today);
+
+  group('bottom bar', () {
+    testWidgets('opens all five pages and survives quick taps', (tester) async {
+      await open(tester);
+      for (final label in ['Recurring', 'Accounts', 'Debts', 'Calendar']) {
+        await tester.tap(find.text(label).last);
+      }
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      expect(selectedTab(tester), 4);
+      expect(find.text('Activity'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Back goes to the month before leaving the app', (
+      tester,
+    ) async {
+      await open(tester);
+      await press(tester, 'Ahead');
+      await go(tester, 'Debts');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(selectedTab(tester), 0);
+      expect(find.text('Coming up'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Choose month'), findsOneWidget);
+    });
+
+    test('Android manifest explicitly enables predictive Back callback', () {
+      expect(
+        File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
+        contains('android:enableOnBackInvokedCallback="true"'),
+      );
+    });
+  });
+
+  group('calendar', () {
+    testWidgets('asks for a balance, then shows each day', (tester) async {
+      await open(tester);
+      await press(tester, 'Add your balance');
+      expect(find.text('Update balances'), findsOneWidget);
+      expect(find.text('Add an account'), findsOneWidget);
+      await back(tester);
+
+      store
+        ..addAnchor(
+          BalanceAnchor(
+            date: addCalendarDays(monthStart, -1),
+            totalCents: 100000,
+          ),
+        )
+        ..addOneOff(
+          OneOffTransaction(
+            date: DateTime(now.year, now.month, 15),
+            name: 'Concert',
+            amountCents: -4550,
+          ),
+        );
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      expect(
+        find.descendant(of: dayCell(14), matching: find.text('1,000')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dayCell(15), matching: find.text('954.50')),
+        findsOneWidget,
+      );
+      await tap(tester, dayCell(15));
+      expect(find.text('Concert'), findsOneWidget);
+      expect(find.text('Ends with £954.50'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              (w.properties.label ?? '').contains('Concert, Other, -£45.50'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a low day is marked with words as well as colour', (
+      tester,
+    ) async {
+      store.addAnchor(BalanceAnchor(date: today, totalCents: 500));
+      await open(tester);
+      expect(find.text('Under your £100 limit'), findsOneWidget);
+    });
+
+    testWidgets('every month shows the right number of days', (tester) async {
+      await open(tester);
+      await tap(tester, find.byTooltip('Choose month'));
+      await tap(tester, find.byTooltip('Next year'));
+      await press(tester, 'Feb');
+      final last = DateTime(now.year + 1, 3, 0).day;
+      expect(
+        find.byKey(ValueKey('calendar-day-${now.year + 1}-2-$last')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('calendar-day-${now.year + 1}-2-${last + 1}')),
+        findsNothing,
+      );
+      await tap(tester, find.byTooltip('Next month'));
+      expect(
+        find.byKey(ValueKey('calendar-day-${now.year + 1}-3-31')),
+        findsOneWidget,
+      );
+      await tap(tester, find.byTooltip('Today'));
+      expect(dayCell(now.day), findsOneWidget);
+    });
+
+    testWidgets('a one-off is added to the tapped day, edited and deleted', (
+      tester,
+    ) async {
+      await open(tester);
+      await tap(tester, dayCell(3));
+      await press(tester, 'Add');
+      await press(tester, 'Save');
+      expect(find.text('Amount is required.'), findsOneWidget);
+      expect(find.text('Say what it is for.'), findsOneWidget);
+      await tester.enterText(field('amount'), '12.50');
+      await tester.enterText(field('What for?'), 'Lunch');
+      await press(tester, 'Save');
+      expect(store.oneOffs().single.date, DateTime(now.year, now.month, 3));
+      expect(store.oneOffs().single.amountCents, -1250);
+
+      await press(tester, 'Lunch');
+      await press(tester, 'Money in');
+      await press(tester, 'Save');
+      expect(store.oneOffs().single.amountCents, 1250);
+
+      await press(tester, 'Lunch');
+      await press(tester, 'Delete');
+      expect(store.oneOffs(), isEmpty);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(store.oneOffs().single.name, 'Lunch');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('recurring', () {
+    testWidgets('the form is hidden until Add is pressed', (tester) async {
+      await open(tester);
+      await go(tester, 'Recurring');
+      expect(find.byType(TextField), findsNothing);
+      await press(tester, 'Add');
+      expect(find.text('New recurring payment'), findsOneWidget);
+      await press(tester, 'Save payment');
+      expect(find.text('Amount is required.'), findsOneWidget);
+      expect(find.text('Enter a name.'), findsOneWidget);
+      expect(find.text('Choose the first payment date.'), findsOneWidget);
+      await tester.enterText(field('amount'), '0');
+      await press(tester, 'Save payment');
+      expect(find.text('Amount must be greater than zero.'), findsOneWidget);
+      expect(store.recurringPayments(), isEmpty);
+
+      await tester.enterText(field('amount'), '850');
+      await tester.enterText(field('Name'), 'Rent');
+      await press(tester, 'Category');
+      await press(tester, 'Housing');
+      await press(tester, 'First payment');
+      await press(tester, 'OK');
+      expect(find.textContaining('Next dates: '), findsOneWidget);
+      await press(tester, 'Save payment');
+      final saved = store.recurringPayments().single;
+      expect(saved.amountCents, -85000);
+      expect(saved.category, 'Housing');
+      expect(saved.iconKey, 'home');
+      expect(saved.dueDay, now.day);
+      expect(find.text('−£850'), findsOneWidget);
+    });
+
+    testWidgets('editing keeps the due day and past payments', (tester) async {
+      addRent();
+      await open(tester);
+      await go(tester, 'Recurring');
+      await press(tester, 'Rent');
+      expect(find.text('Every month, on the 5th'), findsOneWidget);
+      await press(tester, 'Edit');
+      await tester.enterText(field('amount'), '900');
+      await press(tester, 'Save payment');
+      final saved = store.recurringPayments().single;
+      expect(saved.amountCents, -90000);
+      expect(saved.dueDay, 5);
+      expect(store.paymentOccurrences(), isNotEmpty);
+      expect(
+        store.paymentOccurrences().every((o) => o.amountCents == -85000),
+        isTrue,
+      );
+      expect(find.text('£900'), findsWidgets);
+    });
+
+    testWidgets('pause, copy, delete and undo', (tester) async {
+      addRent();
+      await open(tester);
+      await go(tester, 'Recurring');
+      await press(tester, 'Rent');
+      await press(tester, 'Pause');
+      expect(store.recurringPayments().single.active, isFalse);
+      await press(tester, 'Resume');
+      expect(store.recurringPayments().single.active, isTrue);
+      await press(tester, 'Copy');
+      await press(tester, 'Save payment');
+      expect(
+        store.recurringPayments().map((r) => r.name),
+        containsAll(['Rent', 'Rent copy']),
+      );
+      await press(tester, 'Rent copy');
+      await press(tester, 'Delete');
+      expect(store.recurringPayments().single.name, 'Rent');
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(store.recurringPayments(), hasLength(2));
+    });
+
+    testWidgets('an end date before the first payment is refused', (
+      tester,
+    ) async {
+      addRent(endDate: DateTime(now.year - 2, 1, 1));
+      await open(tester);
+      await go(tester, 'Recurring');
+      await press(tester, 'Rent');
+      await press(tester, 'Edit');
+      await press(tester, 'Save payment');
+      expect(find.text('This is before the first payment.'), findsOneWidget);
+      await press(tester, 'Stops on');
+      await press(tester, 'Never');
+      await press(tester, 'Save payment');
+      expect(store.recurringPayments().single.endDate, isNull);
+    });
+
+    testWidgets('leaving a half-filled form asks first', (tester) async {
+      await open(tester);
+      await go(tester, 'Recurring');
+      await press(tester, 'Add');
+      await back(tester);
+      expect(find.text('Discard unsaved changes?'), findsNothing);
+      await press(tester, 'Add');
+      await tester.enterText(field('Name'), 'Gym');
+      await tester.pump();
+      await back(tester);
+      await press(tester, 'Keep editing');
+      expect(find.text('Gym'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await press(tester, 'Discard');
+      expect(find.text('New recurring payment'), findsNothing);
+      expect(store.recurringPayments(), isEmpty);
+    });
+  });
+
+  group('accounts', () {
+    testWidgets('a new account goes straight on to its balance', (
+      tester,
+    ) async {
+      await open(tester);
+      await go(tester, 'Accounts');
+      expect(find.text('Update balances'), findsNothing);
+      await press(tester, 'Add');
+      await press(tester, 'Next: enter its balance');
+      expect(find.text('Enter a name for the account.'), findsOneWidget);
+      await tester.enterText(field('Name'), 'Bank');
+      await press(tester, 'Next: enter its balance');
+      final id = store.balanceAccounts().single.id;
+      await press(tester, 'Save balances');
+      expect(find.text('Balance is required.'), findsOneWidget);
+      await tester.enterText(find.byKey(ValueKey('balance-$id')), '250');
+      await press(tester, 'Save balances');
+      expect(store.anchors().single.totalCents, 25000);
+      expect(find.text('£250'), findsNWidgets(2));
+      expect(find.text('Checked today'), findsOneWidget);
+    });
+
+    testWidgets('a past balance can be opened, edited and deleted', (
+      tester,
+    ) async {
+      final id = addAccount('Bank');
+      store.addAnchor(BalanceAnchor(date: monthStart, totalCents: 12345));
+      await open(tester);
+      await go(tester, 'Accounts');
+      await press(tester, 'Past balances');
+      await press(tester, '£123.45');
+      await press(tester, 'Edit');
+      expect(find.textContaining('one saved total of £123.45'), findsOneWidget);
+      await tester.enterText(find.byKey(ValueKey('balance-$id')), '100');
+      await press(tester, 'Save balances');
+      if (now.day != 1) await press(tester, 'Replace');
+      expect(store.anchors().single.totalCents, 10000);
+      await press(tester, '£100');
+      await press(tester, 'Delete');
+      await press(tester, 'Delete');
+      expect(store.anchors(), isEmpty);
+    });
+
+    testWidgets('an account can be edited and removed', (tester) async {
+      addAccount('Bank');
+      await open(tester);
+      await go(tester, 'Accounts');
+      await press(tester, 'Bank');
+      await tester.enterText(field('Name'), 'Savings pot');
+      await press(tester, 'Save account');
+      expect(store.balanceAccounts().single.name, 'Savings pot');
+      await press(tester, 'Savings pot');
+      await press(tester, 'Remove account');
+      await press(tester, 'Remove account');
+      expect(store.balanceAccounts(), isEmpty);
+    });
+  });
+
+  group('debts', () {
+    testWidgets('add once, however fast Save is pressed', (tester) async {
+      await open(tester);
+      await go(tester, 'Debts');
+      expect(find.byType(TextField), findsNothing);
+      await press(tester, 'Add');
+      await press(tester, 'Save debt');
+      expect(find.text('Each payment is required.'), findsOneWidget);
+      await tester.enterText(field('amount'), '1000');
+      await tester.enterText(field('Name'), 'Loan');
+      await tester.enterText(field('Each payment'), '100');
+      await tester.tap(find.text('Save debt'));
+      await tester.tap(find.text('Save debt'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(store.debts(), hasLength(1));
+      expect(find.text('0 of 10 payments made'), findsOneWidget);
+      expect(selectedTab(tester), 3);
+    });
+
+    testWidgets('usual and extra payments, history and undo', (tester) async {
+      final id = addLoan('Loan');
+      await open(tester);
+      await go(tester, 'Debts');
+      await press(tester, 'Record a payment');
+      expect(find.text('£900'), findsOneWidget);
+      await press(tester, 'Save payment');
+      await press(tester, 'Record a payment');
+      await press(tester, 'Extra payment');
+      await tester.enterText(field('amount'), '50');
+      await tester.pump();
+      expect(find.text('£850'), findsOneWidget);
+      await press(tester, 'Save payment');
+      expect(debtOutstandingAt(store.debts().single, now), 85000);
+
+      await press(tester, 'Loan');
+      await press(tester, 'What if I paid more?');
+      expect(find.textContaining('sooner than'), findsOneWidget);
+      await back(tester);
+      expect(store.debts().single.paymentChanges, isEmpty);
+
+      await press(tester, 'Payment history');
+      await tap(tester, find.byTooltip('Delete payment'));
+      await press(tester, 'Delete');
+      expect(store.debts().single.repayments, hasLength(1));
+      await back(tester);
+
+      await press(tester, 'Change future payments');
+      await tester.enterText(field('amount'), '200');
+      await press(tester, 'Save');
+      expect(store.debts().single.paymentChanges.single.paymentCents, 20000);
+
+      // Wait for the saved message to go, as it sits over the last button.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      await press(tester, 'Archive');
+      await press(tester, 'Archive');
+      expect(store.debts().single.active, isFalse);
+      await press(tester, 'Reopen');
+      expect(store.debts().single.active, isTrue);
+
+      await press(tester, 'Delete debt');
+      await press(tester, 'Delete');
+      expect(store.debts(), isEmpty);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(store.debts().single.id, id);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('what is owed is entered in one place only', (tester) async {
+      final linked = addLoan('Card');
+      addLoan('Other');
+      addAccount('Card account', owed: true, debt: linked);
+      await open(tester);
+      await go(tester, 'Debts');
+      await press(tester, 'Card');
+      expect(find.text('Update what I owe'), findsNothing);
+      expect(find.textContaining('Accounts, Update balances'), findsOneWidget);
+      await back(tester);
+      await press(tester, 'Other');
+      await press(tester, 'Update what I owe');
+      await tester.enterText(field('amount'), '700');
+      await press(tester, 'Save');
+      final other = store.debts().firstWhere((d) => d.name == 'Other');
+      expect(debtOutstandingAt(other, now), 70000);
+    });
+  });
+
+  group('more', () {
+    testWidgets('activity can be searched and filtered', (tester) async {
+      store
+        ..addAnchor(BalanceAnchor(date: today, totalCents: 12345))
+        ..addOneOff(
+          OneOffTransaction(date: today, name: 'Shoes', amountCents: -4000),
+        );
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Activity');
+      expect(find.text('Shoes'), findsOneWidget);
+      expect(find.text('Balance checked'), findsOneWidget);
+      await press(tester, 'Filter');
+      await press(tester, 'What');
+      await press(tester, 'Balance checks');
+      await press(tester, 'Show results');
+      expect(find.text('Shoes'), findsNothing);
+      expect(find.text('Filter (1)'), findsOneWidget);
+      await press(tester, 'Filter (1)');
+      await press(tester, 'Clear filters');
+      await tester.enterText(
+        find.byKey(const ValueKey('activity-search')),
+        'sho',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Balance checked'), findsNothing);
+      expect(find.text('Shoes'), findsOneWidget);
+    });
+
+    testWidgets('settings show a change straight away', (tester) async {
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Settings');
+      await press(tester, 'Backups');
+      await tap(tester, find.byType(Switch));
+      expect(store.automaticBackupDays, 30);
+      expect(find.text('Every 30 days, on this phone'), findsOneWidget);
+      await back(tester);
+      await press(tester, 'Currency and region');
+      await press(tester, 'Low balance limit');
+      await tester.enterText(field('amount'), '77');
+      await press(tester, 'Save');
+      expect(find.text('£77'), findsOneWidget);
+      await back(tester);
+      await press(tester, 'Look and text size');
+      await press(tester, 'Light or dark');
+      await press(tester, 'Light');
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.light,
+      );
+      await back(tester);
+      expect(find.text('Light, normal text'), findsOneWidget);
+    });
+
+    testWidgets('hiding from screenshots can be turned off', (tester) async {
+      const channel = MethodChannel('money_calendar/privacy');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Settings');
+      await press(tester, 'Lock and privacy');
+      final toggle = find.widgetWithText(
+        SwitchListTile,
+        'Hide from screenshots',
+      );
+      await tester.runAsync(() async {
+        tester.widget<SwitchListTile>(toggle).onChanged!(false);
+        for (var i = 0; i < 100 && store.screenPrivacyEnabled; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(store.screenPrivacyEnabled, isFalse);
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    });
+
+    testWidgets('reset is reachable and asks first', (tester) async {
+      addRent();
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Settings');
+      await press(tester, 'Import and export');
+      await press(tester, 'Reset financial data');
+      expect(find.text('Reset financial data?'), findsOneWidget);
+      await press(tester, 'Cancel');
+      expect(store.recurringPayments(), hasLength(1));
+    });
+  });
+
+  /// Opens every page and calls [check] on each.
+  Future<void> visitAll(
+    WidgetTester tester,
+    Future<void> Function(String page) check,
+  ) async {
+    await check('calendar');
+    await press(tester, 'Ahead');
+    await check('ahead');
+    await press(tester, 'Add');
+    await check('one-off');
+    await back(tester);
+    await go(tester, 'Recurring');
+    await check('recurring');
+    await press(tester, 'Add');
+    await press(tester, 'More options');
+    await check('recurring form');
+    await back(tester);
+    await press(tester, 'Rent');
+    await check('recurring payment');
+    await back(tester);
+    await go(tester, 'Accounts');
+    await check('accounts');
+    for (final page in ['Add', 'Update balances', 'Past balances']) {
+      await press(tester, page);
+      await check(page);
+      await back(tester);
+    }
+    await go(tester, 'Debts');
+    await check('debts');
+    for (final page in ['Add', 'Record a payment']) {
+      await press(tester, page);
+      await check('debts $page');
+      await back(tester);
+    }
+    await press(tester, 'Loan');
+    await check('debt');
+    for (final page in [
+      'What if I paid more?',
+      'Change future payments',
+      'Payment history',
+      'Update what I owe',
+      'Edit debt',
+    ]) {
+      await press(tester, page);
+      await check(page);
+      await back(tester);
+    }
+    await back(tester);
+    await go(tester, 'More');
+    await check('more');
+    for (final page in ['Activity', 'Help']) {
+      await press(tester, page);
+      await check(page);
+      await back(tester);
+    }
+    await press(tester, 'Settings');
+    await check('settings');
+    for (final page in [
+      'Look and text size',
+      'Currency and region',
+      'Lock and privacy',
+      'Backups',
+      'Import and export',
+      'Connections',
+      'App updates',
+    ]) {
+      await press(tester, page);
+      await check(page);
+      await back(tester);
+    }
+    await back(tester);
+  }
+
+  void seedEverything() {
+    final bank = addAccount('Main current account');
+    addRent();
+    addLoan('Loan');
+    store
+      ..insertRepayment(store.debts().single.id!, today, 10000)
+      ..addOneOff(
+        OneOffTransaction(date: today, name: 'Weekly shop', amountCents: -6420),
+      )
+      ..saveBalanceCheck(monthStart, [
+        BalanceAccountEntry(
+          accountId: bank,
+          date: monthStart,
+          accountType: 'current',
+          accountName: 'Main current account',
+          amountCents: 123456,
+        ),
+      ]);
+  }
+
+  testWidgets('every page fits a small phone, even with very large text', (
+    tester,
+  ) async {
+    seedEverything();
+    for (final scale in [1.0, 2.0]) {
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, scale: scale, size: const Size(360, 700));
+      await visitAll(tester, (page) async {
+        expect(tester.takeException(), isNull, reason: '$page at $scale');
+      });
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  for (final mode in ['light', 'dark']) {
+    testWidgets('every page is readable and easy to tap in $mode', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      seedEverything();
+      store.setThemeMode(mode);
+      await open(tester);
+      await visitAll(tester, (page) async {
+        for (final guideline in [
+          androidTapTargetGuideline,
+          labeledTapTargetGuideline,
+          textContrastGuideline,
+        ]) {
+          await expectLater(
+            tester,
+            meetsGuideline(guideline),
+            reason: '$page in $mode',
+          );
+        }
+      });
+      semantics.dispose();
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  }
+
+  testWidgets('appearance changes do not reload the finances', (tester) async {
+    await open(tester);
+    final loads = store.financialSnapshotLoadCountForTesting;
+    store.setThemeMode('light');
+    await tester.pumpWidget(
+      MoneyCalendarApp(store: store, initiallyUnlocked: true),
+    );
+    await tester.pumpAndSettle();
+    expect(store.financialSnapshotLoadCountForTesting, loads);
+  });
+}

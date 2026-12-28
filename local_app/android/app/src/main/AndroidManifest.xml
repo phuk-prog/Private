@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
 
     <!--
-      Money Calendar uses Android's document picker for user-selected files.
+      BudgetMate uses Android's document picker for user-selected files.
       Remove broad storage/media permissions contributed by transitive plugins.
     -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
@@ -15,7 +15,7 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove"/>
 
     <application
-        android:label="Money Calendar"
+        android:label="BudgetMate"
         android:name="${applicationName}"
         android:icon="@drawable/money_calendar_icon"
         android:allowBackup="false"

@@ -314,12 +314,12 @@ class LocalDatabase {
         _traceOpen('create-schema-done');
       } else if (version == 0) {
         throw StateError(
-          'This database belongs to an older Money Calendar line. '
+          'This database belongs to an older BudgetMate line. '
           'This database format is not supported by the current app.',
         );
       } else if (version > currentDatabaseSchemaVersion) {
         throw StateError(
-          'This database was created by a newer Money Calendar version.',
+          'This database was created by a newer BudgetMate version.',
         );
       } else if (version < currentDatabaseSchemaVersion) {
         await _createVerifiedMigrationSnapshot(
@@ -4894,7 +4894,7 @@ class LocalDatabase {
     }
     if (version < 1 || version > currentDatabaseSchemaVersion) {
       throw const FormatException(
-        'This backup is not from a supported Money Calendar database format.',
+        'This backup is not from a supported BudgetMate database format.',
       );
     }
 
@@ -5099,7 +5099,7 @@ class LocalDatabase {
         if (sourceSignature.join('\n') != liveSignature.join('\n')) {
           throw FormatException(
             'Current-schema backup table $table does not match the '
-            'Money Calendar schema.',
+            'BudgetMate schema.',
           );
         }
       }
@@ -5442,7 +5442,7 @@ class LocalDatabase {
     }
 
     throw const FormatException(
-      'Backup is encrypted with another key or is not a readable Money Calendar backup.',
+      'Backup is encrypted with another key or is not a readable BudgetMate backup.',
     );
   }
 
@@ -5517,9 +5517,7 @@ class LocalDatabase {
       if (version < 1 ||
           version > currentDatabaseSchemaVersion ||
           !tables.containsAll(required))
-        throw const FormatException(
-          'This is not a valid Money Calendar backup.',
-        );
+        throw const FormatException('This is not a valid BudgetMate backup.');
       _validateRestoreSource(source, version);
       int count(String table) =>
           (source.select('SELECT COUNT(*) AS n FROM $table').first['n']

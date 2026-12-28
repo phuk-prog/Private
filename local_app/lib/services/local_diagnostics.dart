@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../app/app_metadata.dart';
+
 class RecoveryRequiredState {
   final String operation;
   final String message;
@@ -96,6 +98,12 @@ class LocalDiagnostics {
           if (previous is Map<String, dynamic>) {
             previousPhase = previous['phase']?.toString();
             failures = (previous['consecutive_failures'] as num?)?.toInt() ?? 0;
+            // Installing another build may be what fixes startup, so failures
+            // of the last one do not count against it.
+            if (previous['build'] != appBuildCode) {
+              previousPhase = null;
+              failures = 0;
+            }
           }
         } catch (_) {}
       }
@@ -109,6 +117,7 @@ class LocalDiagnostics {
       final payload = jsonEncode(<String, Object?>{
         'version': 2,
         'phase': phase,
+        'build': appBuildCode,
         'consecutive_failures': failures,
         'recorded_at': DateTime.now().toUtc().toIso8601String(),
       });

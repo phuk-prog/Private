@@ -55,13 +55,31 @@ String? _accountLabel(LocalDatabase store, int? accountId) {
   return null;
 }
 
-FinanceInputs _allInputs(LocalDatabase store) => FinanceInputs(
-  anchors: store.anchors(),
-  recurring: store.recurringPayments(),
-  oneOffs: store.oneOffs(),
-  debts: store.debts(),
-  occurrences: store.paymentOccurrences(),
-);
+/// Everything saved. With [ticks], payments sit on the day the money really
+/// goes; without, on the day they were due, for lists that show both.
+FinanceInputs _allInputs(LocalDatabase store, {bool ticks = true}) {
+  final inputs = FinanceInputs(
+    anchors: store.anchors(),
+    recurring: store.recurringPayments(),
+    oneOffs: store.oneOffs(),
+    debts: store.debts(),
+    occurrences: store.paymentOccurrences(),
+  );
+  if (!ticks) return inputs;
+  final today = day(DateTime.now());
+  return applyTicks(
+    inputs,
+    ticks: store.billTicks(),
+    manual: store.manualPayments(),
+    today: today,
+    holidays: holidaysForRange(
+      addCalendarDays(today, -manualReachDays),
+      today,
+      store.region,
+      store.holidays(),
+    ),
+  );
+}
 
 /// Checks each account against its own payments for the next month.
 List<AccountOutlook> _accountOutlooks(LocalDatabase store) {
@@ -88,6 +106,49 @@ List<AccountOutlook> _accountOutlooks(LocalDatabase store) {
         holidays: holidays,
       ),
   ];
+}
+
+/// What savings accounts in the current view will hold. Null when that is not
+/// part of the same balance check, or when savings are all there is to see.
+ForecastProjection? _savingsForecast(
+  LocalDatabase store,
+  FinanceInputs inputs,
+  AccountScope? scope,
+  DateTime through,
+) {
+  final accounts = [
+    for (final a in spendingAccounts(store.balanceAccounts()))
+      if (scope == null || scope.accountIds.contains(a.id)) a,
+  ];
+  final ids = {
+    for (final a in accounts)
+      if (a.isSavings) a.id!,
+  };
+  if (ids.isEmpty || ids.length == accounts.length) return null;
+  final today = day(DateTime.now());
+  final savings = inputs.forAccounts(
+    ids,
+    store.financialSnapshot.balanceEntries,
+  );
+  DateTime? latest(FinanceInputs i) {
+    DateTime? out;
+    for (final a in i.anchors) {
+      final date = day(a.date);
+      if (!date.isAfter(today) && (out == null || date.isAfter(out))) {
+        out = date;
+      }
+    }
+    return out;
+  }
+
+  final checked = latest(savings);
+  if (checked == null || checked != latest(inputs)) return null;
+  return savings.forecast(
+    start: today,
+    end: through,
+    thresholdCents: 0,
+    holidays: holidaysForRange(today, through, store.region, store.holidays()),
+  );
 }
 
 typedef _Unassigned = ({List<RecurringPayment> payments, List<Debt> debts});
@@ -177,8 +238,13 @@ class _AccountChips extends StatelessWidget {
 /// One warning per account that will run out, shown above the calendar.
 class _ShortAccountBanner extends StatelessWidget {
   final AccountOutlook outlook;
+  final List<AccountMove> moves;
   final VoidCallback onTap;
-  const _ShortAccountBanner({required this.outlook, required this.onTap});
+  const _ShortAccountBanner({
+    required this.outlook,
+    required this.moves,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -193,16 +259,30 @@ class _ShortAccountBanner extends StatelessWidget {
           Icon(Icons.warning_rounded, color: ink),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              '${outlook.account.label} runs short on '
-              '${_shortDay(outlook.firstShortDate ?? outlook.lowestDate!)}. '
-              'Add ${_shortMoney(outlook.shortByCents)} to cover its bills '
-              'up to ${_shortDay(outlook.through)}.',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: ink,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${outlook.account.label} cannot cover its bills from '
+                  '${_shortDay(outlook.firstShortDate ?? outlook.lowestDate!)}',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  moveAdvice(
+                    outlook,
+                    moves,
+                    today: DateTime.now(),
+                    money: _shortMoney,
+                    dateText: _shortDay,
+                  ),
+                  style: TextStyle(fontSize: 15, color: ink),
+                ),
+              ],
             ),
           ),
         ],

@@ -233,7 +233,52 @@ DateTime applyWorkingDayRule(
   }
 }
 
+/// A rule's payments between two dates, on the days they actually go.
 List<MoneyEvent> recurringOccurrences(
+  RecurringPayment rule,
+  DateTime start,
+  DateTime end,
+  Set<DateTime> holidays,
+) {
+  if (rule.movedDates.isEmpty) {
+    return _scheduledOccurrences(rule, start, end, holidays);
+  }
+  final out = [
+    for (final e in _scheduledOccurrences(rule, start, end, holidays))
+      if (!rule.movedDates.containsKey(e.date)) e,
+  ];
+  final unfrozen = rule.copyWith(clearFrozenThrough: true);
+  for (final move in rule.movedDates.entries) {
+    final date = day(move.value);
+    if (date.isBefore(day(start)) || date.isAfter(day(end))) continue;
+    final frozen = rule.frozenThrough;
+    if (frozen != null && !date.isAfter(day(frozen))) continue;
+    // Gives nothing when the rule no longer has a payment on that date.
+    for (final e in _scheduledOccurrences(
+      unfrozen,
+      move.key,
+      move.key,
+      holidays,
+    )) {
+      out.add(
+        MoneyEvent(
+          date,
+          e.name,
+          e.amountCents,
+          e.kind,
+          sourceId: e.sourceId,
+          category: e.category,
+          iconKey: e.iconKey,
+          scheduledDate: e.date,
+        ),
+      );
+    }
+  }
+  out.sort((a, b) => a.date.compareTo(b.date));
+  return out;
+}
+
+List<MoneyEvent> _scheduledOccurrences(
   RecurringPayment rule,
   DateTime start,
   DateTime end,
@@ -391,14 +436,55 @@ DateTime _nextDebtScheduleDate(Debt debt, DateTime asOf) {
   return date;
 }
 
+DateTime _advanceDebtDate(Debt debt, DateTime date) => advanceFrequency(
+  date,
+  debt.paymentFrequency,
+  customEvery: debt.customEvery,
+  customUnit: debt.customUnit,
+  anchorDay: debt.paymentStartDate.day,
+);
+
+/// Usual payment dates still to come, in the order they are actually paid.
+Iterable<DateTime> _debtScheduleDates(Debt debt, DateTime asOf) sync* {
+  var date = _nextDebtScheduleDate(debt, asOf);
+  if (debt.movedDates.isEmpty) {
+    while (true) {
+      yield date;
+      date = _advanceDebtDate(debt, date);
+    }
+  }
+  final cutoff = day(asOf);
+  final last = debt.movedDates.keys.reduce((a, b) => a.isAfter(b) ? a : b);
+  final moved = <DateTime>[];
+  var usual = day(debt.paymentStartDate);
+  for (var i = 0; i < 20000 && !usual.isAfter(last); i++) {
+    final to = debt.movedDates[usual];
+    if (to != null &&
+        !to.isBefore(cutoff) &&
+        !(sameDay(to, cutoff) &&
+            _hasRecordedScheduledDebtPaymentOn(debt, to))) {
+      moved.add(usual);
+    }
+    usual = _advanceDebtDate(debt, usual);
+  }
+  moved.sort((a, b) => debt.movedDates[a]!.compareTo(debt.movedDates[b]!));
+  while (true) {
+    while (moved.isNotEmpty && !debt.movedDates[moved.first]!.isAfter(date)) {
+      yield moved.removeAt(0);
+    }
+    if (!debt.movedDates.containsKey(date)) yield date;
+    date = _advanceDebtDate(debt, date);
+  }
+}
+
 List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
   if (!debt.active) return const [];
   var remaining = debtOutstandingAt(debt, asOf);
   if (remaining <= 0) return const [];
   final out = <DebtPaymentProjection>[];
-  var date = _nextDebtScheduleDate(debt, asOf);
   var guard = 0;
-  while (remaining > 0 && guard++ < 2000) {
+  for (final date in _debtScheduleDates(debt, asOf)) {
+    if (remaining <= 0 || guard++ >= 2000) break;
     final wanted = _scheduledDebtPaymentCents(debt, date, asOf);
     if (wanted <= 0) break;
     final amount = wanted.clamp(0, remaining).toInt();
@@ -412,19 +498,13 @@ List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
         );
     out.add(
       DebtPaymentProjection(
-        date: date,
+        date: debt.movedDates[date] ?? date,
         amountCents: amount,
         overridden: changed,
+        scheduledDate: debt.movedDates.containsKey(date) ? date : null,
       ),
     );
     remaining -= amount;
-    date = advanceFrequency(
-      date,
-      debt.paymentFrequency,
-      customEvery: debt.customEvery,
-      customUnit: debt.customUnit,
-      anchorDay: debt.paymentStartDate.day,
-    );
   }
   return out;
 }
@@ -488,6 +568,7 @@ List<MoneyEvent> debtRepaymentEvents(
             sourceId: debt.id,
             category: 'Debt',
             iconKey: 'debt',
+            scheduledDate: p.scheduledDate,
           ),
         );
       }

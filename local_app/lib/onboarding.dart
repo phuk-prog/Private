@@ -570,13 +570,14 @@ class _TutorialFlowState extends State<TutorialFlow> {
                     icon: Icons.payments,
                     title: 'Debts',
                     subtitle:
-                        'What you owe goes down when you record a payment. Planned payments show on your calendar.',
+                        'Your usual payments are recorded on the day, so what you owe goes down by itself. Debts are under More.',
                     child: _debtDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.settings,
                     title: 'More',
-                    subtitle: 'Activity, settings, backups and help are here.',
+                    subtitle:
+                        'Debts, reminders, settings, backups and help are here.',
                     child: _settingsDemo(),
                   ),
                 ],

@@ -13,6 +13,10 @@ class _HelpPageState extends State<_HelpPage> {
       .verifyIntegrityInBackground();
 
   static const _topics = {
+    'Home':
+        '“Safe to spend” is what you can use and still pay every bill in the '
+        'next 3 months. Payments tick themselves off on the day, unless you '
+        'set one to wait for you.',
     'Calendar':
         'Each square shows what you will have left at the end of that day. '
         'Coloured bars mean money is going in or out. Tap a day to see what. '
@@ -25,8 +29,8 @@ class _HelpPageState extends State<_HelpPage> {
         'Tap “Update balances” and enter what your bank shows. Your calendar '
         'starts from those figures.',
     'Debts':
-        'Planned payments appear on your calendar. What you owe only goes down '
-        'when you record a payment.',
+        'Your usual payments are recorded on the day they are due, so what you '
+        'owe goes down by itself. Record any extra payments yourself.',
     'Backups':
         'Backups on this phone are for undoing a mistake. Save a copy to keep '
         'if you might change or lose your phone.',

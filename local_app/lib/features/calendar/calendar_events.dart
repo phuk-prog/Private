@@ -182,6 +182,15 @@ String _eventStatus(MoneyEvent e) => switch (e.kind) {
 
 /// Opens whatever a calendar, forecast or activity line came from.
 Future<void> _openEvent(BuildContext context, _Hub hub, MoneyEvent e) async {
+  if (e.sourceId != null &&
+      const {
+        'recurring',
+        'actual_recurring',
+        'debt_repayment',
+        'debt_recorded',
+      }.contains(e.kind)) {
+    return _openPayment(context, hub, e);
+  }
   switch (e.kind) {
     case 'balance_anchor':
       final anchor = _anchorOn(hub.store, e.date);

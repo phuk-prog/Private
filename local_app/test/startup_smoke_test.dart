@@ -60,7 +60,7 @@ void main() {
     },
   );
 
-  testWidgets('completed onboarding opens Calendar and marks usable startup', (
+  testWidgets('completed onboarding opens Home and marks usable startup', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -91,7 +91,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.byTooltip('Choose month'), findsOneWidget);
+    expect(find.byKey(const Key('blocks-home')), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
@@ -108,8 +108,7 @@ void main() {
     expect(
       db.financialSnapshotLoadCountForTesting,
       1,
-      reason:
-          'The first usable Calendar frame must not decode a second full snapshot.',
+      reason: 'The first usable frame must not decode a second full snapshot.',
     );
     expect(tester.takeException(), isNull);
   });
@@ -219,8 +218,8 @@ void main() {
     await tester.pumpWidget(
       MoneyCalendarApp(store: db, initiallyUnlocked: true),
     );
-    await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
-    expect(find.byTooltip('Choose month'), findsOneWidget);
+    await _pumpUntilVisible(tester, find.byKey(const Key('blocks-home')));
+    expect(find.byKey(const Key('blocks-home')), findsOneWidget);
 
     await tester.runAsync<void>(
       () => LocalDiagnostics.requireRecovery(
@@ -233,13 +232,13 @@ void main() {
     await _pumpUntilVisible(tester, find.text('Recovery required'));
 
     expect(find.text('Recovery required'), findsOneWidget);
-    expect(find.byTooltip('Choose month'), findsNothing);
+    expect(find.byKey(const Key('blocks-home')), findsNothing);
     expect(find.text('Export privacy-safe diagnostics'), findsOneWidget);
 
     LocalDiagnostics.requestUiRecovery();
     await _pumpUntilVisible(tester, find.text('Recovery required'));
     expect(find.text('Recovery required'), findsOneWidget);
-    expect(find.byTooltip('Choose month'), findsNothing);
+    expect(find.byKey(const Key('blocks-home')), findsNothing);
   });
 
   testWidgets(
@@ -269,7 +268,7 @@ void main() {
       await tester.pumpAndSettle();
       var taps = 0;
       showDialog<void>(
-        context: tester.element(find.byTooltip('Choose month')),
+        context: tester.element(find.byKey(const Key('blocks-home'))),
         builder: (_) => AlertDialog(
           title: const Text('Private financial dialog'),
           actions: [
@@ -297,7 +296,7 @@ void main() {
       LocalDiagnostics.requestUiRecovery();
       await tester.pumpAndSettle();
       expect(find.text('Private financial dialog'), findsNothing);
-      expect(find.byTooltip('Choose month'), findsOneWidget);
+      expect(find.byKey(const Key('blocks-home')), findsOneWidget);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       LocalDiagnostics.requestUiRecovery();
@@ -383,7 +382,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      1,
+      2,
     );
 
     for (var pass = 0; pass < 4; pass++) {
@@ -396,7 +395,7 @@ void main() {
 
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        1,
+        2,
       );
       expect(tester.takeException(), isNull);
     }

@@ -1,5 +1,37 @@
 part of '../../main.dart';
 
+/// The usual date of a payment that is on [date].
+DateTime _usualDate(Debt d, DateTime date) {
+  for (final m in d.movedDates.entries) {
+    if (sameDay(m.value, date)) return m.key;
+  }
+  return day(date);
+}
+
+/// The recorded or next payment this one may really be, if it is close by.
+({DateTime due, DateTime from})? _usualPaymentNear(Debt d, DateTime date) {
+  final next = plannedDebtPayments(d, DateTime.now()).take(2).toList();
+  final gap = next.length < 2
+      ? 30
+      : calendarDaysBetween(next[0].date, next[1].date).abs();
+  ({DateTime due, DateTime from})? best;
+  var distance = (gap ~/ 2).clamp(1, 15);
+  void consider(DateTime due, DateTime from) {
+    final days = calendarDaysBetween(from, date).abs();
+    if (days > distance || (days == distance && best != null)) return;
+    best = (due: day(due), from: day(from));
+    distance = days;
+  }
+
+  for (final p in d.repayments) {
+    if (p.isRecorded && !p.isExtra) consider(_usualDate(d, p.date), p.date);
+  }
+  if (next.isNotEmpty) {
+    consider(next.first.scheduledDate ?? next.first.date, next.first.date);
+  }
+  return best;
+}
+
 /// Records a payment that has really been made.
 class _RecordPaymentForm extends StatefulWidget {
   final _Hub hub;
@@ -46,7 +78,16 @@ class _RecordPaymentFormState extends State<_RecordPaymentForm> {
     _amount.text = _suggested;
   }
 
-  void _save() {
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
+    await _record();
+    if (_stillOpen(this)) _saving = false;
+  }
+
+  Future<void> _record() async {
     final amount = parseFinancialAmount(_amount.text, allowZero: false);
     setState(
       () => _error = amount.isValid
@@ -54,12 +95,50 @@ class _RecordPaymentFormState extends State<_RecordPaymentForm> {
           : financialInputErrorText(amount.error, fieldName: 'Payment'),
     );
     if (_error != null) return _focus.requestFocus();
-    widget.hub.store.insertRepayment(
-      _debt.id!,
-      _date,
-      amount.minorUnits!,
-      status: _extra ? 'extra' : 'recorded',
-    );
+    final store = widget.hub.store;
+    final usual = _extra ? null : _usualPaymentNear(_debt, _date);
+    var replaces = false;
+    if (usual != null) {
+      final answer = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Is this the ${_shortDay(usual.from)} payment?'),
+          content: const Text(
+            'If it is, that payment moves to the new date and the next one '
+            'stays on its usual date.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('No, another payment'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Yes'),
+            ),
+          ],
+        ),
+      );
+      if (answer == null || !mounted) return;
+      replaces = answer;
+    }
+    if (replaces) {
+      store.moveDebtPayment(
+        _debt,
+        due: usual!.due,
+        from: usual.from,
+        to: _date,
+        amountCents: amount.minorUnits!,
+        now: DateTime.now(),
+      );
+    } else {
+      store.insertRepayment(
+        _debt.id!,
+        _date,
+        amount.minorUnits!,
+        status: _extra ? 'extra' : 'recorded',
+      );
+    }
     _say(context, 'Payment saved');
     Navigator.of(context).pop();
     widget.hub.changed();
@@ -206,7 +285,16 @@ class _DebtFormState extends State<_DebtForm> {
     super.dispose();
   }
 
-  void _save() {
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
+    await _saveChecked();
+    if (_stillOpen(this)) _saving = false;
+  }
+
+  Future<void> _saveChecked() async {
     final total = parseFinancialAmount(_total.text, allowZero: false);
     final payment = parseFinancialAmount(_payment.text, allowZero: false);
     final name = _name.text.trim();
@@ -225,6 +313,20 @@ class _DebtFormState extends State<_DebtForm> {
     final store = widget.hub.store;
     final old = _debtById(store, _from?.id);
     if (old == null) {
+      final ok = await _confirmNotDuplicate(
+        context,
+        store,
+        debt: Debt(
+          id: unsavedEntryId,
+          name: name,
+          originalBalanceCents: total.minorUnits!,
+          defaultPaymentCents: payment.minorUnits!,
+          paymentFrequency: _frequency,
+          paymentStartDate: _first,
+          paymentAccountId: _account,
+        ),
+      );
+      if (!ok || !mounted) return;
       store.insertDebt(
         name,
         total.minorUnits!,

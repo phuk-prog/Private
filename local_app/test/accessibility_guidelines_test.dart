@@ -87,7 +87,7 @@ void main() {
       );
       print('A11Y TRACE primary pumpWidget done');
       print('A11Y TRACE primary readiness start');
-      await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
+      await _pumpUntilVisible(tester, find.text('Money in and out'));
       print('A11Y TRACE primary readiness done');
 
       await _expectAccessibilityGuidelines(tester, 'Calendar');
@@ -95,7 +95,6 @@ void main() {
         'Recurring':
             'Add your wages, rent and bills here. Each one appears on the calendar in its own colour.',
         'Accounts': 'You can spend',
-        'Debts': 'Add a loan or card to see when it will be paid off.',
         'More': 'Search everything in and out',
       };
       for (final destination in destinations.entries) {
@@ -209,7 +208,7 @@ void main() {
         await tester.pumpWidget(
           MoneyCalendarApp(store: store, initiallyUnlocked: true),
         );
-        await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
+        await _pumpUntilVisible(tester, find.text('Money in and out'));
         await expectLater(
           tester,
           meetsGuideline(textContrastGuideline),

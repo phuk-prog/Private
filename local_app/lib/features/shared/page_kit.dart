@@ -20,6 +20,10 @@ Future<T?> _openPage<T>(BuildContext context, String name, Widget page) {
   );
 }
 
+/// False once a form has closed, so a second tap cannot save it again.
+bool _stillOpen(State state) =>
+    state.mounted && (ModalRoute.of(state.context)?.isCurrent ?? false);
+
 void _say(BuildContext context, String message, {SnackBarAction? action}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -121,6 +125,8 @@ class _Page extends StatelessWidget {
   final String title;
   final List<Widget> children;
   final Widget? bottom;
+  final String? action;
+  final VoidCallback? onAction;
 
   /// True while a form holds changes that would be lost by going back.
   final bool unsaved;
@@ -129,6 +135,8 @@ class _Page extends StatelessWidget {
     required this.children,
     this.bottom,
     this.unsaved = false,
+    this.action,
+    this.onAction,
   });
 
   @override
@@ -175,6 +183,10 @@ class _Page extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (action != null) ...[
+                        const SizedBox(width: 8),
+                        _AddButton(action!, onAction),
+                      ],
                     ],
                   ),
                 ),
@@ -898,7 +910,7 @@ class _SwitchRow extends StatelessWidget {
   final String title;
   final String detail;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
   const _SwitchRow(this.title, this.detail, this.value, this.onChanged);
 
   @override

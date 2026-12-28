@@ -1,15 +1,46 @@
 package uk.local.moneycalendar.money_calendar
 
+import android.Manifest
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.view.WindowManager
+import androidx.activity.result.contract.ActivityResultContracts
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.security.MessageDigest
+import kotlin.concurrent.thread
 
 class MainActivity : FlutterFragmentActivity() {
+    private var permissionAnswer: ((Boolean) -> Unit)? = null
+    private val askPermission =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { given ->
+            val answer = permissionAnswer
+            permissionAnswer = null
+            answer?.invoke(given.isNotEmpty() && given.values.all { it })
+        }
+
+    private fun ask(permissions: Array<String>, result: MethodChannel.Result) {
+        if (permissionAnswer != null) {
+            result.success(false)
+            return
+        }
+        permissionAnswer = { result.success(it) }
+        askPermission.launch(permissions)
+    }
+
+    private fun inBackground(result: MethodChannel.Result, work: () -> Boolean) {
+        thread {
+            val done = try {
+                work()
+            } catch (_: Exception) {
+                false
+            }
+            runOnUiThread { result.success(done) }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -29,6 +60,42 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     result.success(null)
                 }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "money_calendar/phone",
+        ).setMethodCallHandler { call, result ->
+            val app = applicationContext
+            val items = call.argument<List<Map<String, Any?>>>("items") ?: emptyList()
+            when (call.method) {
+                "askNotifications" ->
+                    if (BillReminders.hasPermission(app)) {
+                        result.success(true)
+                    } else {
+                        ask(arrayOf(Manifest.permission.POST_NOTIFICATIONS), result)
+                    }
+                "askCalendar" ->
+                    if (PhoneCalendar.hasPermission(app)) {
+                        result.success(true)
+                    } else {
+                        ask(PhoneCalendar.permissions, result)
+                    }
+                "setReminders" -> inBackground(result) {
+                    BillReminders.save(app, items)
+                    true
+                }
+                "testReminder" -> result.success(
+                    BillReminders.show(
+                        app,
+                        "Reminders are working",
+                        "BudgetMate will remind you about your bills here.",
+                    ),
+                )
+                "setCalendar" -> inBackground(result) { PhoneCalendar.replace(app, items) }
+                "removeCalendar" -> inBackground(result) { PhoneCalendar.remove(app) }
                 else -> result.notImplemented()
             }
         }

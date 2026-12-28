@@ -67,21 +67,16 @@ IconData _paymentIcon(String key) {
   }
 }
 
-/// The icon that suits a category until another is chosen.
-String _categoryIcon(String category) => switch (category) {
-  'Income' => 'salary',
-  'Housing' => 'home',
-  'Utilities' => 'electricity',
-  'Food' => 'groceries',
-  'Transport' => 'car',
-  'Insurance' => 'insurance',
-  'Subscriptions' => 'subscription',
-  'Savings' => 'savings',
-  'Debt' => 'debt',
-  'Health' => 'health',
-  'Education' => 'education',
-  _ => 'repeat',
-};
+Widget _automaticRow(bool automatic, ValueChanged<bool> onChanged) =>
+    _SwitchRow(
+      'Automatic',
+      automatic
+          ? 'Ticked off for you on the day'
+          : 'Waits for you to tick it off',
+      automatic,
+      onChanged,
+    );
+
 const _directions = {'out': 'Money out', 'in': 'Money in'};
 Map<String, String> _namesOf(List<String> values) => {
   for (final value in values) value: value,

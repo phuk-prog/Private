@@ -179,6 +179,18 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         'ready',
         directory: widget.recoveryMarkerDirectory,
       );
+    } on NewerDatabaseException catch (e, stack) {
+      await LocalDiagnostics.record(e, stack);
+      if (!mounted) return;
+      setState(() {
+        failurePhase = phase;
+        failureType = e.runtimeType.toString();
+        error =
+            'Your data is safe, but it was saved by a newer version of '
+            'BudgetMate than this one. Install the latest version over this '
+            'one to open it. Do not uninstall the app or restore a backup.';
+        loading = false;
+      });
     } on DatabaseKeyUnavailableException catch (e, stack) {
       await LocalDiagnostics.record(e, stack);
       if (!mounted) return;

@@ -58,6 +58,11 @@ void main() {
     tester,
     find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
   );
+  Future<void> goDebts(WidgetTester tester) async {
+    await go(tester, 'More');
+    await press(tester, 'Debts');
+  }
+
   Future<void> back(WidgetTester tester) => tap(tester, find.byTooltip('Back'));
   Finder field(String label) => find.byKey(ValueKey('field-$label'));
   Finder dayCell(int n) =>
@@ -87,13 +92,31 @@ void main() {
           linkedDebtId: debt,
         ),
       );
-  int addLoan(String name) =>
-      store.insertDebt(name, 100000, 10000, paymentStartDate: today);
+  int addLoan(String name) => store.insertDebt(
+    name,
+    100000,
+    10000,
+    // Far enough off that recording one by hand is clearly a new payment.
+    paymentStartDate: addCalendarDays(today, 60),
+  );
+
+  test('data from a newer version is refused without being touched', () async {
+    final path = '${directory.path}/newer.sqlite';
+    final newer = await LocalDatabase.openAtPath(path);
+    newer.db.execute('PRAGMA user_version = 9999');
+    newer.close();
+    final before = File(path).readAsBytesSync();
+    await expectLater(
+      LocalDatabase.openAtPath(path),
+      throwsA(isA<NewerDatabaseException>()),
+    );
+    expect(File(path).readAsBytesSync(), before);
+  });
 
   group('bottom bar', () {
     testWidgets('opens all five pages and survives quick taps', (tester) async {
       await open(tester);
-      for (final label in ['Recurring', 'Accounts', 'Debts', 'Calendar']) {
+      for (final label in ['Recurring', 'Accounts', 'Calendar', 'Home']) {
         await tester.tap(find.text(label).last);
       }
       await tester.tap(find.text('More'));
@@ -103,19 +126,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Back goes to the month before leaving the app', (
+    testWidgets('Back goes to the month, then Home, before leaving the app', (
       tester,
     ) async {
       await open(tester);
+      await go(tester, 'Calendar');
       await press(tester, 'Ahead');
-      await go(tester, 'Debts');
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(selectedTab(tester), 0);
       expect(find.text('Coming up'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byTooltip('Choose month'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(selectedTab(tester), 0);
     });
 
     test('Android manifest explicitly enables predictive Back callback', () {
@@ -129,6 +152,7 @@ void main() {
   group('calendar', () {
     testWidgets('asks for a balance, then shows each day', (tester) async {
       await open(tester);
+      await go(tester, 'Calendar');
       await press(tester, 'Add your balance');
       expect(find.text('Update balances'), findsOneWidget);
       expect(find.text('Add an account'), findsOneWidget);
@@ -150,6 +174,7 @@ void main() {
         );
       await tester.pumpWidget(const SizedBox());
       await open(tester);
+      await go(tester, 'Calendar');
       expect(
         find.descendant(of: dayCell(14), matching: find.text('1,000')),
         findsOneWidget,
@@ -176,11 +201,13 @@ void main() {
     ) async {
       store.addAnchor(BalanceAnchor(date: today, totalCents: 500));
       await open(tester);
+      await go(tester, 'Calendar');
       expect(find.text('Under your £100 limit'), findsOneWidget);
     });
 
     testWidgets('every month shows the right number of days', (tester) async {
       await open(tester);
+      await go(tester, 'Calendar');
       await tap(tester, find.byTooltip('Choose month'));
       await tap(tester, find.byTooltip('Next year'));
       await press(tester, 'Feb');
@@ -206,6 +233,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
+      await go(tester, 'Calendar');
       await tap(tester, dayCell(3));
       await press(tester, 'Add');
       await press(tester, 'Save');
@@ -404,7 +432,7 @@ void main() {
   group('debts', () {
     testWidgets('add once, however fast Save is pressed', (tester) async {
       await open(tester);
-      await go(tester, 'Debts');
+      await goDebts(tester);
       expect(find.byType(TextField), findsNothing);
       await press(tester, 'Add');
       await press(tester, 'Save debt');
@@ -416,14 +444,13 @@ void main() {
       await tester.tap(find.text('Save debt'), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(store.debts(), hasLength(1));
-      expect(find.text('0 of 10 payments made'), findsOneWidget);
-      expect(selectedTab(tester), 3);
+      expect(find.text('1 of 10 payments made'), findsOneWidget);
     });
 
     testWidgets('usual and extra payments, history and undo', (tester) async {
       final id = addLoan('Loan');
       await open(tester);
-      await go(tester, 'Debts');
+      await goDebts(tester);
       await press(tester, 'Record a payment');
       expect(find.text('£900'), findsOneWidget);
       await press(tester, 'Save payment');
@@ -475,7 +502,7 @@ void main() {
       addLoan('Other');
       addAccount('Card account', owed: true, debt: linked);
       await open(tester);
-      await go(tester, 'Debts');
+      await goDebts(tester);
       await press(tester, 'Card');
       expect(find.text('Update what I owe'), findsNothing);
       expect(find.textContaining('Accounts, Update balances'), findsOneWidget);
@@ -587,6 +614,8 @@ void main() {
     WidgetTester tester,
     Future<void> Function(String page) check,
   ) async {
+    await check('home');
+    await go(tester, 'Calendar');
     await check('calendar');
     await press(tester, 'Ahead');
     await check('ahead');
@@ -609,7 +638,9 @@ void main() {
       await check(page);
       await back(tester);
     }
-    await go(tester, 'Debts');
+    await go(tester, 'More');
+    await check('more');
+    await press(tester, 'Debts');
     await check('debts');
     for (final page in ['Add', 'Record a payment']) {
       await press(tester, page);
@@ -630,9 +661,8 @@ void main() {
       await back(tester);
     }
     await back(tester);
-    await go(tester, 'More');
-    await check('more');
-    for (final page in ['Activity', 'Help']) {
+    await back(tester);
+    for (final page in ['Activity', 'Reminders', 'Find duplicates', 'Help']) {
       await press(tester, page);
       await check(page);
       await back(tester);

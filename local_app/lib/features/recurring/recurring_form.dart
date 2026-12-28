@@ -13,19 +13,34 @@ class _RecurringForm extends StatefulWidget {
   final _Hub hub;
   final RecurringPayment? existing;
   final RecurringPayment? copyOf;
-  const _RecurringForm({required this.hub, this.existing, this.copyOf});
+
+  /// Started on the one-off form, then set to repeat.
+  final RecurringPayment? prefill;
+  final bool byHand;
+  final bool categoryPicked;
+  const _RecurringForm({
+    required this.hub,
+    this.existing,
+    this.copyOf,
+    this.prefill,
+    this.byHand = false,
+    this.categoryPicked = false,
+  });
 
   @override
   State<_RecurringForm> createState() => _RecurringFormState();
 }
 
 class _RecurringFormState extends State<_RecurringForm> {
-  late final RecurringPayment? _from = widget.existing ?? widget.copyOf;
+  late final RecurringPayment? _from =
+      widget.existing ?? widget.copyOf ?? widget.prefill;
   late final _name = TextEditingController(
     text: widget.copyOf != null ? '${_from!.name} copy' : _from?.name ?? '',
   );
   late final _amount = TextEditingController(
-    text: _from == null ? '' : formatFinancialAmount(_from!.amountCents.abs()),
+    text: _from == null || _from!.amountCents == 0
+        ? ''
+        : formatFinancialAmount(_from!.amountCents.abs()),
   );
   late final _every = TextEditingController(text: '${_from?.customEvery ?? 1}');
   final _nameFocus = FocusNode(),
@@ -45,10 +60,22 @@ class _RecurringFormState extends State<_RecurringForm> {
   late int? _account = _from?.accountId;
   late final String _original = _signature;
 
+  late bool _byHand = widget.existing == null ? widget.byHand : _savedByHand;
+
+  /// The name picks the category until one is chosen.
+  late bool _picked = widget.prefill != null
+      ? widget.categoryPicked
+      : _from != null;
+
+  bool get _savedByHand =>
+      widget.existing != null &&
+      store.manualPayments().containsKey('recurring|${widget.existing!.id}');
+
   LocalDatabase get store => widget.hub.store;
   bool get _custom => _frequency == 'custom' || _frequency == 'other';
 
   String get _signature => [
+    _byHand,
     _name.text,
     _amount.text,
     _every.text,
@@ -69,7 +96,7 @@ class _RecurringFormState extends State<_RecurringForm> {
     super.initState();
     _original;
     for (final c in [_name, _amount, _every]) {
-      c.addListener(() => setState(() {}));
+      c.addListener(() => setState(_guess));
     }
   }
 
@@ -134,12 +161,21 @@ class _RecurringFormState extends State<_RecurringForm> {
       _rule = defaultWorkingDayRuleForDirection(value);
     }
     _direction = value;
+    if (!_picked) return _guess();
     if (value == 'in' && _category == 'Other') _setCategory('Income');
     if (value == 'out' && _category == 'Income') _setCategory('Other');
   });
 
+  void _guess() {
+    if (_picked) return;
+    final guess = guessCategory(_name.text, moneyIn: _direction == 'in');
+    _category = guess.$1;
+    _icon = guess.$2;
+  }
+
   void _setCategory(String value) {
-    if (_icon == _categoryIcon(_category)) _icon = _categoryIcon(value);
+    _picked = true;
+    if (_icon == iconForCategory(_category)) _icon = iconForCategory(value);
     _category = value;
   }
 
@@ -203,7 +239,16 @@ class _RecurringFormState extends State<_RecurringForm> {
     }
   }
 
-  void _save() {
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
+    await _saveChecked();
+    if (_stillOpen(this)) _saving = false;
+  }
+
+  Future<void> _saveChecked() async {
     final amount = parseFinancialAmount(_amount.text, allowZero: false);
     final every = int.tryParse(_every.text.trim());
     setState(() {
@@ -229,9 +274,20 @@ class _RecurringFormState extends State<_RecurringForm> {
     final old = widget.existing == null
         ? null
         : _recurringById(store, widget.existing!.id!);
+    int id;
     if (old == null) {
-      store.addRecurring(item);
+      // A copy is meant to look the same.
+      final ok =
+          widget.copyOf != null ||
+          await _confirmNotDuplicate(
+            context,
+            store,
+            recurring: item.copyWith(id: unsavedEntryId),
+          );
+      if (!ok || !mounted) return;
+      id = store.addRecurring(item);
     } else {
+      id = old.id!;
       final history = _frozenHistory(store, old);
       store.updateRecurringWithFrozenHistory(
         old,
@@ -239,6 +295,9 @@ class _RecurringFormState extends State<_RecurringForm> {
         history.occurrences,
         history.through,
       );
+    }
+    if (_byHand != _savedByHand) {
+      store.setManualPayment('recurring', id, _byHand, DateTime.now());
     }
     _say(context, '${item.name} saved');
     Navigator.of(context).pop();
@@ -259,7 +318,7 @@ class _RecurringFormState extends State<_RecurringForm> {
       title: widget.existing == null
           ? 'New recurring payment'
           : 'Edit ${widget.existing!.name}',
-      unsaved: _signature != _original,
+      unsaved: widget.prefill != null || _signature != _original,
       bottom: _BigButton('Save payment', _save),
       children: [
         _Segments<String>(
@@ -338,15 +397,21 @@ class _RecurringFormState extends State<_RecurringForm> {
               ),
             ),
         ]),
+        if (_direction == 'out' && _category == 'Debt')
+          const _Note(
+            'Paying off a loan or card? Add it under More, Debts instead to '
+            'see when it will be cleared. Do not add it in both.',
+          ),
         if (preview.isNotEmpty)
           _Note('Next dates: ${preview.map(_shortDay).join(', ')}'),
         _Fold(
           key: ValueKey('more-options-${_endError != null}'),
           title: 'More options',
-          detail: 'Weekends, end date, icon',
+          detail: 'Ticking off, weekends, end date, icon',
           open: _endError != null,
           children: [
             _RowsCard([
+              _automaticRow(!_byHand, (v) => setState(() => _byHand = !v)),
               _ChoiceRow(
                 'On a weekend or holiday',
                 _weekendRules[_rule] ?? _rule,
@@ -366,8 +431,10 @@ class _RecurringFormState extends State<_RecurringForm> {
               _ChoiceRow(
                 'Icon',
                 _paymentIconLabels[_icon] ?? 'General',
-                () =>
-                    _pick('Icon', _paymentIconLabels, _icon, (v) => _icon = v),
+                () => _pick('Icon', _paymentIconLabels, _icon, (v) {
+                  _icon = v;
+                  _picked = true;
+                }),
               ),
             ]),
           ],

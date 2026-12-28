@@ -164,22 +164,27 @@ class _BlocksHeader extends StatelessWidget {
           header: true,
           child: Text(title, style: _blocksDisplay(30, palette.ink)),
         ),
-        if (action != null)
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: palette.action,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: onAction,
-            icon: const Icon(Icons.add_rounded),
-            label: Text(
-              action!,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
+        if (action != null) _AddButton(action!, onAction),
       ],
     );
   }
+}
+
+class _AddButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  const _AddButton(this.label, this.onPressed);
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    style: FilledButton.styleFrom(
+      backgroundColor: _BlocksPalette.of(context).action,
+      foregroundColor: Colors.white,
+    ),
+    onPressed: onPressed,
+    icon: const Icon(Icons.add_rounded),
+    label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+  );
 }
 
 class _CategoryChip extends StatelessWidget {
@@ -215,6 +220,7 @@ class _BlocksPaymentRow extends StatelessWidget {
 
   /// Money coming in is shown in green.
   final bool positive;
+  final Widget? trailing;
   const _BlocksPaymentRow({
     required this.leading,
     required this.title,
@@ -224,6 +230,7 @@ class _BlocksPaymentRow extends StatelessWidget {
     this.onTap,
     this.struck = false,
     this.positive = false,
+    this.trailing,
   });
 
   @override
@@ -290,6 +297,7 @@ class _BlocksPaymentRow extends StatelessWidget {
               child: FittedBox(fit: BoxFit.scaleDown, child: value),
             ),
           ],
+          ?trailing,
         ],
       ),
     );

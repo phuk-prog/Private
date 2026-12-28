@@ -11,6 +11,9 @@ const _debtFrequencies = {
 
 String _monthYear(DateTime d) => '${_monthOnly(d).substring(0, 3)} ${d.year}';
 
+const _autoDebtNote =
+    'Your usual payments are recorded for you on the day they are due.';
+
 /// A debt linked to an account has its balance entered with the accounts.
 bool _debtIsLinked(LocalDatabase store, Debt d) =>
     d.id != null && store.balanceAccounts().any((a) => a.linkedDebtId == d.id);
@@ -23,12 +26,17 @@ void _openDebt(BuildContext context, _Hub hub, int? id) {
   _openPage<void>(context, 'debts/debt', _DebtPage(hub: hub, id: id!));
 }
 
-class _DebtsTab extends StatelessWidget {
+class _DebtsPage extends StatelessWidget {
   final _Hub hub;
-  const _DebtsTab({required this.hub});
+  const _DebtsPage({required this.hub});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: hub,
+    builder: (context, _) => _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final now = DateTime.now();
     final plans = {for (final d in hub.store.debts()) d: projectDebt(d, now)};
     final current = [
@@ -40,7 +48,7 @@ class _DebtsTab extends StatelessWidget {
         .toList();
     final archived = plans.keys.where((d) => !d.active).toList();
     final single = current.length == 1 ? current.single.value : null;
-    return _TabPage(
+    return _Page(
       title: 'Debts',
       action: 'Add',
       onAction: () =>
@@ -62,6 +70,7 @@ class _DebtsTab extends StatelessWidget {
             onTap: () => _openDebt(context, hub, e.key.id),
           ),
         if (single != null) _DebtFacts(plan: single),
+        if (current.isNotEmpty) const _Note(_autoDebtNote),
         if (current.isNotEmpty)
           _BigButton(
             'Record a payment',

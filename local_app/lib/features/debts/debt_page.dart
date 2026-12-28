@@ -233,6 +233,26 @@ class _DebtHistoryPageState extends State<_DebtHistoryPage> {
     return note.isEmpty || note == 'Manual current balance';
   }
 
+  Future<void> _changeDate(Debt d, DebtRepayment p) async {
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'New date for this payment',
+      firstDate: DateTime(2000),
+      lastDate: addCalendarDays(DateTime.now(), 60),
+      initialDate: p.date,
+    );
+    if (picked == null || !mounted) return;
+    store.moveDebtPayment(
+      d,
+      due: _usualDate(d, p.date),
+      from: p.date,
+      to: day(picked),
+      amountCents: p.amountCents,
+      now: DateTime.now(),
+    );
+    widget.hub.changed();
+  }
+
   Future<void> _deletePayment(DebtRepayment p) async {
     if (p.id == null ||
         !await _confirm(
@@ -307,7 +327,12 @@ class _DebtHistoryPageState extends State<_DebtHistoryPage> {
               for (final p in paid)
                 _LinkRow(
                   _dayName(p.date),
-                  detail: p.isExtra ? 'Extra payment' : null,
+                  detail: p.isExtra
+                      ? 'Extra payment'
+                      : 'Tap to change the date',
+                  onTap: p.isExtra || p.id == null
+                      ? null
+                      : () => _changeDate(d, p),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

@@ -28,11 +28,20 @@ class _OneOffFormState extends State<_OneOffForm> {
   late String _direction = _from?.direction ?? 'out';
   late String _category = _from?.category ?? 'Other';
   late String _icon = _from?.iconKey ?? 'repeat';
+  late bool _byHand = _from != null && _savedByHand;
+
+  /// The name picks the category until one is chosen.
+  late bool _picked = _from != null;
   late DateTime _date = _from?.date ?? widget.date;
   late int? _account = _from == null ? widget.accountId : _from!.accountId;
   late final String _original = _signature;
 
+  LocalDatabase get store => widget.hub.store;
+  bool get _savedByHand =>
+      store.manualPayments().containsKey('one_off|${_from?.id}');
+
   String get _signature => [
+    _byHand,
     _name.text,
     _amount.text,
     _direction,
@@ -46,7 +55,7 @@ class _OneOffFormState extends State<_OneOffForm> {
   void initState() {
     super.initState();
     _original;
-    _name.addListener(() => setState(() {}));
+    _name.addListener(() => setState(_guess));
     _amount.addListener(() => setState(() {}));
   }
 
@@ -59,19 +68,73 @@ class _OneOffFormState extends State<_OneOffForm> {
     super.dispose();
   }
 
+  void _guess() {
+    if (_picked) return;
+    final guess = guessCategory(_name.text, moneyIn: _direction == 'in');
+    _category = guess.$1;
+    _icon = guess.$2;
+  }
+
   void _setCategory(String value) {
-    if (_icon == _categoryIcon(_category)) _icon = _categoryIcon(value);
+    _picked = true;
+    if (_icon == iconForCategory(_category)) _icon = iconForCategory(value);
     _category = value;
   }
 
   void _setDirection(String value) => setState(() {
     if (value == _direction) return;
     _direction = value;
+    if (!_picked) return _guess();
     if (value == 'in' && _category == 'Other') _setCategory('Income');
     if (value == 'out' && _category == 'Income') _setCategory('Other');
   });
 
-  void _save() {
+  /// Carries what was entered so far over to the recurring form.
+  Future<void> _repeat() async {
+    final picked = await _choose<String>(
+      context,
+      title: 'How often',
+      options: const {'none': 'Just once', ..._frequencies},
+      selected: 'none',
+    );
+    if (picked == null || picked.value == 'none' || !mounted) return;
+    final cents = parseFinancialAmount(_amount.text).minorUnits ?? 0;
+    unawaited(
+      Navigator.of(context).pushReplacement(
+        moneyPageRoute<void>(
+          settings: const RouteSettings(name: 'recurring/add'),
+          builder: (_) => _RecurringForm(
+            hub: widget.hub,
+            prefill: RecurringPayment(
+              name: _name.text,
+              amountCents: signedPaymentAmount(cents, _direction),
+              direction: _direction,
+              category: _category,
+              iconKey: _icon,
+              frequency: picked.value,
+              dueDay: _date.day,
+              startDate: _date,
+              workingDayRule: defaultWorkingDayRuleForDirection(_direction),
+              accountId: _account,
+            ),
+            byHand: _byHand,
+            categoryPicked: _picked,
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
+    await _saveChecked();
+    if (_stillOpen(this)) _saving = false;
+  }
+
+  Future<void> _saveChecked() async {
     final amount = parseFinancialAmount(_amount.text, allowZero: false);
     setState(() {
       _nameError = _name.text.trim().isEmpty ? 'Say what it is for.' : null;
@@ -96,10 +159,20 @@ class _OneOffFormState extends State<_OneOffForm> {
       matchedRecurringPaymentId: _from?.matchedRecurringPaymentId,
       matchedScheduledDate: _from?.matchedScheduledDate,
     );
-    if (_from == null) {
-      widget.hub.store.addOneOff(item);
+    var id = item.id;
+    if (id == null) {
+      final ok = await _confirmNotDuplicate(
+        context,
+        store,
+        oneOff: item.copyWith(id: unsavedEntryId),
+      );
+      if (!ok || !mounted) return;
+      id = store.addOneOff(item);
     } else {
-      widget.hub.store.updateOneOff(item);
+      store.updateOneOff(item);
+    }
+    if (_byHand != (_from != null && _savedByHand)) {
+      store.setManualPayment('one_off', id, _byHand, DateTime.now());
     }
     _say(context, '${item.name} saved');
     Navigator.of(context).pop(_date);
@@ -173,6 +246,7 @@ class _OneOffFormState extends State<_OneOffForm> {
               setState(() => _setCategory(picked.value));
             }
           }),
+          if (_from == null) _ChoiceRow('How often', 'Just once', _repeat),
           _ChoiceRow('Date', _dayName(_date), () async {
             final picked = await showDatePicker(
               context: context,
@@ -198,6 +272,9 @@ class _OneOffFormState extends State<_OneOffForm> {
                 }
               },
             ),
+        ]),
+        _RowsCard([
+          _automaticRow(!_byHand, (v) => setState(() => _byHand = !v)),
         ]),
       ],
     );

@@ -14,13 +14,14 @@ class MoneyCalendarHome extends StatefulWidget {
   State<MoneyCalendarHome> createState() => _MoneyCalendarHomeState();
 }
 
-class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
+class _MoneyCalendarHomeState extends State<MoneyCalendarHome>
+    with WidgetsBindingObserver {
   late final _Hub _hub = _Hub(store: widget.store);
   final GlobalKey<_CalendarTabState> _calendarKey =
       GlobalKey<_CalendarTabState>();
   late DateTime selectedMonth;
-  AppDestination destination = AppDestination.calendar;
-  final Set<AppDestination> _loadedTabs = {AppDestination.calendar};
+  AppDestination destination = AppDestination.home;
+  final Set<AppDestination> _loadedTabs = {AppDestination.home};
   late MonthProjection projection;
   final AsyncActionGuard _asyncActions = AsyncActionGuard();
   static const _importAction = 'excel-import';
@@ -32,12 +33,48 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     final now = DateTime.now();
     selectedMonth = DateTime(now.year, now.month, 1);
     projection = _projectCurrentMonth();
+    WidgetsBinding.instance.addObserver(this);
     _hub.addListener(_refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterUsableFrame());
   }
 
+  /// The day the screens were last worked out for.
+  late DateTime _shownDay;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The app may have been left open overnight.
+    if (state == AppLifecycleState.resumed &&
+        !sameDay(_shownDay, DateTime.now())) {
+      _hub.changed();
+    }
+  }
+
+  Timer? _phoneTimer;
+
+  /// Keeps reminders and the phone calendar in step after any change. Waits a
+  /// moment so several quick edits cause one update.
+  void _schedulePhoneUpdate() {
+    _phoneTimer?.cancel();
+    _phoneTimer = null;
+    if (!PhoneLink.supported ||
+        (!_reminderOptions(widget.store).any &&
+            !_phoneCalendarOn(widget.store))) {
+      return;
+    }
+    _phoneTimer = Timer(const Duration(seconds: 2), () async {
+      try {
+        await _updatePhone(widget.store);
+      } catch (e, stack) {
+        await LocalDiagnostics.record(e, stack);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _phoneTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _hub
       ..removeListener(_refresh)
       ..dispose();
@@ -72,6 +109,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   MonthProjection _projectCurrentMonth() {
     final asOf = DateTime.now();
+    _shownDay = day(asOf);
+    widget.store.recordDueDebtPayments(asOf);
     _inputs = _currentInputs();
     return projectMonth(
       year: selectedMonth.year,
@@ -96,13 +135,16 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     // Financial writes already invalidate the immutable snapshot precisely.
     // Non-financial refreshes reuse it rather than decoding all history again.
     final next = _projectCurrentMonth();
-    if (mounted) setState(() => projection = next);
+    if (!mounted) return;
+    setState(() => projection = next);
+    _schedulePhoneUpdate();
   }
 
   Future<void> _afterUsableFrame() async {
     if (_startupReported || !mounted) return;
     _startupReported = true;
     widget.store.markSuccessfulStartup(DateTime.now());
+    _schedulePhoneUpdate();
     try {
       await BackupService.createAutomaticBackupIfDue(widget.store);
     } catch (e, stack) {
@@ -120,18 +162,34 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   bool get _ahead => _calendarKey.currentState?.ahead ?? false;
 
-  /// Back goes to the month view first, then leaves the app.
+  /// Back goes to the month view, then Home, then leaves the app.
   void _back() {
-    if (destination != AppDestination.calendar) {
-      _go(AppDestination.calendar);
-    } else {
+    if (destination == AppDestination.calendar && _ahead) {
       _calendarKey.currentState?.showAhead(false);
+    } else {
+      _go(AppDestination.home);
     }
+  }
+
+  void _showAhead() {
+    _go(AppDestination.calendar);
+    // The calendar is only built the first time it is opened.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _calendarKey.currentState?.showAhead(true),
+    );
   }
 
   Widget _tab(AppDestination target) {
     if (!_loadedTabs.contains(target)) return const SizedBox.shrink();
     return switch (target) {
+      AppDestination.home => _HomeTab(
+        hub: _hub,
+        inputs: _inputs,
+        scope: _scope,
+        onScope: _selectScope,
+        onAhead: _showAhead,
+        onAccounts: () => _go(AppDestination.accounts),
+      ),
       AppDestination.calendar => _CalendarTab(
         key: _calendarKey,
         hub: _hub,
@@ -148,7 +206,6 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       ),
       AppDestination.recurring => _RecurringTab(hub: _hub),
       AppDestination.accounts => _AccountsTab(hub: _hub),
-      AppDestination.debts => _DebtsTab(hub: _hub),
       AppDestination.more => _MoreTab(
         hub: _hub,
         onImport: _importExcel,
@@ -277,7 +334,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PopScope<Object?>(
-      canPop: destination == AppDestination.calendar && !_ahead,
+      canPop: destination == AppDestination.home,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },

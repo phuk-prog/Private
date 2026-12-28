@@ -113,6 +113,7 @@ class _CalendarTabState extends State<_CalendarTab> {
   Widget build(BuildContext context) {
     final outlooks = _accountOutlooks(store);
     final scopes = accountScopes(store.balanceAccounts());
+    final moves = suggestMoves(outlooks, DateTime.now());
     return _TabPage(
       scrollKey: const Key('calendar-page-scroll'),
       title: 'Calendar',
@@ -137,6 +138,7 @@ class _CalendarTabState extends State<_CalendarTab> {
                   widget.scope!.accountIds.contains(o.account.id)))
             _ShortAccountBanner(
               outlook: o,
+              moves: moves,
               onTap: () => widget.onScope(
                 AccountScope(o.account.label, {o.account.id!}),
               ),

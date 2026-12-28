@@ -43,28 +43,60 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
     // The app may have been left open overnight.
-    if (state == AppLifecycleState.resumed &&
-        !sameDay(_shownDay, DateTime.now())) {
+    if (sameDay(_shownDay, DateTime.now())) {
+      // A widget may have been added since.
+      _schedulePhoneUpdate();
+    } else {
       _hub.changed();
     }
+    unawaited(_openFromWidget());
+  }
+
+  bool _addingFromWidget = false;
+
+  /// Opens the page a widget was tapped for.
+  Future<void> _openFromWidget() async {
+    final request = await PhoneLink.takeOpenRequest();
+    if (request == null || !mounted) return;
+    // Anything already open may hold unsaved changes, so it stays open.
+    if (request == 'home') {
+      if (ModalRoute.of(context)?.isCurrent ?? false) _go(AppDestination.home);
+      return;
+    }
+    if (_addingFromWidget || (request != 'out' && request != 'in')) return;
+    _addingFromWidget = true;
+    await _openPage<DateTime>(
+      context,
+      'one-off/add',
+      _OneOffForm(
+        hub: _hub,
+        date: day(DateTime.now()),
+        direction: request,
+        accountId: _scope?.accountIds.length == 1
+            ? _scope!.accountIds.single
+            : null,
+      ),
+    );
+    _addingFromWidget = false;
   }
 
   Timer? _phoneTimer;
 
-  /// Keeps reminders and the phone calendar in step after any change. Waits a
+  /// Keeps reminders, the phone calendar and widgets in step after any change. Waits a
   /// moment so several quick edits cause one update.
   void _schedulePhoneUpdate() {
     _phoneTimer?.cancel();
     _phoneTimer = null;
-    if (!PhoneLink.supported ||
-        (!_reminderOptions(widget.store).any &&
-            !_phoneCalendarOn(widget.store))) {
-      return;
-    }
+    if (!PhoneLink.supported) return;
     _phoneTimer = Timer(const Duration(seconds: 2), () async {
       try {
-        await _updatePhone(widget.store);
+        await _updateWidgets(widget.store);
+        if (_reminderOptions(widget.store).any ||
+            _phoneCalendarOn(widget.store)) {
+          await _updatePhone(widget.store);
+        }
       } catch (e, stack) {
         await LocalDiagnostics.record(e, stack);
       }
@@ -143,6 +175,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome>
   Future<void> _afterUsableFrame() async {
     if (_startupReported || !mounted) return;
     _startupReported = true;
+    unawaited(_openFromWidget());
     widget.store.markSuccessfulStartup(DateTime.now());
     _schedulePhoneUpdate();
     try {

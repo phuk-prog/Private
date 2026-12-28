@@ -662,7 +662,13 @@ void main() {
     }
     await back(tester);
     await back(tester);
-    for (final page in ['Activity', 'Reminders', 'Find duplicates', 'Help']) {
+    for (final page in [
+      'Activity',
+      'Reminders',
+      'Widgets',
+      'Find duplicates',
+      'Help',
+    ]) {
       await press(tester, page);
       await check(page);
       await back(tester);

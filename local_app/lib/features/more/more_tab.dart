@@ -33,6 +33,12 @@ class _MoreTab extends StatelessWidget {
               _openPage<void>(context, 'reminders', _RemindersPage(hub: hub)),
         ),
         _LinkRow(
+          'Widgets',
+          detail: 'See your money on your phone’s home screen',
+          onTap: () =>
+              _openPage<void>(context, 'widgets', _WidgetsPage(hub: hub)),
+        ),
+        _LinkRow(
           'Find duplicates',
           detail: 'Check for the same payment entered twice',
           onTap: () =>

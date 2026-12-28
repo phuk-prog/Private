@@ -6,11 +6,13 @@ class _OneOffForm extends StatefulWidget {
   final DateTime date;
   final OneOffTransaction? existing;
   final int? accountId;
+  final String direction;
   const _OneOffForm({
     required this.hub,
     required this.date,
     this.existing,
     this.accountId,
+    this.direction = 'out',
   });
 
   @override
@@ -25,9 +27,10 @@ class _OneOffFormState extends State<_OneOffForm> {
   );
   final _nameFocus = FocusNode(), _amountFocus = FocusNode();
   String? _nameError, _amountError;
-  late String _direction = _from?.direction ?? 'out';
-  late String _category = _from?.category ?? 'Other';
-  late String _icon = _from?.iconKey ?? 'repeat';
+  late String _direction = _from?.direction ?? widget.direction;
+  late String _category =
+      _from?.category ?? (_direction == 'in' ? 'Income' : 'Other');
+  late String _icon = _from?.iconKey ?? iconForCategory(_category);
   late bool _byHand = _from != null && _savedByHand;
 
   /// The name picks the category until one is chosen.

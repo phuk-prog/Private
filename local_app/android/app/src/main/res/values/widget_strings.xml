@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_safe_label">Safe to spend</string>
+    <string name="widget_safe_about">What you can spend and still pay your bills</string>
+    <string name="widget_add_label">Quick add</string>
+    <string name="widget_add_about">Add money in or out</string>
+    <string name="widget_coming_label">Coming up</string>
+    <string name="widget_coming_about">Your next payments</string>
+</resources>

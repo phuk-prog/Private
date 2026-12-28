@@ -897,7 +897,11 @@ class _SettingsPageState extends State<_SettingsPage>
           ]),
           if (store.pinEnabled)
             _SoftButton('Turn PIN off', disablePin, danger: true),
-          const _Note('Everything is encrypted and stays on this phone.'),
+          const _Note(
+            'Everything stays on this phone, and your data is encrypted. '
+            'Widgets, reminders and the phone calendar keep a small copy of '
+            'what they show if you turn them on.',
+          ),
         ]),
       );
     });

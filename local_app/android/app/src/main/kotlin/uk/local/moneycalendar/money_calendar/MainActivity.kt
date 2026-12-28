@@ -1,6 +1,7 @@
 package uk.local.moneycalendar.money_calendar
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -39,6 +40,19 @@ class MainActivity : FlutterFragmentActivity() {
             }
             runOnUiThread { result.success(done) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    /** What a widget asked for. Given once, and not again from recent apps. */
+    private fun takeOpenRequest(): String? {
+        val request = intent?.getStringExtra(HomeWidgets.EXTRA_OPEN) ?: return null
+        intent.removeExtra(HomeWidgets.EXTRA_OPEN)
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        return if (fromRecents) null else request
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -95,6 +109,13 @@ class MainActivity : FlutterFragmentActivity() {
                     ),
                 )
                 "setCalendar" -> inBackground(result) { PhoneCalendar.replace(app, items) }
+                "takeOpenRequest" -> result.success(takeOpenRequest())
+                "widgetsInUse" -> result.success(HomeWidgets.inUse(app))
+                "setWidgets" -> inBackground(result) {
+                    HomeWidgets.save(app, call.argument<String>("data") ?: "{}")
+                }
+                "pinWidget" ->
+                    result.success(HomeWidgets.pin(app, call.argument<String>("kind") ?: ""))
                 "removeCalendar" -> inBackground(result) { PhoneCalendar.remove(app) }
                 else -> result.notImplemented()
             }

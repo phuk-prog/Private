@@ -85,6 +85,10 @@ void main() {
         for (final size in const [Size(390, 844), Size(1200, 760)]) {
           await launch(tester, layout: layout.id, size: size);
 
+          // Colour Blocks shows the balance once at the top and in the day
+          // panel instead of repeating it in every phone day cell.
+          if (layout.isColourBlocks && size.width == 390) continue;
+
           expect(
             find.descendant(of: daySemantics(), matching: find.text('Balance')),
             findsWidgets,

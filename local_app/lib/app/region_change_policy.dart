@@ -48,6 +48,7 @@ Map<int, List<PaymentOccurrence>> buildRegionHistoryFreeze({
           direction: rule.direction,
           category: rule.category,
           iconKey: rule.iconKey,
+          accountId: rule.accountId,
         ),
     ];
   }

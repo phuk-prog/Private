@@ -49,6 +49,7 @@ class _DebtsTabState extends State<_DebtsTab> {
 
   String frequency = 'monthly';
   DateTime first = DateTime.now();
+  int? accountId;
   int? editingId;
 
   bool get hasUnsavedDraft =>
@@ -57,10 +58,22 @@ class _DebtsTabState extends State<_DebtsTab> {
       total.text.trim().isNotEmpty ||
       payment.text.trim().isNotEmpty ||
       frequency != 'monthly' ||
+      accountId != null ||
       !sameDay(first, DateTime.now());
 
   void _notifyDraftState() {
     if (mounted) widget.onDraftStateChanged();
+  }
+
+  bool get _blocks => moneyLayout(widget.store.layoutStyle).isColourBlocks;
+  bool _adding = false;
+  final ScrollController _scroll = ScrollController();
+
+  void _openForm() {
+    setState(() => _adding = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+    });
   }
 
   final Map<int, int> _futurePaymentVisibleCounts = <int, int>{};
@@ -85,6 +98,7 @@ class _DebtsTabState extends State<_DebtsTab> {
     nameFocus.dispose();
     totalFocus.dispose();
     paymentFocus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -105,7 +119,9 @@ class _DebtsTabState extends State<_DebtsTab> {
       _clearValidation();
       frequency = 'monthly';
       first = DateTime.now();
+      accountId = null;
       editingId = null;
+      _adding = false;
     });
     _notifyDraftState();
   }
@@ -134,7 +150,9 @@ class _DebtsTabState extends State<_DebtsTab> {
   }
 
   Future<void> cancelDebtEdit() async {
-    await confirmDiscardDraftForBack();
+    if (await confirmDiscardDraftForBack() && mounted) {
+      setState(() => _adding = false);
+    }
   }
 
   void editDebt(Debt d) {
@@ -145,8 +163,10 @@ class _DebtsTabState extends State<_DebtsTab> {
       _clearValidation();
       frequency = d.paymentFrequency;
       first = d.paymentStartDate;
+      accountId = d.paymentAccountId;
       editingId = d.id;
     });
+    if (_blocks) _openForm();
     _notifyDraftState();
   }
 
@@ -192,6 +212,7 @@ class _DebtsTabState extends State<_DebtsTab> {
         p,
         paymentFrequency: frequency,
         paymentStartDate: first,
+        paymentAccountId: accountId,
       );
     } else {
       final old = widget.store.debts().firstWhere((d) => d.id == editingId);
@@ -209,6 +230,7 @@ class _DebtsTabState extends State<_DebtsTab> {
           repayments: old.repayments,
           paymentChanges: old.paymentChanges,
           balanceAnchors: old.balanceAnchors,
+          paymentAccountId: accountId,
         ),
       );
     }
@@ -651,6 +673,7 @@ class _DebtsTabState extends State<_DebtsTab> {
     repayments: d.repayments,
     paymentChanges: d.paymentChanges,
     balanceAnchors: d.balanceAnchors,
+    paymentAccountId: d.paymentAccountId,
   );
 
   Future<void> setDebtActive(Debt d, bool active) async {
@@ -850,11 +873,12 @@ class _DebtsTabState extends State<_DebtsTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_blocks) _BlocksDebtSummary(debt: d, projection: p),
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    d.name,
+                    _blocks ? '' : d.name,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -881,69 +905,75 @@ class _DebtsTabState extends State<_DebtsTab> {
                 ),
               ],
             ),
+            if (_accountLabel(widget.store, d.paymentAccountId) != null)
+              Text(
+                'Paid from ${_accountLabel(widget.store, d.paymentAccountId)}',
+              ),
             if (!d.active)
               const Chip(label: Text('Archived • future projections paused'))
-            else if (p.outstandingCents == 0)
+            else if (p.outstandingCents == 0 && !_blocks)
               Chip(label: Text('Paid off')),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                Text('Current amount owed:'),
-                _moneyValue(context, p.outstandingCents),
-              ],
-            ),
-            if (latestAnchor != null)
-              Text(
-                'Balance last corrected ${_dateText(latestAnchor.date)}',
-                style: TextStyle(fontSize: 11, color: colors.muted),
+            if (!_blocks) ...[
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  Text('Current amount owed:'),
+                  _moneyValue(context, p.outstandingCents),
+                ],
               ),
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
-              child: LinearProgressIndicator(
-                value: d.originalBalanceCents <= 0
-                    ? 0.0
-                    : (balanceReduction / d.originalBalanceCents)
-                          .clamp(0.0, 1.0)
-                          .toDouble(),
-              ),
-            ),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                _moneyValue(context, balanceReduction),
+              if (latestAnchor != null)
                 Text(
-                  'balance reduction from opening ${_money(d.originalBalanceCents)}',
+                  'Balance last corrected ${_dateText(latestAnchor.date)}',
+                  style: TextStyle(fontSize: 11, color: colors.muted),
                 ),
-              ],
-            ),
-            SizedBox(height: 4),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                Text('Base regular payment:'),
-                _moneyValue(context, d.defaultPaymentCents),
-                Text('• ${_debtFrequencyText(d.paymentFrequency)}'),
-              ],
-            ),
-            Text('Future planned payments: ${p.futurePayments.length}'),
-            Text(
-              'Estimated payoff: ${p.payoffDate == null ? '—' : '${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}',
-            ),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                Text('Estimated final payment:'),
-                _moneyValue(context, last),
-              ],
-            ),
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 6),
+                child: LinearProgressIndicator(
+                  value: d.originalBalanceCents <= 0
+                      ? 0.0
+                      : (balanceReduction / d.originalBalanceCents)
+                            .clamp(0.0, 1.0)
+                            .toDouble(),
+                ),
+              ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  _moneyValue(context, balanceReduction),
+                  Text(
+                    'balance reduction from opening ${_money(d.originalBalanceCents)}',
+                  ),
+                ],
+              ),
+              SizedBox(height: 4),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  Text('Base regular payment:'),
+                  _moneyValue(context, d.defaultPaymentCents),
+                  Text('• ${_debtFrequencyText(d.paymentFrequency)}'),
+                ],
+              ),
+              Text('Future planned payments: ${p.futurePayments.length}'),
+              Text(
+                'Estimated payoff: ${p.payoffDate == null ? '—' : '${_payoffDuration(p.payoffDate!)} • ${_dateText(p.payoffDate!)}'}',
+              ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  Text('Estimated final payment:'),
+                  _moneyValue(context, last),
+                ],
+              ),
+            ],
             SizedBox(height: 5),
             Text(
               'Estimate uses principal only and excludes future interest and fees.',
@@ -1122,128 +1152,162 @@ class _DebtsTabState extends State<_DebtsTab> {
         .where((d) => d.active && projections[d]!.outstandingCents == 0)
         .toList();
     final archived = ds.where((d) => !d.active).toList();
+    final blocks = _blocks;
+    final showForm = !blocks || _adding || hasUnsavedDraft;
     return ListView(
-      padding: const EdgeInsets.all(12),
+      controller: _scroll,
+      padding: EdgeInsets.all(blocks ? 16 : 12),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  editingId == null ? 'Add a debt' : 'Edit debt',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+        if (blocks) ...[
+          _BlocksHeader(
+            'Debts',
+            action: showForm ? null : 'Add debt',
+            onAction: _openForm,
+          ),
+          const SizedBox(height: 10),
+          if (ds.isEmpty && !showForm)
+            _BlocksCard(
+              child: Text(
+                'No debts here. Add a loan or card to see when it will be '
+                'paid off.',
+                style: TextStyle(
+                  fontSize: 15,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-                if (_validationSummary != null) ...[
-                  const SizedBox(height: 8),
-                  Semantics(
-                    container: true,
-                    liveRegion: true,
-                    label: _validationSummary,
-                    child: Text(
-                      _validationSummary!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontWeight: FontWeight.w700,
+              ),
+            ),
+        ],
+        if (showForm)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    editingId == null ? 'Add a debt' : 'Edit debt',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (_validationSummary != null) ...[
+                    const SizedBox(height: 8),
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      label: _validationSummary,
+                      child: Text(
+                        _validationSummary!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                TextField(
-                  controller: name,
-                  focusNode: nameFocus,
-                  decoration: InputDecoration(
-                    labelText: 'Debt name',
-                    errorText: nameError,
-                  ),
-                  onChanged: (_) => setState(() => nameError = null),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: total,
-                  focusNode: totalFocus,
-                  readOnly: openingBalanceLocked,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Opening balance $_currencySymbol',
-                    errorText: totalError,
-                    helperText: openingBalanceLocked
-                        ? 'Opening balance is fixed once payment or balance history exists. '
-                              'Use “Update current balance” for a lender statement balance.'
-                        : 'The amount owed when this debt starts in Money Calendar.',
-                  ),
-                  onChanged: (_) => setState(() => totalError = null),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: payment,
-                  focusNode: paymentFocus,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Default payment $_currencySymbol',
-                    errorText: paymentError,
-                  ),
-                  onChanged: (_) => setState(() => paymentError = null),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: frequency,
-                  decoration: const InputDecoration(
-                    labelText: 'Default payment frequency',
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
-                    DropdownMenuItem(
-                      value: 'every_2_weeks',
-                      child: Text('Every 2 weeks'),
-                    ),
-                    DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
-                    DropdownMenuItem(
-                      value: 'every_4_weeks',
-                      child: Text('Every 4 weeks'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'quarterly',
-                      child: Text('Quarterly'),
-                    ),
-                    DropdownMenuItem(value: 'yearly', child: Text('Yearly')),
                   ],
-                  onChanged: (v) => setState(() => frequency = v!),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final x = await showDatePicker(
-                      context: context,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                      initialDate: first,
-                    );
-                    if (x != null) setState(() => first = x);
-                  },
-                  icon: const Icon(Icons.calendar_today),
-                  label: Text('First payment: ${_dateText(first)}'),
-                ),
-                FilledButton(
-                  onPressed: saveDebt,
-                  child: Text(editingId == null ? 'Add debt' : 'Save debt'),
-                ),
-                if (editingId != null)
-                  TextButton(
-                    onPressed: cancelDebtEdit,
-                    child: const Text('Cancel editing'),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: name,
+                    focusNode: nameFocus,
+                    decoration: InputDecoration(
+                      labelText: 'Debt name',
+                      errorText: nameError,
+                    ),
+                    onChanged: (_) => setState(() => nameError = null),
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: total,
+                    focusNode: totalFocus,
+                    readOnly: openingBalanceLocked,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Opening balance $_currencySymbol',
+                      errorText: totalError,
+                      helperText: openingBalanceLocked
+                          ? 'Opening balance is fixed once payment or balance history exists. '
+                                'Use “Update current balance” for a lender statement balance.'
+                          : 'The amount owed when this debt starts in Money Calendar.',
+                    ),
+                    onChanged: (_) => setState(() => totalError = null),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: payment,
+                    focusNode: paymentFocus,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Default payment $_currencySymbol',
+                      errorText: paymentError,
+                    ),
+                    onChanged: (_) => setState(() => paymentError = null),
+                  ),
+                  _AccountField(
+                    store: widget.store,
+                    label: 'Payments come out of',
+                    value: accountId,
+                    onChanged: (v) => setState(() => accountId = v),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: frequency,
+                    decoration: const InputDecoration(
+                      labelText: 'Default payment frequency',
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
+                      DropdownMenuItem(
+                        value: 'every_2_weeks',
+                        child: Text('Every 2 weeks'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'monthly',
+                        child: Text('Monthly'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'every_4_weeks',
+                        child: Text('Every 4 weeks'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'quarterly',
+                        child: Text('Quarterly'),
+                      ),
+                      DropdownMenuItem(value: 'yearly', child: Text('Yearly')),
+                    ],
+                    onChanged: (v) => setState(() => frequency = v!),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final x = await showDatePicker(
+                        context: context,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                        initialDate: first,
+                      );
+                      if (x != null) setState(() => first = x);
+                    },
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text('First payment: ${_dateText(first)}'),
+                  ),
+                  FilledButton(
+                    onPressed: saveDebt,
+                    child: Text(editingId == null ? 'Add debt' : 'Save debt'),
+                  ),
+                  if (editingId != null || blocks)
+                    TextButton(
+                      onPressed: cancelDebtEdit,
+                      child: Text(
+                        editingId != null ? 'Cancel editing' : 'Cancel',
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
         for (final d in active) debtCard(d, projection: projections[d]),
         if (paid.isNotEmpty)
           ExpansionTile(

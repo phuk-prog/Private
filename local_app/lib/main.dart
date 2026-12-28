@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +12,8 @@ import 'app/app_destination.dart';
 import 'app/async_action_guard.dart';
 import 'app/balance_policies.dart';
 import 'app/calendar_policies.dart';
+import 'app/category_colours.dart';
+import 'app/new_look.dart';
 import 'app/region_change_policy.dart';
 import 'app/route_policy.dart';
 import 'app/app_metadata.dart';
@@ -17,6 +21,7 @@ import 'backup_service.dart';
 import 'database.dart';
 import 'engine.dart';
 import 'excel_importer.dart';
+import 'finance/account_outlook.dart';
 import 'finance/financial_input.dart';
 import 'finance/money_display.dart';
 import 'features/settings/settings_search_catalog.dart';
@@ -37,6 +42,12 @@ part 'app/home.dart';
 part 'features/calendar/calendar_tab.dart';
 part 'features/calendar/calendar_activity.dart';
 part 'features/calendar/calendar_forecast.dart';
+part 'features/blocks/blocks_accounts.dart';
+part 'features/blocks/blocks_common.dart';
+part 'features/blocks/blocks_calendar.dart';
+part 'features/blocks/blocks_forecast.dart';
+part 'features/blocks/blocks_recurring.dart';
+part 'features/blocks/blocks_debts.dart';
 part 'features/recurring/recurring_tab.dart';
 part 'features/balance/balance_tab.dart';
 part 'features/debts/debts_tab.dart';
@@ -47,6 +58,13 @@ part 'features/settings/settings_connections_updates.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LocalDiagnostics.install();
+  LicenseRegistry.addLicense(() async* {
+    for (final font in const ['BricolageGrotesque', 'Figtree']) {
+      yield LicenseEntryWithLineBreaks([
+        font,
+      ], await rootBundle.loadString('assets/fonts/$font-OFL.txt'));
+    }
+  });
   runApp(const MoneyCalendarBootstrap());
 }
 

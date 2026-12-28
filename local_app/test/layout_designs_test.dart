@@ -3,13 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/layout_designs.dart';
 
 void main() {
-  test('layout catalogue has sixteen stable unique themed layouts', () {
-    expect(moneyLayouts, hasLength(16));
+  test('layout catalogue has seventeen stable unique themed layouts', () {
+    expect(moneyLayouts, hasLength(17));
     expect(
       moneyLayouts.map((x) => x.id).toList(),
-      List<int>.generate(16, (i) => i),
+      List<int>.generate(17, (i) => i),
     );
-    expect(moneyLayouts.map((x) => x.name).toSet(), hasLength(16));
+    expect(moneyLayouts.map((x) => x.name).toSet(), hasLength(17));
     expect(
       moneyLayouts.map((x) => x.motifIcon).toSet().length,
       greaterThanOrEqualTo(12),

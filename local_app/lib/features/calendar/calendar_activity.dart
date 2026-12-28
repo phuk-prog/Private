@@ -196,6 +196,11 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
     return ListView(
       padding: EdgeInsets.fromLTRB(10, 10, 10, 28),
       children: [
+        if (layout.isColourBlocks)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(6, 6, 6, 4),
+            child: _BlocksHeader('Activity'),
+          ),
         Row(
           children: [
             IconButton(
@@ -298,6 +303,7 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
                     SizedBox(
                       width: 180,
                       child: DropdownButtonFormField<String>(
+                        isExpanded: true,
                         value: activityStatus,
                         decoration: InputDecoration(labelText: 'Status'),
                         items: const [
@@ -322,6 +328,7 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
                     SizedBox(
                       width: 180,
                       child: DropdownButtonFormField<String>(
+                        isExpanded: true,
                         value: activityFilter,
                         decoration: InputDecoration(labelText: 'Type'),
                         items: const [
@@ -362,6 +369,7 @@ mixin _CalendarActivityModule on State<_CalendarTab> {
                     SizedBox(
                       width: 190,
                       child: DropdownButtonFormField<String>(
+                        isExpanded: true,
                         value: selectedCategory,
                         decoration: InputDecoration(labelText: 'Category'),
                         items: [

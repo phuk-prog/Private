@@ -157,6 +157,11 @@ class _MoneyCalendarBootstrapState extends State<MoneyCalendarBootstrap> {
         return;
       }
 
+      await applyNewLookOnce(
+        readMarker: SecureAuth.readNewLookMarker,
+        writeMarker: SecureAuth.writeNewLookMarker,
+        setLayout: db.setLayoutStyle,
+      );
       await ScreenPrivacy.setSecure(db.screenPrivacyEnabled);
       phase = 'recovery_finalize';
       await LocalDiagnostics.recordStartupPhase(

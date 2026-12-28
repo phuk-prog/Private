@@ -151,13 +151,13 @@ mixin _SettingsAppearanceModule on State<_SettingsTab> {
               child: const Text('Change'),
             ),
           ),
-          const Align(
+          Align(
             alignment: Alignment.centerLeft,
             child: Padding(
-              padding: EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 10),
               child: Text(
-                '16 themed layouts • miniature previews use demo data only.',
-                style: TextStyle(fontSize: 11),
+                '${moneyLayouts.length} themed layouts • miniature previews use demo data only.',
+                style: const TextStyle(fontSize: 11),
               ),
             ),
           ),

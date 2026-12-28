@@ -143,41 +143,64 @@ List<PlannedReminder> planReminders({
   return out;
 }
 
-/// One all-day entry for the phone's own calendar.
+/// One all-day calendar entry. Other people may see it, so it holds only the
+/// payment's name and whether it is money in or out.
 class CalendarEntry {
   final DateTime date;
   final String title;
-  final String details;
   final bool moneyIn;
-  const CalendarEntry(this.date, this.title, this.details, this.moneyIn);
+  const CalendarEntry(this.date, this.title, this.moneyIn);
 
   Map<String, Object?> toMap() => {
-    // All-day calendar entries are stored at midnight UTC.
-    'day': DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch,
+    'day': calendarMillis(date),
     'title': title,
-    'details': details,
     'moneyIn': moneyIn,
   };
 }
 
-List<CalendarEntry> calendarEntries({
-  required List<MoneyEvent> events,
-  required bool showAmounts,
-  required String Function(int cents) money,
-  required String? Function(MoneyEvent event) accountLabel,
-}) => [
+/// All-day calendar entries are stored at midnight UTC.
+int calendarMillis(DateTime date) =>
+    DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch;
+
+List<CalendarEntry> calendarEntries(List<MoneyEvent> events) => [
   for (final e in events)
     if (e.kind != 'balance_anchor' && e.amountCents != 0)
       CalendarEntry(
         day(e.date),
-        '${e.amountCents > 0 ? 'In' : 'Out'}: ${e.name}'
-        '${showAmounts ? ' ${money(e.amountCents.abs())}' : ''}',
-        [
-          e.category,
-          if (accountLabel(e) != null)
-            '${e.amountCents > 0 ? 'Into' : 'From'} ${accountLabel(e)}',
-          'Added by BudgetMate. Change it there, not here.',
-        ].join('\n'),
+        '${e.amountCents > 0 ? 'In' : 'Out'}: ${e.name}',
         e.amountCents > 0,
       ),
 ];
+
+/// A calendar belonging to an account on this phone, such as a shared Google
+/// calendar.
+class PhoneCalendarTarget {
+  final String account;
+  final String owner;
+  final String name;
+  const PhoneCalendarTarget({
+    required this.account,
+    required this.owner,
+    required this.name,
+  });
+
+  static PhoneCalendarTarget? from(Object? value) {
+    if (value is! Map) return null;
+    final account = value['account'], owner = value['owner'];
+    if (account is! String || owner is! String) return null;
+    return PhoneCalendarTarget(
+      account: account,
+      owner: owner,
+      name: value['name']?.toString() ?? owner,
+    );
+  }
+
+  Map<String, String> toMap() => {
+    'account': account,
+    'owner': owner,
+    'name': name,
+  };
+
+  bool sameAs(PhoneCalendarTarget? other) =>
+      other != null && other.account == account && other.owner == owner;
+}

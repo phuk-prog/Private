@@ -24,6 +24,17 @@ ReminderOptions _reminderOptions(LocalDatabase store) {
 bool _phoneCalendarOn(LocalDatabase store) =>
     store.option('phone_calendar') == '1';
 
+/// The shared calendar bills go in, or null for one only on this phone.
+PhoneCalendarTarget? _calendarTarget(LocalDatabase store) {
+  try {
+    return PhoneCalendarTarget.from(
+      jsonDecode(store.option('phone_calendar.target') ?? 'null'),
+    );
+  } on FormatException {
+    return null;
+  }
+}
+
 /// Works out and sends the current reminders and calendar entries.
 Future<bool> _updatePhone(LocalDatabase store) async {
   final options = _reminderOptions(store);
@@ -76,34 +87,25 @@ Future<bool> _updatePhone(LocalDatabase store) async {
   }
 
   if (calendar) {
-    final accounts = <String, int?>{
-      for (final r in inputs.recurring) 'recurring:${r.id}': r.accountId,
-      for (final t in inputs.oneOffs) 'one_off:${t.id}': t.accountId,
-      for (final d in inputs.debts) 'debt:${d.id}': d.paymentAccountId,
-    };
-    final entries = calendarEntries(
-      events: generateEvents(
-        recurring: inputs.recurring,
-        oneOffs: inputs.oneOffs,
-        debts: inputs.debts,
-        paymentOccurrences: inputs.occurrences,
-        holidays: holidays,
-        start: DateTime(today.year, today.month, 1),
-        end: calendarEnd,
-        debtAsOf: today,
+    final from = DateTime(today.year, today.month, 1);
+    final sent = await PhoneLink.setCalendar(
+      calendarEntries(
+        generateEvents(
+          recurring: inputs.recurring,
+          oneOffs: inputs.oneOffs,
+          debts: inputs.debts,
+          paymentOccurrences: inputs.occurrences,
+          holidays: holidays,
+          start: from,
+          end: calendarEnd,
+          debtAsOf: today,
+        ),
       ),
-      showAmounts: store.option('phone_calendar.amounts') != '0',
-      money: _shortMoney,
-      accountLabel: (e) {
-        final kind = e.kind.startsWith('debt')
-            ? 'debt'
-            : e.kind == 'one_off'
-            ? 'one_off'
-            : 'recurring';
-        return _accountLabel(store, accounts['$kind:${e.sourceId}']);
-      },
+      from: from,
+      target: _calendarTarget(store),
     );
-    ok = await PhoneLink.setCalendar(entries) && ok;
+    store.setOption('phone_calendar.failed', sent ? '0' : '1');
+    ok = sent && ok;
   }
   return ok;
 }
@@ -157,28 +159,78 @@ class _RemindersPageState extends State<_RemindersPage> {
     await _updatePhone(store);
   });
 
-  Future<void> _toggleCalendar(bool on) => _run(() async {
-    if (on) {
-      if (!await PhoneLink.askForCalendar()) {
-        _tell('Allow calendar access for BudgetMate in phone settings.');
-        return;
-      }
-      _set('phone_calendar', '1');
-      if (await _updatePhone(store)) {
-        _tell('Your bills are now in your phone calendar.');
-      } else {
+  Future<void> _toggleCalendar(bool on) async {
+    if (on) return _chooseCalendar();
+    await _run(() async {
+      if (await PhoneLink.removeCalendar()) {
         _set('phone_calendar', '0');
-        _tell('The phone calendar could not be updated.');
+        _tell('Your bills have been taken out of the calendar.');
+      } else {
+        _tell(
+          'The entries could not be removed. Allow calendar access and try '
+          'again.',
+        );
       }
+    });
+  }
+
+  /// Asks where bills should go, then puts them there.
+  Future<void> _chooseCalendar() => _run(() async {
+    if (!await PhoneLink.askForCalendar()) {
+      _tell('Allow calendar access for BudgetMate in phone settings.');
       return;
     }
-    if (await PhoneLink.removeCalendar()) {
-      _set('phone_calendar', '0');
-      _tell('Removed from your phone calendar.');
-    } else {
-      _tell(
-        'The entries could not be removed. Allow calendar access and try again.',
+    final found = await PhoneLink.calendars();
+    if (!mounted) return;
+    final names = [for (final c in found) c.name];
+    final wasOn = _phoneCalendarOn(store);
+    final current = _calendarTarget(store);
+    final picked = await _choose<int>(
+      context,
+      title: 'Which calendar?',
+      options: {
+        for (final (i, c) in found.indexed)
+          i: c.name == c.account || names.where((n) => n == c.name).length == 1
+              ? c.name
+              : '${c.name} (${c.account})',
+        -1: 'Only on this phone',
+      },
+      selected: !wasOn
+          ? -2
+          : current == null
+          ? -1
+          : found.indexWhere(current.sameAs),
+    );
+    if (picked == null || !mounted) return;
+    final target = picked.value < 0 ? null : found[picked.value];
+    if (target != null && !target.sameAs(wasOn ? current : null)) {
+      final sure = await _confirm(
+        context,
+        title: 'Put your bills in ${target.name}?',
+        message:
+            'Everyone who can see this calendar will see the name and date of '
+            'each payment, such as “Out: Rent”. Amounts are never included.\n\n'
+            'Google, or whoever provides it, will hold a copy. Only turn this '
+            'on from one phone.',
+        action: 'Add my bills',
       );
+      if (!sure || !mounted) return;
+    }
+    final before = store.option('phone_calendar.target') ?? 'null';
+    _set('phone_calendar.target', jsonEncode(target?.toMap()));
+    _set('phone_calendar', '1');
+    if (await _updatePhone(store)) {
+      _tell(
+        target == null
+            ? 'Your bills are now in your phone calendar.'
+            : 'Your bills are now in ${target.name}.',
+      );
+    } else if (store.option('phone_calendar.failed') == '1') {
+      // The last choice is put back, and tried again with the next change.
+      _set('phone_calendar.target', before);
+      if (!wasOn) _set('phone_calendar', '0');
+      _set('phone_calendar.failed', wasOn ? '1' : '0');
+      _tell('That calendar could not be updated.');
     }
   });
 
@@ -198,7 +250,7 @@ class _RemindersPageState extends State<_RemindersPage> {
     ValueChanged<bool>? unlessBusy(ValueChanged<bool> action) =>
         _busy ? null : action;
     return _Page(
-      title: 'Reminders',
+      title: 'Reminders and calendar',
       children: [
         _RowsCard([
           _SwitchRow(
@@ -273,22 +325,23 @@ class _RemindersPageState extends State<_RemindersPage> {
                   }),
           ),
         ],
-        const _Heading('Phone calendar'),
+        const _Heading('Calendar'),
         _RowsCard([
           _SwitchRow(
-            'Show bills in my phone calendar',
-            'Adds a separate calendar with money in and out for the next year',
+            'Show bills in my calendar',
+            'Names only, for the next year',
             calendar,
             unlessBusy(_toggleCalendar),
           ),
           if (calendar)
-            _SwitchRow(
-              'Include amounts',
-              'Turn off to show names only',
-              store.option('phone_calendar.amounts') != '0',
-              unlessBusy(
-                (v) => _change('phone_calendar.amounts', v ? '1' : '0'),
-              ),
+            _ChoiceRow(
+              'Which calendar',
+              _calendarTarget(store)?.name ?? 'Only on this phone',
+              _busy ? null : _chooseCalendar,
+              error: store.option('phone_calendar.failed') == '1'
+                  ? 'This calendar could not be updated. Check calendar access, '
+                        'or choose it again.'
+                  : null,
             ),
         ]),
         if (calendar)
@@ -299,15 +352,15 @@ class _RemindersPageState extends State<_RemindersPage> {
                 : () => _run(() async {
                     _tell(
                       await _updatePhone(store)
-                          ? 'Phone calendar updated.'
-                          : 'The phone calendar could not be updated.',
+                          ? 'Calendar updated.'
+                          : 'The calendar could not be updated.',
                     );
                   }),
           ),
         const _Note(
-          'It updates whenever you change something here. The entries stay on '
-          'this phone, but other apps you allow to read your calendar can see '
-          'them. Your balances are never included.',
+          'It updates whenever you change something here. Changing an entry in '
+          'your calendar does not change BudgetMate. Other apps you allow to '
+          'read your calendar can see the names.',
         ),
       ],
     );

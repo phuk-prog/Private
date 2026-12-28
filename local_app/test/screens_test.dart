@@ -664,7 +664,7 @@ void main() {
     await back(tester);
     for (final page in [
       'Activity',
-      'Reminders',
+      'Reminders and calendar',
       'Widgets',
       'Find duplicates',
       'Help',

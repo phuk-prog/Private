@@ -217,7 +217,7 @@ class _HomeTabState extends State<_HomeTab> {
               palette,
               Icons.notifications_active_rounded,
               'Turn on bill reminders',
-              'You can also show bills in your phone calendar.',
+              'You can also show bills in your calendar.',
             ),
           ),
       ],

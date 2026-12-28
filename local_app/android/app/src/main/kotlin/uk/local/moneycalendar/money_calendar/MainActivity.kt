@@ -108,7 +108,28 @@ class MainActivity : FlutterFragmentActivity() {
                         "BudgetMate will remind you about your bills here.",
                     ),
                 )
-                "setCalendar" -> inBackground(result) { PhoneCalendar.replace(app, items) }
+                "listCalendars" -> thread {
+                    val found = try {
+                        SharedCalendar.list(app)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    runOnUiThread { result.success(found) }
+                }
+                "setCalendar" -> {
+                    val account = call.argument<String>("account")
+                    val owner = call.argument<String>("owner")
+                    val from = call.argument<Number>("from")?.toLong() ?: 0L
+                    inBackground(result) {
+                        // Only one of the two is ever in use.
+                        if (account != null && owner != null) {
+                            PhoneCalendar.remove(app) &&
+                                SharedCalendar.sync(app, account, owner, from, items)
+                        } else {
+                            SharedCalendar.remove(app) && PhoneCalendar.replace(app, items)
+                        }
+                    }
+                }
                 "takeOpenRequest" -> result.success(takeOpenRequest())
                 "widgetsInUse" -> result.success(HomeWidgets.inUse(app))
                 "setWidgets" -> inBackground(result) {
@@ -116,7 +137,10 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "pinWidget" ->
                     result.success(HomeWidgets.pin(app, call.argument<String>("kind") ?: ""))
-                "removeCalendar" -> inBackground(result) { PhoneCalendar.remove(app) }
+                "removeCalendar" -> inBackground(result) {
+                    val shared = SharedCalendar.remove(app)
+                    PhoneCalendar.remove(app) && shared
+                }
                 else -> result.notImplemented()
             }
         }

@@ -173,7 +173,9 @@ class ReminderReceiver : BroadcastReceiver() {
 object PhoneCalendar {
     // Identifies the calendar already on people's phones, so it keeps its old name.
     private const val ACCOUNT = "Money Calendar"
-    private const val DISPLAY_NAME = "BudgetMate"
+    private const val DISPLAY_NAME = "Bills"
+    private const val PREFS = "phone_calendar"
+    private const val LAST = "last"
     private const val BLUE = 0xFF3A45D6.toInt()
     private const val GREEN = 0xFF0B7A5B.toInt()
     private const val ORANGE = 0xFFD9552B.toInt()
@@ -218,9 +220,14 @@ object PhoneCalendar {
             ?.let(ContentUris::parseId)
     }
 
+    @Synchronized
     fun replace(context: Context, items: List<Map<String, Any?>>): Boolean {
         if (!hasPermission(context)) return false
-        val calendar = find(context) ?: create(context) ?: return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val fingerprint = items.joinToString { "${it["day"]}${it["title"]}" }.hashCode()
+        val existing = find(context)
+        if (existing != null && prefs.getInt(LAST, 0) == fingerprint) return true
+        val calendar = existing ?: create(context) ?: return false
         context.contentResolver.update(
             ContentUris.withAppendedId(owned(Calendars.CONTENT_URI), calendar)
                 .buildUpon().build(),
@@ -242,7 +249,6 @@ object PhoneCalendar {
                     ContentProviderOperation.newInsert(events)
                         .withValue(Events.CALENDAR_ID, calendar)
                         .withValue(Events.TITLE, item["title"] as? String ?: "")
-                        .withValue(Events.DESCRIPTION, item["details"] as? String ?: "")
                         .withValue(Events.DTSTART, start)
                         .withValue(Events.DTEND, start + 24L * 60 * 60 * 1000)
                         .withValue(Events.ALL_DAY, 1)
@@ -257,11 +263,13 @@ object PhoneCalendar {
             }
             context.contentResolver.applyBatch(CalendarContract.AUTHORITY, batch)
         }
+        prefs.edit().putInt(LAST, fingerprint).commit()
         return true
     }
 
     fun remove(context: Context): Boolean {
         if (!hasPermission(context)) return false
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         val calendar = find(context) ?: return true
         context.contentResolver.delete(
             ContentUris.withAppendedId(owned(Calendars.CONTENT_URI), calendar),

@@ -31,10 +31,33 @@ class PhoneLink {
 
   static Future<bool> testReminder() => _call('testReminder');
 
-  static Future<bool> setCalendar(List<CalendarEntry> entries) =>
-      _call('setCalendar', {
-        'items': [for (final e in entries) e.toMap()],
-      });
+  /// Calendars on this phone that can be added to, other than our own.
+  static Future<List<PhoneCalendarTarget>> calendars() async {
+    if (!supported) return const [];
+    try {
+      final found = await _channel.invokeMethod<Object>('listCalendars');
+      return [
+        if (found is List)
+          for (final c in found) ?PhoneCalendarTarget.from(c),
+      ];
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
+  /// Entries before [from] are left as they are. Without a [target] they go in
+  /// a calendar that stays on this phone.
+  static Future<bool> setCalendar(
+    List<CalendarEntry> entries, {
+    required DateTime from,
+    PhoneCalendarTarget? target,
+  }) => _call('setCalendar', {
+    if (target != null) ...{'account': target.account, 'owner': target.owner},
+    'from': calendarMillis(from),
+    'items': [for (final e in entries) e.toMap()],
+  });
 
   /// Whether a widget that shows figures is on the home screen.
   static Future<bool> widgetsInUse() => _call('widgetsInUse');

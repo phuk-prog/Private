@@ -547,24 +547,16 @@ void main() {
       expect(list.first.body, isEmpty);
     });
 
-    test('calendar entries use the right day and can hide amounts', () {
-      List<CalendarEntry> make(bool amounts) => calendarEntries(
-        events: [
-          MoneyEvent(DateTime(2027, 6, 1), 'Rent', -85000, 'recurring'),
-          MoneyEvent(DateTime(2027, 6, 2), 'Check', 0, 'balance_anchor'),
-        ],
-        showAmounts: amounts,
-        money: money,
-        accountLabel: (_) => 'Joint',
-      );
-      final entry = make(true).single;
-      expect(entry.title, 'Out: Rent £850');
-      expect(entry.details, contains('From Joint'));
-      expect(
-        entry.toMap()['day'],
-        DateTime.utc(2027, 6, 1).millisecondsSinceEpoch,
-      );
-      expect(make(false).single.title, 'Out: Rent');
+    test('calendar entries hold only a name, on the right day', () {
+      final entry = calendarEntries([
+        MoneyEvent(DateTime(2027, 6, 1), 'Rent', -85000, 'recurring'),
+        MoneyEvent(DateTime(2027, 6, 2), 'Check', 0, 'balance_anchor'),
+      ]).single;
+      expect(entry.toMap(), {
+        'day': DateTime.utc(2027, 6, 1).millisecondsSinceEpoch,
+        'title': 'Out: Rent',
+        'moneyIn': false,
+      });
     });
   });
 
@@ -1131,14 +1123,15 @@ void main() {
           ),
         );
         await open(tester);
-        await openMore(tester, 'Reminders');
+        await openMore(tester, 'Reminders and calendar');
         await tapVisible(tester, find.text('Bills due'));
         final reminders = (calls['setReminders']! as Map)['items'] as List;
         expect((reminders.first as Map)['title'], startsWith('Rent due'));
-        await tapVisible(tester, find.text('Show bills in my phone calendar'));
+        await tapVisible(tester, find.text('Show bills in my calendar'));
+        await tapVisible(tester, find.text('Only on this phone'));
         final entries = (calls['setCalendar']! as Map)['items'] as List;
         expect(entries.length, greaterThan(50));
-        expect((entries.first as Map)['title'], 'Out: Rent £850');
+        expect((entries.first as Map)['title'], 'Out: Rent');
 
         // Later changes are passed on without being asked.
         calls.clear();
@@ -1156,13 +1149,74 @@ void main() {
       }
     });
 
+    testWidgets('bills can go in a shared calendar', (tester) async {
+      const channel = MethodChannel('money_calendar/phone');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final sent = <Map<Object?, Object?>>[];
+      var works = true;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'listCalendars') {
+          return [
+            {'account': 'me@gmail.com', 'owner': 'me@gmail.com', 'name': 'Me'},
+            {'account': 'me@gmail.com', 'owner': 'b@group', 'name': 'Bills'},
+          ];
+        }
+        if (call.method == 'setCalendar') {
+          sent.add(call.arguments as Map<Object?, Object?>);
+          return works;
+        }
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      store.addRecurring(
+        RecurringPayment(
+          name: 'Rent',
+          amountCents: -85000,
+          frequency: 'weekly',
+          startDate: addCalendarDays(date, 3),
+        ),
+      );
+      await open(tester);
+      await openMore(tester, 'Reminders and calendar');
+
+      // Saying no leaves everything as it was.
+      await tapVisible(tester, find.text('Show bills in my calendar'));
+      await tapVisible(tester, find.text('Bills'));
+      await tapVisible(tester, find.text('Cancel'));
+      expect(sent, isEmpty);
+      expect(store.option('phone_calendar'), isNull);
+
+      await tapVisible(tester, find.text('Show bills in my calendar'));
+      await tapVisible(tester, find.text('Bills'));
+      expect(find.textContaining('Everyone who can see'), findsOneWidget);
+      await tapVisible(tester, find.text('Add my bills'));
+      expect(sent.last['owner'], 'b@group');
+      expect(sent.last.toString(), contains('Out: Rent'));
+      expect(sent.last.toString(), isNot(contains('850')));
+      expect(find.text('Bills'), findsOneWidget);
+
+      // A calendar that cannot be used is not kept.
+      works = false;
+      await tapVisible(tester, find.text('Which calendar'));
+      await tapVisible(tester, find.text('Me'));
+      await tapVisible(tester, find.text('Add my bills'));
+      expect(store.option('phone_calendar.target'), contains('b@group'));
+      expect(find.textContaining('could not be updated'), findsWidgets);
+
+      works = true;
+      await tapVisible(tester, find.text('Update now'));
+      expect(find.textContaining('or choose it again'), findsNothing);
+      await tapVisible(tester, find.text('Show bills in my calendar'));
+      expect(store.option('phone_calendar'), '0');
+    });
+
     testWidgets('refused permission leaves reminders off', (tester) async {
       const channel = MethodChannel('money_calendar/phone');
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async => false);
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await open(tester);
-      await openMore(tester, 'Reminders');
+      await openMore(tester, 'Reminders and calendar');
       await tapVisible(tester, find.text('Bills due'));
       expect(store.option('reminders.bills'), isNull);
       expect(find.textContaining('Allow notifications'), findsOneWidget);
@@ -1187,7 +1241,7 @@ void main() {
         const Offset(0, -900),
       );
       await tester.pumpAndSettle();
-      for (final page in ['Find duplicates', 'Reminders']) {
+      for (final page in ['Find duplicates', 'Reminders and calendar']) {
         await openMore(tester, page);
         expect(tester.takeException(), isNull, reason: page);
         await tester.tap(find.byTooltip('Back'));

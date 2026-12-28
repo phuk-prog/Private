@@ -57,6 +57,11 @@ void main() {
 
     for (final layout in moneyLayouts) {
       await pumpApp(tester, size: const Size(390, 844), layout: layout.id);
+      // Colour Blocks opens on Home; its calendar is one tap away.
+      if (layout.isColourBlocks) {
+        await tester.tap(find.text('Calendar').last);
+        await tester.pumpAndSettle();
+      }
       expect(
         find.byTooltip('Choose month'),
         findsOneWidget,
@@ -105,6 +110,11 @@ void main() {
           layout: layout.id,
           textScale: textScale,
         );
+        // Colour Blocks opens on Home; its calendar is one tap away.
+        if (layout.isColourBlocks) {
+          await tester.tap(find.text('Calendar').last);
+          await tester.pumpAndSettle();
+        }
         final month = find.byTooltip('Choose month');
         expect(month, findsOneWidget);
         expect(

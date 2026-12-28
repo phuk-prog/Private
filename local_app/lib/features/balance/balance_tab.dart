@@ -861,7 +861,13 @@ class _ReconcileTabState extends State<_ReconcileTab> {
                                     ? 'Amount owed $_currencySymbol'
                                     : 'Current balance $_currencySymbol',
                                 helperText: account.isLiability
-                                    ? 'Enter the amount owed as a positive number.'
+                                    ? account.linkedDebtId == null
+                                          ? 'Enter the amount owed as a positive number. '
+                                                'Edit the account to link it to a debt, '
+                                                'so you only enter it once.'
+                                          : 'Enter the amount owed. This also updates '
+                                                '${_debtName(account.linkedDebtId) ?? 'the linked debt'} '
+                                                'in Debts.'
                                     : _expected.contains(account.id)
                                     ? 'What we expect today. Change it if the bank '
                                           'shows something different.'

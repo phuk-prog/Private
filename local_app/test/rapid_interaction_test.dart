@@ -60,7 +60,7 @@ void main() {
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         4,
       );
-      expect(find.text('Appearance & display'), findsOneWidget);
+      expect(find.text('Appearance & accessibility'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

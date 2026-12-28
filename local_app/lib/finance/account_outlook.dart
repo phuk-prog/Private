@@ -152,6 +152,84 @@ class AccountOutlook {
   int get shortByCents => isShort ? -lowestCents! : 0;
 }
 
+/// Money to move so an account can pay its bills.
+class AccountMove {
+  final FinanceAccount from;
+  final FinanceAccount to;
+  final int cents;
+
+  /// The last day to do it: the day before the account would run short.
+  final DateTime by;
+  const AccountMove(this.from, this.to, this.cents, this.by);
+}
+
+/// Finds money for each account that will run short, soonest first. An account
+/// only gives what it does not need for its own bills. Everyday accounts are
+/// used before savings, and one account that can cover it all before several.
+List<AccountMove> suggestMoves(List<AccountOutlook> outlooks, DateTime today) {
+  final spare = {
+    for (final o in outlooks)
+      if (o.isKnown && o.lowestCents! > 0) o.account: o.lowestCents!,
+  };
+  final givers = spare.keys.toList();
+  final short = [
+    for (final o in outlooks)
+      if (o.isShort) o,
+  ]..sort((a, b) => _shortDate(a).compareTo(_shortDate(b)));
+  final out = <AccountMove>[];
+  for (final o in short) {
+    var need = o.shortByCents;
+    int rank(FinanceAccount a) =>
+        (spare[a]! >= o.shortByCents ? 0 : 2) + (a.isSavings ? 1 : 0);
+    givers.sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : spare[b]!.compareTo(spare[a]!);
+    });
+    var by = addCalendarDays(_shortDate(o), -1);
+    if (by.isBefore(day(today))) by = day(today);
+    for (final from in givers) {
+      final cents = spare[from]! < need ? spare[from]! : need;
+      if (cents <= 0) continue;
+      out.add(AccountMove(from, o.account, cents, by));
+      spare[from] = spare[from]! - cents;
+      need -= cents;
+      if (need == 0) break;
+    }
+  }
+  return out;
+}
+
+DateTime _shortDate(AccountOutlook o) => day(o.firstShortDate ?? o.lowestDate!);
+
+/// What to do about an account that will run short. Says "today" only when
+/// [today] is given.
+String moveAdvice(
+  AccountOutlook outlook,
+  List<AccountMove> moves, {
+  DateTime? today,
+  required String Function(int cents) money,
+  required String Function(DateTime date) dateText,
+}) {
+  final mine = [
+    for (final m in moves)
+      if (m.to.id == outlook.account.id) m,
+  ];
+  if (mine.isEmpty) {
+    return 'It needs ${money(outlook.shortByCents)} by '
+        '${dateText(_shortDate(outlook))}, and no other account has any spare.';
+  }
+  final found = mine.fold<int>(0, (sum, m) => sum + m.cents);
+  final parts = [
+    for (final m in mine) '${money(m.cents)} from ${m.from.label}',
+  ];
+  final by = today != null && sameDay(mine.first.by, today)
+      ? 'today'
+      : 'by ${dateText(mine.first.by)}';
+  final missing = outlook.shortByCents - found;
+  return 'Move ${parts.join(' and ')} $by.'
+      '${missing > 0 ? ' That still leaves it ${money(missing)} short.' : ''}';
+}
+
 AccountOutlook accountOutlook({
   required FinanceAccount account,
   required FinanceInputs inputs,

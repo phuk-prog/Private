@@ -236,7 +236,7 @@ void main() {
         await select('Debts');
         expect(find.text('Add a debt'), findsOneWidget);
         await select('Settings');
-        expect(find.text('Appearance & display'), findsOneWidget);
+        expect(find.text('Appearance & accessibility'), findsOneWidget);
         await select('Recurring');
         expect(
           tester.widget<TextField>(paymentName).controller?.text,

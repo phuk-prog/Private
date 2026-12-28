@@ -96,7 +96,7 @@ void main() {
         'Recurring': 'Add recurring payment',
         'Balance': 'Accounts & Balance',
         'Debts': 'Add a debt',
-        'Settings': 'Appearance & display',
+        'Settings': 'Appearance & accessibility',
       };
       for (final destination in destinations.entries) {
         await tester.tap(find.text(destination.key).last);
@@ -208,7 +208,12 @@ void main() {
       await tester.pumpWidget(
         MoneyCalendarApp(store: store, initiallyUnlocked: true),
       );
-      await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
+      await _pumpUntilVisible(
+        tester,
+        layout.isColourBlocks
+            ? find.byKey(const Key('blocks-home'))
+            : find.byTooltip('Choose month'),
+      );
       print('A11Y [${layout.name}] high-contrast textContrast start');
       await expectLater(
         tester,
@@ -245,7 +250,7 @@ void main() {
       );
       await _pumpUntilVisible(tester, find.byTooltip('Choose month'));
       await tester.tap(find.text('Settings').last);
-      await _pumpUntilVisible(tester, find.text('Appearance & display'));
+      await _pumpUntilVisible(tester, find.text('Appearance & accessibility'));
 
       final settingsList = find.byKey(const Key('settings-list'));
       expect(settingsList, findsOneWidget);
@@ -267,16 +272,19 @@ void main() {
       await _pumpUntilVisible(tester, find.byKey(const Key('settings-list')));
 
       await tester.dragUntilVisible(
-        find.text('Appearance & display'),
+        find.text('Appearance & accessibility'),
         find.byKey(const Key('settings-list')),
         const Offset(0, 280),
       );
-      await tester.ensureVisible(find.text('Appearance & display').last);
+      await tester.ensureVisible(find.text('Appearance & accessibility').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Appearance & display').last);
+      await tester.tap(find.text('Appearance & accessibility').last);
       await _pumpUntilVisible(tester, find.text('Restore preset defaults'));
       await tester.pumpAndSettle();
-      await _expectAccessibilityGuidelines(tester, 'Appearance & display');
+      await _expectAccessibilityGuidelines(
+        tester,
+        'Appearance & accessibility',
+      );
 
       await tester.tap(find.widgetWithText(OutlinedButton, 'Change'));
       await _pumpUntilVisible(tester, find.byType(MoneyLayoutPicker));

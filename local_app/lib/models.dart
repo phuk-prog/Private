@@ -18,6 +18,9 @@ class RecurringPayment {
   /// The account this money goes into or comes out of.
   final int? accountId;
 
+  /// Single payments that go on another day: the usual date to the actual one.
+  final Map<DateTime, DateTime> movedDates;
+
   const RecurringPayment({
     this.id,
     required this.name,
@@ -35,6 +38,7 @@ class RecurringPayment {
     this.active = true,
     this.frozenThrough,
     this.accountId,
+    this.movedDates = const {},
   }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
 
   RecurringPayment copyWith({
@@ -60,6 +64,7 @@ class RecurringPayment {
     DateTime? frozenThrough,
     bool clearFrozenThrough = false,
     int? accountId,
+    Map<DateTime, DateTime>? movedDates,
   }) => RecurringPayment(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -79,6 +84,7 @@ class RecurringPayment {
         ? null
         : (frozenThrough ?? this.frozenThrough),
     accountId: accountId ?? this.accountId,
+    movedDates: movedDates ?? this.movedDates,
   );
 
   int get unsignedAmountCents => amountCents.abs();
@@ -164,6 +170,7 @@ class FinanceAccount {
   });
 
   bool get isLiability => accountKind == 'liability';
+  bool get isSavings => accountType == 'savings';
   bool get isConnected => sourceType == 'connected';
 
   /// The name shown when choosing or filtering by account.
@@ -532,6 +539,9 @@ class Debt {
   /// The account the payments come out of.
   final int? paymentAccountId;
 
+  /// Single payments that go on another day: the usual date to the actual one.
+  final Map<DateTime, DateTime> movedDates;
+
   const Debt({
     this.id,
     required this.name,
@@ -547,11 +557,33 @@ class Debt {
     this.paymentChanges = const [],
     this.balanceAnchors = const [],
     this.paymentAccountId,
+    this.movedDates = const {},
   });
+
+  Debt withMovedDates(Map<DateTime, DateTime> dates) => Debt(
+    id: id,
+    name: name,
+    type: type,
+    originalBalanceCents: originalBalanceCents,
+    defaultPaymentCents: defaultPaymentCents,
+    paymentFrequency: paymentFrequency,
+    paymentStartDate: paymentStartDate,
+    customEvery: customEvery,
+    customUnit: customUnit,
+    active: active,
+    repayments: repayments,
+    paymentChanges: paymentChanges,
+    balanceAnchors: balanceAnchors,
+    paymentAccountId: paymentAccountId,
+    movedDates: dates,
+  );
 }
 
 class DebtPaymentProjection {
   final DateTime date;
+
+  /// The usual date, when this one payment was moved.
+  final DateTime? scheduledDate;
   final int amountCents;
   final bool overridden;
 
@@ -559,6 +591,7 @@ class DebtPaymentProjection {
     required this.date,
     required this.amountCents,
     this.overridden = false,
+    this.scheduledDate,
   });
 }
 
@@ -586,6 +619,9 @@ class MoneyEvent {
   final int? syncBatchId;
   final DateTime? providerBookedAt;
 
+  /// The usual date, when this one payment was moved.
+  final DateTime? scheduledDate;
+
   const MoneyEvent(
     this.date,
     this.name,
@@ -597,6 +633,7 @@ class MoneyEvent {
     this.sourceType = 'manual',
     this.syncBatchId,
     this.providerBookedAt,
+    this.scheduledDate,
   });
 }
 

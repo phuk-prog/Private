@@ -12,6 +12,9 @@ class _CalendarTab extends StatefulWidget {
   final ValueChanged<String>? onModeChanged;
   final FinanceInputs inputs;
   final AccountScope? scope;
+
+  /// Opens 'duplicates' or 'reminders'.
+  final ValueChanged<String>? onOpenPage;
   final ValueChanged<AccountScope?>? onScope;
   const _CalendarTab({
     super.key,
@@ -26,6 +29,7 @@ class _CalendarTab extends StatefulWidget {
     this.onModeChanged,
     required this.inputs,
     this.scope,
+    this.onOpenPage,
     this.onScope,
   });
   @override
@@ -35,6 +39,7 @@ class _CalendarTab extends StatefulWidget {
 class _CalendarTabState extends State<_CalendarTab>
     with _CalendarActivityModule {
   DateTime? selectedDayDate;
+  bool showingHome = true;
   bool showingForecast = false;
   bool showingActivity = false;
   int forecastMonths = 1;
@@ -133,10 +138,11 @@ class _CalendarTabState extends State<_CalendarTab>
     _scheduleCalendarHorizontalPosition(weekday: selected.weekday);
   }
 
-  /// Shows 'calendar', 'forecast' or 'activity'.
+  /// Shows 'home', 'calendar', 'forecast' or 'activity'.
   void showMode(String mode) {
     if (!mounted) return;
     setState(() {
+      showingHome = mode == 'home';
       showingForecast = mode == 'forecast';
       showingActivity = mode == 'activity';
     });
@@ -156,15 +162,313 @@ class _CalendarTabState extends State<_CalendarTab>
     onChooseMonth: _showMonthPicker,
     onMoveMonth: _moveMonth,
     onToday: _goToToday,
-    onAdd: (date) => _showAddMenu(date ?? _defaultAddDate()),
+    onAdd: (date) => _quickAdd(date ?? _defaultAddDate()),
     onSelectDay: (d) => setState(() => selectedDayDate = d.date),
     onDayMenu: (d) => _showDayQuickMenu(d, wide: false),
     onOpenDay: _showDayDialog,
-    onOpenEvent: _openForecastSource,
+    onOpenEvent: _openPaymentEvent,
     onBalanceCheck: widget.onBalanceCheckRequested,
     onForecast: () => showMode('forecast'),
     accounts: _accountsView(),
   );
+
+  Future<void> _quickAdd(DateTime date) async {
+    final only = widget.scope?.accountIds.length == 1
+        ? widget.scope!.accountIds.single
+        : null;
+    if (await _showQuickAdd(
+      context,
+      widget.store,
+      date: date,
+      accountId: only,
+    )) {
+      widget.onChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Saved')));
+      }
+    }
+  }
+
+  Widget _blocksHome() {
+    final today = day(DateTime.now());
+    final from = addCalendarDays(today, -manualReachDays);
+    final to = forecastEndForMonths(today, 3);
+    final raw = _allInputs(widget.store, ticks: false);
+    final scope = widget.scope;
+    return _BlocksHome(
+      forecast: _projectForecastFor(3),
+      savings: _savingsForecast(widget.store, widget.inputs, scope, to),
+      keepBackCents: widget.store.lowBalanceThresholdCents,
+      bills: buildBills(
+        inputs: scope == null
+            ? raw
+            : raw.forAccounts(
+                scope.accountIds,
+                widget.store.financialSnapshot.balanceEntries,
+              ),
+        ticks: widget.store.billTicks(),
+        today: today,
+        from: from,
+        to: to,
+        income: true,
+        manual: widget.store.manualPayments(),
+        holidays: holidaysForRange(
+          from,
+          to,
+          widget.store.region,
+          widget.store.holidays(),
+        ),
+      ),
+      duplicates: _storeDuplicates(widget.store).length,
+      remindersOff:
+          !_reminderOptions(widget.store).any &&
+          !_phoneCalendarOn(widget.store),
+      accounts: _accountsView(),
+      accountLabel: (id) => _accountLabel(widget.store, id),
+      onTick: _tickBill,
+      onOpen: (b) => _openPaymentEvent(_eventForBill(b)),
+      onAdd: () => _quickAdd(today),
+      onCalendar: () => showMode('calendar'),
+      onForecast: () => showMode('forecast'),
+      onBalanceCheck: () => widget.onBalanceCheckRequested(today),
+      onDuplicates: () => widget.onOpenPage?.call('duplicates'),
+      onReminders: () => widget.onOpenPage?.call('reminders'),
+    );
+  }
+
+  void _tickBill(BillItem bill) {
+    final today = day(DateTime.now());
+    if (bill.kind == 'debt') {
+      if (bill.paid) {
+        _removeDebtPayment(_debt(bill.sourceId), bill.date);
+        // Ticked on another day than it was due, so it goes back.
+        if (bill.manual || bill.dueDate.isAfter(today)) {
+          widget.store.movePayment('debt', bill.sourceId, bill.dueDate, null);
+        }
+      } else {
+        final debt = _debt(bill.sourceId);
+        if (debt == null) return;
+        widget.store.moveDebtPayment(
+          debt,
+          due: bill.dueDate,
+          from: bill.date,
+          to: bill.manual || bill.date.isAfter(today) ? today : bill.date,
+          amountCents: bill.amountCents.abs(),
+          now: today,
+        );
+      }
+    } else if (bill.paid) {
+      widget.store.untickBill(bill.kind, bill.sourceId, bill.dueDate);
+    } else {
+      widget.store.tickBill(
+        BillTick(
+          kind: bill.kind,
+          sourceId: bill.sourceId,
+          dueDate: bill.dueDate,
+          paidOn: today,
+        ),
+      );
+    }
+    widget.onChanged();
+  }
+
+  MoneyEvent _eventForBill(BillItem b) => MoneyEvent(
+    b.date,
+    b.name,
+    b.amountCents,
+    b.kind == 'debt'
+        ? (b.paid ? 'debt_recorded' : 'debt_repayment')
+        : b.history
+        ? 'actual_recurring'
+        : b.kind,
+    sourceId: b.sourceId,
+    scheduledDate: b.isMoved ? b.dueDate : null,
+  );
+
+  Future<void> _openPaymentEvent(MoneyEvent e) =>
+      e.sourceId != null &&
+          const {
+            'recurring',
+            'actual_recurring',
+            'debt_repayment',
+            'debt_recorded',
+          }.contains(e.kind)
+      ? _openPayment(e)
+      : _openForecastSource(e);
+
+  Debt? _debt(int? id) {
+    for (final d in widget.store.debts()) {
+      if (d.id == id) return d;
+    }
+    return null;
+  }
+
+  /// Offers to change just this payment's date, or the payment itself.
+  Future<void> _openPayment(MoneyEvent e) async {
+    final id = e.sourceId!;
+    final current = day(e.date);
+    final debt = e.kind.startsWith('debt') ? _debt(id) : null;
+    var due = e.scheduledDate ?? current;
+    if (debt != null && e.scheduledDate == null) {
+      for (final m in debt.movedDates.entries) {
+        if (sameDay(m.value, current)) due = m.key;
+      }
+    }
+    final moved = !sameDay(due, current);
+    final kind = debt != null ? 'debt' : 'recurring';
+    final live = e.kind != 'actual_recurring';
+    final manual = widget.store.manualPayments();
+    final byHand = live && isManualPayment(manual, kind, id, due);
+    final isManual = manual.containsKey('$kind|$id');
+    final ticked = widget.store.billTicks().any(
+      (t) => t.kind == kind && t.sourceId == id && sameDay(t.dueDate, due),
+    );
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        Widget option(
+          String value,
+          IconData icon,
+          String title,
+          String detail,
+        ) => ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(detail),
+          onTap: () => Navigator.pop(sheetContext, value),
+        );
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: Text(
+                    '${e.name}, ${_shortMoney(e.amountCents.abs())}',
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                  subtitle: Text(
+                    moved
+                        ? '${_shortDay(current)}, moved from ${_shortDay(due)}'
+                        : _shortDay(current),
+                  ),
+                ),
+                option(
+                  'move',
+                  Icons.edit_calendar_rounded,
+                  'Change this date only',
+                  'Later payments stay on their usual dates',
+                ),
+                if (moved && !(byHand && ticked))
+                  option(
+                    'reset',
+                    Icons.undo_rounded,
+                    'Put back to ${_shortDay(due)}',
+                    'The usual date',
+                  ),
+                if (e.kind == 'debt_recorded')
+                  option(
+                    'remove',
+                    Icons.money_off_rounded,
+                    'It was not paid',
+                    'Adds the ${_shortMoney(e.amountCents.abs())} back to the debt',
+                  ),
+                if (live)
+                  option(
+                    'mode',
+                    isManual
+                        ? Icons.event_repeat_rounded
+                        : Icons.touch_app_rounded,
+                    isManual ? 'Make it automatic' : 'Make it manual',
+                    isManual
+                        ? 'It is ticked off for you on the day'
+                        : 'It waits for you to tick it off each time',
+                  ),
+                option(
+                  'edit',
+                  Icons.edit_rounded,
+                  debt != null ? 'Open the debt' : 'Edit every payment',
+                  'Amount, dates and account',
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'edit') return _openForecastSource(e);
+    void done(String message) {
+      widget.onChanged();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    if (choice == 'mode') {
+      widget.store.setManualPayment(kind, id, !isManual, DateTime.now());
+      return done(
+        isManual
+            ? '${e.name} is now ticked off automatically'
+            : '${e.name} now waits for you to tick it off',
+      );
+    }
+    if (choice == 'remove') {
+      _removeDebtPayment(debt, current);
+      return done('${e.name} payment removed');
+    }
+    var to = due;
+    if (choice == 'move') {
+      final first = addCalendarDays(due, -60);
+      final last = addCalendarDays(due, 60);
+      final picked = await showDatePicker(
+        context: context,
+        helpText: 'New date for this payment',
+        initialDate: current,
+        firstDate: current.isBefore(first) ? current : first,
+        lastDate: current.isAfter(last) ? current : last,
+      );
+      if (picked == null || !mounted) return;
+      to = day(picked);
+    }
+    if (debt != null) {
+      widget.store.moveDebtPayment(
+        debt,
+        due: due,
+        from: current,
+        to: to,
+        amountCents: e.amountCents.abs(),
+        now: DateTime.now(),
+      );
+    } else if (e.kind == 'actual_recurring') {
+      widget.store.movePastPayment(id, current, to);
+    } else if (byHand && choice == 'move' && !to.isAfter(day(DateTime.now()))) {
+      // Giving a day that has been means it was paid then.
+      widget.store.tickBill(
+        BillTick(kind: 'recurring', sourceId: id, dueDate: due, paidOn: to),
+      );
+    } else {
+      // The chosen date replaces the day it was ticked off.
+      widget.store
+        ..untickBill('recurring', id, due)
+        ..movePayment('recurring', id, due, to);
+    }
+    done('${e.name} is now on ${_shortDay(to)}');
+  }
+
+  void _removeDebtPayment(Debt? debt, DateTime date) {
+    for (final p in debt?.repayments ?? const <DebtRepayment>[]) {
+      if (p.id != null && p.isRecorded && !p.isExtra && sameDay(p.date, date)) {
+        widget.store.deleteRepaymentById(p.id!);
+        return;
+      }
+    }
+  }
 
   Widget _blocksForecast() => _BlocksForecast(
     forecast: _forecastProjection(),
@@ -176,13 +480,14 @@ class _CalendarTabState extends State<_CalendarTab>
       _forecastVisibleUpcomingCount = 80;
     }),
     onShowMore: () => setState(() => _forecastVisibleUpcomingCount += 80),
-    onOpenEvent: _openForecastSource,
+    onOpenEvent: _openPaymentEvent,
     onBalanceCheck: () => widget.onBalanceCheckRequested(day(DateTime.now())),
     accounts: _accountsView(),
   );
 
   _AccountsView _accountsView() {
     final outlooks = _accountOutlooks(widget.store);
+    final moves = suggestMoves(outlooks, DateTime.now());
     final unassigned = _unassignedPayments(widget.store);
     void open(AccountOutlook o) =>
         widget.onScope?.call(AccountScope(o.account.label, {o.account.id!}));
@@ -200,10 +505,11 @@ class _CalendarTabState extends State<_CalendarTab>
           if (o.isShort &&
               (widget.scope == null ||
                   widget.scope!.accountIds.contains(o.account.id)))
-            _ShortAccountBanner(outlook: o, onTap: () => open(o)),
+            _ShortAccountBanner(outlook: o, moves: moves, onTap: () => open(o)),
       ],
       card: _AccountOutlookCard(
         outlooks: outlooks,
+        moves: moves,
         unassigned: unassigned.payments.length + unassigned.debts.length,
         onOpen: open,
         onAssign: _chooseAccounts,
@@ -636,9 +942,12 @@ class _CalendarTabState extends State<_CalendarTab>
     );
   }
 
-  ForecastProjection _forecastProjection() {
+  ForecastProjection _forecastProjection() =>
+      _projectForecastFor(forecastMonths);
+
+  ForecastProjection _projectForecastFor(int months) {
     final start = day(DateTime.now());
-    final end = forecastEndForMonths(start, forecastMonths);
+    final end = forecastEndForMonths(start, months);
     return projectForecast(
       start: start,
       end: end,
@@ -1211,18 +1520,21 @@ class _CalendarTabState extends State<_CalendarTab>
     final controllers = <TextEditingController>[
       for (final entry in entries)
         TextEditingController(
-          text: formatFinancialAmount(entry.amountCents.abs()),
+          text: formatFinancialAmount(
+            entry.isLiability ? entry.amountCents.abs() : entry.amountCents,
+          ),
         ),
     ];
     final legacy = entries.isEmpty
-        ? TextEditingController(
-            text: formatFinancialAmount(anchor.totalCents.abs()),
-          )
+        ? TextEditingController(text: formatFinancialAmount(anchor.totalCents))
         : null;
     var editDate = anchor.date;
 
     int? centsFor(int index) {
-      final result = parseFinancialAmount(controllers[index].text);
+      final result = parseFinancialAmount(
+        controllers[index].text,
+        allowNegative: !entries[index].isLiability,
+      );
       final cents = result.minorUnits;
       if (cents == null) return null;
       return entries[index].isLiability ? -cents : cents;
@@ -1230,7 +1542,11 @@ class _CalendarTabState extends State<_CalendarTab>
 
     int currentCash() {
       if (entries.isEmpty) {
-        return parseFinancialAmount(legacy!.text).minorUnits ?? 0;
+        return parseFinancialAmount(
+              legacy!.text,
+              allowNegative: true,
+            ).minorUnits ??
+            0;
       }
       var total = 0;
       for (var i = 0; i < entries.length; i++) {
@@ -1300,7 +1616,7 @@ class _CalendarTabState extends State<_CalendarTab>
                           controller: controllers[i],
                           keyboardType: TextInputType.numberWithOptions(
                             decimal: true,
-                            signed: false,
+                            signed: !entries[i].isLiability,
                           ),
                           decoration: InputDecoration(
                             labelText: entries[i].accountName,
@@ -1412,7 +1728,10 @@ class _CalendarTabState extends State<_CalendarTab>
               onPressed: () async {
                 int? legacyTotal;
                 if (entries.isEmpty) {
-                  final result = parseFinancialAmount(legacy!.text);
+                  final result = parseFinancialAmount(
+                    legacy!.text,
+                    allowNegative: true,
+                  );
                   if (!result.isValid) {
                     ScaffoldMessenger.of(this.context).showSnackBar(
                       SnackBar(
@@ -2674,7 +2993,9 @@ class _CalendarTabState extends State<_CalendarTab>
     final layout = moneyLayout(widget.store.layoutStyle);
     final landscapeWorkspace = wide && layout.wideFocused;
     Widget body;
-    if (showingActivity) {
+    if (layout.isColourBlocks && showingHome) {
+      body = _blocksHome();
+    } else if (showingActivity) {
       body = _activity(context);
     } else if (showingForecast) {
       body = layout.isColourBlocks ? _blocksForecast() : _forecast(context);

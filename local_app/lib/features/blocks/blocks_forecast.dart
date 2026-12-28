@@ -54,8 +54,6 @@ class _BlocksForecast extends StatelessWidget {
         const SizedBox(height: 10),
         _message(palette),
         const SizedBox(height: 8),
-        accounts.card,
-        const SizedBox(height: 8),
         _BlocksCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

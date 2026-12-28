@@ -307,7 +307,7 @@ void main() {
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
 
-    final appearance = find.text('Appearance & display').last;
+    final appearance = find.text('Appearance & accessibility').last;
     await tester.ensureVisible(appearance);
     await tester.pumpAndSettle();
     await tester.tap(appearance);
@@ -321,7 +321,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Appearance & display'), findsOneWidget);
+    expect(find.text('Appearance & accessibility'), findsOneWidget);
   });
 
   testWidgets('screen privacy switch can be turned off and stays off', (
@@ -417,12 +417,24 @@ void main() {
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Appearance & display'), findsOneWidget);
+    expect(find.text('Appearance & accessibility'), findsOneWidget);
     await _expectSettingsGroupReachable(tester, 'Security & privacy');
     await _expectSettingsGroupReachable(tester, 'Backup & recovery');
-    await _expectSettingsGroupReachable(tester, 'Connections');
     await _expectSettingsGroupReachable(tester, 'Updates');
+    await _expectSettingsGroupReachable(tester, 'Help & tutorial');
+    final advanced = find.byKey(const Key('settings-advanced'));
+    await tester.scrollUntilVisible(
+      advanced,
+      200,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    expect(find.text('Connections'), findsNothing);
+    await tester.ensureVisible(advanced);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Advanced'));
+    await tester.pumpAndSettle();
     await _expectSettingsGroupReachable(tester, 'Data, import & export');
+    await _expectSettingsGroupReachable(tester, 'Connections');
     await _expectSettingsGroupReachable(tester, 'History & audit trail');
   });
 }

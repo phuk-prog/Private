@@ -14,7 +14,8 @@ class MoneyCalendarHome extends StatefulWidget {
   State<MoneyCalendarHome> createState() => _MoneyCalendarHomeState();
 }
 
-class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
+class _MoneyCalendarHomeState extends State<MoneyCalendarHome>
+    with WidgetsBindingObserver {
   late DateTime selectedMonth;
   final GlobalKey<_ReconcileTabState> _balanceKey =
       GlobalKey<_ReconcileTabState>();
@@ -24,7 +25,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   final GlobalKey<_CalendarTabState> _calendarKey =
       GlobalKey<_CalendarTabState>();
-  String _calendarMode = 'calendar';
+  String _calendarMode = 'home';
   bool get _blocks => moneyLayout(widget.store.layoutStyle).isColourBlocks;
 
   AppDestination destination = AppDestination.calendar;
@@ -42,6 +43,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     final now = DateTime.now();
     selectedMonth = DateTime(now.year, now.month, 1);
     projection = _projectCurrentMonth();
+    WidgetsBinding.instance.addObserver(this);
     _asyncActions.addListener(_asyncActionChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterUsableFrame());
   }
@@ -53,12 +55,26 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if (_scope != null && !_blocks) projection = _projectCurrentMonth();
   }
 
+  /// The day the screens were last worked out for.
+  late DateTime _shownDay;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The app may have been left open overnight.
+    if (state == AppLifecycleState.resumed &&
+        !sameDay(_shownDay, DateTime.now())) {
+      _refresh();
+    }
+  }
+
   void _asyncActionChanged() {
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _phoneTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _asyncActions.removeListener(_asyncActionChanged);
     _asyncActions.dispose();
     super.dispose();
@@ -92,6 +108,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   MonthProjection _projectCurrentMonth() {
     final asOf = DateTime.now();
+    _shownDay = day(asOf);
+    widget.store.recordDueDebtPayments(asOf);
     _inputs = _currentInputs();
     return projectMonth(
       year: selectedMonth.year,
@@ -118,12 +136,14 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     final nextProjection = _projectCurrentMonth();
     if (!mounted) return;
     setState(() => projection = nextProjection);
+    _schedulePhoneUpdate();
   }
 
   Future<void> _afterUsableFrame() async {
     if (_startupReported || !mounted) return;
     _startupReported = true;
     widget.store.markSuccessfulStartup(DateTime.now());
+    _schedulePhoneUpdate();
     try {
       await BackupService.createAutomaticBackupIfDue(widget.store);
     } catch (e, stack) {
@@ -180,14 +200,14 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         _loadedTabs.add(destination);
       });
     } else if (_calendarModeNeedsBack) {
-      _showCalendarMode('calendar');
+      _showCalendarMode('home');
     }
   }
 
   bool get _calendarModeNeedsBack =>
       _blocks &&
       destination == AppDestination.calendar &&
-      _calendarMode != 'calendar';
+      _calendarMode != 'home';
 
   void _showCalendarMode(String mode) {
     _selectDestination(AppDestination.calendar);
@@ -196,25 +216,27 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   int get _blocksNavigationIndex => switch (destination) {
     AppDestination.calendar => switch (_calendarMode) {
-      'forecast' => 2,
+      'calendar' => 1,
+      'forecast' => 3,
       'activity' => 4,
       _ => 0,
     },
-    AppDestination.recurring => 1,
-    AppDestination.debts => 3,
-    AppDestination.balance || AppDestination.settings => 4,
+    AppDestination.recurring => 2,
+    AppDestination.debts ||
+    AppDestination.balance ||
+    AppDestination.settings => 4,
   };
 
   Future<void> _selectBlocksNavigation(int index) async {
     switch (index) {
       case 0:
-        _showCalendarMode('calendar');
+        _showCalendarMode('home');
       case 1:
-        _selectDestination(AppDestination.recurring);
+        _showCalendarMode('calendar');
       case 2:
-        _showCalendarMode('forecast');
+        _selectDestination(AppDestination.recurring);
       case 3:
-        _selectDestination(AppDestination.debts);
+        _showCalendarMode('forecast');
       default:
         await _showMoreMenu();
     }
@@ -243,6 +265,12 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 item(
+                  'debts',
+                  Icons.payments_rounded,
+                  'Debts',
+                  'What you owe and when it will be paid off',
+                ),
+                item(
                   'balance',
                   Icons.account_balance_wallet_rounded,
                   'Balance',
@@ -253,6 +281,18 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
                   Icons.receipt_long_rounded,
                   'Activity',
                   'Search what has gone in and out',
+                ),
+                item(
+                  'reminders',
+                  Icons.notifications_rounded,
+                  'Reminders & phone calendar',
+                  'Notifications, and bills in your calendar',
+                ),
+                item(
+                  'duplicates',
+                  Icons.copy_all_rounded,
+                  'Find duplicates',
+                  'Check for the same payment entered twice',
                 ),
                 item(
                   'settings',
@@ -268,6 +308,10 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     );
     if (!mounted) return;
     switch (choice) {
+      case 'debts':
+        _selectDestination(AppDestination.debts);
+      case 'reminders' || 'duplicates':
+        await _openPage(choice!);
       case 'balance':
         _selectDestination(AppDestination.balance);
       case 'activity':
@@ -275,6 +319,47 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
       case 'settings':
         _selectDestination(AppDestination.settings);
     }
+  }
+
+  Future<void> _openPage(String page) async {
+    await Navigator.of(context).push<void>(
+      moneyPageRoute<void>(
+        settings: RouteSettings(name: page),
+        builder: (_) => page == 'duplicates'
+            ? _DuplicatesPage(store: widget.store, onChanged: _refresh)
+            : Scaffold(
+                appBar: AppBar(title: const Text('Reminders & phone calendar')),
+                body: SafeArea(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: _ReminderSettings(store: widget.store),
+                  ),
+                ),
+              ),
+      ),
+    );
+    if (mounted) _refresh();
+  }
+
+  Timer? _phoneTimer;
+
+  /// Keeps reminders and the phone calendar in step after any change. Waits a
+  /// moment so several quick edits cause one update.
+  void _schedulePhoneUpdate() {
+    _phoneTimer?.cancel();
+    _phoneTimer = null;
+    if (!PhoneLink.supported ||
+        (!_reminderOptions(widget.store).any &&
+            !_phoneCalendarOn(widget.store))) {
+      return;
+    }
+    _phoneTimer = Timer(const Duration(seconds: 2), () async {
+      try {
+        await _updatePhone(widget.store);
+      } catch (e, stack) {
+        await LocalDiagnostics.record(e, stack);
+      }
+    });
   }
 
   void _draftStateChanged() {
@@ -315,6 +400,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         inputs: _inputs,
         scope: _scope,
         onScope: _selectScope,
+        onOpenPage: _openPage,
         onModeChanged: (mode) => setState(() => _calendarMode = mode),
         store: widget.store,
         projection: projection,
@@ -655,6 +741,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
         selectedIndex: _blocksNavigationIndex,
         onDestinationSelected: _selectBlocksNavigation,
         destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
           NavigationDestination(
             icon: Icon(Icons.calendar_month_rounded),
             label: 'Calendar',
@@ -666,10 +753,6 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
           NavigationDestination(
             icon: Icon(Icons.trending_up_rounded),
             label: 'Forecast',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.payments_rounded),
-            label: 'Debts',
           ),
           NavigationDestination(icon: Icon(Icons.menu_rounded), label: 'More'),
         ],

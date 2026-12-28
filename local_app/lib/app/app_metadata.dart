@@ -9,4 +9,4 @@ const int appBuildCode = int.fromEnvironment(
   defaultValue: 0,
 );
 const String androidPackageId = 'uk.local.moneycalendar.money_calendar';
-const int currentDatabaseSchemaVersion = 10;
+const int currentDatabaseSchemaVersion = 12;

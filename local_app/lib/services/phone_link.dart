@@ -1,0 +1,40 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../finance/reminders.dart';
+
+/// Reminders and calendar entries on this phone. Nothing is sent anywhere.
+class PhoneLink {
+  static const MethodChannel _channel = MethodChannel('money_calendar/phone');
+
+  static bool get supported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static Future<bool> _call(String method, [Object? arguments]) async {
+    if (!supported) return false;
+    try {
+      return await _channel.invokeMethod<bool>(method, arguments) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<bool> askForNotifications() => _call('askNotifications');
+  static Future<bool> askForCalendar() => _call('askCalendar');
+
+  static Future<bool> setReminders(List<PlannedReminder> reminders) =>
+      _call('setReminders', {
+        'items': [for (final r in reminders) r.toMap()],
+      });
+
+  static Future<bool> testReminder() => _call('testReminder');
+
+  static Future<bool> setCalendar(List<CalendarEntry> entries) =>
+      _call('setCalendar', {
+        'items': [for (final e in entries) e.toMap()],
+      });
+
+  static Future<bool> removeCalendar() => _call('removeCalendar');
+}

@@ -1692,6 +1692,8 @@ class _SettingsTabState extends State<_SettingsTab>
         _showDataHistory();
         break;
       case 'notifications':
+        _showReminders();
+        break;
       case 'help':
       case 'diagnostics':
       case 'about':
@@ -1699,6 +1701,11 @@ class _SettingsTabState extends State<_SettingsTab>
         break;
     }
   }
+
+  Future<void> _showReminders() => _showSettingsSection(
+    'Reminders & phone calendar',
+    _ReminderSettings(store: widget.store),
+  );
 
   Future<void> _showSettingsSearch() async {
     var query = '';
@@ -1811,33 +1818,30 @@ class _SettingsTabState extends State<_SettingsTab>
         ),
     ];
 
+    final reminders = _reminderOptions(widget.store);
     final rows = <({IconData icon, String title, String subtitle, VoidCallback action})>[
       (
         icon: Icons.palette_outlined,
-        title: 'Appearance & display',
+        title: 'Appearance & accessibility',
         subtitle:
             '${widget.store.themeMode} • layout ${widget.store.layoutStyle + 1}',
         action: _showAppearance,
       ),
       (
-        icon: Icons.accessibility_new,
-        title: 'Accessibility',
-        subtitle:
-            '${widget.store.textSize} text • ${widget.store.highContrast ? 'high contrast' : 'standard contrast'}',
-        action: _showAppearance,
+        icon: Icons.notifications_outlined,
+        title: 'Reminders & phone calendar',
+        subtitle: reminders.any
+            ? 'Reminders on'
+            : _phoneCalendarOn(widget.store)
+            ? 'Phone calendar on'
+            : 'Off',
+        action: _showReminders,
       ),
       (
         icon: Icons.calendar_month_outlined,
-        title: 'Calendar & planning',
+        title: 'Money, dates & region',
         subtitle:
-            'Daily totals • low balance ${_money(widget.store.lowBalanceThresholdCents)}',
-        action: _showCalendarSettings,
-      ),
-      (
-        icon: Icons.payments_outlined,
-        title: 'Money & regional settings',
-        subtitle:
-            '${widget.store.currencySymbol} • ${_regionLabel(widget.store.region)}',
+            '${widget.store.currencySymbol} • ${_regionLabel(widget.store.region)} • low balance ${_money(widget.store.lowBalanceThresholdCents)}',
         action: _showCalendarSettings,
       ),
       (
@@ -1858,38 +1862,10 @@ class _SettingsTabState extends State<_SettingsTab>
         action: _showBackupSettings,
       ),
       (
-        icon: Icons.hub_outlined,
-        title: 'Connections',
-        subtitle: bankStates.isEmpty
-            ? 'Home Wi-Fi sync • banking setup'
-            : (bankNeedsAction
-                  ? 'Banking action required'
-                  : '${bankStates.length} bank connection${bankStates.length == 1 ? '' : 's'} • Home Wi-Fi'),
-        action: _showConnections,
-      ),
-      (
         icon: Icons.system_update_alt,
         title: 'Updates',
         subtitle: '$appDisplayVersion • ${widget.store.updateChannel} channel',
         action: _showUpdates,
-      ),
-      (
-        icon: Icons.import_export,
-        title: 'Data, import & export',
-        subtitle: 'Import • export • verify data',
-        action: _showDataHistory,
-      ),
-      (
-        icon: Icons.history,
-        title: 'History & audit trail',
-        subtitle: 'Review data history and audit information',
-        action: _showDataHistory,
-      ),
-      (
-        icon: Icons.notifications_outlined,
-        title: 'Notifications & reminders',
-        subtitle: 'Payment and app reminders',
-        action: _showHelpAbout,
       ),
       (
         icon: Icons.help_outline,
@@ -1897,27 +1873,53 @@ class _SettingsTabState extends State<_SettingsTab>
         subtitle: 'Help • replay tutorial',
         action: _showHelpAbout,
       ),
-      (
-        icon: Icons.monitor_heart_outlined,
-        title: 'Diagnostics & app health',
-        subtitle: integrity == 'ok'
-            ? 'Data integrity OK'
-            : 'Attention required',
-        action: _showHelpAbout,
-      ),
-      (
-        icon: Icons.info_outline,
-        title: 'About & technical information',
-        subtitle: 'Money Calendar $appDisplayVersion',
-        action: _showHelpAbout,
-      ),
-      (
-        icon: Icons.warning_amber_rounded,
-        title: 'Danger zone',
-        subtitle: 'Protected reset and destructive actions',
-        action: _showSecuritySettings,
-      ),
     ];
+    // Technical and rarely needed settings, kept out of the everyday list.
+    final advanced =
+        <({IconData icon, String title, String subtitle, VoidCallback action})>[
+          (
+            icon: Icons.import_export,
+            title: 'Data, import & export',
+            subtitle: 'Import • export • verify data',
+            action: _showDataHistory,
+          ),
+          (
+            icon: Icons.history,
+            title: 'History & audit trail',
+            subtitle: 'Review data history and audit information',
+            action: _showDataHistory,
+          ),
+          (
+            icon: Icons.hub_outlined,
+            title: 'Connections',
+            subtitle: bankStates.isEmpty
+                ? 'Home Wi-Fi sync • banking setup'
+                : (bankNeedsAction
+                      ? 'Banking action required'
+                      : '${bankStates.length} bank connection${bankStates.length == 1 ? '' : 's'} • Home Wi-Fi'),
+            action: _showConnections,
+          ),
+          (
+            icon: Icons.monitor_heart_outlined,
+            title: 'Diagnostics & app health',
+            subtitle: integrity == 'ok'
+                ? 'Data integrity OK'
+                : 'Attention required',
+            action: _showHelpAbout,
+          ),
+          (
+            icon: Icons.info_outline,
+            title: 'About & technical information',
+            subtitle: 'Money Calendar $appDisplayVersion',
+            action: _showHelpAbout,
+          ),
+          (
+            icon: Icons.warning_amber_rounded,
+            title: 'Danger zone',
+            subtitle: 'Protected reset and destructive actions',
+            action: _showSecuritySettings,
+          ),
+        ];
 
     return ListView(
       key: const Key('settings-list'),
@@ -1970,6 +1972,20 @@ class _SettingsTabState extends State<_SettingsTab>
         const SizedBox(height: 12),
         for (final row in rows)
           _settingsButton(row.icon, row.title, row.subtitle, row.action),
+        const SizedBox(height: 8),
+        ExpansionTile(
+          key: const Key('settings-advanced'),
+          leading: const Icon(Icons.tune_rounded),
+          title: const Text('Advanced'),
+          subtitle: const Text('Import, history, connections and reset'),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          childrenPadding: const EdgeInsets.only(top: 6),
+          children: [
+            for (final row in advanced)
+              _settingsButton(row.icon, row.title, row.subtitle, row.action),
+          ],
+        ),
       ],
     );
   }

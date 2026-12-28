@@ -45,6 +45,8 @@ class _BlocksHome extends StatefulWidget {
 class _BlocksHomeState extends State<_BlocksHome> {
   bool showAll = false;
 
+  bool showRecent = false;
+
   /// 'all', 'out' or 'in'.
   String show = 'all';
 
@@ -240,9 +242,20 @@ class _BlocksHomeState extends State<_BlocksHome> {
   }
 
   Widget _bills(_BlocksPalette palette, DateTime today, DateTime? payday) {
-    final late = [
+    bool wanted(BillItem b) => show == 'all' || (show == 'in') == b.isIncome;
+    final earlier = [
       for (final b in widget.bills)
-        if (!b.paid && !b.isIncome && b.date.isBefore(today)) b,
+        if (b.listDate.isBefore(today) && wanted(b)) b,
+    ];
+    final weekAgo = addCalendarDays(today, -7);
+    final recent = [
+      for (final b in earlier)
+        if (b.done && !b.listDate.isBefore(weekAgo)) b,
+    ];
+    // Manual payments, and debt payments from before the app recorded them.
+    final late = [
+      for (final b in earlier)
+        if (!b.done && (b.manual || !b.listDate.isBefore(weekAgo))) b,
     ];
     final coming = [
       for (final b in widget.bills)
@@ -257,10 +270,10 @@ class _BlocksHomeState extends State<_BlocksHome> {
     ];
     final shown = [
       for (final b in near)
-        if (show == 'all' || (show == 'in') == b.isIncome) b,
+        if (wanted(b)) b,
     ];
     int total({required bool income}) => near
-        .where((b) => !b.paid && b.isIncome == income)
+        .where((b) => !b.done && b.isIncome == income)
         .fold<int>(0, (sum, b) => sum + b.amountCents.abs());
     final saved = <DateTime, int?>{
       for (final d in widget.savings?.days ?? const <DayProjection>[])
@@ -277,13 +290,26 @@ class _BlocksHomeState extends State<_BlocksHome> {
         : widget.forecast.days.last.date;
     final end = _shortDay(showAll ? through : limit);
     final rows = <Widget>[];
-    if (show != 'in' && late.isNotEmpty) {
+    if (recent.isNotEmpty) {
+      rows.add(
+        TextButton.icon(
+          style: TextButton.styleFrom(
+            alignment: Alignment.centerLeft,
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: () => setState(() => showRecent = !showRecent),
+          icon: Icon(showRecent ? Icons.expand_less : Icons.expand_more),
+          label: Text('Last 7 days, ${recent.length} done'),
+        ),
+      );
+      if (showRecent) rows.addAll([for (final b in recent) _billRow(b, today)]);
+    }
+    if (late.isNotEmpty) {
       rows
-        ..add(_dayHeading(palette, 'Not ticked off yet', null))
+        ..add(_dayHeading(palette, 'Waiting for you to tick', null))
         ..add(
           Text(
-            'These count as already paid. If one has not gone yet, tap it and '
-            'change its date.',
+            'Tick these once the money has gone.',
             style: TextStyle(fontSize: 13, color: palette.soft),
           ),
         )
@@ -316,7 +342,7 @@ class _BlocksHomeState extends State<_BlocksHome> {
           const SizedBox(height: 2),
           Text(
             '${_shortMoney(total(income: false))} out and '
-            '${_shortMoney(total(income: true))} in, up to $end',
+            '${_shortMoney(total(income: true))} in to come, up to $end',
             style: TextStyle(fontSize: 14, color: palette.soft),
           ),
           Wrap(
@@ -392,24 +418,30 @@ class _BlocksHomeState extends State<_BlocksHome> {
     leading: _CategoryChip(category: b.category, icon: _paymentIcon(b.iconKey)),
     title: b.name,
     detail: [
-      if (b.paid)
-        b.isIncome ? 'Received' : 'Paid'
+      if (b.done)
+        '${b.isIncome ? 'Received' : 'Paid'}'
+            '${sameDay(b.date, today) ? '' : ' ${_shortDay(b.date)}'}'
       else if (b.date.isBefore(today))
         'Was due ${_shortDay(b.date)}'
       else if (b.isMoved)
         'Moved from ${_shortDay(b.dueDate)}',
+      if (b.manual && !b.done) 'Manual',
       ?widget.accountLabel(b.accountId),
     ].join(', '),
     amount: b.isIncome
         ? _shortMoney(b.amountCents, signed: true)
         : _shortMoney(b.amountCents.abs()),
-    struck: b.paid,
+    struck: b.done,
     onTap: () => widget.onOpen(b),
     trailing: Checkbox(
       key: ValueKey('tick-${b.key}'),
       semanticLabel: '${b.name} ${b.isIncome ? 'received' : 'paid'}',
-      value: b.paid,
-      onChanged: (_) => widget.onTick(b),
+      value: b.done,
+      // Something ticked early can be unticked. Once its day has come it is
+      // done, so the choices are a different date or, for a debt, not paid.
+      onChanged: (_) => b.done && !b.manual && !b.dueDate.isAfter(today)
+          ? widget.onOpen(b)
+          : widget.onTick(b),
     ),
   );
 }

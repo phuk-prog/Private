@@ -2639,7 +2639,7 @@ class LocalDatabase {
     db.execute('DELETE FROM bank_holidays');
     db.execute('DELETE FROM bill_ticks');
     db.execute('DELETE FROM moved_payments');
-    db.execute("DELETE FROM app_options WHERE name LIKE 'keep_both:%'");
+    db.execute('DELETE FROM app_options WHERE $_financialOptions');
     db.execute('UPDATE settings SET imported_from_excel=0 WHERE id=1');
   }
 
@@ -4276,7 +4276,7 @@ class LocalDatabase {
     _auditFinancialMutation('update', 'bank_connection', connectionRef);
   }
 
-  void addRecurring(RecurringPayment r) {
+  int addRecurring(RecurringPayment r) {
     validatePaymentAmountDirection(r.amountCents, r.direction);
     db.execute(
       '''INSERT INTO recurring_payments(name,amount_cents,direction,category,icon_key,frequency,due_day,start_date,end_date,working_day_rule,custom_every,custom_unit,active,frozen_through,account_id)
@@ -4299,7 +4299,9 @@ class LocalDatabase {
         r.accountId,
       ],
     );
+    final id = db.lastInsertRowId;
     _auditFinancialMutation('insert', 'recurring_payment', r.name);
+    return id;
   }
 
   void updateRecurring(RecurringPayment r) {
@@ -4667,6 +4669,105 @@ class LocalDatabase {
   );
 
   static const _keepBoth = 'keep_both:';
+  static const _autoDebt = 'auto_debt:';
+  static const _financialOptions =
+      "name LIKE '$_keepBoth%' OR name LIKE '$_autoDebt%' "
+      "OR name LIKE '$_manual%'";
+  static const _manual = 'manual:';
+
+  /// Payments the user ticks off by hand, as 'kind|id', and the date that
+  /// started. Everything else counts as paid when its day comes.
+  Map<String, DateTime> manualPayments() => {
+    for (final row in db.select(
+      "SELECT name,value FROM app_options WHERE name LIKE '$_manual%'",
+    ))
+      row['name'].toString().substring(_manual.length): _parseDate(
+        row['value'],
+      ),
+  };
+
+  void setManualPayment(String kind, int id, bool manual, DateTime now) {
+    final name = '$_manual$kind|$id';
+    if (manual) {
+      setOption(name, _date(now));
+    } else {
+      db.execute('DELETE FROM app_options WHERE name=?', [name]);
+    }
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('update', 'payment_mode', kind);
+  }
+
+  /// Records each debt payment that has fallen due since this last ran, so the
+  /// debt goes down by itself. A debt seen for the first time starts from
+  /// [now]: earlier payments may already be in its balance. A payment the user
+  /// removes afterwards is not recorded again.
+  void recordDueDebtPayments(DateTime now) {
+    final today = day(now);
+    final manual = manualPayments();
+    for (final debt in debts()) {
+      final name = '$_autoDebt${debt.id}';
+      final saved = option(name);
+      final done = saved == null
+          ? addCalendarDays(today, -1)
+          : _parseDate(saved);
+      if (!done.isBefore(today)) continue;
+      final from = addCalendarDays(done, 1);
+      for (final p in plannedDebtPayments(debt, from)) {
+        if (p.date.isAfter(today)) break;
+        final recorded = debt.repayments.any(
+          (r) => r.isRecorded && !r.isExtra && sameDay(r.date, p.date),
+        );
+        final due = p.scheduledDate ?? p.date;
+        if (isManualPayment(manual, 'debt', debt.id!, due)) continue;
+        if (!recorded) insertRepayment(debt.id!, p.date, p.amountCents);
+      }
+      setOption(name, _date(today));
+    }
+  }
+
+  /// Changes the day one debt payment goes, whether or not it is recorded yet.
+  /// [due] is its usual date and [from] the day it is on now. Later payments
+  /// keep their usual dates.
+  void moveDebtPayment(
+    Debt debt, {
+    required DateTime due,
+    required DateTime from,
+    required DateTime to,
+    required int amountCents,
+    required DateTime now,
+  }) {
+    DebtRepayment? recorded;
+    for (final r in debt.repayments) {
+      if (r.id != null && r.isRecorded && !r.isExtra && sameDay(r.date, from)) {
+        recorded = r;
+      }
+    }
+    movePayment('debt', debt.id!, due, to);
+    if (day(to).isAfter(day(now))) {
+      if (recorded != null) deleteRepaymentById(recorded.id!);
+    } else if (recorded != null) {
+      updateRepayment(
+        recorded.id!,
+        date: to,
+        amountCents: amountCents,
+        status: recorded.status,
+      );
+    } else {
+      insertRepayment(debt.id!, to, amountCents);
+    }
+  }
+
+  /// Changes the day of a payment kept in history, where its rule no longer
+  /// applies.
+  void movePastPayment(int recurringId, DateTime from, DateTime to) {
+    db.execute(
+      'UPDATE OR IGNORE payment_occurrences SET occurrence_date=? '
+      'WHERE recurring_payment_id=? AND occurrence_date=?',
+      [_date(to), recurringId, _date(from)],
+    );
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('move', 'payment', 'recurring');
+  }
 
   Set<String> keptDuplicates() => {
     for (final row in db.select(
@@ -4678,7 +4779,7 @@ class LocalDatabase {
   void keepDuplicate(String pairKey) => setOption('$_keepBoth$pairKey', '1');
 
   /// Single payments that go on another day, by payment. A bill ticked off
-  /// before it was due counts on the day it was paid.
+  /// before it was due, or by hand, counts on the day it was paid.
   Map<String, Map<DateTime, DateTime>> _movedDates() {
     final out = <String, Map<DateTime, DateTime>>{};
     void move(String key, DateTime due, DateTime to) =>
@@ -4690,11 +4791,13 @@ class LocalDatabase {
         _parseDate(row['new_date']),
       );
     }
+    final manual = manualPayments();
     for (final tick in billTicks()) {
       if (tick.kind != 'recurring') continue;
       final key = 'recurring|${tick.sourceId}';
       final due = day(tick.dueDate);
-      if (day(tick.paidOn).isBefore(out[key]?[due] ?? due)) {
+      if (day(tick.paidOn).isBefore(out[key]?[due] ?? due) ||
+          isManualPayment(manual, 'recurring', tick.sourceId, due)) {
         move(key, due, tick.paidOn);
       }
     }
@@ -5367,7 +5470,7 @@ class LocalDatabase {
         db.execute('DELETE FROM bank_holidays');
         db.execute('DELETE FROM bill_ticks');
         db.execute('DELETE FROM moved_payments');
-        db.execute("DELETE FROM app_options WHERE name LIKE 'keep_both:%'");
+        db.execute('DELETE FROM app_options WHERE $_financialOptions');
         db.execute('DELETE FROM sync_write_context');
         db.execute('DELETE FROM sync_change_journal');
         db.execute('DELETE FROM sync_entity_versions');
@@ -5396,10 +5499,10 @@ class LocalDatabase {
           _copyCommonColumnsFrom(restoreDb, table);
         }
         // Reminder and phone-calendar choices belong to this phone, so only the
-        // "keep both" answers travel with the finances they refer to.
+        // options about the finances themselves travel with them.
         if (version >= 11) {
           for (final row in restoreDb.select(
-            "SELECT name,value FROM app_options WHERE name LIKE 'keep_both:%'",
+            'SELECT name,value FROM app_options WHERE $_financialOptions',
           )) {
             setOption(row['name'].toString(), row['value'].toString());
           }

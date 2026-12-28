@@ -55,7 +55,9 @@ String? _accountLabel(LocalDatabase store, int? accountId) {
   return null;
 }
 
-FinanceInputs _allInputs(LocalDatabase store, {bool early = true}) {
+/// Everything saved. With [ticks], payments sit on the day the money really
+/// goes; without, on the day they were due, for lists that show both.
+FinanceInputs _allInputs(LocalDatabase store, {bool ticks = true}) {
   final inputs = FinanceInputs(
     anchors: store.anchors(),
     recurring: store.recurringPayments(),
@@ -63,7 +65,20 @@ FinanceInputs _allInputs(LocalDatabase store, {bool early = true}) {
     debts: store.debts(),
     occurrences: store.paymentOccurrences(),
   );
-  return early ? applyEarlyPayments(inputs, store.billTicks()) : inputs;
+  if (!ticks) return inputs;
+  final today = day(DateTime.now());
+  return applyTicks(
+    inputs,
+    ticks: store.billTicks(),
+    manual: store.manualPayments(),
+    today: today,
+    holidays: holidaysForRange(
+      addCalendarDays(today, -manualReachDays),
+      today,
+      store.region,
+      store.holidays(),
+    ),
+  );
 }
 
 /// Checks each account against its own payments for the next month.

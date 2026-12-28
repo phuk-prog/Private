@@ -331,6 +331,7 @@ class _DebtsTabState extends State<_DebtsTab> {
     final amount = TextEditingController(
       text: extra ? '' : formatFinancialAmount(d.defaultPaymentCents),
     );
+    var cents = 0;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -353,7 +354,7 @@ class _DebtsTabState extends State<_DebtsTab> {
                   labelText: 'Amount $_currencySymbol',
                   helperText: extra
                       ? 'This is an actual extra payment and will reduce all later projections.'
-                      : 'Only recorded payments reduce the current debt balance.',
+                      : 'Usual payments are recorded automatically on their date.',
                 ),
               ),
               const SizedBox(height: 10),
@@ -399,12 +400,7 @@ class _DebtsTabState extends State<_DebtsTab> {
                   );
                   return;
                 }
-                widget.store.insertRepayment(
-                  d.id!,
-                  paymentDate,
-                  result.minorUnits!,
-                  status: extra ? 'extra' : 'recorded',
-                );
+                cents = result.minorUnits!;
                 Navigator.pop(dialogContext, true);
               },
               child: const Text('Record'),
@@ -414,10 +410,105 @@ class _DebtsTabState extends State<_DebtsTab> {
       ),
     );
     amount.dispose();
-    if (saved == true) {
-      widget.onChanged();
-      if (mounted) setState(() {});
+    if (saved != true || !mounted) return;
+    final usual = extra ? null : _usualPaymentNear(d, paymentDate);
+    var replaces = false;
+    if (usual != null) {
+      final answer = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Is this the ${_shortDay(usual.from)} payment?'),
+          content: const Text(
+            'If it is, that payment moves to the new date and the next one '
+            'stays on its usual date.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('No, another payment'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Yes'),
+            ),
+          ],
+        ),
+      );
+      if (answer == null || !mounted) return;
+      replaces = answer;
     }
+    if (replaces) {
+      widget.store.moveDebtPayment(
+        d,
+        due: usual!.due,
+        from: usual.from,
+        to: paymentDate,
+        amountCents: cents,
+        now: DateTime.now(),
+      );
+    } else {
+      widget.store.insertRepayment(
+        d.id!,
+        paymentDate,
+        cents,
+        status: extra ? 'extra' : 'recorded',
+      );
+    }
+    widget.onChanged();
+    setState(() {});
+  }
+
+  /// The usual date of a payment that is on [date].
+  DateTime _usualDate(Debt d, DateTime date) {
+    for (final m in d.movedDates.entries) {
+      if (sameDay(m.value, date)) return m.key;
+    }
+    return day(date);
+  }
+
+  /// The recorded or next payment this one may really be, if it is close by.
+  ({DateTime due, DateTime from})? _usualPaymentNear(Debt d, DateTime date) {
+    final next = plannedDebtPayments(d, DateTime.now()).take(2).toList();
+    final gap = next.length < 2
+        ? 30
+        : calendarDaysBetween(next[0].date, next[1].date).abs();
+    ({DateTime due, DateTime from})? best;
+    var distance = (gap ~/ 2).clamp(1, 15);
+    void consider(DateTime due, DateTime from) {
+      final days = calendarDaysBetween(from, date).abs();
+      if (days > distance || (days == distance && best != null)) return;
+      best = (due: day(due), from: day(from));
+      distance = days;
+    }
+
+    for (final p in d.repayments) {
+      if (p.isRecorded && !p.isExtra) consider(_usualDate(d, p.date), p.date);
+    }
+    if (next.isNotEmpty) {
+      consider(next.first.scheduledDate ?? next.first.date, next.first.date);
+    }
+    return best;
+  }
+
+  Future<void> changeRecordedPaymentDate(Debt d, DebtRepayment p) async {
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'New date for this payment',
+      firstDate: DateTime(2000),
+      lastDate: addCalendarDays(DateTime.now(), 60),
+      initialDate: p.date,
+    );
+    if (picked == null || !mounted) return;
+    widget.store.moveDebtPayment(
+      d,
+      due: _usualDate(d, p.date),
+      from: p.date,
+      to: day(picked),
+      amountCents: p.amountCents,
+      now: DateTime.now(),
+    );
+    widget.onChanged();
+    setState(() {});
   }
 
   Future<void> changeFutureDebtPayment(Debt d) async {
@@ -1060,9 +1151,15 @@ class _DebtsTabState extends State<_DebtsTab> {
                             onSelected: (v) {
                               if (v == 'delete')
                                 deleteRecordedDebtPayment(d, x);
+                              if (v == 'date') changeRecordedPaymentDate(d, x);
                             },
-                            itemBuilder: (context) => const [
-                              PopupMenuItem(
+                            itemBuilder: (context) => [
+                              if (!x.isExtra)
+                                const PopupMenuItem(
+                                  value: 'date',
+                                  child: Text('Change date'),
+                                ),
+                              const PopupMenuItem(
                                 value: 'delete',
                                 child: Text('Delete recorded payment'),
                               ),
@@ -1270,6 +1367,7 @@ class _DebtsTabState extends State<_DebtsTab> {
                     decoration: InputDecoration(
                       labelText: 'Default payment $_currencySymbol',
                       errorText: paymentError,
+                      helperText: 'Recorded automatically on each payment date',
                     ),
                     onChanged: (_) => setState(() => paymentError = null),
                   ),

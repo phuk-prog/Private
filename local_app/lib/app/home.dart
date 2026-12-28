@@ -14,7 +14,8 @@ class MoneyCalendarHome extends StatefulWidget {
   State<MoneyCalendarHome> createState() => _MoneyCalendarHomeState();
 }
 
-class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
+class _MoneyCalendarHomeState extends State<MoneyCalendarHome>
+    with WidgetsBindingObserver {
   late DateTime selectedMonth;
   final GlobalKey<_ReconcileTabState> _balanceKey =
       GlobalKey<_ReconcileTabState>();
@@ -42,6 +43,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     final now = DateTime.now();
     selectedMonth = DateTime(now.year, now.month, 1);
     projection = _projectCurrentMonth();
+    WidgetsBinding.instance.addObserver(this);
     _asyncActions.addListener(_asyncActionChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterUsableFrame());
   }
@@ -53,6 +55,18 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
     if (_scope != null && !_blocks) projection = _projectCurrentMonth();
   }
 
+  /// The day the screens were last worked out for.
+  late DateTime _shownDay;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The app may have been left open overnight.
+    if (state == AppLifecycleState.resumed &&
+        !sameDay(_shownDay, DateTime.now())) {
+      _refresh();
+    }
+  }
+
   void _asyncActionChanged() {
     if (mounted) setState(() {});
   }
@@ -60,6 +74,7 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
   @override
   void dispose() {
     _phoneTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _asyncActions.removeListener(_asyncActionChanged);
     _asyncActions.dispose();
     super.dispose();
@@ -93,6 +108,8 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome> {
 
   MonthProjection _projectCurrentMonth() {
     final asOf = DateTime.now();
+    _shownDay = day(asOf);
+    widget.store.recordDueDebtPayments(asOf);
     _inputs = _currentInputs();
     return projectMonth(
       year: selectedMonth.year,

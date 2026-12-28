@@ -40,7 +40,18 @@ class BillItem {
   final String category;
   final String iconKey;
   final int? accountId;
+
+  /// Ticked off by the user, or a recorded debt payment.
   final bool paid;
+
+  /// Its day has come, so it counts as gone without anyone ticking it.
+  final bool automatic;
+
+  /// Waits for the user to tick it off.
+  final bool manual;
+
+  /// Kept from before its rule was changed.
+  final bool history;
   const BillItem({
     required this.kind,
     required this.sourceId,
@@ -52,7 +63,12 @@ class BillItem {
     required this.iconKey,
     this.accountId,
     required this.paid,
+    this.automatic = false,
+    this.manual = false,
+    this.history = false,
   }) : dueDate = dueDate ?? date;
+
+  bool get done => paid || automatic;
 
   String get key => billKey(kind, sourceId, dueDate);
   bool get isIncome => amountCents > 0;
@@ -62,26 +78,102 @@ class BillItem {
   DateTime get listDate => paid && date.isBefore(dueDate) ? dueDate : date;
 }
 
-/// Counts a one-off that was paid early on the day it was paid. Without this,
-/// a balance check made after paying would have it taken off again when it
-/// falls due. Recurring payments already carry this in their moved dates.
-FinanceInputs applyEarlyPayments(FinanceInputs inputs, List<BillTick> ticks) {
+/// Whether the payment due on [due] waits for the user to tick it off.
+bool isManualPayment(
+  Map<String, DateTime> manual,
+  String kind,
+  int id,
+  DateTime due,
+) {
+  final since = manual['$kind|$id'];
+  return since != null && !day(due).isBefore(day(since));
+}
+
+/// How far back a payment that was never ticked off is still expected.
+const manualReachDays = 90;
+
+/// Puts payments on the day the money really goes.
+///
+/// A one-off counts on the day it was ticked off. Without this, a balance check
+/// made after paying early would have it taken off again when it falls due.
+/// Recurring payments already carry this in their moved dates.
+///
+/// A manual payment that is due but not ticked off has not gone yet, so it is
+/// expected tomorrow instead of being treated as paid.
+FinanceInputs applyTicks(
+  FinanceInputs inputs, {
+  required List<BillTick> ticks,
+  required Map<String, DateTime> manual,
+  required DateTime today,
+  required Set<DateTime> holidays,
+}) {
+  final now = day(today);
+  final next = addCalendarDays(now, 1);
+  final reach = addCalendarDays(now, -manualReachDays);
+  final ticked = {
+    for (final t in ticks) billKey(t.kind, t.sourceId, t.dueDate),
+  };
+  bool waiting(String kind, int id, DateTime due) =>
+      isManualPayment(manual, kind, id, due) &&
+      !ticked.contains(billKey(kind, id, due));
   final paidOn = {
     for (final t in ticks)
-      if (t.kind == 'one_off' && t.isEarly) t.sourceId: day(t.paidOn),
+      if (t.kind == 'one_off' &&
+          (t.isEarly || isManualPayment(manual, t.kind, t.sourceId, t.dueDate)))
+        t.sourceId: day(t.paidOn),
   };
-  if (paidOn.isEmpty) return inputs;
+
+  OneOffTransaction oneOff(OneOffTransaction t) {
+    final id = t.id;
+    if (id == null) return t;
+    if (paidOn[id] != null) return t.copyWith(date: paidOn[id]);
+    return !t.date.isAfter(now) && waiting('one_off', id, t.date)
+        ? t.copyWith(date: next)
+        : t;
+  }
+
+  RecurringPayment rule(RecurringPayment r) {
+    if (r.id == null || manual['recurring|${r.id}'] == null) return r;
+    final late = {
+      for (final e in recurringOccurrences(r, reach, now, holidays))
+        if (waiting('recurring', r.id!, e.scheduledDate ?? e.date))
+          e.scheduledDate ?? e.date: next,
+    };
+    return late.isEmpty
+        ? r
+        : r.copyWith(movedDates: {...r.movedDates, ...late});
+  }
+
+  Debt debt(Debt d) {
+    if (d.id == null || manual['debt|${d.id}'] == null) return d;
+    final late = {
+      for (final p in _unrecorded(d, reach, now))
+        if (isManualPayment(manual, 'debt', d.id!, p.scheduledDate ?? p.date))
+          p.scheduledDate ?? p.date: next,
+    };
+    return late.isEmpty ? d : d.withMovedDates({...d.movedDates, ...late});
+  }
+
   return FinanceInputs(
     anchors: inputs.anchors,
-    recurring: inputs.recurring,
-    debts: inputs.debts,
+    recurring: [for (final r in inputs.recurring) rule(r)],
+    debts: [for (final d in inputs.debts) debt(d)],
     occurrences: inputs.occurrences,
-    oneOffs: [
-      for (final t in inputs.oneOffs)
-        paidOn.containsKey(t.id) ? t.copyWith(date: paidOn[t.id]) : t,
-    ],
+    oneOffs: [for (final t in inputs.oneOffs) oneOff(t)],
   );
 }
+
+/// Debt payments that fell due between two dates and were not recorded.
+List<DebtPaymentProjection> _unrecorded(Debt d, DateTime from, DateTime to) => [
+  for (final p in plannedDebtPayments(
+    d,
+    from,
+  ).takeWhile((p) => !p.date.isAfter(to)))
+    if (!d.repayments.any(
+      (r) => r.isRecorded && !r.isExtra && sameDay(r.date, p.date),
+    ))
+      p,
+];
 
 /// Payments between [from] and [to], oldest first, each marked paid or not.
 /// Money coming in is left out unless [income] is set.
@@ -93,6 +185,7 @@ List<BillItem> buildBills({
   required DateTime to,
   required Set<DateTime> holidays,
   bool income = false,
+  Map<String, DateTime> manual = const {},
 }) {
   final now = day(today);
   final ticked = {
@@ -115,11 +208,11 @@ List<BillItem> buildBills({
     if (id == null || e.amountCents == 0) continue;
     if (e.amountCents > 0 && !income) continue;
     final kind = e.kind == 'one_off' ? 'one_off' : 'recurring';
-    // A one-off dated in the past was entered because it already happened.
-    if (kind == 'one_off' && (e.sourceType == 'bank' || e.date.isBefore(now))) {
-      continue;
-    }
     final due = e.scheduledDate ?? e.date;
+    final paid = ticked.contains(billKey(kind, id, due));
+    // Saved history has already been counted as gone.
+    final history = e.kind == 'actual_recurring';
+    final byHand = !history && isManualPayment(manual, kind, id, due);
     items.add(
       BillItem(
         kind: kind,
@@ -131,7 +224,10 @@ List<BillItem> buildBills({
         category: e.category,
         iconKey: e.iconKey,
         accountId: kind == 'one_off' ? oneOffAccounts[id] : ruleAccounts[id],
-        paid: ticked.contains(billKey(kind, id, due)),
+        paid: paid,
+        automatic: !paid && !byHand && !e.date.isAfter(now),
+        manual: byHand,
+        history: history,
       ),
     );
   }
@@ -149,20 +245,22 @@ List<BillItem> buildBills({
           iconKey: 'debt',
           accountId: debt.paymentAccountId,
           paid: paid,
+          manual: isManualPayment(manual, 'debt', debt.id!, due ?? date),
         );
     final usual = {for (final m in debt.movedDates.entries) m.value: m.key};
-    final recorded = <DateTime>{};
     for (final p in debt.repayments) {
       if (!p.isRecorded || p.isExtra) continue;
       final date = day(p.date);
-      recorded.add(date);
       if (!date.isBefore(day(from)) && !date.isAfter(day(to))) {
         items.add(item(date, usual[date], p.amountCents, true));
       }
     }
-    for (final p in plannedDebtPayments(debt, from)) {
-      if (p.date.isAfter(day(to))) break;
-      if (!recorded.contains(day(p.date))) {
+    for (final p in [
+      if (day(from).isBefore(now))
+        ..._unrecorded(debt, from, addCalendarDays(now, -1)),
+      ..._unrecorded(debt, now, to),
+    ]) {
+      if (!p.date.isBefore(day(from))) {
         items.add(item(p.date, p.scheduledDate, p.amountCents, false));
       }
     }

@@ -77,7 +77,13 @@ List<PlannedReminder> planReminders({
   if (options.bills) {
     final byDay = <DateTime, List<BillItem>>{};
     for (final b in bills) {
-      if (!b.paid) byDay.putIfAbsent(day(b.date), () => []).add(b);
+      // A debt payment records itself first thing on the day. That should not
+      // stop a reminder for later the same day.
+      final justRecorded =
+          b.kind == 'debt' && !b.isMoved && sameDay(b.date, now);
+      if (!b.paid || justRecorded) {
+        byDay.putIfAbsent(day(b.date), () => []).add(b);
+      }
     }
     for (final entry in byDay.entries) {
       final list = entry.value;

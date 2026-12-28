@@ -559,6 +559,24 @@ class Debt {
     this.paymentAccountId,
     this.movedDates = const {},
   });
+
+  Debt withMovedDates(Map<DateTime, DateTime> dates) => Debt(
+    id: id,
+    name: name,
+    type: type,
+    originalBalanceCents: originalBalanceCents,
+    defaultPaymentCents: defaultPaymentCents,
+    paymentFrequency: paymentFrequency,
+    paymentStartDate: paymentStartDate,
+    customEvery: customEvery,
+    customUnit: customUnit,
+    active: active,
+    repayments: repayments,
+    paymentChanges: paymentChanges,
+    balanceAnchors: balanceAnchors,
+    paymentAccountId: paymentAccountId,
+    movedDates: dates,
+  );
 }
 
 class DebtPaymentProjection {

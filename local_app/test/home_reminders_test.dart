@@ -308,6 +308,54 @@ void main() {
       expect(dates(paid), [DateTime(2027, 2, 20), DateTime(2027, 3, 20)]);
     });
 
+    FinanceInputs ticksApplied(
+      FinanceInputs i, {
+      List<BillTick> ticks = const [],
+      Map<String, DateTime> manual = const {},
+    }) => applyTicks(
+      i,
+      ticks: ticks,
+      manual: manual,
+      today: today,
+      holidays: const {},
+    );
+
+    test('payments tick themselves, but manual ones wait', () {
+      final i = inputs(
+        recurring: [rule(1, 'Rent', -50000, 4), rule(2, 'Cleaner', -3000, 5)],
+        debts: [loan(1, 'Loan')],
+      );
+      final manual = {
+        'recurring|2': DateTime(2027, 1, 1),
+        'debt|1': DateTime(2027, 1, 1),
+      };
+      List<BillItem> list(Map<String, DateTime> manual) => buildBills(
+        inputs: i,
+        ticks: const [],
+        today: today,
+        from: DateTime(2027, 1, 1),
+        to: DateTime(2027, 1, 20),
+        holidays: const {},
+        manual: manual,
+      );
+      expect(
+        {for (final b in list(const {})) b.name: b.done},
+        // A debt is done once its payment is recorded.
+        {'Rent': true, 'Cleaner': true, 'Loan': false},
+      );
+      expect(
+        {for (final b in list(manual)) b.name: b.done},
+        {'Rent': true, 'Cleaner': false, 'Loan': false},
+      );
+      // Money that has not gone yet is still counted as going. The balance was
+      // checked today, so automatic payments are already out of it.
+      int? tomorrow(FinanceInputs x) => month(x).days[1].closingBalanceCents;
+      expect(tomorrow(ticksApplied(i)), 100000);
+      expect(tomorrow(ticksApplied(i, manual: manual)), 100000 - 3000 - 10000);
+      // A date before the payment became manual was already dealt with.
+      expect(tomorrow(ticksApplied(i, manual: {'recurring|2': today})), 100000);
+    });
+
     test('a one-off paid early counts on the day it was paid', () {
       final i = inputs(
         oneOffs: [
@@ -319,14 +367,17 @@ void main() {
           ),
         ],
       );
-      final checked = applyEarlyPayments(i, [
-        BillTick(
-          kind: 'one_off',
-          sourceId: 4,
-          dueDate: DateTime(2027, 1, 15),
-          paidOn: today,
-        ),
-      ]);
+      final checked = ticksApplied(
+        i,
+        ticks: [
+          BillTick(
+            kind: 'one_off',
+            sourceId: 4,
+            dueDate: DateTime(2027, 1, 15),
+            paidOn: today,
+          ),
+        ],
+      );
       expect(month(i).closingBalanceCents, 80000);
       expect(month(checked).closingBalanceCents, 100000);
     });
@@ -582,6 +633,113 @@ void main() {
       },
     );
 
+    test('debt payments record themselves, once each', () async {
+      final store = await LocalDatabase.openAtPath(path);
+      addTearDown(store.close);
+      final id = store.insertDebt(
+        'Loan',
+        100000,
+        10000,
+        paymentStartDate: DateTime(2026, 11, 20),
+      );
+      List<DateTime> paid() => [
+        for (final p in store.debts().single.repayments) p.date,
+      ];
+      // Earlier payments may already be in the balance, so none are added.
+      store.recordDueDebtPayments(DateTime(2027, 1, 6));
+      expect(paid(), isEmpty);
+      // The app was not opened for weeks: both payments are caught up.
+      store.recordDueDebtPayments(DateTime(2027, 2, 25, 9));
+      expect(paid(), [DateTime(2027, 1, 20), DateTime(2027, 2, 20)]);
+      store.recordDueDebtPayments(DateTime(2027, 2, 25, 18));
+      expect(paid(), hasLength(2));
+      expect(
+        debtOutstandingAt(store.debts().single, DateTime(2027, 2, 25)),
+        80000,
+      );
+
+      // One the user removes does not come back.
+      store.deleteRepaymentById(store.debts().single.repayments.last.id!);
+      store.recordDueDebtPayments(DateTime(2027, 2, 26));
+      expect(paid(), [DateTime(2027, 1, 20)]);
+
+      // A manual debt waits.
+      store.setManualPayment('debt', id, true, DateTime(2027, 2, 26));
+      store.recordDueDebtPayments(DateTime(2027, 3, 21));
+      expect(paid(), hasLength(1));
+      store.setManualPayment('debt', id, false, DateTime(2027, 3, 21));
+      store.recordDueDebtPayments(DateTime(2027, 4, 21));
+      expect(paid(), [DateTime(2027, 1, 20), DateTime(2027, 4, 20)]);
+    });
+
+    test('a debt payment on another day leaves the next month alone', () async {
+      final store = await LocalDatabase.openAtPath(path);
+      addTearDown(store.close);
+      store.insertDebt(
+        'Loan',
+        100000,
+        10000,
+        paymentStartDate: DateTime(2027, 1, 20),
+      );
+      store.recordDueDebtPayments(DateTime(2027, 1, 6));
+      final due = DateTime(2027, 1, 20);
+      void move(DateTime from, DateTime to, DateTime now) =>
+          store.moveDebtPayment(
+            store.debts().single,
+            due: due,
+            from: from,
+            to: to,
+            amountCents: 10000,
+            now: now,
+          );
+      List<DateTime> paid() => [
+        for (final p in store.debts().single.repayments) p.date,
+      ];
+      DateTime next(DateTime now) =>
+          plannedDebtPayments(store.debts().single, now).first.date;
+
+      // Paid early: recorded that day, and January is not taken twice.
+      final early = DateTime(2027, 1, 12);
+      move(due, early, early);
+      expect(paid(), [early]);
+      expect(next(early), DateTime(2027, 2, 20));
+      store.recordDueDebtPayments(DateTime(2027, 1, 22));
+      expect(paid(), [early]);
+
+      // Corrected afterwards to a day that has been.
+      move(early, DateTime(2027, 1, 21), DateTime(2027, 1, 22));
+      expect(paid(), [DateTime(2027, 1, 21)]);
+      expect(next(DateTime(2027, 1, 22)), DateTime(2027, 2, 20));
+
+      // Put off: it records itself on the new day instead.
+      final late = DateTime(2027, 1, 29);
+      move(DateTime(2027, 1, 21), late, DateTime(2027, 1, 22));
+      expect(paid(), isEmpty);
+      expect(next(DateTime(2027, 1, 22)), late);
+      store.recordDueDebtPayments(DateTime(2027, 1, 30));
+      expect(paid(), [late]);
+      expect(next(DateTime(2027, 1, 30)), DateTime(2027, 2, 20));
+    });
+
+    test('a manual payment counts on the day it is ticked', () async {
+      final store = await LocalDatabase.openAtPath(path);
+      addTearDown(store.close);
+      final id = store.addRecurring(rule(1, 'Cleaner', -3000, 4));
+      store
+        ..setManualPayment('recurring', id, true, DateTime(2027, 1, 1))
+        ..tickBill(
+          BillTick(
+            kind: 'recurring',
+            sourceId: id,
+            dueDate: DateTime(2027, 1, 4),
+            paidOn: today,
+          ),
+        );
+      expect(store.recurringPayments().single.movedDates, {
+        DateTime(2027, 1, 4): today,
+      });
+    });
+
     test('backups carry ticks and kept pairs but not phone choices', () async {
       final store = await LocalDatabase.openAtPath(
         path,
@@ -600,6 +758,7 @@ void main() {
           DateTime(2027, 2, 1),
           DateTime(2027, 1, 30),
         )
+        ..setManualPayment('recurring', 1, true, today)
         ..keepDuplicate('a|b')
         ..setOption('phone_calendar', '1');
       final copy = '${directory.path}${Platform.pathSeparator}copy.sqlite';
@@ -613,6 +772,7 @@ void main() {
       store.restoreFromBackup(copy, passphrase: passphrase);
       expect(store.billTicks().single.dueDate, due);
       expect(store.keptDuplicates(), {'a|b'});
+      expect(store.manualPayments(), {'recurring|1': today});
       expect(store.recurringPayments().single.movedDates, {
         DateTime(2027, 2, 1): DateTime(2027, 1, 30),
       });
@@ -708,6 +868,15 @@ void main() {
     testWidgets('a bill added from Home appears and can be ticked off', (
       tester,
     ) async {
+      // Keeps its date even on a bank holiday, so it is always due today.
+      store.addRecurring(
+        RecurringPayment(
+          name: 'Bins',
+          amountCents: -100,
+          frequency: 'weekly',
+          startDate: date,
+        ),
+      );
       await open(tester);
       expect(find.text('Safe to spend'), findsOneWidget);
       expect(find.text('£1,000'), findsWidgets);
@@ -717,15 +886,24 @@ void main() {
       await tester.enterText(find.byType(TextField).at(1), '400');
       await tapVisible(tester, find.text('Monthly'));
       await tapVisible(tester, find.text('Save'));
-      final saved = store.recurringPayments().single;
+      final saved = store.recurringPayments().last;
       expect(saved.category, 'Housing');
       expect(saved.dueDay, date.day);
       expect(saved.startDate, date);
 
       expect(find.text('Money in and out'), findsOneWidget);
       expect(find.text('£400'), findsWidgets);
+      // Due today, so it is already ticked. Tapping offers another date.
+      Checkbox box() => tester.widget<Checkbox>(find.byType(Checkbox).first);
+      expect(box().value, isTrue);
+      await tapVisible(tester, find.byType(Checkbox).first);
+      expect(find.text('Change this date only'), findsOneWidget);
+      await tester.tap(find.text('Make it manual'));
+      await tester.pumpAndSettle();
+      expect(box().value, isFalse);
       await tapVisible(tester, find.byType(Checkbox).first);
       expect(store.billTicks(), hasLength(1));
+      expect(box().value, isTrue);
       await tapVisible(tester, find.byType(Checkbox).first);
       expect(store.billTicks(), isEmpty);
     });
@@ -776,6 +954,66 @@ void main() {
       await tester.tap(find.textContaining('Put back to'));
       await tester.pumpAndSettle();
       expect(store.recurringPayments().first.movedDates, isEmpty);
+    });
+
+    testWidgets('a payment can be set to manual when it is added', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'Cleaner');
+      await tester.enterText(find.byType(TextField).at(1), '30');
+      await tapVisible(tester, find.text('Automatic'));
+      await tapVisible(tester, find.text('Save'));
+      final id = store.oneOffs().single.id;
+      expect(store.manualPayments().keys, ['one_off|$id']);
+      expect(find.text('Manual'), findsOneWidget);
+    });
+
+    testWidgets('a debt due today is recorded when the app opens', (
+      tester,
+    ) async {
+      store.insertDebt('Car loan', 50000, 10000, paymentStartDate: date);
+      await open(tester);
+      expect(store.debts().single.repayments, hasLength(1));
+      await tapVisible(tester, find.text('Car loan').first);
+      expect(find.text('Change this date only'), findsOneWidget);
+      await tester.tap(find.text('It was not paid'));
+      await tester.pumpAndSettle();
+      expect(store.debts().single.repayments, isEmpty);
+    });
+
+    testWidgets('recording a payment by hand can stand in for the usual one', (
+      tester,
+    ) async {
+      store.insertDebt(
+        'Car loan',
+        50000,
+        10000,
+        paymentStartDate: addCalendarDays(date, 4),
+      );
+      await open(tester);
+      await openMore(tester, 'Debts');
+      final record = find.text('Record payment');
+      if (record.evaluate().isEmpty) {
+        await tapVisible(tester, find.text('Car loan').first);
+      }
+      await tapVisible(tester, record);
+      await tester.tap(find.text('Record'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Is this the'), findsOneWidget);
+      await tester.tap(find.text('Yes'));
+      await tester.pumpAndSettle();
+      final debt = store.debts().single;
+      expect(sameDay(debt.repayments.single.date, date), isTrue);
+      expect(
+        plannedDebtPayments(
+          debt,
+          date,
+        ).first.date.isAfter(addCalendarDays(date, 20)),
+        isTrue,
+      );
     });
 
     testWidgets('a debt payment made early can be ticked and unticked', (

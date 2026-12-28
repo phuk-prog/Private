@@ -135,6 +135,7 @@ class _QuickAddPageState extends State<_QuickAddPage> {
   String? chosenRule;
   String? nameError, amountError;
   bool saving = false;
+  bool automatic = true;
 
   bool get moneyIn => direction == 'in';
   (String, String) get _guess => guessCategory(name.text, moneyIn: moneyIn);
@@ -213,10 +214,16 @@ class _QuickAddPageState extends State<_QuickAddPage> {
     // Stays set once saved, so a second tap while closing adds nothing.
     if (!ok) saving = false;
     if (!ok || !mounted) return;
-    if (rule != null) {
-      widget.store.addRecurring(rule);
-    } else {
-      widget.store.addOneOff(single!);
+    final id = rule != null
+        ? widget.store.addRecurring(rule)
+        : widget.store.addOneOff(single!);
+    if (!automatic) {
+      widget.store.setManualPayment(
+        rule != null ? 'recurring' : 'one_off',
+        id,
+        true,
+        DateTime.now(),
+      );
     }
     Navigator.pop(context, true);
   }
@@ -313,6 +320,18 @@ class _QuickAddPageState extends State<_QuickAddPage> {
                     onSelected: (_) => setState(() => repeat = value),
                   ),
               ],
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Automatic'),
+              subtitle: Text(
+                automatic
+                    ? 'Ticked off for you on the day'
+                    : 'Waits for you to tick it off',
+              ),
+              value: automatic,
+              onChanged: (v) => setState(() => automatic = v),
             ),
             _AccountField(
               store: widget.store,

@@ -45,8 +45,9 @@ Future<bool> _updatePhone(LocalDatabase store) async {
     final reminders = planReminders(
       options: options,
       bills: buildBills(
-        inputs: _allInputs(store, early: false),
+        inputs: _allInputs(store, ticks: false),
         ticks: store.billTicks(),
+        manual: store.manualPayments(),
         today: today,
         from: today,
         to: end,

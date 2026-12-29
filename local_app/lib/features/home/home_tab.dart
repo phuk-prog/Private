@@ -71,6 +71,7 @@ class _HomeTabState extends State<_HomeTab> {
     final safe = safeToSpend(
       forecast,
       keepBack: store.lowBalanceThresholdCents,
+      budgets: _budgetsHeld(store, scope),
       savings: savings,
     );
     final balance = forecast.days.firstOrNull?.closingBalanceCents;
@@ -193,6 +194,17 @@ class _HomeTabState extends State<_HomeTab> {
               ),
           ]),
         ],
+        // Everything above is only as good as the last check.
+        if (safe != null && _balanceAge(store) >= balanceCheckDays)
+          _BlocksCard(
+            onTap: _openBalances,
+            child: _prompt(
+              palette,
+              Icons.fact_check_rounded,
+              'Check your balance',
+              'You last checked ${_balanceAge(store)} days ago.',
+            ),
+          ),
         _bills(
           palette,
           today,
@@ -201,6 +213,17 @@ class _HomeTabState extends State<_HomeTab> {
           forecast: forecast,
           savings: savings,
         ),
+        for (final d in _statementsDue(store))
+          _BlocksCard(
+            onTap: () => _openDebt(context, widget.hub, d.id),
+            child: _prompt(
+              palette,
+              Icons.receipt_long_rounded,
+              'Check what you owe on ${d.name}',
+              'It includes estimated interest. Your statement has the real '
+                  'figure.',
+            ),
+          ),
         for (final b in _budgets(store))
           if (b.isOver || b.isNearlyGone)
             _BlocksCard(
@@ -212,7 +235,8 @@ class _HomeTabState extends State<_HomeTab> {
                     ? '${b.category} is ${_shortMoney(-b.leftCents)} over'
                     : '${b.category} budget is nearly gone',
                 '${_shortMoney(b.spentCents)} spent of '
-                '${_shortMoney(b.limitCents)} this month.',
+                '${_shortMoney(b.limitCents)}, up to '
+                '${_onDay(_budgetPeriod(store).period.end)}.',
               ),
             ),
         if (safe != null && _copyDue(store))

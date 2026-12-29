@@ -1,10 +1,29 @@
 part of '../../main.dart';
 
+/// Everything in and out between two dates, whether it has happened or not.
+/// Bills waiting to be ticked off count when they are still expected.
+List<MoneyEvent> _moneyEvents(
+  LocalDatabase store,
+  DateTime start,
+  DateTime end,
+) {
+  final inputs = _allInputs(store);
+  return generateEvents(
+    recurring: inputs.recurring,
+    oneOffs: inputs.oneOffs,
+    debts: inputs.debts,
+    paymentOccurrences: inputs.occurrences,
+    holidays: _holidays(store, start, end),
+    start: start,
+    end: end,
+    debtAsOf: DateTime.now(),
+  );
+}
+
 /// This month's recurring and debt payments, with a bar showing where the money goes.
 class _BlocksRecurringSummary extends StatelessWidget {
-  final List<RecurringPayment> rules;
   final LocalDatabase store;
-  const _BlocksRecurringSummary({required this.rules, required this.store});
+  const _BlocksRecurringSummary({required this.store});
 
   @override
   Widget build(BuildContext context) {
@@ -12,30 +31,18 @@ class _BlocksRecurringSummary extends StatelessWidget {
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, 1);
     final end = lastDayOfMonth(now.year, now.month);
-    final holidays = _holidays(store, start, end);
-    var income = 0, out = 0;
+    // The same events as Activity, so the two pages always agree.
+    final events = [
+      for (final e in _moneyEvents(store, start, end))
+        if (e.kind != 'one_off') e,
+    ];
+    final sums = moneyTotals(events);
+    final income = sums.incomeCents, out = sums.outCents;
     final totals = <String, int>{};
-    for (final rule in rules) {
-      // Ignore the frozen-history marker: this is the whole month's plan.
-      for (final e in recurringOccurrences(
-        rule.copyWith(clearFrozenThrough: true),
-        start,
-        end,
-        holidays,
-      )) {
-        if (e.amountCents >= 0) {
-          income += e.amountCents;
-          continue;
-        }
-        final name = normalisedCategory(e.category);
-        out += e.amountCents.abs();
-        totals[name] = (totals[name] ?? 0) + e.amountCents.abs();
-      }
-    }
-    for (final e in debtRepaymentEvents(store.debts(), start, end, asOf: now)) {
-      if (e.kind == 'debt_extra') continue;
-      out += e.amountCents.abs();
-      totals['Debt'] = (totals['Debt'] ?? 0) + e.amountCents.abs();
+    for (final e in events) {
+      if (e.amountCents >= 0) continue;
+      final name = normalisedCategory(e.category);
+      totals[name] = (totals[name] ?? 0) + e.amountCents.abs();
     }
     final ordered = totals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -60,9 +67,9 @@ class _BlocksRecurringSummary extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Expanded(child: figure('Out in $month', out)),
+              Expanded(child: figure('Bills and debts in $month', out)),
               const SizedBox(width: 12),
-              Expanded(child: figure('In', income)),
+              Expanded(child: figure('Regular income', income)),
             ],
           ),
           if (out > 0) ...[

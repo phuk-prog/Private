@@ -1,15 +1,19 @@
 import '../engine.dart';
 import '../models.dart';
 
-/// How much of one category's monthly limit has gone.
+/// How much of one category's limit has gone.
 class BudgetStatus {
   final String category;
   final int limitCents;
   final int spentCents;
+
+  /// Spending already entered for later in the period.
+  final int plannedCents;
   const BudgetStatus({
     required this.category,
     required this.limitCents,
     required this.spentCents,
+    this.plannedCents = 0,
   });
 
   int get leftCents => limitCents - spentCents;
@@ -17,29 +21,63 @@ class BudgetStatus {
 
   /// Four fifths gone, but not over.
   bool get isNearlyGone => !isOver && spentCents * 5 >= limitCents * 4;
+
+  /// What to hold back. Planned spending is already in the forecast.
+  int get heldCents {
+    final held = leftCents - plannedCents;
+    return held < 0 ? 0 : held;
+  }
 }
 
-/// What has been spent this month against each limit. Only one-off spending
-/// counts: recurring bills are already taken off what is safe to spend.
+/// Both days are included.
+typedef BudgetPeriod = ({DateTime start, DateTime end});
+
+BudgetPeriod monthPeriod(DateTime today) => (
+  start: DateTime(today.year, today.month, 1),
+  end: lastDayOfMonth(today.year, today.month),
+);
+
+/// From the last payday up to the day before the next one. [paydays] are the
+/// days the main income arrives. Null when either end is not known.
+BudgetPeriod? paydayPeriod(Iterable<DateTime> paydays, DateTime today) {
+  final now = day(today);
+  DateTime? last, next;
+  for (final date in paydays.map(day)) {
+    if (date.isAfter(now)) {
+      if (next == null || date.isBefore(next)) next = date;
+    } else if (last == null || date.isAfter(last)) {
+      last = date;
+    }
+  }
+  return last == null || next == null
+      ? null
+      : (start: last, end: addCalendarDays(next, -1));
+}
+
+/// Whether a one-off counts towards budgets. Recurring bills are already taken
+/// off what is safe to spend.
+bool countsInBudget(OneOffTransaction t) =>
+    t.amountCents < 0 && t.matchedRecurringPaymentId == null;
+
+/// What has been spent in the period against each limit.
 List<BudgetStatus> budgetStatuses({
   required Map<String, int> limits,
   required Iterable<OneOffTransaction> oneOffs,
+  required BudgetPeriod period,
   required DateTime today,
   required String Function(String category) categoryOf,
 }) {
-  final now = day(today);
-  final spent = <String, int>{};
+  final spent = <String, int>{}, planned = <String, int>{};
   for (final t in oneOffs) {
     final date = day(t.date);
-    if (t.amountCents >= 0 ||
-        t.matchedRecurringPaymentId != null ||
-        date.year != now.year ||
-        date.month != now.month ||
-        date.isAfter(now)) {
+    if (!countsInBudget(t) ||
+        date.isBefore(period.start) ||
+        date.isAfter(period.end)) {
       continue;
     }
+    final to = date.isAfter(day(today)) ? planned : spent;
     final name = categoryOf(t.category);
-    spent[name] = (spent[name] ?? 0) + t.amountCents.abs();
+    to[name] = (to[name] ?? 0) + t.amountCents.abs();
   }
   return [
     for (final e in limits.entries)
@@ -47,6 +85,7 @@ List<BudgetStatus> budgetStatuses({
         category: e.key,
         limitCents: e.value,
         spentCents: spent[e.key] ?? 0,
+        plannedCents: planned[e.key] ?? 0,
       ),
   ];
 }

@@ -125,8 +125,16 @@ class _DebtPage extends StatelessWidget {
               plan.interestCents == null
                   ? '$_neverCleared Pay more each time to clear it.'
                   : 'About ${_roughMoney(plan.interestCents!)} of interest still '
-                        'to pay at ${aprText(d.aprBasisPoints)}. Update what you '
-                        'owe from your statement to keep this right.',
+                        'to pay at ${aprText(d.aprBasisPoints)}.',
+            ),
+          if (interestSince(d, now) case final DateTime since
+              when d.active &&
+                  plan.outstandingCents > 0 &&
+                  since.isBefore(day(now)))
+            _Note(
+              'What you owe includes interest estimated since '
+              '${_onDay(since)}. Enter the figure from your statement to put '
+              'it right.',
             ),
           _RowsCard([
             if (d.active && plan.futurePayments.length > 1)

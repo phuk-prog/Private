@@ -46,9 +46,21 @@ List<DateTime> _nextDates(LocalDatabase store, RecurringPayment r, int count) {
 
 int _amountOn(RecurringPayment r, DateTime date) {
   for (final m in r.movedDates.entries) {
-    if (sameDay(m.value, date)) return r.changedAmounts[m.key] ?? r.amountCents;
+    if (sameDay(m.value, date)) {
+      return r.changedAmounts[m.key] ?? r.amountOn(m.key);
+    }
   }
-  return r.changedAmounts[day(date)] ?? r.amountCents;
+  return r.changedAmounts[day(date)] ?? r.amountOn(day(date));
+}
+
+/// The next price change still to come.
+MapEntry<DateTime, int>? _nextPrice(RecurringPayment r) {
+  final today = day(DateTime.now());
+  final coming = [
+    for (final e in r.priceChanges.entries)
+      if (e.key.isAfter(today)) e,
+  ]..sort((a, b) => a.key.compareTo(b.key));
+  return coming.firstOrNull;
 }
 
 /// Recent and coming payments that were skipped or cost something else.
@@ -193,7 +205,7 @@ class _RecurringTabState extends State<_RecurringTab> {
             ),
           )
         else
-          _BlocksRecurringSummary(rules: all, store: store),
+          _BlocksRecurringSummary(store: store),
         if (both)
           _Segments<String>(
             options: const {
@@ -257,7 +269,10 @@ class _RecurringTabState extends State<_RecurringTab> {
                     : next[r] == null
                     ? 'Finished'
                     : 'Next: ${_onDay(next[r]!)}',
-                amount: _shortMoney(r.amountCents, signed: true),
+                amount: _shortMoney(
+                  r.amountOn(day(DateTime.now())),
+                  signed: true,
+                ),
                 positive: r.amountCents > 0,
                 struck: !r.active,
                 onTap: () => _openRecurring(context, widget.hub, r.id),
@@ -414,7 +429,7 @@ class _RecurringPage extends StatelessWidget {
               children: [
                 Text(_repeatText(r), style: small),
                 _FitText(
-                  _shortMoney(r.amountCents.abs()),
+                  _shortMoney(r.amountOn(day(DateTime.now())).abs()),
                   _blocksDisplay(48, ink),
                 ),
                 Text(
@@ -450,7 +465,7 @@ class _RecurringPage extends StatelessWidget {
                   detail: c.value == 0
                       ? 'Skipped'
                       : '${_shortMoney(c.value.abs())} instead of '
-                            '${_shortMoney(r.amountCents.abs())}',
+                            '${_shortMoney(r.amountOn(c.key).abs())}',
                   trailing: TextButton(
                     onPressed: () {
                       hub.store.setPaymentAmount(id, c.key, null);
@@ -461,6 +476,22 @@ class _RecurringPage extends StatelessWidget {
                 ),
             ]),
           ],
+          if (r.active && dates.isNotEmpty)
+            _RowsCard([
+              _LinkRow(
+                'Price change',
+                detail: switch (_nextPrice(r)) {
+                  final MapEntry<DateTime, int> p =>
+                    '${_shortMoney(p.value)} from ${_onDay(p.key)}',
+                  null => 'Set a new amount from a date',
+                },
+                onTap: () => _openPage<void>(
+                  context,
+                  'recurring/price',
+                  _PriceChangeForm(hub: hub, payment: r),
+                ),
+              ),
+            ]),
           if (r.endDate != null) _Note('Last date: ${_onDay(r.endDate!)}.'),
         ],
       );
@@ -534,5 +565,113 @@ class _NewButton extends StatelessWidget {
       label,
       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
     ),
+  );
+}
+
+/// Sets a new price from a date, such as a rent rise.
+class _PriceChangeForm extends StatefulWidget {
+  final _Hub hub;
+  final RecurringPayment payment;
+  const _PriceChangeForm({required this.hub, required this.payment});
+
+  @override
+  State<_PriceChangeForm> createState() => _PriceChangeFormState();
+}
+
+class _PriceChangeFormState extends State<_PriceChangeForm> {
+  late final MapEntry<DateTime, int>? _old = _nextPrice(widget.payment);
+  late final String _original = _old == null
+      ? ''
+      : formatFinancialAmount(_old.value);
+  late final _amount = TextEditingController(text: _original);
+  final _focus = FocusNode();
+  late DateTime? _from = _old?.key;
+  String? _amountError, _dateError;
+
+  @override
+  void initState() {
+    super.initState();
+    _amount.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _write(DateTime? from, int? cents) {
+    final store = widget.hub.store;
+    final id = widget.payment.id!;
+    if (_old != null) store.setPriceChange(id, _old.key, null);
+    if (from != null) store.setPriceChange(id, from, cents);
+    Navigator.of(context).pop();
+    widget.hub.changed();
+  }
+
+  void _save() {
+    final amount = parseFinancialAmount(_amount.text, allowZero: false);
+    setState(() {
+      _amountError = amount.isValid
+          ? null
+          : financialInputErrorText(amount.error, fieldName: 'Amount');
+      _dateError = _from == null ? 'Choose when it starts.' : null;
+    });
+    if (_amountError != null) return _focus.requestFocus();
+    if (_dateError != null) return;
+    _write(_from, amount.minorUnits);
+  }
+
+  Future<void> _pickFrom() async {
+    final first = addCalendarDays(day(DateTime.now()), 1);
+    final current = _from ?? first;
+    final picked = await showDatePicker(
+      context: context,
+      firstDate: first,
+      lastDate: DateTime(2100),
+      initialDate: current.isBefore(first) ? first : current,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _from = picked;
+        _dateError = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _Page(
+    title: 'Price change',
+    unsaved: _amount.text != _original || _from != _old?.key,
+    bottom: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _BigButton('Save change', _save),
+        if (_old != null) ...[
+          const SizedBox(height: 8),
+          _SoftButton('Remove', () => _write(null, null), danger: true),
+        ],
+      ],
+    ),
+    children: [
+      _AmountCard(
+        'New amount',
+        _amount,
+        focus: _focus,
+        error: _amountError,
+        note:
+            'It is ${_shortMoney(widget.payment.amountOn(day(DateTime.now())).abs())} now.',
+      ),
+      _RowsCard([
+        _ChoiceRow(
+          'Starts on',
+          _from == null ? 'Choose' : _dayName(_from!),
+          _pickFrom,
+          error: _dateError,
+        ),
+      ]),
+    ],
   );
 }

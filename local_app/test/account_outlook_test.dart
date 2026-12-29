@@ -500,7 +500,7 @@ void main() {
         store.accountEntriesForDate(today).map((e) => e.amountCents),
         contains(-2550),
       );
-      expect(find.text('Balances saved'), findsOneWidget);
+      expect(find.textContaining('balances are saved'), findsOneWidget);
     });
 
     testWidgets('account screens hold together at double text size', (

@@ -1715,7 +1715,8 @@ class LocalDatabase {
   FinancialSnapshot _loadFinancialSnapshot() {
     _financialSnapshotLoadCount++;
     final moved = _movedDates();
-    final amounts = _changedAmounts();
+    final amounts = _datedNumbers(_amount);
+    final prices = _datedNumbers(_price);
     final rates = {
       for (final e in _numberOptions(_apr).entries)
         if (int.tryParse(e.key) case final int id) id: e.value,
@@ -1746,6 +1747,7 @@ class LocalDatabase {
             accountId: r['account_id'] as int?,
             movedDates: moved['recurring|${r['id']}'] ?? const {},
             changedAmounts: amounts[r['id'] as int] ?? const {},
+            priceChanges: prices[r['id'] as int] ?? const {},
           ),
         )
         .toList(growable: false);
@@ -1933,6 +1935,10 @@ class LocalDatabase {
             paymentAccountId: r['payment_account_id'] as int?,
             movedDates: moved['debt|$debtId'] ?? const {},
             aprBasisPoints: rates[debtId] ?? 0,
+            interestFrom: switch (option('$_aprFrom$debtId')) {
+              final String saved => _parseDate(saved),
+              null => null,
+            },
           );
         })
         .toList(growable: false);
@@ -4687,7 +4693,13 @@ class LocalDatabase {
   static const _financialOptions =
       "name LIKE '$_keepBoth%' OR name LIKE '$_autoDebt%' "
       "OR name LIKE '$_manual%' OR name LIKE '$_apr%' "
-      "OR name LIKE '$_amount%' OR name LIKE '$_budget%'";
+      "OR name LIKE '$_amount%' OR name LIKE '$_budget%' "
+      "OR name LIKE '$_aprFrom%' OR name LIKE '$_price%' "
+      "OR name LIKE '$_goal%' OR name='$_budgetPeriod'";
+  static const _aprFrom = 'aprfrom:';
+  static const _price = 'price:';
+  static const _goal = 'goal:';
+  static const _budgetPeriod = 'budgets.payday';
   static const _manual = 'manual:';
   static const _apr = 'apr:';
   static const _amount = 'amount:';
@@ -4711,8 +4723,45 @@ class LocalDatabase {
   /// Saves a debt's yearly interest in hundredths of a percent.
   void setDebtApr(int debtId, int basisPoints) {
     _setNumberOption('$_apr$debtId', basisPoints > 0 ? basisPoints : null);
+    if (basisPoints <= 0) {
+      _setNumberOption('$_aprFrom$debtId', null);
+    } else if (option('$_aprFrom$debtId') == null) {
+      setOption('$_aprFrom$debtId', _date(DateTime.now()));
+    }
     _invalidateFinancialSnapshot();
     _auditFinancialMutation('update', 'debt_interest', debtId.toString());
+  }
+
+  /// Budgets run from one payday to the next instead of by calendar month.
+  bool get budgetsByPayday => option(_budgetPeriod) == '1';
+  set budgetsByPayday(bool on) => setOption(_budgetPeriod, on ? '1' : '0');
+
+  /// Sets a new price from a date onwards, or removes it when null.
+  void setPriceChange(int recurringId, DateTime from, int? cents) {
+    _setNumberOption('$_price$recurringId|${_date(from)}', cents?.abs());
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('update', 'price_change', 'recurring');
+  }
+
+  /// Savings goals, as saved.
+  Map<int, String> goals() => {
+    for (final row in db.select(
+      'SELECT name,value FROM app_options WHERE substr(name,1,?)=?',
+      [_goal.length, _goal],
+    ))
+      if (int.tryParse(row['name'].toString().substring(_goal.length))
+          case final int id)
+        id: row['value'].toString(),
+  };
+
+  /// Saves a goal, or deletes it when [value] is null.
+  void setGoal(int id, String? value) {
+    if (value == null) {
+      db.execute('DELETE FROM app_options WHERE name=?', ['$_goal$id']);
+    } else {
+      setOption('$_goal$id', value);
+    }
+    _auditFinancialMutation('update', 'goal', '$id');
   }
 
   /// Monthly spending limits in pence, by category.
@@ -4723,9 +4772,9 @@ class LocalDatabase {
     _auditFinancialMutation('update', 'budget', category);
   }
 
-  Map<int, Map<DateTime, int>> _changedAmounts() {
+  Map<int, Map<DateTime, int>> _datedNumbers(String prefix) {
     final out = <int, Map<DateTime, int>>{};
-    for (final e in _numberOptions(_amount).entries) {
+    for (final e in _numberOptions(prefix).entries) {
       final parts = e.key.split('|');
       final id = int.tryParse(parts.first);
       if (id == null || parts.length != 2) continue;
@@ -4771,6 +4820,14 @@ class LocalDatabase {
   void recordDueDebtPayments(DateTime now) {
     final today = day(now);
     final manual = manualPayments();
+    // Rates saved before interest was added to what is owed start today, so
+    // nothing jumps.
+    for (final debt in debts()) {
+      if (debt.aprBasisPoints > 0 && debt.interestFrom == null) {
+        setOption('$_aprFrom${debt.id}', _date(today));
+        _invalidateFinancialSnapshot();
+      }
+    }
     for (final debt in debts()) {
       final name = '$_autoDebt${debt.id}';
       final saved = option(name);

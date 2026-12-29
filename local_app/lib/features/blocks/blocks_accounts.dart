@@ -357,7 +357,7 @@ class _AssignAccountsDialogState extends State<_AssignAccountsDialog> {
             const Text('Pick whose account each payment uses.'),
             for (final r in items.payments)
               _item(
-                '${r.name}, ${_shortMoney(r.amountCents, signed: true)}',
+                '${r.name}, ${_shortMoney(r.amountOn(day(DateTime.now())), signed: true)}',
                 _accountFieldLabel(r.direction),
                 _payments[r.id],
                 (v) => _choose(_payments, r.id!, v),

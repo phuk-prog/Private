@@ -26,6 +26,7 @@ _SafeNow _safeNow(LocalDatabase store, [AccountScope? scope]) {
   final safe = safeToSpend(
     forecast,
     keepBack: store.lowBalanceThresholdCents,
+    budgets: _budgetsHeld(store, scope),
     savings: _savingsForecast(store, inputs, scope, to),
   );
   return (
@@ -52,6 +53,8 @@ List<String> _safeLines(LocalDatabase store, SafeToSpend safe) {
       'Until money comes in on ${_shortDay(safe.payday!)}, after bills.',
     'Counts every bill up to ${_shortDay(safe.through)}'
         '${keep > 0 ? ', keeping ${_shortMoney(keep)} back' : ''}.',
+    if (safe.budgetsCents > 0)
+      '${_shortMoney(safe.budgetsCents)} is kept for your budgets.',
     if (safe.savingsCents > 0)
       'Your ${_shortMoney(safe.savingsCents)} in savings is not included.',
   ];
@@ -171,9 +174,20 @@ class _SafePage extends StatelessWidget {
               ),
             ),
           ),
+          if (safe.budgetsCents > 0)
+            _ChoiceRow(
+              'Left in budgets',
+              _shortMoney(-safe.budgetsCents, signed: true),
+              () => _openPage<void>(context, 'budgets', _BudgetsPage(hub: hub)),
+            ),
           _ValueRow('Safe to spend', _shortMoney(safe.cents)),
         ]),
-        if (safe.lowestCents < keep)
+        if (scope != null && _budgetsHeld(store, null) > 0)
+          const _Note(
+            'Budgets are not split between accounts, so they are only taken off '
+            'when you look at all your accounts.',
+          ),
+        if (safe.lowestCents < keep + safe.budgetsCents)
           const _Note(
             'This would be less than nothing, so it is shown as nothing.',
           ),

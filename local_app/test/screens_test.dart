@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/engine.dart';
 import 'package:money_calendar/main.dart';
+import 'package:money_calendar/finance/spending.dart';
 import 'package:money_calendar/models.dart';
 
 /// Walks through the app the way someone would use it.
@@ -621,6 +622,227 @@ void main() {
     });
   });
 
+  group('new in 0.18', () {
+    testWidgets('budgets are kept out of safe to spend', (tester) async {
+      store
+        ..setLowBalanceThresholdCents(0)
+        ..addAnchor(BalanceAnchor(date: today, totalCents: 100000))
+        ..setBudget('Food', 15000)
+        ..addOneOff(
+          OneOffTransaction(
+            date: today,
+            name: 'Shop',
+            amountCents: -5000,
+            category: 'Food',
+          ),
+        );
+      await open(tester);
+      expect(find.text('£900'), findsOneWidget);
+      expect(find.text('£100 is kept for your budgets.'), findsOneWidget);
+      await press(tester, '£900');
+      expect(find.text('−£100'), findsOneWidget);
+    });
+
+    testWidgets('Activity counts regular payments and finds any month', (
+      tester,
+    ) async {
+      final paid = DateTime(now.year, now.month - 2, 10);
+      store
+        ..addRecurring(
+          RecurringPayment(
+            name: 'Rent',
+            amountCents: -85000,
+            category: 'Housing',
+            frequency: 'monthly',
+            dueDay: 1,
+            startDate: DateTime(now.year, now.month, 1),
+          ),
+        )
+        ..addOneOff(
+          OneOffTransaction(date: today, name: 'Shop', amountCents: -2500),
+        )
+        ..addOneOff(
+          OneOffTransaction(date: paid, name: 'Sofa', amountCents: -30000),
+        );
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Activity');
+      expect(find.text('£875'), findsOneWidget);
+      expect(find.text('Rent'), findsOneWidget);
+      expect(find.text('Everyday spending'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('activity-search')),
+        'sofa',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 result'), findsOneWidget);
+      expect(find.text('Sofa'), findsOneWidget);
+      await back(tester);
+      await go(tester, 'Payments');
+      expect(find.text('£850'), findsWidgets);
+    });
+
+    testWidgets('a balance that differs can be recorded without moving it', (
+      tester,
+    ) async {
+      final bank = addAccount('Bank');
+      store.saveBalanceCheck(addCalendarDays(today, -10), [
+        BalanceAccountEntry(
+          accountId: bank,
+          date: addCalendarDays(today, -10),
+          accountType: 'current',
+          accountName: 'Bank',
+          amountCents: 50000,
+        ),
+      ]);
+      await open(tester);
+      expect(find.text('You last checked 10 days ago.'), findsOneWidget);
+      await press(tester, 'Check your balance');
+      await tester.enterText(find.byKey(ValueKey('balance-$bank')), '457');
+      await tester.pumpAndSettle();
+      expect(find.text('£43 less than expected'), findsOneWidget);
+      await press(tester, 'Save balances');
+      expect(find.text('What changed?'), findsOneWidget);
+      await press(tester, 'Bank');
+      expect(find.text('43.00'), findsOneWidget);
+      await tester.enterText(field('What for?'), 'Shopping');
+      await press(tester, 'Save');
+      expect(find.text('Recorded'), findsOneWidget);
+      final saved = store.oneOffs().single;
+      expect((saved.amountCents, saved.accountId), (-4300, bank));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      await press(tester, 'Done');
+      expect(find.text('Check your balance'), findsNothing);
+      expect(find.text('£457'), findsWidgets);
+    });
+
+    testWidgets('recent entries fill in all but the amount', (tester) async {
+      store.addOneOff(
+        OneOffTransaction(
+          date: addCalendarDays(today, -3),
+          name: 'Tesco',
+          amountCents: -2000,
+          category: 'Food',
+        ),
+      );
+      await open(tester);
+      await press(tester, 'Add');
+      await press(tester, 'Tesco');
+      expect(find.text('Food'), findsOneWidget);
+      expect(find.text('Recent'), findsNothing);
+      await tester.enterText(field('amount'), '12');
+      await press(tester, 'Save');
+      expect(store.oneOffs().last.category, 'Food');
+      expect(store.oneOffs(), hasLength(2));
+    });
+
+    testWidgets('a price change is set, used and removed', (tester) async {
+      addRent();
+      await open(tester);
+      await go(tester, 'Payments');
+      await press(tester, 'Rent');
+      await press(tester, 'Price change');
+      await tester.enterText(field('amount'), '900');
+      await press(tester, 'Save change');
+      expect(find.text('Choose when it starts.'), findsOneWidget);
+      await press(tester, 'Starts on');
+      await press(tester, 'OK');
+      await press(tester, 'Save change');
+      final from = addCalendarDays(today, 1);
+      expect(store.recurringPayments().single.priceChanges, {from: 90000});
+      expect(find.text('£900'), findsWidgets);
+      await press(tester, 'Price change');
+      await press(tester, 'Remove');
+      expect(store.recurringPayments().single.priceChanges, isEmpty);
+    });
+
+    testWidgets('editing a payment starts from its price now', (tester) async {
+      addRent();
+      final id = store.recurringPayments().single.id!;
+      final later = addCalendarDays(today, 90);
+      store
+        ..setPriceChange(id, addCalendarDays(today, -40), 90000)
+        ..setPriceChange(id, later, 95000);
+      await open(tester);
+      await go(tester, 'Payments');
+      await press(tester, 'Rent');
+      await press(tester, 'Edit');
+      expect(find.text('900.00'), findsOneWidget);
+      await tester.enterText(field('Name'), 'Flat');
+      await press(tester, 'Save payment');
+      final rent = store.recurringPayments().single;
+      expect(rent.amountCents, -90000);
+      expect(rent.priceChanges, {later: 95000});
+    });
+
+    testWidgets('budgets can run payday to payday', (tester) async {
+      store.setBudget('Food', 10000);
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Budgets');
+      await press(tester, 'Budgets run');
+      await press(tester, 'Payday to payday');
+      expect(store.budgetsByPayday, isFalse);
+      store.addRecurring(
+        RecurringPayment(
+          name: 'Wages',
+          amountCents: 200000,
+          category: 'Income',
+          frequency: 'every_4_weeks',
+          startDate: addCalendarDays(today, -10),
+        ),
+      );
+      await press(tester, 'Budgets run');
+      await press(tester, 'Payday to payday');
+      expect(store.budgetsByPayday, isTrue);
+      expect(find.text('Left until payday'), findsOneWidget);
+      expect(find.textContaining('17 days to go'), findsOneWidget);
+    });
+
+    testWidgets('a goal is added, changed and deleted', (tester) async {
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Savings goals');
+      await press(tester, 'Add');
+      await tester.enterText(field('amount'), '1200');
+      await tester.enterText(field('Name'), 'Holiday');
+      await tester.enterText(field('Saved so far'), '300');
+      await press(tester, 'Save goal');
+      expect(find.text('£900 to go.'), findsOneWidget);
+      await press(tester, 'Holiday');
+      await tester.enterText(field('Saved so far'), '1200');
+      await press(tester, 'Save goal');
+      expect(find.text('You’ve done it.'), findsOneWidget);
+      await press(tester, 'Holiday');
+      await press(tester, 'Delete');
+      expect(store.goals(), isEmpty);
+      await press(tester, 'Undo');
+      expect(store.goals(), hasLength(1));
+    });
+
+    testWidgets('Home asks for a statement once interest is a month old', (
+      tester,
+    ) async {
+      final id = addLoan('Card');
+      store
+        ..addAnchor(BalanceAnchor(date: today, totalCents: 100000))
+        ..setDebtApr(id, 2490);
+      store.setOption(
+        'aprfrom:$id',
+        addCalendarDays(today, -40).toIso8601String().substring(0, 10),
+      );
+      await open(tester);
+      await press(tester, 'Check what you owe on Card');
+      expect(find.textContaining('interest estimated since'), findsOneWidget);
+      await press(tester, 'Update what I owe');
+      await tester.enterText(field('amount'), '1010');
+      await press(tester, 'Save');
+      await back(tester);
+      expect(find.text('Check what you owe on Card'), findsNothing);
+    });
+  });
+
   group('new in 0.17', () {
     testWidgets('payments and debts share a page, with a button each', (
       tester,
@@ -776,6 +998,8 @@ void main() {
       await go(tester, 'Home');
       await press(tester, 'Food is £5 over');
       await press(tester, 'Food');
+      expect(find.text('Shop'), findsOneWidget);
+      await press(tester, 'Change limit');
       await press(tester, 'Remove');
       expect(store.budgets(), isEmpty);
     });
@@ -885,11 +1109,32 @@ void main() {
       await back(tester);
     }
     await back(tester);
+    await go(tester, 'Payments');
+    await press(tester, 'Rent');
+    await press(tester, 'Price change');
+    await check('price change');
+    await back(tester);
+    await back(tester);
+    await go(tester, 'Home');
+    await press(tester, 'Add');
+    await check('one-off');
+    await back(tester);
     await go(tester, 'More');
+    await press(tester, 'Budgets');
+    await press(tester, 'Food');
+    await check('budget');
+    await back(tester);
+    await back(tester);
+    await press(tester, 'Savings goals');
+    await press(tester, 'Add');
+    await check('goal form');
+    await back(tester);
+    await back(tester);
     await check('more');
     for (final page in [
       'Activity',
       'Budgets',
+      'Savings goals',
       'Reminders and calendar',
       'Widgets',
       'Find duplicates',
@@ -925,6 +1170,14 @@ void main() {
       ..setDebtApr(store.debts().single.id!, 1990)
       ..setBudget('Food', 7000)
       ..setBudget('Transport', 5000)
+      ..setGoal(
+        1,
+        SavingsGoal(
+          name: 'Holiday',
+          targetCents: 100000,
+          by: addCalendarDays(today, 200),
+        ).encode(),
+      )
       ..setPaymentAmount(
         store.recurringPayments().single.id!,
         addCalendarDays(today, 5),

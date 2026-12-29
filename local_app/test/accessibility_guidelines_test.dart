@@ -95,7 +95,7 @@ void main() {
         'Payments':
             'Add payment is for wages, rent and bills that repeat. Add debt is for loans and cards you are paying off.',
         'Accounts': 'Safe to spend',
-        'More': 'Search everything in and out',
+        'More': 'Search everything, and monthly totals',
       };
       for (final destination in destinations.entries) {
         await tester.tap(find.text(destination.key).last);

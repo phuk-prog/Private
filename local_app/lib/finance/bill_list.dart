@@ -290,6 +290,9 @@ class SafeToSpend {
   final int lowestCents;
   final DateTime lowestDate;
   final int savingsCents;
+
+  /// What is left in this period's budgets, which is held back too.
+  final int budgetsCents;
   const SafeToSpend({
     required this.cents,
     required this.payday,
@@ -299,6 +302,7 @@ class SafeToSpend {
     required this.lowestCents,
     required this.lowestDate,
     required this.savingsCents,
+    this.budgetsCents = 0,
   });
 
   /// Money that is there before payday but is needed for bills after it.
@@ -312,6 +316,7 @@ class SafeToSpend {
 SafeToSpend? safeToSpend(
   ForecastProjection forecast, {
   required int keepBack,
+  int budgets = 0,
   ForecastProjection? savings,
 }) {
   final saved = <DateTime, int>{
@@ -360,15 +365,17 @@ SafeToSpend? safeToSpend(
       after = d.cents;
     }
   }
-  final spare = lowest.cents - keepBack;
+  final held = keepBack + budgets;
+  final spare = lowest.cents - held;
   return SafeToSpend(
     cents: spare < 0 ? 0 : spare,
     payday: payday,
     through: days.last.date,
-    beforeCents: before! - keepBack,
-    afterCents: after == null ? null : after - keepBack,
+    beforeCents: before! - held,
+    afterCents: after == null ? null : after - held,
     lowestCents: lowest.cents,
     lowestDate: lowest.date,
     savingsCents: saved[today] ?? 0,
+    budgetsCents: budgets,
   );
 }

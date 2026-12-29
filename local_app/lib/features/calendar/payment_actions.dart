@@ -120,13 +120,13 @@ Future<void> _openPayment(BuildContext context, _Hub hub, MoneyEvent e) async {
                   'Change this amount only',
                   changed == null
                       ? 'For a bill that was more or less than usual'
-                      : 'It is usually ${_shortMoney(rule!.amountCents.abs())}',
+                      : 'It is usually ${_shortMoney(rule!.amountOn(day(due)).abs())}',
                 ),
                 if (changed != null)
                   option(
                     'usual',
                     Icons.undo_rounded,
-                    'Put back to ${_shortMoney(rule!.amountCents.abs())}',
+                    'Put back to ${_shortMoney(rule!.amountOn(day(due)).abs())}',
                     'The usual amount',
                   ),
                 option(
@@ -220,14 +220,14 @@ Future<void> _openPayment(BuildContext context, _Hub hub, MoneyEvent e) async {
         label: 'How much this time?',
         note:
             'Only the payment on ${_shortDay(current)} changes. The others '
-            'stay at ${_shortMoney(rule!.amountCents.abs())}.',
+            'stay at ${_shortMoney(rule!.amountOn(day(due)).abs())}.',
         cents: e.amountCents.abs(),
         allowZero: false,
         onSave: (cents) {
           hub.store.setPaymentAmount(
             id,
             due,
-            cents == rule.amountCents.abs()
+            cents == rule.amountOn(day(due)).abs()
                 ? null
                 : signedPaymentAmount(cents, rule.direction),
           );

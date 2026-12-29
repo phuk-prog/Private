@@ -16,6 +16,7 @@ String _homeWidgetData(LocalDatabase store) {
         holidays: holidays,
       ),
       keepBack: store.lowBalanceThresholdCents,
+      budgets: _budgetsHeld(store, null),
       savings: _savingsForecast(store, inputs, null, to),
     ),
     bills: buildBills(

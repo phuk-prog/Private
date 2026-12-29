@@ -14,6 +14,18 @@ String _monthYear(DateTime d) => '${_monthOnly(d).substring(0, 3)} ${d.year}';
 const _autoDebtNote =
     'Your usual payments are recorded for you on the day they are due.';
 
+/// Debts whose balance has been an estimate for over a month.
+List<Debt> _statementsDue(LocalDatabase store) {
+  final now = DateTime.now();
+  return [
+    for (final d in store.debts())
+      if (d.active && debtOutstandingAt(d, now) > 0)
+        if (interestSince(d, now) case final DateTime since
+            when calendarDaysBetween(since, day(now)) >= 31)
+          d,
+  ];
+}
+
 const _neverCleared = 'Your payments don’t cover the interest.';
 
 /// A debt linked to an account has its balance entered with the accounts.

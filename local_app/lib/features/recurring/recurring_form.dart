@@ -40,7 +40,7 @@ class _RecurringFormState extends State<_RecurringForm> {
   late final _amount = TextEditingController(
     text: _from == null || _from!.amountCents == 0
         ? ''
-        : formatFinancialAmount(_from!.amountCents.abs()),
+        : formatFinancialAmount(_from!.amountOn(day(DateTime.now())).abs()),
   );
   late final _every = TextEditingController(text: '${_from?.customEvery ?? 1}');
   final _nameFocus = FocusNode(),
@@ -309,6 +309,13 @@ class _RecurringFormState extends State<_RecurringForm> {
         history.occurrences,
         history.through,
       );
+      // The amount in the form is today's, so earlier changes are now part of
+      // it. Ones still to come are kept.
+      for (final from in old.priceChanges.keys.toList()) {
+        if (!from.isAfter(day(DateTime.now()))) {
+          store.setPriceChange(id, from, null);
+        }
+      }
     }
     if (_byHand != _savedByHand) {
       store.setManualPayment('recurring', id, _byHand, DateTime.now());

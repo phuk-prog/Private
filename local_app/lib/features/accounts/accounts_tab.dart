@@ -96,6 +96,8 @@ class _AccountsTab extends StatelessWidget {
                           : 'Add your accounts, then enter what is in them'
                     : sameDay(checks.last.date, today)
                     ? 'Checked today'
+                    : _balanceAge(store) >= balanceCheckDays
+                    ? 'Last checked ${_balanceAge(store)} days ago'
                     : 'Last checked ${_onDay(checks.last.date)}',
                 style: white,
               ),

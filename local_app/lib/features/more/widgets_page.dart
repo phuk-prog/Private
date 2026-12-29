@@ -92,14 +92,14 @@ class _WidgetsPageState extends State<_WidgetsPage> {
         ),
         _LinkRow(
           'Coming up',
-          detail: 'Your next payments',
+          detail: 'Your next payments, day by day',
           onTap: () => _add('coming'),
         ),
       ]),
       _RowsCard([
         _SwitchRow(
           'Show amounts',
-          'Off shows dots instead of money',
+          'Off keeps your money hidden',
           store.option(_widgetAmounts) == '1',
           (v) async {
             setState(() => store.setOption(_widgetAmounts, v ? '1' : '0'));

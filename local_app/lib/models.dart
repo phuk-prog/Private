@@ -21,6 +21,26 @@ class RecurringPayment {
   /// Single payments that go on another day: the usual date to the actual one.
   final Map<DateTime, DateTime> movedDates;
 
+  /// Single payments with another amount, by their usual date. Zero means that
+  /// payment is skipped.
+  final Map<DateTime, int> changedAmounts;
+
+  /// New prices, by the date each one starts. Never negative.
+  final Map<DateTime, int> priceChanges;
+
+  /// What it costs on a date, with the sign of the payment.
+  int amountOn(DateTime date) {
+    DateTime? latest;
+    for (final from in priceChanges.keys) {
+      if (!from.isAfter(date) && (latest == null || from.isAfter(latest))) {
+        latest = from;
+      }
+    }
+    if (latest == null) return amountCents;
+    final price = priceChanges[latest]!;
+    return amountCents < 0 ? -price : price;
+  }
+
   const RecurringPayment({
     this.id,
     required this.name,
@@ -39,6 +59,8 @@ class RecurringPayment {
     this.frozenThrough,
     this.accountId,
     this.movedDates = const {},
+    this.changedAmounts = const {},
+    this.priceChanges = const {},
   }) : direction = direction ?? (amountCents >= 0 ? 'in' : 'out');
 
   RecurringPayment copyWith({
@@ -65,6 +87,8 @@ class RecurringPayment {
     bool clearFrozenThrough = false,
     int? accountId,
     Map<DateTime, DateTime>? movedDates,
+    Map<DateTime, int>? changedAmounts,
+    Map<DateTime, int>? priceChanges,
   }) => RecurringPayment(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -85,6 +109,8 @@ class RecurringPayment {
         : (frozenThrough ?? this.frozenThrough),
     accountId: accountId ?? this.accountId,
     movedDates: movedDates ?? this.movedDates,
+    changedAmounts: changedAmounts ?? this.changedAmounts,
+    priceChanges: priceChanges ?? this.priceChanges,
   );
 
   int get unsignedAmountCents => amountCents.abs();
@@ -542,6 +568,13 @@ class Debt {
   /// Single payments that go on another day: the usual date to the actual one.
   final Map<DateTime, DateTime> movedDates;
 
+  /// Yearly interest in hundredths of a percent, so 1990 is 19.9%.
+  final int aprBasisPoints;
+
+  /// Interest is estimated from this day, or from the last figure the user
+  /// entered if that is later.
+  final DateTime? interestFrom;
+
   const Debt({
     this.id,
     required this.name,
@@ -558,6 +591,8 @@ class Debt {
     this.balanceAnchors = const [],
     this.paymentAccountId,
     this.movedDates = const {},
+    this.aprBasisPoints = 0,
+    this.interestFrom,
   });
 
   Debt withMovedDates(Map<DateTime, DateTime> dates) => Debt(
@@ -576,6 +611,8 @@ class Debt {
     balanceAnchors: balanceAnchors,
     paymentAccountId: paymentAccountId,
     movedDates: dates,
+    aprBasisPoints: aprBasisPoints,
+    interestFrom: interestFrom,
   );
 }
 
@@ -598,12 +635,19 @@ class DebtPaymentProjection {
 class DebtPayoffProjection {
   final int outstandingCents;
   final List<DebtPaymentProjection> futurePayments;
+
+  /// Null when there is nothing planned, or the payments never clear the debt
+  /// because the interest is more than they pay.
   final DateTime? payoffDate;
+
+  /// Interest still to pay. Null when the debt is never cleared.
+  final int? interestCents;
 
   const DebtPayoffProjection({
     required this.outstandingCents,
     required this.futurePayments,
     required this.payoffDate,
+    this.interestCents = 0,
   });
 }
 

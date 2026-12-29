@@ -9,6 +9,7 @@ import 'package:money_calendar/database.dart';
 import 'package:money_calendar/engine.dart';
 import 'package:money_calendar/finance/account_outlook.dart';
 import 'package:money_calendar/finance/bill_list.dart';
+import 'package:money_calendar/finance/payment_icons.dart';
 import 'package:money_calendar/finance/duplicate_finder.dart';
 import 'package:money_calendar/finance/reminders.dart';
 import 'package:money_calendar/main.dart';
@@ -1000,8 +1001,9 @@ void main() {
         paymentStartDate: addCalendarDays(date, 4),
       );
       await open(tester);
-      await openMore(tester, 'Debts');
-      await tapVisible(tester, find.text('Record a payment'));
+      await tester.tap(find.text('Payments').last);
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Record a debt payment'));
       await tester.tap(find.text('Save payment'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Is this the'), findsOneWidget);

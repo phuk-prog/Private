@@ -240,10 +240,16 @@ class _DebtFormState extends State<_DebtForm> {
         ? ''
         : formatFinancialAmount(_from!.defaultPaymentCents),
   );
+  late final _apr = TextEditingController(
+    text: (_from?.aprBasisPoints ?? 0) == 0
+        ? ''
+        : aprText(_from!.aprBasisPoints),
+  );
   final _nameFocus = FocusNode(),
       _totalFocus = FocusNode(),
-      _paymentFocus = FocusNode();
-  String? _nameError, _totalError, _paymentError;
+      _paymentFocus = FocusNode(),
+      _aprFocus = FocusNode();
+  String? _nameError, _totalError, _paymentError, _aprError;
   late String _frequency = _from?.paymentFrequency ?? 'monthly';
   late DateTime _first = _from?.paymentStartDate ?? day(DateTime.now());
   late int? _account = _from?.paymentAccountId;
@@ -260,6 +266,7 @@ class _DebtFormState extends State<_DebtForm> {
     _name.text,
     _total.text,
     _payment.text,
+    _apr.text,
     _frequency,
     _first,
     _account,
@@ -269,7 +276,7 @@ class _DebtFormState extends State<_DebtForm> {
   void initState() {
     super.initState();
     _original;
-    for (final c in [_name, _total, _payment]) {
+    for (final c in [_name, _total, _payment, _apr]) {
       c.addListener(() => setState(() {}));
     }
   }
@@ -279,6 +286,8 @@ class _DebtFormState extends State<_DebtForm> {
     _name.dispose();
     _total.dispose();
     _payment.dispose();
+    _apr.dispose();
+    _aprFocus.dispose();
     _nameFocus.dispose();
     _totalFocus.dispose();
     _paymentFocus.dispose();
@@ -297,8 +306,10 @@ class _DebtFormState extends State<_DebtForm> {
   Future<void> _saveChecked() async {
     final total = parseFinancialAmount(_total.text, allowZero: false);
     final payment = parseFinancialAmount(_payment.text, allowZero: false);
+    final apr = parseApr(_apr.text);
     final name = _name.text.trim();
     setState(() {
+      _aprError = apr == null ? 'Enter a rate such as 19.9.' : null;
       _totalError = total.isValid
           ? null
           : financialInputErrorText(total.error, fieldName: 'Amount');
@@ -310,6 +321,7 @@ class _DebtFormState extends State<_DebtForm> {
     if (_totalError != null) return _totalFocus.requestFocus();
     if (_nameError != null) return _nameFocus.requestFocus();
     if (_paymentError != null) return _paymentFocus.requestFocus();
+    if (_aprError != null) return _aprFocus.requestFocus();
     final store = widget.hub.store;
     final old = _debtById(store, _from?.id);
     if (old == null) {
@@ -327,7 +339,7 @@ class _DebtFormState extends State<_DebtForm> {
         ),
       );
       if (!ok || !mounted) return;
-      store.insertDebt(
+      final id = store.insertDebt(
         name,
         total.minorUnits!,
         payment.minorUnits!,
@@ -335,6 +347,7 @@ class _DebtFormState extends State<_DebtForm> {
         paymentStartDate: _first,
         paymentAccountId: _account,
       );
+      if (apr! > 0) store.setDebtApr(id, apr);
     } else {
       store.updateDebt(
         Debt(
@@ -354,6 +367,7 @@ class _DebtFormState extends State<_DebtForm> {
           paymentAccountId: _account,
         ),
       );
+      if (apr != old.aprBasisPoints) store.setDebtApr(old.id!, apr!);
     }
     _say(context, '$name saved');
     Navigator.of(context).pop();
@@ -394,6 +408,14 @@ class _DebtFormState extends State<_DebtForm> {
             hint: '${_currencySymbol}0.00',
             keyboard: const TextInputType.numberWithOptions(decimal: true),
             error: _paymentError,
+          ),
+          _TypeRow(
+            'Interest rate (APR)',
+            _apr,
+            focus: _aprFocus,
+            hint: '0% if none',
+            keyboard: const TextInputType.numberWithOptions(decimal: true),
+            error: _aprError,
           ),
           _ChoiceRow(
             'How often',

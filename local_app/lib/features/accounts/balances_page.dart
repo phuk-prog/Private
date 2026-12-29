@@ -20,6 +20,9 @@ class _BalancesPageState extends State<_BalancesPage> {
   bool _filledIn = false;
   String _original = '';
 
+  /// What each account should hold today, going by what has been entered.
+  Map<int, int> _expected = const {};
+
   LocalDatabase get store => widget.hub.store;
   List<FinanceAccount> get _accounts => [
     for (final a in store.balanceAccounts())
@@ -70,6 +73,7 @@ class _BalancesPageState extends State<_BalancesPage> {
         for (final o in _accountOutlooks(store))
           if (o.balanceTodayCents != null) o.account.id!: o.balanceTodayCents!,
     };
+    _expected = expected;
     for (final a in _accounts) {
       final entry = saved[a.id];
       final debt = isToday ? _debtById(store, a.linkedDebtId) : null;
@@ -93,6 +97,15 @@ class _BalancesPageState extends State<_BalancesPage> {
     // A bank account can be overdrawn, but an amount owed is always positive.
     allowNegative: !a.isLiability,
   );
+
+  /// How far the figure typed in is from what was expected.
+  int? _difference(FinanceAccount a) {
+    final expected = _expected[a.id];
+    final entered = _parse(a);
+    return a.isLiability || expected == null || !entered.isValid
+        ? null
+        : entered.minorUnits! - expected;
+  }
 
   /// Removed accounts that a saved check still counts.
   List<String> get _removed {
@@ -163,8 +176,23 @@ class _BalancesPageState extends State<_BalancesPage> {
               : _parse(a).minorUnits!,
         ),
     ]);
-    _say(context, 'Balances saved');
-    Navigator.of(context).pop();
+    final differences = [
+      for (final a in _accounts)
+        if (_difference(a) case final int cents when cents.abs() >= 100)
+          (account: a, cents: cents),
+    ];
+    if (differences.isEmpty) {
+      _say(context, 'Balances saved');
+      Navigator.of(context).pop();
+    } else {
+      Navigator.of(context).pushReplacement(
+        moneyPageRoute<void>(
+          settings: const RouteSettings(name: 'accounts/differences'),
+          builder: (_) =>
+              _DifferencesPage(hub: widget.hub, differences: differences),
+        ),
+      );
+    }
     widget.hub.changed();
   }
 
@@ -291,6 +319,15 @@ class _BalancesPageState extends State<_BalancesPage> {
               ],
             ),
           if (error != null) ...[const SizedBox(height: 8), _ErrorLine(error)],
+          if (_difference(a) case final int cents
+              when error == null && cents != 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              _differenceText(cents),
+              textAlign: large ? TextAlign.start : TextAlign.end,
+              style: TextStyle(fontSize: 14, color: palette.soft),
+            ),
+          ],
         ],
       ),
     );

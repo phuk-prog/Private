@@ -165,10 +165,7 @@ BalanceAnchor? _anchorOn(LocalDatabase store, DateTime date) {
 
 IconData _eventIcon(MoneyEvent e) => switch (e.kind) {
   'balance_anchor' => Icons.tune_rounded,
-  'debt_repayment' ||
-  'debt_recorded' ||
-  'debt_extra' => Icons.credit_card_rounded,
-  _ => _paymentIcon(e.iconKey),
+  _ => _paymentIcon(e.iconKey, category: e.category, name: e.name),
 };
 
 String _eventStatus(MoneyEvent e) => switch (e.kind) {

@@ -15,7 +15,7 @@ const _activityTypes = {
   'balance': 'Balance checks',
 };
 
-/// Searches everything that went in or out, one month at a time.
+/// Everything that went in or out, a month at a time, or all of it by search.
 class _ActivityPage extends StatefulWidget {
   final _Hub hub;
   const _ActivityPage({required this.hub});
@@ -27,34 +27,80 @@ class _ActivityPage extends StatefulWidget {
 class _ActivityPageState extends State<_ActivityPage> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month, 1);
   final _search = TextEditingController();
+
+  /// The most rows shown at once.
+  static const _most = 200;
   String _status = 'recorded', _type = 'all', _category = 'All';
 
   LocalDatabase get store => widget.hub.store;
 
+  void _forget() => _everything = null;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.hub.addListener(_forget);
+  }
+
   @override
   void dispose() {
+    widget.hub.removeListener(_forget);
     _search.dispose();
     super.dispose();
   }
 
-  List<MoneyEvent> _events({required bool planned}) {
-    final end = DateTime(_month.year, _month.month + 1, 0);
-    return activityEvents(
-      start: _month,
-      end: end,
-      asOf: DateTime.now(),
-      anchors: store.anchors(),
-      recurring: store.recurringPayments(),
-      oneOffs: store.oneOffs(),
-      debts: store.debts(),
-      paymentOccurrences: store.paymentOccurrences(),
-      holidays: _holidays(store, _month, end),
-      includePlannedFuture: planned,
+  /// Searching looks everywhere, not only in the month on show.
+  bool get _searching => _search.text.trim().length >= 2;
+
+  /// Kept while the data stays the same, so typing stays quick.
+  List<MoneyEvent>? _everything;
+
+  List<MoneyEvent> _between(DateTime start, DateTime end) => [
+    for (final a in store.anchors())
+      if (!a.date.isBefore(start) && !a.date.isAfter(end))
+        MoneyEvent(
+          day(a.date),
+          'Balance checked',
+          0,
+          'balance_anchor',
+          sourceId: a.id,
+          category: 'Balance',
+          iconKey: 'savings',
+        ),
+    ..._moneyEvents(store, start, end),
+  ];
+
+  List<MoneyEvent> _everywhere() {
+    final kept = _everything;
+    if (kept != null) return kept;
+    final today = day(DateTime.now());
+    // Ten years back is more than anyone scrolls, and stays quick.
+    final oldest = DateTime(today.year - 10, today.month, today.day);
+    var from = today;
+    for (final date in [
+      for (final t in store.oneOffs()) t.date,
+      for (final o in store.paymentOccurrences()) o.date,
+      for (final a in store.anchors()) a.date,
+      for (final d in store.debts())
+        for (final p in d.repayments) p.date,
+      for (final r in store.recurringPayments()) ?r.startDate,
+    ]) {
+      if (date.isBefore(from)) from = day(date);
+    }
+    if (from.isBefore(oldest)) from = oldest;
+    return _everything = _between(
+      from,
+      DateTime(today.year + 1, today.month, today.day),
     );
   }
 
+  /// A debt payment that was never recorded has not happened, whatever its
+  /// date.
+  bool _planned(MoneyEvent e) =>
+      e.kind == 'debt_repayment' || e.date.isAfter(day(DateTime.now()));
+
   bool _matches(MoneyEvent e) {
-    final planned = activityEventIsPlanned(e, DateTime.now());
+    final planned = _planned(e);
     if (_status == 'recorded' && planned) return false;
     if (_status == 'planned' && !planned) return false;
     if (_category != 'All' && e.category != _category) return false;
@@ -148,9 +194,12 @@ class _ActivityPageState extends State<_ActivityPage> {
     listenable: widget.hub,
     builder: (context, _) {
       final palette = _BlocksPalette.of(context);
-      final now = DateTime.now();
-      final recorded = _events(planned: false);
-      final all = _status == 'recorded' ? recorded : _events(planned: true);
+      final searching = _searching;
+      final all = searching
+          ? _everywhere()
+          : _between(_month, lastDayOfMonth(_month.year, _month.month));
+      final totals = moneyTotals(all, where: (e) => !_planned(e));
+      final coming = moneyTotals(all, where: _planned).outCents;
       final rows = all.where(_matches).toList()
         ..sort((a, b) {
           final byDate = b.date.compareTo(a.date);
@@ -158,6 +207,8 @@ class _ActivityPageState extends State<_ActivityPage> {
         });
       final categories = {for (final e in all) e.category}.toList()..sort();
       final month = _monthOnly(_month);
+      final found = searching ? moneyTotals(rows) : null;
+      final shown = rows.take(_most).toList();
       return _Page(
         title: 'Activity',
         children: [
@@ -169,7 +220,7 @@ class _ActivityPageState extends State<_ActivityPage> {
                   controller: _search,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: 'Search',
+                    hintText: 'Search all months',
                     fillColor: palette.card,
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(25),
@@ -194,50 +245,69 @@ class _ActivityPageState extends State<_ActivityPage> {
               ),
             ],
           ),
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Previous month',
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month - 1, 1),
-                ),
-                icon: Icon(Icons.chevron_left_rounded, color: palette.ink),
-              ),
-              Expanded(
-                child: Text(
-                  _monthName(_month),
-                  textAlign: TextAlign.center,
-                  style: _blocksDisplay(20, palette.ink),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Next month',
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month + 1, 1),
-                ),
-                icon: Icon(Icons.chevron_right_rounded, color: palette.ink),
-              ),
-            ],
-          ),
-          _BlocksPair([
+          if (found != null)
             _BlocksFact(
-              label: 'In, $month',
-              value: _shortMoney(activityRecordedMoneyInCents(recorded, now)),
+              label: 'Found in all months',
+              value: rows.length == 1 ? '1 result' : '${rows.length} results',
+              detail: [
+                if (found.outCents > 0) '${_shortMoney(found.outCents)} out',
+                if (found.incomeCents > 0)
+                  '${_shortMoney(found.incomeCents)} in',
+              ].join(', '),
+            )
+          else ...[
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Previous month',
+                  onPressed: () => setState(
+                    () => _month = DateTime(_month.year, _month.month - 1, 1),
+                  ),
+                  icon: Icon(Icons.chevron_left_rounded, color: palette.ink),
+                ),
+                Expanded(
+                  child: Text(
+                    _monthName(_month),
+                    textAlign: TextAlign.center,
+                    style: _blocksDisplay(20, palette.ink),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next month',
+                  onPressed: () => setState(
+                    () => _month = DateTime(_month.year, _month.month + 1, 1),
+                  ),
+                  icon: Icon(Icons.chevron_right_rounded, color: palette.ink),
+                ),
+              ],
             ),
-            _BlocksFact(
-              label: 'Out, $month',
-              value: _shortMoney(activityRecordedMoneyOutCents(recorded, now)),
-            ),
-          ]),
-          const _Note(
-            'These totals count one-offs and debt payments you recorded, not '
-            'recurring payments.',
-          ),
+            _BlocksPair([
+              _BlocksFact(
+                label: 'In, $month',
+                value: _shortMoney(totals.incomeCents),
+              ),
+              _BlocksFact(
+                label: 'Out, $month',
+                value: _shortMoney(totals.outCents),
+              ),
+            ]),
+            if (totals.outCents > 0 || coming > 0)
+              _RowsCard([
+                _ValueRow('Regular payments', _shortMoney(totals.billsCents)),
+                _ValueRow('Debts', _shortMoney(totals.debtsCents)),
+                _ValueRow(
+                  'Everyday spending',
+                  _shortMoney(totals.everydayCents),
+                ),
+                if (coming > 0)
+                  _ValueRow('Still to go out', _shortMoney(coming)),
+              ]),
+          ],
           if (rows.isEmpty)
             const _BlocksCard(child: _Note('Nothing to show here.'))
           else
             _RowsCard([
-              for (final e in rows)
+              for (final e in shown)
                 _BlocksPaymentRow(
                   leading: e.kind == 'balance_anchor'
                       ? Container(
@@ -259,7 +329,9 @@ class _ActivityPageState extends State<_ActivityPage> {
                   title: e.kind == 'balance_anchor'
                       ? 'Balance checked'
                       : e.name,
-                  detail: _dayName(e.date),
+                  detail: searching
+                      ? _shortDayWithYear(e.date)
+                      : _dayName(e.date),
                   amount: e.kind == 'balance_anchor'
                       ? _shortMoney(_anchorOn(store, e.date)?.totalCents)
                       : _shortMoney(e.amountCents, signed: true),
@@ -267,6 +339,10 @@ class _ActivityPageState extends State<_ActivityPage> {
                   onTap: () => _openEvent(context, widget.hub, e),
                 ),
             ]),
+          if (rows.length > shown.length)
+            const _Note(
+              'Only the newest 200 are shown. Add a word to narrow it.',
+            ),
         ],
       );
     },

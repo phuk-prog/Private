@@ -26,6 +26,9 @@ DebtPayoffProjection _withExtra(Debt d, int extra) {
       ],
       balanceAnchors: d.balanceAnchors,
       paymentAccountId: d.paymentAccountId,
+      movedDates: d.movedDates,
+      aprBasisPoints: d.aprBasisPoints,
+      interestFrom: d.interestFrom,
     ),
     DateTime.now(),
   );
@@ -87,6 +90,11 @@ class _BlocksDebtCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              Icon(
+                _paymentIcon('debt', category: 'Debt', name: d.name),
+                color: foreground,
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   d.name,

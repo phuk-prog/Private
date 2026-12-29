@@ -92,10 +92,10 @@ void main() {
 
       await _expectAccessibilityGuidelines(tester, 'Calendar');
       const destinations = <String, String>{
-        'Recurring':
-            'Add your wages, rent and bills here. Each one appears on the calendar in its own colour.',
-        'Accounts': 'You can spend',
-        'More': 'Search everything in and out',
+        'Payments':
+            'Add payment is for wages, rent and bills that repeat. Add debt is for loans and cards you are paying off.',
+        'Accounts': 'Safe to spend',
+        'More': 'Search everything, and monthly totals',
       };
       for (final destination in destinations.entries) {
         await tester.tap(find.text(destination.key).last);

@@ -60,21 +60,11 @@ class _AccountsTab extends StatelessWidget {
     final hasAccounts = outlooks.isNotEmpty || owed.isNotEmpty;
     final unassigned = _unassignedPayments(store);
     final loose = unassigned.payments.length + unassigned.debts.length;
-    final inputs = _allInputs(store);
     final checks = store.anchors().where((a) => !a.date.isAfter(today)).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
-    final spendable = checks.isEmpty
-        ? null
-        : balanceAtEndOfDay(
-            target: today,
-            asOf: today,
-            anchors: inputs.anchors,
-            recurring: inputs.recurring,
-            oneOffs: inputs.oneOffs,
-            debts: inputs.debts,
-            paymentOccurrences: inputs.occurrences,
-            holidays: _holidays(store, checks.last.date, today),
-          );
+    final now = _safeNow(store);
+    final safe = now.safe;
+    final moves = suggestMoves(outlooks, today);
     const white = TextStyle(
       fontSize: 15,
       fontWeight: FontWeight.w600,
@@ -88,12 +78,15 @@ class _AccountsTab extends StatelessWidget {
       children: [
         _BlocksCard(
           color: palette.hero,
+          onTap: safe == null
+              ? null
+              : () => _openPage<void>(context, 'safe', _SafePage(hub: hub)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('You can spend', style: white),
+              const Text('Safe to spend', style: white),
               _FitText(
-                _shortMoney(spendable),
+                _shortMoney(safe?.cents),
                 _blocksDisplay(48, Colors.white),
               ),
               Text(
@@ -103,14 +96,31 @@ class _AccountsTab extends StatelessWidget {
                           : 'Add your accounts, then enter what is in them'
                     : sameDay(checks.last.date, today)
                     ? 'Checked today'
+                    : _balanceAge(store) >= balanceCheckDays
+                    ? 'Last checked ${_balanceAge(store)} days ago'
                     : 'Last checked ${_onDay(checks.last.date)}',
                 style: white,
               ),
+              if (safe != null) ...[
+                const SizedBox(height: 10),
+                const Row(
+                  children: [
+                    Expanded(child: Text('How it’s worked out', style: white)),
+                    Icon(Icons.chevron_right_rounded, color: Colors.white),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
-        if (outlooks.isNotEmpty)
-          _RowsCard([for (final o in outlooks) _outlookRow(context, o)]),
+        if (outlooks.isNotEmpty) ...[
+          _Heading(
+            safe == null
+                ? 'You have'
+                : 'You have ${_shortMoney(now.forecast.days.first.closingBalanceCents)}',
+          ),
+          _RowsCard([for (final o in outlooks) _outlookRow(context, o, moves)]),
+        ],
         if (loose > 0)
           _BlocksCard(
             child: Column(
@@ -184,7 +194,11 @@ class _AccountsTab extends StatelessWidget {
     _AccountForm(hub: hub, existing: account),
   );
 
-  Widget _outlookRow(BuildContext context, AccountOutlook o) {
+  Widget _outlookRow(
+    BuildContext context,
+    AccountOutlook o,
+    List<AccountMove> moves,
+  ) {
     final palette = _BlocksPalette.of(context);
     final color = !o.isKnown
         ? palette.cardAlt
@@ -213,11 +227,20 @@ class _AccountsTab extends StatelessWidget {
       detail: !o.isKnown
           ? 'No balance yet'
           : o.isShort
-          ? '${_shortMoney(o.shortByCents)} short from '
-                '${_shortDay(o.firstShortDate ?? o.lowestDate!)}'
+          ? moveAdvice(
+              o,
+              moves,
+              today: DateTime.now(),
+              money: _shortMoney,
+              dateText: _shortDay,
+            )
           : 'Enough for its bills',
       amount: _shortMoney(o.balanceTodayCents),
-      onTap: () => _edit(context, o.account),
+      onTap: () => _openPage<void>(
+        context,
+        'accounts/account',
+        _AccountPage(hub: hub, id: o.account.id!),
+      ),
     );
   }
 }

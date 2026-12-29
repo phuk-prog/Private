@@ -290,6 +290,9 @@ class SafeToSpend {
   final int lowestCents;
   final DateTime lowestDate;
   final int savingsCents;
+
+  /// What is left in this period's budgets, which is held back too.
+  final int budgetsCents;
   const SafeToSpend({
     required this.cents,
     required this.payday,
@@ -299,6 +302,7 @@ class SafeToSpend {
     required this.lowestCents,
     required this.lowestDate,
     required this.savingsCents,
+    this.budgetsCents = 0,
   });
 
   /// Money that is there before payday but is needed for bills after it.
@@ -312,6 +316,7 @@ class SafeToSpend {
 SafeToSpend? safeToSpend(
   ForecastProjection forecast, {
   required int keepBack,
+  int budgets = 0,
   ForecastProjection? savings,
 }) {
   final saved = <DateTime, int>{
@@ -360,81 +365,17 @@ SafeToSpend? safeToSpend(
       after = d.cents;
     }
   }
-  final spare = lowest.cents - keepBack;
+  final held = keepBack + budgets;
+  final spare = lowest.cents - held;
   return SafeToSpend(
     cents: spare < 0 ? 0 : spare,
     payday: payday,
     through: days.last.date,
-    beforeCents: before! - keepBack,
-    afterCents: after == null ? null : after - keepBack,
+    beforeCents: before! - held,
+    afterCents: after == null ? null : after - held,
     lowestCents: lowest.cents,
     lowestDate: lowest.date,
     savingsCents: saved[today] ?? 0,
+    budgetsCents: budgets,
   );
 }
-
-const _guesses = <String, (String, String)>{
-  'rent|mortgage|council|housing|landlord': ('Housing', 'home'),
-  'broadband|wifi|internet|bt|sky|virgin': ('Utilities', 'wifi'),
-  'phone|mobile|o2|ee|vodafone|three|giffgaff|sim': ('Utilities', 'phone'),
-  'electric|electricity|energy|gas|water|octopus|edf|ovo|eon': (
-    'Utilities',
-    'electricity',
-  ),
-  'food|groceries|grocery|shopping|tesco|asda|aldi|lidl|sainsburys|morrisons': (
-    'Food',
-    'groceries',
-  ),
-  'insurance': ('Insurance', 'insurance'),
-  'car|fuel|petrol|diesel|bus|train|taxi|parking|mot': ('Transport', 'car'),
-  'netflix|spotify|disney|prime|youtube|streaming|tv': (
-    'Subscriptions',
-    'streaming',
-  ),
-  'subscription|membership|gym': ('Subscriptions', 'subscription'),
-  'savings|saving|isa': ('Savings', 'savings'),
-  'loan|credit|klarna|finance|overdraft|debt': ('Debt', 'debt'),
-  'dentist|doctor|prescription|optician|health': ('Health', 'health'),
-  'school|nursery|college|university|childcare|tuition': (
-    'Education',
-    'education',
-  ),
-};
-
-/// Suggests a category and icon from the payment's name.
-(String, String) guessCategory(String name, {required bool moneyIn}) {
-  if (moneyIn) return ('Income', 'salary');
-  final words = name
-      .toLowerCase()
-      .replaceAll("'", '')
-      .split(RegExp('[^a-z0-9]+'))
-      .toSet();
-  // Insurance and loans say more than what they are for, as in "car loan".
-  for (final key in const ['insurance', 'loan']) {
-    for (final entry in _guesses.entries) {
-      if (entry.key.split('|').contains(key) && words.contains(key)) {
-        return entry.value;
-      }
-    }
-  }
-  for (final entry in _guesses.entries) {
-    if (entry.key.split('|').any(words.contains)) return entry.value;
-  }
-  return ('Other', 'repeat');
-}
-
-/// The icon that goes with a category chosen by hand.
-String iconForCategory(String category) => switch (category) {
-  'Income' => 'salary',
-  'Housing' => 'home',
-  'Utilities' => 'electricity',
-  'Food' => 'groceries',
-  'Transport' => 'car',
-  'Insurance' => 'insurance',
-  'Subscriptions' => 'subscription',
-  'Savings' => 'savings',
-  'Debt' => 'debt',
-  'Health' => 'health',
-  'Education' => 'education',
-  _ => 'repeat',
-};

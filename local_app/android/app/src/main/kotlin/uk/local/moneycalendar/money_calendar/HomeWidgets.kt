@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -69,7 +70,7 @@ object HomeWidgets {
             manager.updateAppWidget(id, safeViews(context, load(context), height(context, manager, id)))
         }
         for (id in ids(context, ComingUpWidget::class.java)) {
-            manager.updateAppWidget(id, comingViews(context, load(context), rows(context, height(context, manager, id))))
+            manager.updateAppWidget(id, comingViews(context, load(context), height(context, manager, id)))
         }
     }
 
@@ -106,6 +107,21 @@ object HomeWidgets {
         else -> try {
             SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day)
                 ?.let { SimpleDateFormat("EEE d MMM", Locale.UK).format(it) } ?: day
+        } catch (_: Exception) {
+            day
+        }
+    }
+
+    /** The day and date over a group of payments. */
+    private fun heading(day: String): String {
+        val near = when (day) {
+            today() -> "Today, "
+            today(1) -> "Tomorrow, "
+            else -> ""
+        }
+        return try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day)
+                ?.let { near + SimpleDateFormat("EEE d MMM", Locale.UK).format(it) } ?: day
         } catch (_: Exception) {
             day
         }
@@ -153,14 +169,8 @@ object HomeWidgets {
             },
         )
 
-    /** How many payments fit in that height. */
-    fun rows(context: Context, height: Int): Int {
-        if (height <= 0) return 3
-        val scale = textScale(context)
-        return ((height - 24 - 24 * scale) / maxOf(44f, 35 * scale)).toInt().coerceIn(1, 8)
-    }
-
-    fun comingViews(context: Context, data: JSONObject?, rows: Int): RemoteViews {
+    /** Payments under the day they fall on, as many as fit in the height. */
+    fun comingViews(context: Context, data: JSONObject?, height: Int): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_coming)
         views.setOnClickPendingIntent(R.id.widget_root, open(context, "home", 10))
         views.removeAllViews(R.id.widget_rows)
@@ -169,7 +179,6 @@ object HomeWidgets {
         val coming = (0 until (bills?.length() ?: 0))
             .mapNotNull { bills?.optJSONObject(it) }
             .filter { it.optString("day") >= now }
-            .take(rows)
         if (coming.isEmpty()) {
             val empty = RemoteViews(context.packageName, R.layout.widget_empty)
             empty.setTextViewText(
@@ -179,22 +188,43 @@ object HomeWidgets {
             views.addView(R.id.widget_rows, empty)
             return views
         }
-        for (bill in coming) {
-            val row = RemoteViews(context.packageName, R.layout.widget_row)
-            val name = bill.optString("name")
-            row.setTextViewText(R.id.widget_initial, name.trim().take(1).uppercase(Locale.UK))
-            row.setInt(R.id.widget_chip, "setColorFilter", bill.optInt("colour"))
-            row.setTextColor(R.id.widget_initial, bill.optInt("ink"))
-            row.setTextViewText(R.id.widget_name, name)
-            row.setTextViewText(R.id.widget_day, readable(bill.optString("day")))
-            val amount = bill.optString("amount")
-            row.setTextViewText(R.id.widget_amount, amount.ifEmpty { HIDDEN })
-            if (amount.isEmpty()) {
-                row.setContentDescription(R.id.widget_amount, "Amount hidden")
+        // These follow the sizes in widget_day.xml and widget_row.xml.
+        val scale = textScale(context)
+        val dayHeight = 8 + 19 * scale
+        val rowHeight = maxOf(28f, 19 * scale + 4)
+        var left = (if (height > 0) height else 110) - 20f
+        var day = ""
+        for ((index, bill) in coming.withIndex()) {
+            val date = bill.optString("day")
+            val needed = rowHeight + if (date != day) dayHeight else 0f
+            if (index > 0 && needed > left) break
+            left -= needed
+            if (date != day) {
+                day = date
+                val title = RemoteViews(context.packageName, R.layout.widget_day)
+                title.setTextViewText(R.id.widget_day, heading(date))
+                views.addView(R.id.widget_rows, title)
             }
-            views.addView(R.id.widget_rows, row)
+            views.addView(R.id.widget_rows, billView(context, bill))
         }
         return views
+    }
+
+    private fun billView(context: Context, bill: JSONObject): RemoteViews {
+        val row = RemoteViews(context.packageName, R.layout.widget_row)
+        val name = bill.optString("name")
+        row.setTextViewText(R.id.widget_initial, name.trim().take(1).uppercase(Locale.UK))
+        row.setInt(R.id.widget_chip, "setColorFilter", bill.optInt("colour"))
+        row.setTextColor(R.id.widget_initial, bill.optInt("ink"))
+        row.setTextViewText(R.id.widget_name, name)
+        val amount = bill.optString("amount")
+        row.setTextViewText(R.id.widget_amount, amount)
+        // Hidden amounts take no room, so the name gets all of it.
+        row.setViewVisibility(
+            R.id.widget_amount,
+            if (amount.isEmpty()) View.GONE else View.VISIBLE,
+        )
+        return row
     }
 }
 
@@ -236,7 +266,7 @@ class ComingUpWidget : AppWidgetProvider() {
             HomeWidgets.comingViews(
                 context,
                 HomeWidgets.load(context),
-                HomeWidgets.rows(context, HomeWidgets.height(context, manager, id)),
+                HomeWidgets.height(context, manager, id),
             ),
         )
 

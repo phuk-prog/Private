@@ -554,9 +554,9 @@ class _TutorialFlowState extends State<TutorialFlow> {
                   ),
                   _tutorialPage(
                     icon: Icons.repeat,
-                    title: 'Recurring',
+                    title: 'Payments',
                     subtitle:
-                        'Tap Add once for each wage or bill. You choose what happens on weekends and bank holidays.',
+                        'Tap Add payment once for each wage or bill. You choose what happens on weekends and bank holidays.',
                     child: _recurringDemo(),
                   ),
                   _tutorialPage(
@@ -570,14 +570,14 @@ class _TutorialFlowState extends State<TutorialFlow> {
                     icon: Icons.payments,
                     title: 'Debts',
                     subtitle:
-                        'Your usual payments are recorded on the day, so what you owe goes down by itself. Debts are under More.',
+                        'Your usual payments are recorded on the day, so what you owe goes down by itself. Tap Add debt on the Payments page.',
                     child: _debtDemo(),
                   ),
                   _tutorialPage(
                     icon: Icons.settings,
                     title: 'More',
                     subtitle:
-                        'Debts, reminders, settings, backups and help are here.',
+                        'Budgets, reminders, settings, backups and help are here.',
                     child: _settingsDemo(),
                   ),
                 ],

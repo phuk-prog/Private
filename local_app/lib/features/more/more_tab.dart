@@ -16,15 +16,21 @@ class _MoreTab extends StatelessWidget {
     children: [
       _RowsCard([
         _LinkRow(
-          'Debts',
-          detail: 'What you owe and when it will be paid off',
-          onTap: () => _openPage<void>(context, 'debts', _DebtsPage(hub: hub)),
-        ),
-        _LinkRow(
           'Activity',
-          detail: 'Search everything in and out',
+          detail: 'Search everything, and monthly totals',
           onTap: () =>
               _openPage<void>(context, 'activity', _ActivityPage(hub: hub)),
+        ),
+        _LinkRow(
+          'Budgets',
+          detail: 'Limits for food and other spending',
+          onTap: () =>
+              _openPage<void>(context, 'budgets', _BudgetsPage(hub: hub)),
+        ),
+        _LinkRow(
+          'Savings goals',
+          detail: 'What to put away, and by when',
+          onTap: () => _openPage<void>(context, 'goals', _GoalsPage(hub: hub)),
         ),
         _LinkRow(
           'Reminders and calendar',

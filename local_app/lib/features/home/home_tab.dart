@@ -8,6 +8,7 @@ class _HomeTab extends StatefulWidget {
   final ValueChanged<AccountScope?> onScope;
   final VoidCallback onAhead;
   final VoidCallback onAccounts;
+  final VoidCallback onBackups;
   const _HomeTab({
     required this.hub,
     required this.inputs,
@@ -15,6 +16,7 @@ class _HomeTab extends StatefulWidget {
     required this.onScope,
     required this.onAhead,
     required this.onAccounts,
+    required this.onBackups,
   });
 
   @override
@@ -69,6 +71,7 @@ class _HomeTabState extends State<_HomeTab> {
     final safe = safeToSpend(
       forecast,
       keepBack: store.lowBalanceThresholdCents,
+      budgets: _budgetsHeld(store, scope),
       savings: savings,
     );
     final balance = forecast.days.firstOrNull?.closingBalanceCents;
@@ -129,7 +132,8 @@ class _HomeTabState extends State<_HomeTab> {
         else ...[
           _BlocksCard(
             color: palette.hero,
-            onTap: widget.onAhead,
+            onTap: () =>
+                _open('safe', _SafePage(hub: widget.hub, scope: scope)),
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,7 +151,7 @@ class _HomeTabState extends State<_HomeTab> {
                   _blocksDisplay(54, Colors.white),
                 ),
                 const SizedBox(height: 4),
-                for (final line in _safeLines(safe))
+                for (final line in _safeLines(store, safe))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
@@ -190,6 +194,17 @@ class _HomeTabState extends State<_HomeTab> {
               ),
           ]),
         ],
+        // Everything above is only as good as the last check.
+        if (safe != null && _balanceAge(store) >= balanceCheckDays)
+          _BlocksCard(
+            onTap: _openBalances,
+            child: _prompt(
+              palette,
+              Icons.fact_check_rounded,
+              'Check your balance',
+              'You last checked ${_balanceAge(store)} days ago.',
+            ),
+          ),
         _bills(
           palette,
           today,
@@ -198,6 +213,44 @@ class _HomeTabState extends State<_HomeTab> {
           forecast: forecast,
           savings: savings,
         ),
+        for (final d in _statementsDue(store))
+          _BlocksCard(
+            onTap: () => _openDebt(context, widget.hub, d.id),
+            child: _prompt(
+              palette,
+              Icons.receipt_long_rounded,
+              'Check what you owe on ${d.name}',
+              'It includes estimated interest. Your statement has the real '
+                  'figure.',
+            ),
+          ),
+        for (final b in _budgets(store))
+          if (b.isOver || b.isNearlyGone)
+            _BlocksCard(
+              onTap: () => _open('budgets', _BudgetsPage(hub: widget.hub)),
+              child: _prompt(
+                palette,
+                Icons.pie_chart_rounded,
+                b.isOver
+                    ? '${b.category} is ${_shortMoney(-b.leftCents)} over'
+                    : '${b.category} budget is nearly gone',
+                '${_shortMoney(b.spentCents)} spent of '
+                '${_shortMoney(b.limitCents)}, up to '
+                '${_onDay(_budgetPeriod(store).period.end)}.',
+              ),
+            ),
+        if (safe != null && _copyDue(store))
+          _BlocksCard(
+            onTap: widget.onBackups,
+            child: _prompt(
+              palette,
+              Icons.save_alt_rounded,
+              store.lastBackupAt == null
+                  ? 'Your data is only on this phone'
+                  : 'Time to save a new copy',
+              'If you lose the phone, you lose it.',
+            ),
+          ),
         if (duplicates > 0)
           _BlocksCard(
             onTap: () => _open('duplicates', _DuplicatesPage(hub: widget.hub)),
@@ -252,28 +305,6 @@ class _HomeTabState extends State<_HomeTab> {
       Icon(Icons.chevron_right_rounded, color: palette.soft),
     ],
   );
-
-  List<String> _safeLines(SafeToSpend safe) {
-    final keep = store.lowBalanceThresholdCents;
-    return [
-      if (safe.lowestCents < 0)
-        'The bills need ${_shortMoney(-safe.lowestCents)} more than you have '
-            'by ${_shortDay(safe.lowestDate)}.'
-      else if (safe.cents == 0)
-        'The bills take you down to ${_shortMoney(safe.lowestCents)} on '
-            '${_shortDay(safe.lowestDate)}.'
-      else if (safe.heldForLater > 0)
-        'You have ${_shortMoney(safe.beforeCents)} spare before payday, but '
-            '${_shortMoney(safe.heldForLater)} of it is needed for bills up to '
-            '${_shortDay(safe.lowestDate)}.'
-      else if (safe.payday != null)
-        'Until money comes in on ${_shortDay(safe.payday!)}, after bills.',
-      'Counts every bill up to ${_shortDay(safe.through)}'
-          '${keep > 0 ? ', keeping ${_shortMoney(keep)} back' : ''}.',
-      if (safe.savingsCents > 0)
-        'Your ${_shortMoney(safe.savingsCents)} in savings is not included.',
-    ];
-  }
 
   Widget _bills(
     _BlocksPalette palette,
@@ -445,7 +476,10 @@ class _HomeTabState extends State<_HomeTab> {
       );
 
   Widget _billRow(BillItem b, DateTime today) => _BlocksPaymentRow(
-    leading: _CategoryChip(category: b.category, icon: _paymentIcon(b.iconKey)),
+    leading: _CategoryChip(
+      category: b.category,
+      icon: _paymentIcon(b.iconKey, category: b.category, name: b.name),
+    ),
     title: b.name,
     detail: [
       if (b.done)

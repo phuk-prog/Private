@@ -14,6 +14,7 @@ ReminderOptions _reminderOptions(LocalDatabase store) {
     bills: on('bills'),
     shortAccounts: on('short'),
     moneyIn: on('income'),
+    balance: on('balance'),
     daysBefore: number('days', 1, 7),
     hour: number('hour', 9, 23),
     minute: number('minute', 0, 59),
@@ -80,6 +81,9 @@ Future<bool> _updatePhone(LocalDatabase store) async {
       now: now,
       money: _shortMoney,
       dateText: _shortDay,
+      lastBalanceCheck: store.anchors().isEmpty
+          ? null
+          : addCalendarDays(today, -_balanceAge(store)),
     );
     ok = await PhoneLink.setReminders(reminders);
   } else {
@@ -270,6 +274,12 @@ class _RemindersPageState extends State<_RemindersPage> {
             'A notification on the day it is due',
             options.moneyIn,
             unlessBusy((v) => _toggleReminder('income', v)),
+          ),
+          _SwitchRow(
+            'Weekly balance check',
+            'A nudge a week after you last checked',
+            options.balance,
+            unlessBusy((v) => _toggleReminder('balance', v)),
           ),
         ]),
         if (options.any) ...[

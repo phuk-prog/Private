@@ -7,6 +7,9 @@ class ReminderOptions {
   final bool bills;
   final bool shortAccounts;
   final bool moneyIn;
+
+  /// A nudge a week after the last balance check.
+  final bool balance;
   final int daysBefore;
   final int hour;
   final int minute;
@@ -17,13 +20,14 @@ class ReminderOptions {
     this.bills = false,
     this.shortAccounts = false,
     this.moneyIn = false,
+    this.balance = false,
     this.daysBefore = 1,
     this.hour = 9,
     this.minute = 0,
     this.showDetails = true,
   });
 
-  bool get any => bills || shortAccounts || moneyIn;
+  bool get any => bills || shortAccounts || moneyIn || balance;
 }
 
 class PlannedReminder {
@@ -50,6 +54,9 @@ class PlannedReminder {
 /// How far ahead reminders are planned each time the app is opened.
 const int reminderHorizonDays = 60;
 
+/// How old a balance check gets before the app asks for a new one.
+const int balanceCheckDays = 7;
+
 String _when(int days) => switch (days) {
   0 => 'today',
   1 => 'tomorrow',
@@ -64,6 +71,7 @@ List<PlannedReminder> planReminders({
   required DateTime now,
   required String Function(int cents) money,
   required String Function(DateTime date) dateText,
+  DateTime? lastBalanceCheck,
 }) {
   final out = <PlannedReminder>[];
   DateTime at(DateTime date) =>
@@ -127,6 +135,19 @@ List<PlannedReminder> planReminders({
             ? '${o.account.label} is running short'
             : 'An account is running short',
         moveAdvice(o, moves, money: money, dateText: dateText),
+      );
+    }
+  }
+  if (options.balance && lastBalanceCheck != null) {
+    var next = addCalendarDays(day(lastBalanceCheck), balanceCheckDays);
+    while (!at(next).isAfter(now)) {
+      next = addCalendarDays(next, 1);
+    }
+    for (var i = 0; i < 4; i++) {
+      add(
+        addCalendarDays(next, i * balanceCheckDays),
+        'Check your balance',
+        'Enter what your bank shows to keep your figures right.',
       );
     }
   }

@@ -127,9 +127,7 @@ const paymentIcons = <PaymentIcon>[
   PaymentIcon('ai', 'AI', 'Subscriptions', [
     'ai',
     'chatgpt',
-    'openai',
     'claude',
-    'anthropic',
     'gemini',
     'copilot',
     'midjourney',

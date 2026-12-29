@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 enum AppDestination {
   home('Home', Icons.home_rounded),
   calendar('Calendar', Icons.calendar_month_rounded),
-  recurring('Recurring', Icons.repeat_rounded),
+  recurring('Payments', Icons.payments_rounded),
   accounts('Accounts', Icons.account_balance_wallet_rounded),
   more('More', Icons.menu_rounded);
 

@@ -21,8 +21,9 @@ class _HelpPageState extends State<_HelpPage> {
         'Each square shows what you will have left at the end of that day. '
         'Coloured bars mean money is going in or out. Tap a day to see what. '
         '“Ahead” shows where your balance is going.',
-    'Recurring':
-        'Wages, rent and bills that repeat. You can choose what happens when '
+    'Payments':
+        '“Add payment” is for wages, rent and bills that repeat, and “Add debt” '
+        'for loans and cards. Icons are matched to the name, or pick your own. You can choose what happens when '
         'one lands on a weekend or bank holiday. “Every 4 weeks” means exactly '
         '28 days.',
     'Accounts':

@@ -102,37 +102,39 @@ class _BudgetsPage extends StatelessWidget {
     },
   );
 
-  Widget _row(BuildContext context, _BlocksPalette palette, BudgetStatus b) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _BlocksPaymentRow(
-            leading: _CategoryChip(
-              category: b.category,
-              icon: _paymentIcon(iconForCategory(b.category)),
+  Widget _row(
+    BuildContext context,
+    _BlocksPalette palette,
+    BudgetStatus b,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _BlocksPaymentRow(
+        leading: _CategoryChip(
+          category: b.category,
+          icon: _paymentIcon(iconForCategory(b.category), category: b.category),
+        ),
+        title: b.category,
+        detail: '${_shortMoney(b.spentCents)} of ${_shortMoney(b.limitCents)}',
+        amount: b.isOver
+            ? '${_shortMoney(-b.leftCents)} over'
+            : '${_shortMoney(b.leftCents)} left',
+        onTap: () => _set(context, b.category),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: ExcludeSemantics(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: (b.spentCents / b.limitCents).clamp(0, 1).toDouble(),
+              minHeight: 12,
+              color: b.isOver ? palette.negative : palette.good,
+              backgroundColor: palette.track,
             ),
-            title: b.category,
-            detail:
-                '${_shortMoney(b.spentCents)} of ${_shortMoney(b.limitCents)}',
-            amount: b.isOver
-                ? '${_shortMoney(-b.leftCents)} over'
-                : '${_shortMoney(b.leftCents)} left',
-            onTap: () => _set(context, b.category),
           ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: ExcludeSemantics(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: (b.spentCents / b.limitCents).clamp(0, 1).toDouble(),
-                  minHeight: 12,
-                  color: b.isOver ? palette.negative : palette.good,
-                  backgroundColor: palette.track,
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
+        ),
+      ),
+    ],
+  );
 }

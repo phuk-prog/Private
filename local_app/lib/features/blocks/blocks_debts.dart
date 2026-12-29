@@ -89,6 +89,11 @@ class _BlocksDebtCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              Icon(
+                _paymentIcon('debt', category: 'Debt', name: d.name),
+                color: foreground,
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   d.name,

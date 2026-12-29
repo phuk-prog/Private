@@ -14,58 +14,121 @@ const _paymentCategories = [
   'Education',
   'Other',
 ];
-const _paymentIconLabels = <String, String>{
-  'repeat': 'General',
-  'salary': 'Salary / work',
-  'home': 'Home',
-  'electricity': 'Electricity',
-  'wifi': 'Internet / Wi-Fi',
-  'phone': 'Phone',
-  'car': 'Car / transport',
-  'groceries': 'Groceries',
-  'streaming': 'Streaming',
-  'insurance': 'Insurance',
-  'savings': 'Savings',
-  'health': 'Health',
-  'education': 'Education',
-  'subscription': 'Subscription',
-  'debt': 'Debt / credit',
+const _iconData = <String, IconData>{
+  'car_insurance': Icons.minor_crash_rounded,
+  'home_insurance': Icons.roofing_rounded,
+  'pet_insurance': Icons.pets_rounded,
+  'travel_insurance': Icons.luggage_rounded,
+  'phone_insurance': Icons.phonelink_lock_rounded,
+  'life_insurance': Icons.favorite_rounded,
+  'breakdown': Icons.car_repair_rounded,
+  'cover': Icons.shield_rounded,
+  'car_loan': Icons.directions_car_rounded,
+  'student_loan': Icons.school_rounded,
+  'loan': Icons.request_quote_rounded,
+  'pay_later': Icons.shopping_bag_rounded,
+  'card': Icons.credit_card_rounded,
+  'overdraft': Icons.account_balance_wallet_rounded,
+  'owed': Icons.handshake_rounded,
+  'music': Icons.headphones_rounded,
+  'audiobooks': Icons.auto_stories_rounded,
+  'film': Icons.movie_rounded,
+  'tv': Icons.live_tv_rounded,
+  'ai': Icons.auto_awesome_rounded,
+  'games': Icons.sports_esports_rounded,
+  'cloud': Icons.cloud_rounded,
+  'software': Icons.laptop_mac_rounded,
+  'news': Icons.newspaper_rounded,
+  'podcasts': Icons.podcasts_rounded,
+  'gym': Icons.fitness_center_rounded,
+  'sports_club': Icons.sports_soccer_rounded,
+  'delivery_pass': Icons.local_shipping_rounded,
+  'security': Icons.vpn_lock_rounded,
+  'website': Icons.language_rounded,
+  'dating': Icons.favorite_border_rounded,
+  'lottery': Icons.confirmation_number_rounded,
+  'membership': Icons.card_membership_rounded,
+  'mortgage': Icons.real_estate_agent_rounded,
+  'council': Icons.location_city_rounded,
+  'rent': Icons.key_rounded,
+  'repairs': Icons.handyman_rounded,
+  'cleaning': Icons.cleaning_services_rounded,
+  'garden': Icons.yard_rounded,
+  'furniture': Icons.chair_rounded,
+  'house': Icons.home_rounded,
+  'phone': Icons.phone_android_rounded,
+  'internet': Icons.wifi_rounded,
+  'water': Icons.water_drop_rounded,
+  'gas': Icons.local_fire_department_rounded,
+  'electricity_bill': Icons.bolt_rounded,
+  'bins': Icons.delete_rounded,
+  'landline': Icons.call_rounded,
+  'takeaway': Icons.takeout_dining_rounded,
+  'coffee': Icons.local_cafe_rounded,
+  'drinks': Icons.local_bar_rounded,
+  'eating_out': Icons.restaurant_rounded,
+  'lunch': Icons.lunch_dining_rounded,
+  'meal_box': Icons.inventory_2_rounded,
+  'shop': Icons.shopping_basket_rounded,
+  'ev': Icons.ev_station_rounded,
+  'fuel': Icons.local_gas_station_rounded,
+  'parking': Icons.local_parking_rounded,
+  'train': Icons.train_rounded,
+  'bus': Icons.directions_bus_rounded,
+  'taxi': Icons.local_taxi_rounded,
+  'bike': Icons.pedal_bike_rounded,
+  'car_tax': Icons.receipt_long_rounded,
+  'garage': Icons.build_rounded,
+  'vehicle': Icons.directions_car_rounded,
+  'flights': Icons.flight_rounded,
+  'dentist': Icons.mood_rounded,
+  'medicine': Icons.medication_rounded,
+  'optician': Icons.visibility_rounded,
+  'therapy': Icons.psychology_rounded,
+  'hair': Icons.content_cut_rounded,
+  'doctor': Icons.local_hospital_rounded,
+  'wellbeing': Icons.health_and_safety_rounded,
+  'childcare': Icons.child_care_rounded,
+  'lessons': Icons.piano_rounded,
+  'course': Icons.menu_book_rounded,
+  'study': Icons.school_rounded,
+  'investments': Icons.trending_up_rounded,
+  'pension': Icons.elderly_rounded,
+  'trip': Icons.beach_access_rounded,
+  'deposit': Icons.home_work_rounded,
+  'rainy_day': Icons.umbrella_rounded,
+  'pot': Icons.savings_rounded,
+  'charity': Icons.volunteer_activism_rounded,
+  'pets': Icons.pets_rounded,
+  'gift': Icons.card_giftcard_rounded,
+  'party': Icons.celebration_rounded,
+  'clothes': Icons.checkroom_rounded,
+  'baby': Icons.child_friendly_rounded,
+  'children': Icons.toys_rounded,
+  'shopping': Icons.shopping_bag_rounded,
+  'bank_fees': Icons.account_balance_rounded,
+  'tax': Icons.receipt_rounded,
+  'fines': Icons.gavel_rounded,
+  'general': Icons.repeat_rounded,
+  'wages': Icons.work_rounded,
+  'side_job': Icons.construction_rounded,
+  'benefits': Icons.account_balance_rounded,
+  'pension_in': Icons.elderly_rounded,
+  'refund': Icons.undo_rounded,
+  'interest': Icons.percent_rounded,
+  'gift_in': Icons.card_giftcard_rounded,
+  'sold': Icons.sell_rounded,
+  'rent_in': Icons.key_rounded,
 };
 
-IconData _paymentIcon(String key) {
-  switch (key) {
-    case 'salary':
-      return Icons.work_rounded;
-    case 'home':
-      return Icons.home_rounded;
-    case 'electricity':
-      return Icons.bolt_rounded;
-    case 'wifi':
-      return Icons.wifi_rounded;
-    case 'phone':
-      return Icons.phone_android_rounded;
-    case 'car':
-      return Icons.directions_car_rounded;
-    case 'groceries':
-      return Icons.shopping_basket_rounded;
-    case 'streaming':
-      return Icons.play_circle_fill_rounded;
-    case 'insurance':
-      return Icons.shield_rounded;
-    case 'savings':
-      return Icons.savings_rounded;
-    case 'health':
-      return Icons.health_and_safety_rounded;
-    case 'education':
-      return Icons.school_rounded;
-    case 'subscription':
-      return Icons.subscriptions_rounded;
-    case 'debt':
-      return Icons.credit_card_rounded;
-    default:
-      return Icons.repeat_rounded;
-  }
-}
+/// The icon for a payment, matched to its name and category.
+IconData _paymentIcon(
+  String key, {
+  required String category,
+  String name = '',
+}) =>
+    _iconData[paymentIconFor(key: key, category: category, name: name).key] ??
+    Icons.repeat_rounded;
 
 Widget _automaticRow(bool automatic, ValueChanged<bool> onChanged) =>
     _SwitchRow(

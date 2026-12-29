@@ -452,7 +452,10 @@ class _HomeTabState extends State<_HomeTab> {
       );
 
   Widget _billRow(BillItem b, DateTime today) => _BlocksPaymentRow(
-    leading: _CategoryChip(category: b.category, icon: _paymentIcon(b.iconKey)),
+    leading: _CategoryChip(
+      category: b.category,
+      icon: _paymentIcon(b.iconKey, category: b.category, name: b.name),
+    ),
     title: b.name,
     detail: [
       if (b.done)

@@ -119,6 +119,9 @@ class _RecurringTabState extends State<_RecurringTab> {
   final _search = TextEditingController();
   String _sort = 'next';
 
+  /// 'all', 'regular' or 'debts'.
+  String _show = 'all';
+
   LocalDatabase get store => widget.hub.store;
 
   @override
@@ -134,15 +137,11 @@ class _RecurringTabState extends State<_RecurringTab> {
     final next = <RecurringPayment, DateTime?>{
       for (final r in all) r: _nextDates(store, r, 1).firstOrNull,
     };
-    final searchable = all.length >= _searchFrom;
+    final debts = store.debts();
+    final both = all.isNotEmpty && debts.isNotEmpty;
+    final show = both ? _show : 'all';
+    final searchable = show != 'debts' && all.length >= _searchFrom;
     final wanted = searchable ? _search.text.trim().toLowerCase() : '';
-    final debts = {
-      for (final d in store.debts())
-        if (d.active &&
-            debtOutstandingAt(d, DateTime.now()) > 0 &&
-            d.name.toLowerCase().contains(wanted))
-          d: plannedDebtPayments(d, DateTime.now()).firstOrNull,
-    };
     final rows = all
         .where((r) => r.name.toLowerCase().contains(wanted))
         .toList();
@@ -164,23 +163,47 @@ class _RecurringTabState extends State<_RecurringTab> {
       return ad.compareTo(bd);
     });
     return _TabPage(
-      title: 'Recurring',
-      action: 'Add',
-      onAction: () => _openPage<void>(
-        context,
-        'recurring/add',
-        _RecurringForm(hub: widget.hub),
-      ),
+      title: 'Payments',
       children: [
+        _ButtonRow([
+          _NewButton(
+            'Add payment',
+            color: palette.action,
+            onPressed: () => _openPage<void>(
+              context,
+              'recurring/add',
+              _RecurringForm(hub: widget.hub),
+            ),
+          ),
+          _NewButton(
+            'Add debt',
+            color: _debtColour,
+            onPressed: () => _openPage<void>(
+              context,
+              'debts/add',
+              _DebtForm(hub: widget.hub),
+            ),
+          ),
+        ]),
         if (all.isEmpty && debts.isEmpty)
           const _BlocksCard(
             child: _Note(
-              'Add your wages, rent and bills here. Each one appears on the '
-              'calendar in its own colour.',
+              'Add payment is for wages, rent and bills that repeat. Add debt '
+              'is for loans and cards you are paying off.',
             ),
           )
         else
           _BlocksRecurringSummary(rules: all, store: store),
+        if (both)
+          _Segments<String>(
+            options: const {
+              'all': 'All',
+              'regular': 'Regular',
+              'debts': 'Debts',
+            },
+            selected: show,
+            onChanged: (v) => setState(() => _show = v),
+          ),
         if (searchable)
           Row(
             children: [
@@ -214,13 +237,19 @@ class _RecurringTabState extends State<_RecurringTab> {
               ),
             ],
           ),
-        if (rows.isNotEmpty)
+        if (show != 'debts' && all.isNotEmpty)
+          const _Heading('Regular payments'),
+        if (show != 'debts' && rows.isNotEmpty)
           _RowsCard([
             for (final r in rows)
               _BlocksPaymentRow(
                 leading: _CategoryChip(
                   category: r.category,
-                  icon: _paymentIcon(r.iconKey),
+                  icon: _paymentIcon(
+                    r.iconKey,
+                    category: r.category,
+                    name: r.name,
+                  ),
                 ),
                 title: r.name,
                 detail: !r.active
@@ -234,29 +263,10 @@ class _RecurringTabState extends State<_RecurringTab> {
                 onTap: () => _openRecurring(context, widget.hub, r.id),
               ),
           ])
-        else if (all.isNotEmpty && debts.isEmpty)
+        else if (show != 'debts' && all.isNotEmpty)
           const _Note('No payments match that search.'),
-        if (debts.isNotEmpty) ...[
-          const _Heading('Debt payments'),
-          _RowsCard([
-            for (final e in debts.entries)
-              _BlocksPaymentRow(
-                leading: const _CategoryChip(
-                  category: 'Debt',
-                  icon: Icons.credit_card_rounded,
-                ),
-                title: e.key.name,
-                detail: e.value == null
-                    ? 'No payments planned'
-                    : 'Next: ${_onDay(e.value!.date)}',
-                amount: _shortMoney(
-                  -(e.value?.amountCents ?? e.key.defaultPaymentCents),
-                  signed: true,
-                ),
-                onTap: () => _openDebt(context, widget.hub, e.key.id),
-              ),
-          ]),
-        ],
+        if (show != 'regular' && debts.isNotEmpty)
+          ..._debtSection(context, widget.hub),
       ],
     );
   }
@@ -500,4 +510,29 @@ class _ValueRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One of the two buttons that start something new, in its own colour.
+class _NewButton extends StatelessWidget {
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+  const _NewButton(this.label, {required this.color, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    style: FilledButton.styleFrom(
+      backgroundColor: color,
+      foregroundColor: Colors.white,
+      minimumSize: const Size.fromHeight(54),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(27)),
+    ),
+    onPressed: onPressed,
+    icon: const Icon(Icons.add_rounded),
+    label: Text(
+      label,
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+    ),
+  );
 }

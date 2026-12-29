@@ -80,7 +80,7 @@ class _OneOffFormState extends State<_OneOffForm> {
 
   void _setCategory(String value) {
     _picked = true;
-    if (_icon == iconForCategory(_category)) _icon = iconForCategory(value);
+    if (!isChosenIcon(_icon, _category)) _icon = iconForCategory(value);
     _category = value;
   }
 
@@ -90,6 +90,20 @@ class _OneOffFormState extends State<_OneOffForm> {
     if (!_picked) return _guess();
     if (value == 'in' && _category == 'Other') _setCategory('Income');
     if (value == 'out' && _category == 'Income') _setCategory('Other');
+  });
+
+  void _setIcon(PaymentIcon? icon) => setState(() {
+    if (icon == null) {
+      _icon = iconForCategory(_category);
+      return;
+    }
+    _icon = icon.key;
+    // An icon says what the payment is for, unless that was already chosen.
+    if ((!_picked || _category == 'Other') &&
+        (icon.category == 'Income') == (_direction == 'in')) {
+      _category = icon.category;
+    }
+    _picked = true;
   });
 
   /// Carries what was entered so far over to the recurring form.
@@ -249,6 +263,12 @@ class _OneOffFormState extends State<_OneOffForm> {
               setState(() => _setCategory(picked.value));
             }
           }),
+          _IconRow(
+            iconKey: _icon,
+            category: _category,
+            name: _name.text,
+            onPicked: _setIcon,
+          ),
           if (_from == null) _ChoiceRow('How often', 'Just once', _repeat),
           _ChoiceRow('Date', _dayName(_date), () async {
             final picked = await showDatePicker(

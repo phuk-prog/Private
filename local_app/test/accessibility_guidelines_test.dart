@@ -92,8 +92,8 @@ void main() {
 
       await _expectAccessibilityGuidelines(tester, 'Calendar');
       const destinations = <String, String>{
-        'Recurring':
-            'Add your wages, rent and bills here. Each one appears on the calendar in its own colour.',
+        'Payments':
+            'Add payment is for wages, rent and bills that repeat. Add debt is for loans and cards you are paying off.',
         'Accounts': 'Safe to spend',
         'More': 'Search everything in and out',
       };

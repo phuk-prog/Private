@@ -59,8 +59,7 @@ void main() {
     find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
   );
   Future<void> goDebts(WidgetTester tester) async {
-    await go(tester, 'More');
-    await press(tester, 'Debts');
+    await go(tester, 'Payments');
   }
 
   Future<void> back(WidgetTester tester) => tap(tester, find.byTooltip('Back'));
@@ -116,7 +115,7 @@ void main() {
   group('bottom bar', () {
     testWidgets('opens all five pages and survives quick taps', (tester) async {
       await open(tester);
-      for (final label in ['Recurring', 'Accounts', 'Calendar', 'Home']) {
+      for (final label in ['Payments', 'Accounts', 'Calendar', 'Home']) {
         await tester.tap(find.text(label).last);
       }
       await tester.tap(find.text('More'));
@@ -271,10 +270,10 @@ void main() {
   group('recurring', () {
     testWidgets('the form is hidden until Add is pressed', (tester) async {
       await open(tester);
-      await go(tester, 'Recurring');
+      await go(tester, 'Payments');
       expect(find.byType(TextField), findsNothing);
-      await press(tester, 'Add');
-      expect(find.text('New recurring payment'), findsOneWidget);
+      await press(tester, 'Add payment');
+      expect(find.text('New regular payment'), findsOneWidget);
       await press(tester, 'Save payment');
       expect(find.text('Amount is required.'), findsOneWidget);
       expect(find.text('Enter a name.'), findsOneWidget);
@@ -303,7 +302,7 @@ void main() {
     testWidgets('editing keeps the due day and past payments', (tester) async {
       addRent();
       await open(tester);
-      await go(tester, 'Recurring');
+      await go(tester, 'Payments');
       await press(tester, 'Rent');
       expect(find.text('Every month, on the 5th'), findsOneWidget);
       await press(tester, 'Edit');
@@ -323,7 +322,7 @@ void main() {
     testWidgets('pause, copy, delete and undo', (tester) async {
       addRent();
       await open(tester);
-      await go(tester, 'Recurring');
+      await go(tester, 'Payments');
       await press(tester, 'Rent');
       await press(tester, 'Pause');
       expect(store.recurringPayments().single.active, isFalse);
@@ -348,7 +347,7 @@ void main() {
     ) async {
       addRent(endDate: DateTime(now.year - 2, 1, 1));
       await open(tester);
-      await go(tester, 'Recurring');
+      await go(tester, 'Payments');
       await press(tester, 'Rent');
       await press(tester, 'Edit');
       await press(tester, 'Save payment');
@@ -361,11 +360,11 @@ void main() {
 
     testWidgets('leaving a half-filled form asks first', (tester) async {
       await open(tester);
-      await go(tester, 'Recurring');
-      await press(tester, 'Add');
+      await go(tester, 'Payments');
+      await press(tester, 'Add payment');
       await back(tester);
       expect(find.text('Discard unsaved changes?'), findsNothing);
-      await press(tester, 'Add');
+      await press(tester, 'Add payment');
       await tester.enterText(field('Name'), 'Gym');
       await tester.pump();
       await back(tester);
@@ -374,7 +373,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await press(tester, 'Discard');
-      expect(find.text('New recurring payment'), findsNothing);
+      expect(find.text('New regular payment'), findsNothing);
       expect(store.recurringPayments(), isEmpty);
     });
   });
@@ -447,7 +446,7 @@ void main() {
       await open(tester);
       await goDebts(tester);
       expect(find.byType(TextField), findsNothing);
-      await press(tester, 'Add');
+      await press(tester, 'Add debt');
       await press(tester, 'Save debt');
       expect(find.text('Each payment is required.'), findsOneWidget);
       await tester.enterText(field('amount'), '1000');
@@ -464,10 +463,10 @@ void main() {
       final id = addLoan('Loan');
       await open(tester);
       await goDebts(tester);
-      await press(tester, 'Record a payment');
+      await press(tester, 'Record a debt payment');
       expect(find.text('£900'), findsOneWidget);
       await press(tester, 'Save payment');
-      await press(tester, 'Record a payment');
+      await press(tester, 'Record a debt payment');
       await press(tester, 'Extra payment');
       await tester.enterText(field('amount'), '50');
       await tester.pump();
@@ -622,6 +621,71 @@ void main() {
     });
   });
 
+  group('new in 0.17', () {
+    testWidgets('payments and debts share a page, with a button each', (
+      tester,
+    ) async {
+      addRent();
+      addLoan('Loan');
+      await open(tester);
+      await go(tester, 'Payments');
+      expect(find.text('Rent'), findsOneWidget);
+      expect(find.text('Loan'), findsOneWidget);
+      // The filter comes before the heading of the same name.
+      await tester.tap(find.text('Debts').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Rent'), findsNothing);
+      await press(tester, 'Regular');
+      expect(find.text('Loan'), findsNothing);
+      await press(tester, 'Add debt');
+      expect(find.text('New debt'), findsOneWidget);
+      await back(tester);
+      await press(tester, 'Add payment');
+      expect(find.text('New regular payment'), findsOneWidget);
+      await back(tester);
+      await go(tester, 'More');
+      expect(find.text('Debts'), findsNothing);
+    });
+
+    testWidgets('the icon follows the name until one is picked', (
+      tester,
+    ) async {
+      await open(tester);
+      await go(tester, 'Payments');
+      await press(tester, 'Add payment');
+      await tester.enterText(field('Name'), 'Netflix');
+      await tester.pumpAndSettle();
+      expect(find.text('Subscriptions'), findsOneWidget);
+      expect(find.text('TV streaming, matched for you'), findsOneWidget);
+      await tester.enterText(field('Name'), 'Claude');
+      await tester.pumpAndSettle();
+      expect(find.text('AI, matched for you'), findsOneWidget);
+
+      await press(tester, 'Icon');
+      await tester.enterText(
+        find.byKey(const ValueKey('icon-search')),
+        'spotify',
+      );
+      await tester.pumpAndSettle();
+      await press(tester, 'Music streaming');
+      expect(find.text('Music streaming'), findsOneWidget);
+      await tester.enterText(field('Name'), 'Family plan');
+      await tester.enterText(field('amount'), '17.99');
+      await press(tester, 'First payment');
+      await press(tester, 'OK');
+      await press(tester, 'Save payment');
+      final saved = store.recurringPayments().single;
+      expect((saved.iconKey, saved.category), ('music', 'Subscriptions'));
+
+      await press(tester, 'Family plan');
+      await press(tester, 'Edit');
+      await press(tester, 'Icon');
+      await press(tester, 'Match it for me');
+      await press(tester, 'Save payment');
+      expect(store.recurringPayments().single.iconKey, 'subscription');
+    });
+  });
+
   group('new in 0.16', () {
     testWidgets('one figure for safe to spend, with the sum behind it', (
       tester,
@@ -680,7 +744,7 @@ void main() {
       expect(find.text('£104.50'), findsNothing);
       await press(tester, 'Undo');
       expect(changes(), {due: -10450});
-      await go(tester, 'Recurring');
+      await go(tester, 'Payments');
       await press(tester, 'Power');
       expect(find.text('£104.50 instead of £96'), findsOneWidget);
       await press(tester, 'Put back');
@@ -769,10 +833,19 @@ void main() {
     await press(tester, 'Add');
     await check('one-off');
     await back(tester);
-    await go(tester, 'Recurring');
-    await check('recurring');
-    await press(tester, 'Add');
+    await go(tester, 'Payments');
+    await check('payments');
+    await press(tester, 'Add payment');
+    await press(tester, 'Icon');
+    await check('icons');
+    await back(tester);
     await press(tester, 'More options');
+    // Back to the top, so no button is half scrolled away.
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, 1500),
+    );
+    await tester.pumpAndSettle();
     await check('recurring form');
     await back(tester);
     await press(tester, 'Rent');
@@ -791,13 +864,11 @@ void main() {
       await check(page);
       await back(tester);
     }
-    await go(tester, 'More');
-    await check('more');
+    await go(tester, 'Payments');
     await press(tester, 'Debts');
-    await check('debts');
-    for (final page in ['Add', 'Record a payment']) {
+    for (final page in ['Add debt', 'Record a debt payment']) {
       await press(tester, page);
-      await check('debts $page');
+      await check(page);
       await back(tester);
     }
     await press(tester, 'Loan');
@@ -814,7 +885,8 @@ void main() {
       await back(tester);
     }
     await back(tester);
-    await back(tester);
+    await go(tester, 'More');
+    await check('more');
     for (final page in [
       'Activity',
       'Budgets',

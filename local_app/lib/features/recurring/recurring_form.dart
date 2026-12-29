@@ -175,9 +175,23 @@ class _RecurringFormState extends State<_RecurringForm> {
 
   void _setCategory(String value) {
     _picked = true;
-    if (_icon == iconForCategory(_category)) _icon = iconForCategory(value);
+    if (!isChosenIcon(_icon, _category)) _icon = iconForCategory(value);
     _category = value;
   }
+
+  void _setIcon(PaymentIcon? icon) => setState(() {
+    if (icon == null) {
+      _icon = iconForCategory(_category);
+      return;
+    }
+    _icon = icon.key;
+    // An icon says what the payment is for, unless that was already chosen.
+    if ((!_picked || _category == 'Other') &&
+        (icon.category == 'Income') == (_direction == 'in')) {
+      _category = icon.category;
+    }
+    _picked = true;
+  });
 
   Future<void> _pick<T>(
     String title,
@@ -316,7 +330,7 @@ class _RecurringFormState extends State<_RecurringForm> {
     final first = _firstPayment;
     return _Page(
       title: widget.existing == null
-          ? 'New recurring payment'
+          ? 'New regular payment'
           : 'Edit ${widget.existing!.name}',
       unsaved: widget.prefill != null || _signature != _original,
       bottom: _BigButton('Save payment', _save),
@@ -349,6 +363,12 @@ class _RecurringFormState extends State<_RecurringForm> {
               _category,
               _setCategory,
             ),
+          ),
+          _IconRow(
+            iconKey: _icon,
+            category: _category,
+            name: _name.text,
+            onPicked: _setIcon,
           ),
           _ChoiceRow(
             'How often',
@@ -399,7 +419,7 @@ class _RecurringFormState extends State<_RecurringForm> {
         ]),
         if (_direction == 'out' && _category == 'Debt')
           const _Note(
-            'Paying off a loan or card? Add it under More, Debts instead to '
+            'Paying off a loan or card? Go back and use Add debt instead to '
             'see when it will be cleared. Do not add it in both.',
           ),
         if (preview.isNotEmpty)
@@ -407,7 +427,7 @@ class _RecurringFormState extends State<_RecurringForm> {
         _Fold(
           key: ValueKey('more-options-${_endError != null}'),
           title: 'More options',
-          detail: 'Ticking off, weekends, end date, icon',
+          detail: 'Ticking off, weekends, end date',
           open: _endError != null,
           children: [
             _RowsCard([
@@ -427,14 +447,6 @@ class _RecurringFormState extends State<_RecurringForm> {
                 _end == null ? 'Never' : _dayName(_end!),
                 _pickEnd,
                 error: _endError,
-              ),
-              _ChoiceRow(
-                'Icon',
-                _paymentIconLabels[_icon] ?? 'General',
-                () => _pick('Icon', _paymentIconLabels, _icon, (v) {
-                  _icon = v;
-                  _picked = true;
-                }),
               ),
             ]),
           ],

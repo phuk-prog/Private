@@ -176,9 +176,17 @@ void main() {
       await open(tester);
       await go(tester, 'Calendar');
       expect(
-        find.descendant(of: dayCell(14), matching: find.text('1,000')),
+        find.descendant(of: dayCell(1), matching: find.text('1,000')),
         findsOneWidget,
       );
+      // A day with nothing on it stays quiet until it is tapped.
+      final quiet = find.descendant(
+        of: dayCell(now.day == 14 ? 13 : 14),
+        matching: find.text('1,000'),
+      );
+      expect(quiet, findsNothing);
+      await tap(tester, dayCell(now.day == 14 ? 13 : 14));
+      expect(quiet, findsOneWidget);
       expect(
         find.descendant(of: dayCell(15), matching: find.text('954.50')),
         findsOneWidget,
@@ -389,7 +397,8 @@ void main() {
       await tester.enterText(find.byKey(ValueKey('balance-$id')), '250');
       await press(tester, 'Save balances');
       expect(store.anchors().single.totalCents, 25000);
-      expect(find.text('£250'), findsNWidgets(2));
+      expect(find.text('You have £250'), findsOneWidget);
+      expect(find.text('£250'), findsWidgets);
       expect(find.text('Checked today'), findsOneWidget);
     });
 
@@ -419,10 +428,14 @@ void main() {
       await open(tester);
       await go(tester, 'Accounts');
       await press(tester, 'Bank');
+      await press(tester, 'Edit account');
       await tester.enterText(field('Name'), 'Savings pot');
       await press(tester, 'Save account');
       expect(store.balanceAccounts().single.name, 'Savings pot');
-      await press(tester, 'Savings pot');
+      // The saved message covers the bottom of the page for a moment.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      await press(tester, 'Edit account');
       await press(tester, 'Remove account');
       await press(tester, 'Remove account');
       expect(store.balanceAccounts(), isEmpty);
@@ -609,6 +622,140 @@ void main() {
     });
   });
 
+  group('new in 0.16', () {
+    testWidgets('one figure for safe to spend, with the sum behind it', (
+      tester,
+    ) async {
+      store
+        ..setLowBalanceThresholdCents(10000)
+        ..addAnchor(BalanceAnchor(date: today, totalCents: 128400))
+        ..addOneOff(
+          OneOffTransaction(
+            date: addCalendarDays(today, 2),
+            name: 'Power',
+            amountCents: -11400,
+          ),
+        );
+      await open(tester);
+      expect(find.text('£1,070'), findsOneWidget);
+      await go(tester, 'Accounts');
+      expect(find.text('£1,070'), findsOneWidget);
+      await press(tester, 'How it’s worked out');
+      for (final text in ['£1,284', '−£114', '£1,170', '−£100']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      expect(find.text('£1,070'), findsNWidgets(2));
+      await press(tester, 'Kept back');
+      await tester.enterText(field('amount'), '0');
+      await press(tester, 'Save');
+      expect(find.text('£1,170'), findsNWidgets(3));
+    });
+
+    testWidgets('one payment can be changed, skipped and put back', (
+      tester,
+    ) async {
+      final due = addCalendarDays(today, 3);
+      store
+        ..addAnchor(BalanceAnchor(date: today, totalCents: 100000))
+        ..addRecurring(
+          RecurringPayment(
+            name: 'Power',
+            amountCents: -9600,
+            frequency: 'every_4_weeks',
+            startDate: due,
+          ),
+        );
+      Map<DateTime, int> changes() =>
+          store.recurringPayments().single.changedAmounts;
+      await open(tester);
+      await press(tester, 'Power');
+      await press(tester, 'Change this amount only');
+      await tester.enterText(field('amount'), '104.50');
+      await press(tester, 'Save');
+      expect(changes(), {due: -10450});
+      expect(find.text('£104.50'), findsOneWidget);
+      await press(tester, 'Power');
+      await press(tester, 'Skip this one');
+      expect(changes(), {due: 0});
+      expect(find.text('£104.50'), findsNothing);
+      await press(tester, 'Undo');
+      expect(changes(), {due: -10450});
+      await go(tester, 'Recurring');
+      await press(tester, 'Power');
+      expect(find.text('£104.50 instead of £96'), findsOneWidget);
+      await press(tester, 'Put back');
+      expect(changes(), isEmpty);
+    });
+
+    testWidgets('a budget is added, warns on Home and is removed', (
+      tester,
+    ) async {
+      store
+        ..addAnchor(BalanceAnchor(date: today, totalCents: 100000))
+        ..addOneOff(
+          OneOffTransaction(
+            date: today,
+            name: 'Shop',
+            amountCents: -8500,
+            category: 'Food',
+          ),
+        );
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Budgets');
+      await press(tester, 'Add');
+      await press(tester, 'Food');
+      await tester.enterText(field('amount'), '80');
+      await press(tester, 'Save');
+      expect(find.text('£5 over'), findsOneWidget);
+      await back(tester);
+      await go(tester, 'Home');
+      await press(tester, 'Food is £5 over');
+      await press(tester, 'Food');
+      await press(tester, 'Remove');
+      expect(store.budgets(), isEmpty);
+    });
+
+    testWidgets('an interest rate changes the payoff date and saving', (
+      tester,
+    ) async {
+      store.insertDebt(
+        'Card',
+        200000,
+        10000,
+        paymentStartDate: addCalendarDays(today, 10),
+      );
+      final before = projectDebt(store.debts().single, now).payoffDate!;
+      await open(tester);
+      await goDebts(tester);
+      await press(tester, 'Card');
+      await press(tester, 'Edit debt');
+      await tester.enterText(field('Interest rate (APR)'), 'lots');
+      await press(tester, 'Save debt');
+      expect(find.text('Enter a rate such as 19.9.'), findsOneWidget);
+      await tester.enterText(field('Interest rate (APR)'), '24.9');
+      await press(tester, 'Save debt');
+      final debt = store.debts().single;
+      expect(debt.aprBasisPoints, 2490);
+      expect(projectDebt(debt, now).payoffDate!.isAfter(before), isTrue);
+      await press(tester, 'What if I paid more?');
+      expect(find.text('Interest you would save'), findsOneWidget);
+    });
+
+    testWidgets('Home asks for a copy off the phone until told not to', (
+      tester,
+    ) async {
+      store.addAnchor(BalanceAnchor(date: today, totalCents: 100000));
+      await open(tester);
+      await press(tester, 'Your data is only on this phone');
+      expect(find.text('Save a copy to keep'), findsOneWidget);
+      await press(tester, 'Remind me to save a copy');
+      await back(tester);
+      await back(tester);
+      expect(find.text('Your data is only on this phone'), findsNothing);
+    });
+  });
+
   /// Opens every page and calls [check] on each.
   Future<void> visitAll(
     WidgetTester tester,
@@ -633,6 +780,12 @@ void main() {
     await back(tester);
     await go(tester, 'Accounts');
     await check('accounts');
+    await press(tester, 'How it’s worked out');
+    await check('safe to spend');
+    await back(tester);
+    await press(tester, 'Main current account');
+    await check('account');
+    await back(tester);
     for (final page in ['Add', 'Update balances', 'Past balances']) {
       await press(tester, page);
       await check(page);
@@ -664,6 +817,7 @@ void main() {
     await back(tester);
     for (final page in [
       'Activity',
+      'Budgets',
       'Reminders and calendar',
       'Widgets',
       'Find duplicates',
@@ -696,6 +850,14 @@ void main() {
     addRent();
     addLoan('Loan');
     store
+      ..setDebtApr(store.debts().single.id!, 1990)
+      ..setBudget('Food', 7000)
+      ..setBudget('Transport', 5000)
+      ..setPaymentAmount(
+        store.recurringPayments().single.id!,
+        addCalendarDays(today, 5),
+        0,
+      )
       ..insertRepayment(store.debts().single.id!, today, 10000)
       ..addOneOff(
         OneOffTransaction(date: today, name: 'Weekly shop', amountCents: -6420),

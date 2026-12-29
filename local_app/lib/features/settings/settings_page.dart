@@ -1,10 +1,23 @@
 part of '../../main.dart';
 
+const _copyReminder = 'backup.remind';
+
+/// Whether a copy that would survive losing the phone is missing or old.
+bool _copyDue(LocalDatabase store) {
+  if (store.option(_copyReminder) == '0') return false;
+  final last = store.lastBackupAt;
+  return last == null || calendarDaysBetween(last, DateTime.now()) >= 30;
+}
+
 class _SettingsPage extends StatefulWidget {
   final _Hub hub;
   final VoidCallback onImport;
   final VoidCallback onAppSettingsChanged;
+
+  /// Goes straight on to Backups.
+  final bool backups;
   const _SettingsPage({
+    this.backups = false,
     required this.hub,
     required this.onImport,
     required this.onAppSettingsChanged,
@@ -43,6 +56,11 @@ class _SettingsPageState extends State<_SettingsPage>
   void initState() {
     super.initState();
     _asyncActions.addListener(_asyncActionChanged);
+    if (widget.backups) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showBackupSettings());
+      });
+    }
   }
 
   void _asyncActionChanged() {
@@ -1166,7 +1184,8 @@ class _SettingsPageState extends State<_SettingsPage>
         if (at != null && (latest == null || at.isAfter(latest!))) latest = at;
       }
       final at = latest;
-      final color = at == null ? palette.warning : palette.good;
+      final only = copy == null;
+      final color = at == null || only ? palette.warning : palette.good;
       final ink = moneyReadableForeground(color);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1186,7 +1205,8 @@ class _SettingsPageState extends State<_SettingsPage>
                 ),
                 Text(
                   copy == null
-                      ? 'You have not saved a copy to keep.'
+                      ? 'Your only copy is on this phone. If you lose the '
+                            'phone, you lose your data.'
                       : 'Copy to keep saved ${_onDay(copy)}.',
                   style: TextStyle(
                     fontSize: 15,
@@ -1198,6 +1218,18 @@ class _SettingsPageState extends State<_SettingsPage>
             ),
           ),
           _RowsCard([
+            _SwitchRow(
+              'Remind me to save a copy',
+              widget.store.option(_copyReminder) == '0'
+                  ? 'Off'
+                  : 'On Home, every 30 days',
+              widget.store.option(_copyReminder) != '0',
+              (on) {
+                widget.store.setOption(_copyReminder, on ? '1' : '0');
+                widget.onChanged();
+                setState(() {});
+              },
+            ),
             _SwitchRow(
               'Back up by itself',
               days <= 0
@@ -1476,14 +1508,20 @@ class _LimitForm extends StatefulWidget {
   final String title, label, note;
   final int cents;
   final bool allowNegative;
+  final bool allowZero;
   final ValueChanged<int> onSave;
+
+  /// Adds a Remove button when given.
+  final VoidCallback? onRemove;
   const _LimitForm({
     required this.title,
     required this.label,
     required this.note,
     required this.cents,
     this.allowNegative = false,
+    this.allowZero = true,
     required this.onSave,
+    this.onRemove,
   });
 
   @override
@@ -1491,7 +1529,9 @@ class _LimitForm extends StatefulWidget {
 }
 
 class _LimitFormState extends State<_LimitForm> {
-  late final String _original = formatFinancialAmount(widget.cents);
+  late final String _original = !widget.allowZero && widget.cents == 0
+      ? ''
+      : formatFinancialAmount(widget.cents);
   late final _amount = TextEditingController(text: _original);
   final _focus = FocusNode();
   String? _error;
@@ -1513,6 +1553,7 @@ class _LimitFormState extends State<_LimitForm> {
     final amount = parseFinancialAmount(
       _amount.text,
       allowNegative: widget.allowNegative,
+      allowZero: widget.allowZero,
     );
     setState(
       () => _error = amount.isValid
@@ -1528,7 +1569,20 @@ class _LimitFormState extends State<_LimitForm> {
   Widget build(BuildContext context) => _Page(
     title: widget.title,
     unsaved: _amount.text != _original,
-    bottom: _BigButton('Save', _save),
+    bottom: widget.onRemove == null
+        ? _BigButton('Save', _save)
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _BigButton('Save', _save),
+              const SizedBox(height: 8),
+              _SoftButton('Remove', () {
+                Navigator.of(context).pop();
+                widget.onRemove!();
+              }, danger: true),
+            ],
+          ),
     children: [
       _AmountCard(
         widget.label,

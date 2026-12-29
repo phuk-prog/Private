@@ -94,7 +94,7 @@ void main() {
       const destinations = <String, String>{
         'Recurring':
             'Add your wages, rent and bills here. Each one appears on the calendar in its own colour.',
-        'Accounts': 'You can spend',
+        'Accounts': 'Safe to spend',
         'More': 'Search everything in and out',
       };
       for (final destination in destinations.entries) {

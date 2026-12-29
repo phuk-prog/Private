@@ -44,6 +44,24 @@ List<DateTime> _nextDates(LocalDatabase store, RecurringPayment r, int count) {
   ).take(count).map((e) => e.date).toList();
 }
 
+int _amountOn(RecurringPayment r, DateTime date) {
+  for (final m in r.movedDates.entries) {
+    if (sameDay(m.value, date)) return r.changedAmounts[m.key] ?? r.amountCents;
+  }
+  return r.changedAmounts[day(date)] ?? r.amountCents;
+}
+
+/// Recent and coming payments that were skipped or cost something else.
+List<MapEntry<DateTime, int>> _oneTimeChanges(RecurringPayment r) {
+  final from = addCalendarDays(day(DateTime.now()), -31);
+  return [
+    for (final e in r.changedAmounts.entries)
+      if (!e.key.isBefore(from) &&
+          (r.frozenThrough == null || e.key.isAfter(r.frozenThrough!)))
+        e,
+  ]..sort((a, b) => a.key.compareTo(b.key));
+}
+
 /// Past occurrences are frozen before a rule changes, so history never moves.
 ({DateTime through, List<PaymentOccurrence> occurrences}) _frozenHistory(
   LocalDatabase store,
@@ -118,6 +136,13 @@ class _RecurringTabState extends State<_RecurringTab> {
     };
     final searchable = all.length >= _searchFrom;
     final wanted = searchable ? _search.text.trim().toLowerCase() : '';
+    final debts = {
+      for (final d in store.debts())
+        if (d.active &&
+            debtOutstandingAt(d, DateTime.now()) > 0 &&
+            d.name.toLowerCase().contains(wanted))
+          d: plannedDebtPayments(d, DateTime.now()).firstOrNull,
+    };
     final rows = all
         .where((r) => r.name.toLowerCase().contains(wanted))
         .toList();
@@ -147,7 +172,7 @@ class _RecurringTabState extends State<_RecurringTab> {
         _RecurringForm(hub: widget.hub),
       ),
       children: [
-        if (all.isEmpty)
+        if (all.isEmpty && debts.isEmpty)
           const _BlocksCard(
             child: _Note(
               'Add your wages, rent and bills here. Each one appears on the '
@@ -209,8 +234,29 @@ class _RecurringTabState extends State<_RecurringTab> {
                 onTap: () => _openRecurring(context, widget.hub, r.id),
               ),
           ])
-        else if (all.isNotEmpty)
+        else if (all.isNotEmpty && debts.isEmpty)
           const _Note('No payments match that search.'),
+        if (debts.isNotEmpty) ...[
+          const _Heading('Debt payments'),
+          _RowsCard([
+            for (final e in debts.entries)
+              _BlocksPaymentRow(
+                leading: const _CategoryChip(
+                  category: 'Debt',
+                  icon: Icons.credit_card_rounded,
+                ),
+                title: e.key.name,
+                detail: e.value == null
+                    ? 'No payments planned'
+                    : 'Next: ${_onDay(e.value!.date)}',
+                amount: _shortMoney(
+                  -(e.value?.amountCents ?? e.key.defaultPaymentCents),
+                  signed: true,
+                ),
+                onTap: () => _openDebt(context, widget.hub, e.key.id),
+              ),
+          ]),
+        ],
       ],
     );
   }
@@ -380,10 +426,31 @@ class _RecurringPage extends StatelessWidget {
               for (final d in dates)
                 _ValueRow(
                   _dayName(d),
-                  _shortMoney(r.amountCents.abs()),
+                  _shortMoney(_amountOn(r, d).abs()),
                   detail: _moved(r, d, holidays),
                 ),
             ]),
+          if (_oneTimeChanges(r) case final changes
+              when changes.isNotEmpty) ...[
+            const _Heading('Changed for one payment'),
+            _RowsCard([
+              for (final c in changes)
+                _LinkRow(
+                  _dayName(c.key),
+                  detail: c.value == 0
+                      ? 'Skipped'
+                      : '${_shortMoney(c.value.abs())} instead of '
+                            '${_shortMoney(r.amountCents.abs())}',
+                  trailing: TextButton(
+                    onPressed: () {
+                      hub.store.setPaymentAmount(id, c.key, null);
+                      hub.changed();
+                    },
+                    child: const Text('Put back'),
+                  ),
+                ),
+            ]),
+          ],
           if (r.endDate != null) _Note('Last date: ${_onDay(r.endDate!)}.'),
         ],
       );

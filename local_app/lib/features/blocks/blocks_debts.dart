@@ -26,6 +26,8 @@ DebtPayoffProjection _withExtra(Debt d, int extra) {
       ],
       balanceAnchors: d.balanceAnchors,
       paymentAccountId: d.paymentAccountId,
+      movedDates: d.movedDates,
+      aprBasisPoints: d.aprBasisPoints,
     ),
     DateTime.now(),
   );

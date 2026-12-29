@@ -1,6 +1,6 @@
 part of '../../main.dart';
 
-/// This month's recurring payments, with a bar showing where the money goes.
+/// This month's recurring and debt payments, with a bar showing where the money goes.
 class _BlocksRecurringSummary extends StatelessWidget {
   final List<RecurringPayment> rules;
   final LocalDatabase store;
@@ -31,6 +31,11 @@ class _BlocksRecurringSummary extends StatelessWidget {
         out += e.amountCents.abs();
         totals[name] = (totals[name] ?? 0) + e.amountCents.abs();
       }
+    }
+    for (final e in debtRepaymentEvents(store.debts(), start, end, asOf: now)) {
+      if (e.kind == 'debt_extra') continue;
+      out += e.amountCents.abs();
+      totals['Debt'] = (totals['Debt'] ?? 0) + e.amountCents.abs();
     }
     final ordered = totals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));

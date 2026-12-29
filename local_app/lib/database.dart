@@ -1715,6 +1715,11 @@ class LocalDatabase {
   FinancialSnapshot _loadFinancialSnapshot() {
     _financialSnapshotLoadCount++;
     final moved = _movedDates();
+    final amounts = _changedAmounts();
+    final rates = {
+      for (final e in _numberOptions(_apr).entries)
+        if (int.tryParse(e.key) case final int id) id: e.value,
+    };
     final recurring = db
         .select('SELECT * FROM recurring_payments ORDER BY name')
         .map(
@@ -1740,6 +1745,7 @@ class LocalDatabase {
                 : _parseDate(r['frozen_through']),
             accountId: r['account_id'] as int?,
             movedDates: moved['recurring|${r['id']}'] ?? const {},
+            changedAmounts: amounts[r['id'] as int] ?? const {},
           ),
         )
         .toList(growable: false);
@@ -1926,6 +1932,7 @@ class LocalDatabase {
             ),
             paymentAccountId: r['payment_account_id'] as int?,
             movedDates: moved['debt|$debtId'] ?? const {},
+            aprBasisPoints: rates[debtId] ?? 0,
           );
         })
         .toList(growable: false);
@@ -4679,8 +4686,61 @@ class LocalDatabase {
   static const _autoDebt = 'auto_debt:';
   static const _financialOptions =
       "name LIKE '$_keepBoth%' OR name LIKE '$_autoDebt%' "
-      "OR name LIKE '$_manual%'";
+      "OR name LIKE '$_manual%' OR name LIKE '$_apr%' "
+      "OR name LIKE '$_amount%' OR name LIKE '$_budget%'";
   static const _manual = 'manual:';
+  static const _apr = 'apr:';
+  static const _amount = 'amount:';
+  static const _budget = 'budget:';
+
+  /// Whole numbers saved as options, by what follows [prefix] in the name.
+  Map<String, int> _numberOptions(String prefix) => {
+    for (final row in db.select(
+      'SELECT name,value FROM app_options WHERE substr(name,1,?)=? '
+      'ORDER BY name',
+      [prefix.length, prefix],
+    ))
+      if (int.tryParse(row['value'].toString()) case final int value)
+        row['name'].toString().substring(prefix.length): value,
+  };
+
+  void _setNumberOption(String name, int? value) => value == null
+      ? db.execute('DELETE FROM app_options WHERE name=?', [name])
+      : setOption(name, '$value');
+
+  /// Saves a debt's yearly interest in hundredths of a percent.
+  void setDebtApr(int debtId, int basisPoints) {
+    _setNumberOption('$_apr$debtId', basisPoints > 0 ? basisPoints : null);
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('update', 'debt_interest', debtId.toString());
+  }
+
+  /// Monthly spending limits in pence, by category.
+  Map<String, int> budgets() => _numberOptions(_budget);
+
+  void setBudget(String category, int? cents) {
+    _setNumberOption('$_budget$category', cents);
+    _auditFinancialMutation('update', 'budget', category);
+  }
+
+  Map<int, Map<DateTime, int>> _changedAmounts() {
+    final out = <int, Map<DateTime, int>>{};
+    for (final e in _numberOptions(_amount).entries) {
+      final parts = e.key.split('|');
+      final id = int.tryParse(parts.first);
+      if (id == null || parts.length != 2) continue;
+      out.putIfAbsent(id, () => {})[day(_parseDate(parts.last))] = e.value;
+    }
+    return out;
+  }
+
+  /// Changes what one recurring payment costs, without changing the others.
+  /// [due] is its usual date. Zero skips it and null puts it back.
+  void setPaymentAmount(int recurringId, DateTime due, int? cents) {
+    _setNumberOption('$_amount$recurringId|${_date(due)}', cents);
+    _invalidateFinancialSnapshot();
+    _auditFinancialMutation('update', 'payment_amount', 'recurring');
+  }
 
   /// Payments the user ticks off by hand, as 'kind|id', and the date that
   /// started. Everything else counts as paid when its day comes.

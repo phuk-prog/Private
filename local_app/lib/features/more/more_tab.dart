@@ -27,6 +27,12 @@ class _MoreTab extends StatelessWidget {
               _openPage<void>(context, 'activity', _ActivityPage(hub: hub)),
         ),
         _LinkRow(
+          'Budgets',
+          detail: 'Monthly limits for food and other spending',
+          onTap: () =>
+              _openPage<void>(context, 'budgets', _BudgetsPage(hub: hub)),
+        ),
+        _LinkRow(
           'Reminders and calendar',
           detail: 'Notifications, and bills in your calendar',
           onTap: () =>

@@ -222,6 +222,16 @@ class _MoneyCalendarHomeState extends State<MoneyCalendarHome>
         onScope: _selectScope,
         onAhead: _showAhead,
         onAccounts: () => _go(AppDestination.accounts),
+        onBackups: () => _openPage<void>(
+          context,
+          'settings',
+          _SettingsPage(
+            hub: _hub,
+            onImport: _importExcel,
+            onAppSettingsChanged: widget.onAppSettingsChanged,
+            backups: true,
+          ),
+        ),
       ),
       AppDestination.calendar => _CalendarTab(
         key: _calendarKey,

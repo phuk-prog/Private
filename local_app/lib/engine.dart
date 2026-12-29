@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'models.dart';
 
 DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -233,8 +235,38 @@ DateTime applyWorkingDayRule(
   }
 }
 
-/// A rule's payments between two dates, on the days they actually go.
+/// A rule's payments between two dates, on the days they actually go and for
+/// what they actually cost. Skipped payments are left out.
 List<MoneyEvent> recurringOccurrences(
+  RecurringPayment rule,
+  DateTime start,
+  DateTime end,
+  Set<DateTime> holidays,
+) {
+  final events = _datedOccurrences(rule, start, end, holidays);
+  if (rule.changedAmounts.isEmpty) return events;
+  return [
+    for (final e in events)
+      if (rule.changedAmounts[e.scheduledDate ?? e.date] case final int cents)
+        if (cents != 0)
+          MoneyEvent(
+            e.date,
+            e.name,
+            cents,
+            e.kind,
+            sourceId: e.sourceId,
+            category: e.category,
+            iconKey: e.iconKey,
+            scheduledDate: e.scheduledDate,
+          )
+        else
+          ...const <MoneyEvent>[]
+      else
+        e,
+  ];
+}
+
+List<MoneyEvent> _datedOccurrences(
   RecurringPayment rule,
   DateTime start,
   DateTime end,
@@ -477,16 +509,35 @@ Iterable<DateTime> _debtScheduleDates(Debt debt, DateTime asOf) sync* {
   }
 }
 
-List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
-  if (!debt.active) return const [];
+List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) =>
+    _planDebt(debt, asOf).payments;
+
+/// Interest is added up to each payment, starting from what is owed at [asOf].
+({List<DebtPaymentProjection> payments, bool cleared}) _planDebt(
+  Debt debt,
+  DateTime asOf,
+) {
+  const none = (payments: <DebtPaymentProjection>[], cleared: false);
+  if (!debt.active) return none;
   var remaining = debtOutstandingAt(debt, asOf);
-  if (remaining <= 0) return const [];
+  if (remaining <= 0) return none;
   final out = <DebtPaymentProjection>[];
+  final yearly = 1 + debt.aprBasisPoints / 10000;
+  var from = day(asOf);
   var guard = 0;
   for (final date in _debtScheduleDates(debt, asOf)) {
     if (remaining <= 0 || guard++ >= 2000) break;
     final wanted = _scheduledDebtPaymentCents(debt, date, asOf);
     if (wanted <= 0) break;
+    final goes = debt.movedDates[date] ?? date;
+    if (debt.aprBasisPoints > 0 && goes.isAfter(from)) {
+      final years = calendarDaysBetween(from, goes) / 365;
+      // The limit stops a debt that is never cleared from growing for ever.
+      remaining = (remaining * math.pow(yearly, years))
+          .clamp(0, 1 << 50)
+          .round();
+      from = goes;
+    }
     final amount = wanted.clamp(0, remaining).toInt();
     final changed =
         debt.paymentChanges.any((c) => !c.effectiveDate.isAfter(date)) ||
@@ -498,7 +549,7 @@ List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
         );
     out.add(
       DebtPaymentProjection(
-        date: debt.movedDates[date] ?? date,
+        date: goes,
         amountCents: amount,
         overridden: changed,
         scheduledDate: debt.movedDates.containsKey(date) ? date : null,
@@ -506,7 +557,7 @@ List<DebtPaymentProjection> plannedDebtPayments(Debt debt, DateTime asOf) {
     );
     remaining -= amount;
   }
-  return out;
+  return (payments: out, cleared: remaining <= 0);
 }
 
 // Compatibility helper: allDebtPayments now means the future plan from the chosen as-of date.
@@ -518,13 +569,20 @@ List<DebtPaymentProjection> allDebtPayments(
 DebtPayoffProjection projectDebt(Debt debt, DateTime asOf) {
   final effectiveAsOf = day(asOf);
   final outstanding = debtOutstandingAt(debt, effectiveAsOf);
-  final future = plannedDebtPayments(debt, effectiveAsOf);
+  final plan = _planDebt(debt, effectiveAsOf);
+  final future = plan.payments;
+  final never = outstanding > 0 && debt.aprBasisPoints > 0 && !plan.cleared;
   return DebtPayoffProjection(
     outstandingCents: outstanding,
     futurePayments: future,
     payoffDate: outstanding == 0
         ? day(asOf)
-        : (future.isEmpty ? null : future.last.date),
+        : (future.isEmpty || never ? null : future.last.date),
+    interestCents: never
+        ? null
+        : debt.aprBasisPoints == 0 || future.isEmpty
+        ? 0
+        : future.fold<int>(0, (sum, p) => sum + p.amountCents) - outstanding,
   );
 }
 

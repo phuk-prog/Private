@@ -473,7 +473,7 @@ void main() {
       await tester.tap(find.text('Accounts').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('1 payment has no account'), findsOneWidget);
-      expect(find.textContaining('£750 short from'), findsOneWidget);
+      expect(find.textContaining('Move £750 from'), findsOneWidget);
       await tester.tap(find.text('Choose accounts'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<int?>));

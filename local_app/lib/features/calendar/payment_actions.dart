@@ -62,8 +62,10 @@ Future<void> _openPayment(BuildContext context, _Hub hub, MoneyEvent e) async {
     }
   }
   final moved = !sameDay(due, current);
+  final rule = debt == null ? _recurringById(hub.store, id) : null;
+  final changed = rule?.changedAmounts[day(due)];
   final kind = debt != null ? 'debt' : 'recurring';
-  final live = e.kind != 'actual_recurring';
+  final live = e.kind != 'actual_recurring' && (debt != null || rule != null);
   final manual = hub.store.manualPayments();
   final byHand = live && isManualPayment(manual, kind, id, due);
   final isManual = manual.containsKey('$kind|$id');
@@ -111,6 +113,29 @@ Future<void> _openPayment(BuildContext context, _Hub hub, MoneyEvent e) async {
                   'Put back to ${_shortDay(due)}',
                   'The usual date',
                 ),
+              if (live && debt == null) ...[
+                option(
+                  'amount',
+                  Icons.payments_rounded,
+                  'Change this amount only',
+                  changed == null
+                      ? 'For a bill that was more or less than usual'
+                      : 'It is usually ${_shortMoney(rule!.amountCents.abs())}',
+                ),
+                if (changed != null)
+                  option(
+                    'usual',
+                    Icons.undo_rounded,
+                    'Put back to ${_shortMoney(rule!.amountCents.abs())}',
+                    'The usual amount',
+                  ),
+                option(
+                  'skip',
+                  Icons.event_busy_rounded,
+                  'Skip this one',
+                  'It is left out, and the next one stays the same',
+                ),
+              ],
               if (e.kind == 'debt_recorded')
                 option(
                   'remove',
@@ -154,6 +179,64 @@ Future<void> _openPayment(BuildContext context, _Hub hub, MoneyEvent e) async {
     _say(context, message);
   }
 
+  if (choice == 'skip') {
+    hub.store
+      ..untickBill('recurring', id, due)
+      ..setPaymentAmount(id, due, 0);
+    hub.changed();
+    _say(
+      context,
+      '${e.name} skipped on ${_shortDay(current)}',
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          hub.store.setPaymentAmount(id, due, changed);
+          if (ticked) {
+            hub.store.tickBill(
+              BillTick(
+                kind: 'recurring',
+                sourceId: id,
+                dueDate: due,
+                paidOn: current,
+              ),
+            );
+          }
+          hub.changed();
+        },
+      ),
+    );
+    return;
+  }
+  if (choice == 'usual') {
+    hub.store.setPaymentAmount(id, due, null);
+    return done('${e.name} is back to its usual amount');
+  }
+  if (choice == 'amount') {
+    await _openPage<void>(
+      context,
+      'payment/amount',
+      _LimitForm(
+        title: e.name,
+        label: 'How much this time?',
+        note:
+            'Only the payment on ${_shortDay(current)} changes. The others '
+            'stay at ${_shortMoney(rule!.amountCents.abs())}.',
+        cents: e.amountCents.abs(),
+        allowZero: false,
+        onSave: (cents) {
+          hub.store.setPaymentAmount(
+            id,
+            due,
+            cents == rule.amountCents.abs()
+                ? null
+                : signedPaymentAmount(cents, rule.direction),
+          );
+          hub.changed();
+        },
+      ),
+    );
+    return;
+  }
   if (choice == 'mode') {
     hub.store.setManualPayment(kind, id, !isManual, DateTime.now());
     return done(

@@ -1,5 +1,8 @@
 part of '../../main.dart';
 
+/// Whole pounds, for figures that are only estimates.
+String _roughMoney(int cents) => _shortMoney((cents / 100).round() * 100);
+
 /// One debt, with everything you can do to it.
 class _DebtPage extends StatelessWidget {
   final _Hub hub;
@@ -110,16 +113,26 @@ class _DebtPage extends StatelessWidget {
                   : plan.outstandingCents == 0
                   ? 'Done'
                   : plan.payoffDate == null
-                  ? 'Not known'
+                  ? (d.aprBasisPoints > 0 && plan.futurePayments.isNotEmpty
+                        ? 'Never'
+                        : 'Not known')
                   : _monthYear(plan.payoffDate!),
               size: 27,
             ),
           ]),
+          if (d.active && d.aprBasisPoints > 0 && plan.outstandingCents > 0)
+            _Note(
+              plan.interestCents == null
+                  ? '$_neverCleared Pay more each time to clear it.'
+                  : 'About ${_roughMoney(plan.interestCents!)} of interest still '
+                        'to pay at ${aprText(d.aprBasisPoints)}. Update what you '
+                        'owe from your statement to keep this right.',
+            ),
           _RowsCard([
             if (d.active && plan.futurePayments.length > 1)
               _LinkRow(
                 'What if I paid more?',
-                detail: 'See how much sooner you finish',
+                detail: 'See the time and interest you’d save',
                 onTap: () => open('what-if', _DebtWhatIfPage(hub: hub, id: id)),
               ),
             if (d.active && plan.futurePayments.isNotEmpty)
@@ -142,7 +155,7 @@ class _DebtPage extends StatelessWidget {
               ),
             _LinkRow(
               'Edit debt',
-              detail: 'Name, payment and dates',
+              detail: 'Name, payment, interest and dates',
               onTap: () => open('edit', _DebtForm(hub: hub, existing: d)),
             ),
             _LinkRow(
@@ -181,8 +194,10 @@ class _DebtWhatIfPageState extends State<_DebtWhatIfPage> {
     final d = _debtById(widget.hub.store, widget.id);
     if (d == null) return const _Page(title: 'Debt', children: []);
     final palette = _BlocksPalette.of(context);
-    final before = projectDebt(d, DateTime.now()).payoffDate;
-    final after = _withExtra(d, _extra).payoffDate;
+    final usual = projectDebt(d, DateTime.now());
+    final more = _withExtra(d, _extra);
+    final before = usual.payoffDate;
+    final after = more.payoffDate;
     return _Page(
       title: 'What if I paid more?',
       children: [
@@ -198,17 +213,43 @@ class _DebtWhatIfPageState extends State<_DebtWhatIfPage> {
           selected: _extra,
           onChanged: (v) => setState(() => _extra = v),
         ),
-        if (before != null && after != null)
+        if (after == null)
+          const _BlocksCard(child: _Note(_neverCleared))
+        else ...[
           _BlocksFact(
             label: 'You would finish',
             value: _shortDayWithYear(after),
-            detail: before.isAfter(after)
+            detail: before == null
+                ? 'Your payments now never clear it'
+                : before.isAfter(after)
                 ? '${_sooner(before, after)} than ${_shortDayWithYear(before)}'
                 : 'The same as now',
             color: palette.good,
             size: 32,
           ),
-        const _Note('This is only a sum. Nothing is saved.'),
+          if (d.aprBasisPoints > 0)
+            _BlocksFact(
+              label: usual.interestCents == null
+                  ? 'Interest you would pay'
+                  : 'Interest you would save',
+              value: _roughMoney(
+                usual.interestCents == null
+                    ? more.interestCents!
+                    : usual.interestCents! - more.interestCents!,
+              ),
+              detail: 'At ${aprText(d.aprBasisPoints)}',
+              size: 32,
+            )
+          else
+            const _Note(
+              'No interest rate is saved for this debt. If it has one, add it '
+              'under Edit debt to see what you would save.',
+            ),
+        ],
+        const _Note(
+          'This is an estimate and nothing is saved. Check your lender does '
+          'not charge for paying early.',
+        ),
       ],
     );
   }

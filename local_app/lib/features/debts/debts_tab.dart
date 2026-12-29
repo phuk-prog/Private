@@ -14,6 +14,8 @@ String _monthYear(DateTime d) => '${_monthOnly(d).substring(0, 3)} ${d.year}';
 const _autoDebtNote =
     'Your usual payments are recorded for you on the day they are due.';
 
+const _neverCleared = 'Your payments don’t cover the interest.';
+
 /// A debt linked to an account has its balance entered with the accounts.
 bool _debtIsLinked(LocalDatabase store, Debt d) =>
     d.id != null && store.balanceAccounts().any((a) => a.linkedDebtId == d.id);
@@ -107,8 +109,9 @@ class _DebtsPage extends StatelessWidget {
   String _summary(DebtPayoffProjection plan) {
     final next = plan.futurePayments.firstOrNull;
     if (next == null) return 'No payments planned';
+    final payoff = plan.payoffDate;
     return 'Next ${_shortMoney(next.amountCents)}, ${_onDay(next.date)}. '
-        'Paid off ${_monthYear(plan.payoffDate!)}.';
+        '${payoff == null ? _neverCleared : 'Paid off ${_monthYear(payoff)}.'}';
   }
 }
 
@@ -129,8 +132,10 @@ class _DebtFacts extends StatelessWidget {
       ),
       _BlocksFact(
         label: 'Paid off',
-        value: _monthYear(plan.payoffDate!),
-        detail: '${plan.futurePayments.length} to go',
+        value: plan.payoffDate == null ? 'Never' : _monthYear(plan.payoffDate!),
+        detail: plan.payoffDate == null
+            ? _neverCleared
+            : '${plan.futurePayments.length} to go',
         size: 21,
       ),
     ]);

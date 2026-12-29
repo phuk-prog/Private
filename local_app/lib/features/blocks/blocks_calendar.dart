@@ -183,7 +183,7 @@ class _BlocksCalendar extends StatelessWidget {
         : projection.days.first.date.weekday - 1;
     final count = lead + projection.days.length;
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final height = 16 + 44 * scale;
+    final height = 16 + 46 * scale;
     return Column(
       children: [
         for (var row = 0; row * 7 < count; row++)
@@ -228,6 +228,14 @@ class _BlocksCalendar extends StatelessWidget {
         : palette.ink;
     final id = '${d.date.year}-${d.date.month}-${d.date.day}';
     final warn = d.lowBalance && !d.date.isBefore(today);
+    // The same number on every quiet day hides the days that matter.
+    final showBalance =
+        d.closingBalanceCents != null &&
+        (payments.isNotEmpty ||
+            hasAnchor ||
+            isToday ||
+            isSelected ||
+            d.date.day == 1);
 
     final label = StringBuffer('${_dateText(d.date)}. ');
     if (payments.isEmpty) {
@@ -288,11 +296,11 @@ class _BlocksCalendar extends StatelessWidget {
                             color: foreground,
                           ),
                         ),
-                        if (d.closingBalanceCents != null)
+                        if (showBalance)
                           _FitText(
                             _plainMoney(d.closingBalanceCents!),
                             TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 15,
                               height: 1.25,
                               fontWeight: FontWeight.w600,
                               color: warn && !isSelected

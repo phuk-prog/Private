@@ -235,13 +235,11 @@ class MoneyPlan {
           if (added is List)
             for (final p in added)
               if (p is Map)
-                if ((p['name'], p['cents'], p['every'])
-                    case (
-                      final String name,
-                      final int cents,
-                      final String every,
-                    )
-                    when cents != 0 && _planFrequencies.contains(every))
+                if ((p['name'], p['cents'], p['every']) case (
+                  final String name,
+                  final int cents,
+                  final String every,
+                ) when cents != 0 && _planFrequencies.contains(every))
                   PlanPayment(
                     name: name,
                     amountCents: cents,

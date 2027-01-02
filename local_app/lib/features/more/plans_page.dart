@@ -314,12 +314,32 @@ class _PlanPage extends StatefulWidget {
 
 class _PlanPageState extends State<_PlanPage> {
   int _months = 12;
+  String _tab = 'month';
+
+  /// The month on screen. Null is the one the plan starts in.
+  DateTime? _month;
+  DateTime? _day;
 
   LocalDatabase get store => widget.hub.store;
 
   void _save(MoneyPlan plan) {
     store.setPlan(widget.id, plan.encode());
     widget.hub.changed();
+  }
+
+  /// Switches several payments at once. One that already has its own end date
+  /// keeps it.
+  void _keepAll(MoneyPlan plan, Iterable<String> keys, bool keep) {
+    var next = plan;
+    for (final key in keys) {
+      final change = next.changes[key] ?? const PlanChange();
+      if (!keep && change.stops != null) continue;
+      next = next.withChange(
+        key,
+        change.withStop(keep ? null : const PlanDate.start()),
+      );
+    }
+    _save(next);
   }
 
   void _keep(MoneyPlan plan, String key, bool keep) => _save(
@@ -367,11 +387,53 @@ class _PlanPageState extends State<_PlanPage> {
     _PlanForm(hub: widget.hub, existing: plan),
   );
 
-  void _openPayment(MoneyPlan plan, [int? index]) => _openPage<void>(
+  void _openPayment(MoneyPlan plan, {int? index, DateTime? date}) =>
+      _openPage<void>(
+        context,
+        'plans/payment',
+        _PlanPaymentForm(hub: widget.hub, plan: plan, index: index, date: date),
+      );
+
+  void _changeRecurring(MoneyPlan plan, RecurringPayment r) => _openPage<void>(
     context,
-    'plans/payment',
-    _PlanPaymentForm(hub: widget.hub, plan: plan, index: index),
+    'plans/change',
+    _PlanChangeForm(
+      hub: widget.hub,
+      plan: plan,
+      changeKey: planRecurringKey(r.id!),
+      name: r.name,
+      usualCents: r.amountOn(plan.start).abs(),
+      moneyIn: r.amountCents > 0,
+    ),
   );
+
+  void _changeDebt(MoneyPlan plan, Debt d) => _openPage<void>(
+    context,
+    'plans/change',
+    _PlanChangeForm(
+      hub: widget.hub,
+      plan: plan,
+      changeKey: planDebtKey(d.id!),
+      name: d.name,
+      usualCents: d.defaultPaymentCents,
+      debt: true,
+    ),
+  );
+
+  /// Opens a payment from the calendar to change it inside the plan.
+  void _openPlanned(MoneyPlan plan, MoneyEvent e) {
+    final index = plannedPaymentIndex(e.sourceId);
+    if (index != null) return _openPayment(plan, index: index);
+    final recurring = _recurringById(store, e.sourceId ?? 0);
+    if (e.kind == 'recurring' && recurring != null) {
+      return _changeRecurring(plan, recurring);
+    }
+    final debt = _debtById(store, e.sourceId);
+    if (e.kind == 'debt_repayment' && debt != null) {
+      return _changeDebt(plan, debt);
+    }
+    setState(() => _tab = 'payments');
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -394,9 +456,6 @@ class _PlanPageState extends State<_PlanPage> {
     final today = day(DateTime.now());
     final inputs = _allInputs(store);
     final planned = applyPlan(inputs, plan, today);
-    final from = planAverageFrom(plan, today);
-    final month = averageMonth(planned, from, today);
-    final usual = averageMonth(inputs, from, today);
 
     final regular = [
       for (final r in inputs.recurring)
@@ -415,22 +474,16 @@ class _PlanPageState extends State<_PlanPage> {
       for (final t in inputs.oneOffs)
         if (t.id != null && t.date.isAfter(today)) t,
     ]..sort((a, b) => a.date.compareTo(b.date));
-    final owed = {
-      for (final d in planned.debts)
-        if (plan.changes[planDebtKey(d.id ?? -1)]?.stops case final stop?)
-          d.id!: debtOwedOn(d, stop.resolve(plan.start), today),
-    };
-    final stillOwed = debts.fold<int>(0, (sum, d) => sum + (owed[d.id] ?? 0));
-    final anyDebtKept = debts.any((d) => !owed.containsKey(d.id));
 
     return _Page(
       title: plan.name,
       children: [
-        _answer(palette, plan, month, usual, from),
         _RowsCard([
           _ChoiceRow('Starts', _dayName(plan.start), () async {
             final picked = await _pickPlanDay(context, plan.start);
-            if (picked != null && mounted) _save(plan.copyWith(start: picked));
+            if (picked == null || !mounted) return;
+            _month = _day = null;
+            _save(plan.copyWith(start: picked));
           }),
           _ChoiceRow('Balance', switch (plan.opening) {
             null => 'My real balance',
@@ -438,140 +491,301 @@ class _PlanPageState extends State<_PlanPage> {
               '${_shortMoney(own.cents)} on ${_onDay(plan.countsFrom(today))}',
           }, () => _edit(plan)),
         ]),
-        _BlocksPair([
-          _BlocksFact(
-            label: 'In',
-            value: _shortMoney(_wholePounds(month.incomeCents)),
+        _Segments<String>(
+          options: const {
+            'month': 'Month',
+            'payments': 'Payments',
+            'overview': 'Overview',
+          },
+          selected: _tab,
+          onChanged: (v) => setState(() => _tab = v),
+        ),
+        ...switch (_tab) {
+          'month' => _monthTab(palette, plan, planned, today),
+          'payments' => _paymentsTab(
+            plan,
+            planned,
+            today,
+            income: income,
+            bills: bills,
+            debts: debts,
+            oneOffs: oneOffs,
           ),
-          _BlocksFact(
-            label: 'Bills',
-            value: _shortMoney(_wholePounds(month.billsCents)),
-          ),
-          _BlocksFact(
-            label: 'Debts',
-            value: _shortMoney(_wholePounds(month.debtsCents)),
-          ),
-        ]),
-        for (final note in _averageNotes(plan, from)) _Note(note),
-        const _Heading('New in this plan'),
-        if (plan.added.isNotEmpty)
-          _RowsCard([
-            for (final (i, p) in plan.added.indexed)
-              _BlocksPaymentRow(
-                leading: _CategoryChip(
-                  category: p.category,
-                  icon: _paymentIcon(
-                    p.iconKey,
-                    category: p.category,
-                    name: p.name,
-                  ),
-                ),
-                title: p.name,
-                detail: _addedDetail(p),
-                amount: _shortMoney(p.amountCents, signed: true),
-                positive: p.amountCents > 0,
-                onTap: () => _openPayment(plan, i),
-              ),
-          ]),
-        _SoftButton('Add a payment to this plan', () => _openPayment(plan)),
-        if (regular.isNotEmpty || debts.isNotEmpty || oneOffs.isNotEmpty) ...[
-          const _Heading('What you have now'),
-          const _Note(
-            'Switch off anything that stops when the plan starts. Tap one to '
-            'change its amount or dates.',
-          ),
-        ],
-        if (income.isNotEmpty) _existing('Money in', plan, income),
-        if (bills.isNotEmpty) _existing('Bills', plan, bills),
-        if (debts.isNotEmpty) ...[
-          _group('Debts', [
-            for (final d in debts)
-              _PlanSwitchRow(
-                name: d.name,
-                detail: _debtDetail(
-                  plan,
-                  d,
-                  planned.debts.firstWhere((p) => p.id == d.id),
-                  owed[d.id],
-                  today,
-                ),
-                leading: const _CategoryChip(
-                  category: 'Debt',
-                  icon: Icons.credit_card_rounded,
-                ),
-                value: !owed.containsKey(d.id),
-                onChanged: (v) => _keep(plan, planDebtKey(d.id!), v),
-                onTap: () => _openPage<void>(
-                  context,
-                  'plans/change',
-                  _PlanChangeForm(
-                    hub: widget.hub,
-                    plan: plan,
-                    changeKey: planDebtKey(d.id!),
-                    name: d.name,
-                    usualCents: d.defaultPaymentCents,
-                    debt: true,
-                  ),
-                ),
-              ),
-          ]),
-          if (stillOwed > 0)
-            _Note(
-              '${_shortMoney(stillOwed)} would still be owed when the payments '
-              'stop. If you will pay it off yourself, add it to this plan as a '
-              'payment that goes just once.',
-            ),
-          if (debts.length > 1)
-            _SoftButton(
-              anyDebtKept ? 'Take out all debts' : 'Put all debts back',
-              () {
-                var next = plan;
-                for (final d in debts) {
-                  final key = planDebtKey(d.id!);
-                  final change = next.changes[key] ?? const PlanChange();
-                  // One that already has its own end date keeps it.
-                  if (anyDebtKept && change.stops != null) continue;
-                  next = next.withChange(
-                    key,
-                    change.withStop(
-                      anyDebtKept ? const PlanDate.start() : null,
-                    ),
-                  );
-                }
-                _save(next);
-              },
-            ),
-        ],
-        if (oneOffs.isNotEmpty)
-          _group('Planned one-offs', [
-            for (final t in oneOffs)
-              _PlanSwitchRow(
-                name: t.name,
-                detail:
-                    '${_shortMoney(t.amountCents, signed: true)}, '
-                    '${_onDay(t.date)}',
-                leading: _CategoryChip(
-                  category: t.category,
-                  icon: _paymentIcon(
-                    t.iconKey,
-                    category: t.category,
-                    name: t.name,
-                  ),
-                ),
-                value: plan.changes[planOneOffKey(t.id!)]?.stops == null,
-                onChanged: (v) => _keep(plan, planOneOffKey(t.id!), v),
-              ),
-          ]),
-        const _Heading('Your balance over time'),
-        ..._balance(palette, plan, planned, today),
-        const _Note(_planPromise),
-        _ButtonRow([
-          _SoftButton('Edit', () => _edit(plan)),
-          _SoftButton('Copy', () => _copy(plan)),
-          _SoftButton('Delete', () => _delete(plan), danger: true),
-        ]),
+          _ => _overviewTab(palette, plan, inputs, planned, today),
+        },
       ],
     );
+  }
+
+  List<Widget> _overviewTab(
+    _BlocksPalette palette,
+    MoneyPlan plan,
+    FinanceInputs inputs,
+    FinanceInputs planned,
+    DateTime today,
+  ) {
+    final from = planAverageFrom(plan, today);
+    final month = averageMonth(planned, from, today);
+    return [
+      _answer(palette, plan, month, averageMonth(inputs, from, today), from),
+      _BlocksPair([
+        _BlocksFact(
+          label: 'In',
+          value: _shortMoney(_wholePounds(month.incomeCents)),
+        ),
+        _BlocksFact(
+          label: 'Bills',
+          value: _shortMoney(_wholePounds(month.billsCents)),
+        ),
+        _BlocksFact(
+          label: 'Debts',
+          value: _shortMoney(_wholePounds(month.debtsCents)),
+        ),
+      ]),
+      for (final note in _averageNotes(plan, from)) _Note(note),
+      const _Heading('Your balance over time'),
+      ..._balance(palette, plan, planned, today),
+      const _Note(_planPromise),
+      _ButtonRow([
+        _SoftButton('Edit', () => _edit(plan)),
+        _SoftButton('Copy', () => _copy(plan)),
+        _SoftButton('Delete', () => _delete(plan), danger: true),
+      ]),
+    ];
+  }
+
+  /// The month day by day, and what could be spent from the chosen day on.
+  List<Widget> _monthTab(
+    _BlocksPalette palette,
+    MoneyPlan plan,
+    FinanceInputs planned,
+    DateTime today,
+  ) {
+    DateTime monthOf(DateTime d) => DateTime(d.year, d.month, 1);
+    final counts = plan.countsFrom(today);
+    final firstMonth = monthOf(counts);
+    var month =
+        _month ?? monthOf(plan.start.isBefore(counts) ? counts : plan.start);
+    if (month.isBefore(firstMonth)) month = firstMonth;
+    final view = planMonthView(
+      planned,
+      plan,
+      month: month,
+      today: today,
+      thresholdCents: store.lowBalanceThresholdCents,
+      holidays: _holidays(
+        store,
+        counts,
+        addCalendarDays(lastDayOfMonth(month.year, month.month), 35),
+      ),
+    );
+    final days = view.projection.days;
+    final counted = days.where((d) => d.closingBalanceCents != null);
+    if (counted.isEmpty) {
+      return const [
+        _Note(
+          'Add your balance under Accounts to see this, or tap Balance above '
+          'to start from a set amount.',
+        ),
+      ];
+    }
+    final wanted = _day;
+    final chosen = wanted == null
+        ? null
+        : counted.where((d) => sameDay(d.date, wanted)).firstOrNull;
+    final selected = chosen ?? counted.first;
+    final spend = view.spendableFrom(selected.date);
+    final short = spend != null && spend.cents < 0;
+    final end = days.last;
+    void move(DateTime to) => setState(() {
+      _month = monthOf(to).isBefore(firstMonth) ? firstMonth : monthOf(to);
+      _day = null;
+    });
+    return [
+      _BlocksCalendar(
+        projection: view.projection,
+        selectedMonth: month,
+        selected: selected,
+        firstMonth: firstMonth,
+        everyBalance: true,
+        describe: (e) => e.kind == 'one_off' ? 'Just once' : e.category,
+        onChooseMonth: () async {
+          final picked = await _pickMonth(context, month);
+          if (picked != null && mounted) move(picked);
+        },
+        onMoveMonth: (step) => move(DateTime(month.year, month.month + step)),
+        onSelectDay: (d) => setState(() => _day = d.date),
+        onOpenEvent: (e) => _openPlanned(plan, e),
+        headline: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _BlocksPair([
+              _BlocksFact(
+                label: short ? 'Short by' : 'You can spend',
+                value: _shortMoney(spend?.cents.abs()),
+                detail: 'From ${_shortDay(selected.date)}',
+                color: short ? palette.warning : palette.good,
+                size: 30,
+              ),
+              _BlocksFact(
+                label: 'Left at the end',
+                value: _shortMoney(end.closingBalanceCents),
+                detail: 'On ${_shortDay(end.date)}',
+                color: palette.hero,
+                size: 30,
+              ),
+            ]),
+            if (spend != null) ...[
+              const SizedBox(height: 8),
+              _Note(_spendText(spend, view.projection.thresholdCents)),
+            ],
+          ],
+        ),
+      ),
+      _SoftButton(
+        'Add a payment on ${selected.date.day} ${_monthOnly(selected.date)}',
+        () => _openPayment(plan, date: selected.date),
+      ),
+      _BlocksPair([
+        _BlocksFact(
+          label: 'In this month',
+          value: _shortMoney(view.moneyInCents),
+        ),
+        _BlocksFact(
+          label: 'Out this month',
+          value: _shortMoney(view.moneyOutCents),
+        ),
+      ]),
+      const _Note(
+        'Payments that fall on a weekend or bank holiday move to a working '
+        'day, as they do in your real calendar. Anything you don’t spend is '
+        'carried into the next month.',
+      ),
+    ];
+  }
+
+  String _spendText(PlanSpend spend, int keep) {
+    final on = _onDay(spend.lowestDate);
+    if (spend.cents < 0) {
+      return 'The payments take you too low on $on, before you spend anything.';
+    }
+    final kept = keep > 0 ? ' and your ${_shortMoney(keep)} limit' : '';
+    return 'That is after every payment up to $on$kept, when your balance is '
+        'at its lowest.';
+  }
+
+  List<Widget> _paymentsTab(
+    MoneyPlan plan,
+    FinanceInputs planned,
+    DateTime today, {
+    required List<RecurringPayment> income,
+    required List<RecurringPayment> bills,
+    required List<Debt> debts,
+    required List<OneOffTransaction> oneOffs,
+  }) {
+    final owed = {
+      for (final d in planned.debts)
+        if (plan.changes[planDebtKey(d.id ?? -1)]?.stops case final stop?)
+          d.id!: debtOwedOn(d, stop.resolve(plan.start), today),
+    };
+    final stillOwed = debts.fold<int>(0, (sum, d) => sum + (owed[d.id] ?? 0));
+    final anyDebtKept = debts.any((d) => !owed.containsKey(d.id));
+    final debtKeys = [for (final d in debts) planDebtKey(d.id!)];
+    final keys = [
+      for (final r in [...income, ...bills]) planRecurringKey(r.id!),
+      ...debtKeys,
+      for (final t in oneOffs) planOneOffKey(t.id!),
+    ];
+    final anyKept = keys.any((k) => plan.changes[k]?.stops == null);
+    return [
+      const _Heading('New in this plan'),
+      if (plan.added.isNotEmpty)
+        _RowsCard([
+          for (final (i, p) in plan.added.indexed)
+            _BlocksPaymentRow(
+              leading: _CategoryChip(
+                category: p.category,
+                icon: _paymentIcon(
+                  p.iconKey,
+                  category: p.category,
+                  name: p.name,
+                ),
+              ),
+              title: p.name,
+              detail: _addedDetail(p),
+              amount: _shortMoney(p.amountCents, signed: true),
+              positive: p.amountCents > 0,
+              onTap: () => _openPayment(plan, index: i),
+            ),
+        ]),
+      _SoftButton('Add a payment to this plan', () => _openPayment(plan)),
+      if (keys.isNotEmpty) ...[
+        const _Heading('What you have now'),
+        const _Note(
+          'Switch off anything that stops when the plan starts. Tap one to '
+          'change its amount or dates.',
+        ),
+        _SoftButton(
+          anyKept ? 'Switch everything off' : 'Switch everything on',
+          () => _keepAll(plan, keys, !anyKept),
+        ),
+      ],
+      if (income.isNotEmpty) _existing('Money in', plan, income),
+      if (bills.isNotEmpty) _existing('Bills', plan, bills),
+      if (debts.isNotEmpty) ...[
+        _group('Debts', [
+          for (final d in debts)
+            _PlanSwitchRow(
+              name: d.name,
+              detail: _debtDetail(
+                plan,
+                d,
+                planned.debts.firstWhere((p) => p.id == d.id),
+                owed[d.id],
+                today,
+              ),
+              leading: const _CategoryChip(
+                category: 'Debt',
+                icon: Icons.credit_card_rounded,
+              ),
+              value: !owed.containsKey(d.id),
+              onChanged: (v) => _keep(plan, planDebtKey(d.id!), v),
+              onTap: () => _changeDebt(plan, d),
+            ),
+        ]),
+        if (stillOwed > 0)
+          _Note(
+            '${_shortMoney(stillOwed)} would still be owed when the payments '
+            'stop. If you will pay it off yourself, add it to this plan as a '
+            'payment that goes just once.',
+          ),
+        if (debts.length > 1)
+          _SoftButton(
+            anyDebtKept ? 'Take out all debts' : 'Put all debts back',
+            () => _keepAll(plan, debtKeys, !anyDebtKept),
+          ),
+      ],
+      if (oneOffs.isNotEmpty)
+        _group('Planned one-offs', [
+          for (final t in oneOffs)
+            _PlanSwitchRow(
+              name: t.name,
+              detail:
+                  '${_shortMoney(t.amountCents, signed: true)}, '
+                  '${_onDay(t.date)}',
+              leading: _CategoryChip(
+                category: t.category,
+                icon: _paymentIcon(
+                  t.iconKey,
+                  category: t.category,
+                  name: t.name,
+                ),
+              ),
+              value: plan.changes[planOneOffKey(t.id!)]?.stops == null,
+              onChanged: (v) => _keep(plan, planOneOffKey(t.id!), v),
+            ),
+        ]),
+    ];
   }
 
   Widget _answer(
@@ -634,8 +848,14 @@ class _PlanPageState extends State<_PlanPage> {
     if (p.frequency == planOnce) {
       return 'Just once, ${_planDateText(p.from)}';
     }
-    return '${_frequencies[p.frequency]}, from '
-        '${p.from.isStart ? 'when the plan starts' : _onDay(p.from.date!)}'
+    final due = p.frequency == 'monthly' ? p.dueDay : null;
+    return '${_frequencies[p.frequency]}'
+        '${due == null
+            ? ''
+            : due == 31
+            ? ' on the last day'
+            : ' on the ${_ordinal(due)}'}'
+        '${p.from.isStart ? (due == null ? ', from when the plan starts' : '') : ', from ${_onDay(p.from.date!)}'}'
         '${until == null ? '' : ' until ${_onDay(until)}'}';
   }
 
@@ -676,18 +896,7 @@ class _PlanPageState extends State<_PlanPage> {
           ),
           value: plan.changes[key]?.stops == null,
           onChanged: (v) => _keep(plan, key, v),
-          onTap: () => _openPage<void>(
-            context,
-            'plans/change',
-            _PlanChangeForm(
-              hub: widget.hub,
-              plan: plan,
-              changeKey: key,
-              name: r.name,
-              usualCents: r.amountOn(plan.start).abs(),
-              moneyIn: r.amountCents > 0,
-            ),
-          ),
+          onTap: () => _changeRecurring(plan, r),
         ),
   ]);
 
@@ -1071,7 +1280,15 @@ class _PlanPaymentForm extends StatefulWidget {
   final _Hub hub;
   final MoneyPlan plan;
   final int? index;
-  const _PlanPaymentForm({required this.hub, required this.plan, this.index});
+
+  /// The day it was added from in the calendar.
+  final DateTime? date;
+  const _PlanPaymentForm({
+    required this.hub,
+    required this.plan,
+    this.index,
+    this.date,
+  });
 
   @override
   State<_PlanPaymentForm> createState() => _PlanPaymentFormState();
@@ -1092,7 +1309,14 @@ class _PlanPaymentFormState extends State<_PlanPaymentForm> {
   late String _category = _existing?.category ?? 'Other';
   late String _icon = _existing?.iconKey ?? iconForCategory('Other');
   late String _frequency = _existing?.frequency ?? 'monthly';
-  late PlanDate _from = _existing?.from ?? const PlanDate.start();
+  late PlanDate _from = _existing?.from ?? _suggestedFrom;
+  bool _fromPicked = false;
+  late int _dueDay =
+      _existing?.dueDay ??
+      (_existing == null
+              ? widget.date ?? widget.plan.start
+              : widget.plan.firstDayOf(_existing))
+          .day;
   late DateTime? _until = _existing?.until;
   late bool _picked = _existing != null;
   String? _nameError, _amountError, _untilError;
@@ -1104,12 +1328,25 @@ class _PlanPaymentFormState extends State<_PlanPaymentForm> {
     planOnce: 'Just once',
   };
 
+  /// A monthly payment starts with the plan and keeps to its day, unless it
+  /// was added further on. Others start on the day that was tapped.
+  PlanDate get _suggestedFrom {
+    final date = widget.date, plan = widget.plan;
+    if (date == null || sameDay(date, plan.start)) {
+      return const PlanDate.start();
+    }
+    return _frequency == 'monthly' && date.isBefore(addMonths(plan.start, 1))
+        ? const PlanDate.start()
+        : PlanDate.on(day(date));
+  }
+
   String get _signature => [
     _name.text,
     _amount.text,
     _direction,
     _category,
     _frequency,
+    _dueDay,
     _from.encode(),
     _until,
   ].join('|');
@@ -1152,6 +1389,14 @@ class _PlanPaymentFormState extends State<_PlanPaymentForm> {
     _icon = iconForCategory(value);
   }
 
+  String get _fromLabel => switch (_frequency) {
+    planOnce => 'Date',
+    'monthly' => 'Starts',
+    _ => 'First payment',
+  };
+
+  String _dueText(int d) => d == 31 ? 'Last day' : _ordinal(d);
+
   void _write(List<PlanPayment> added) {
     widget.hub.store.setPlan(
       widget.plan.id!,
@@ -1184,6 +1429,7 @@ class _PlanPaymentFormState extends State<_PlanPaymentForm> {
       category: _category,
       iconKey: _icon,
       frequency: _frequency,
+      dueDay: _frequency == 'monthly' ? _dueDay : null,
       from: _from,
       until: until,
     );
@@ -1278,22 +1524,40 @@ class _PlanPaymentFormState extends State<_PlanPaymentForm> {
             selected: _frequency,
           );
           if (picked != null && mounted) {
-            setState(() => _frequency = picked.value);
+            setState(() {
+              _frequency = picked.value;
+              if (_existing == null && !_fromPicked) _from = _suggestedFrom;
+            });
           }
         }),
+        if (_frequency == 'monthly')
+          _ChoiceRow('Day of the month', _dueText(_dueDay), () async {
+            final picked = await _choose(
+              context,
+              title: 'Day of the month',
+              options: {for (var d = 1; d <= 31; d++) d: _dueText(d)},
+              selected: _dueDay,
+            );
+            if (picked != null && mounted) {
+              setState(() => _dueDay = picked.value);
+            }
+          }),
         _ChoiceRow(
-          _frequency == planOnce ? 'Date' : 'First payment',
-          _planDateValue(_from),
+          _fromLabel,
+          _frequency == 'monthly' && _from.isStart
+              ? 'With the plan'
+              : _planDateValue(_from),
           () async {
             final picked = await _pickPlanDate(
               context,
-              title: _frequency == planOnce ? 'Date' : 'First payment',
+              title: _fromLabel,
               plan: widget.plan,
               current: _from,
             );
             if (picked?.value case final date? when mounted) {
               setState(() {
                 _from = date;
+                _fromPicked = true;
                 _untilError = null;
               });
             }

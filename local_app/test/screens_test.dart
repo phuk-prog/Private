@@ -866,17 +866,27 @@ void main() {
       await press(tester, 'Save plan');
       expect(find.text('My real balance'), findsOneWidget);
       expect(find.text('£950 left each month'), findsNothing);
+      await press(tester, 'Payments');
       await press(tester, 'Take out all debts');
       MoneyPlan plan() => MoneyPlan.decode(1, store.plans()[1]!)!;
       expect(plan().changes.keys, contains(planDebtKey(loan)));
-      expect(find.text('£1,150 left each month'), findsOneWidget);
       expect(find.textContaining('would still be owed'), findsOneWidget);
+      Future<void> left(String text) async {
+        await press(tester, 'Overview');
+        expect(find.text(text), findsOneWidget);
+        await press(tester, 'Payments');
+      }
 
+      await left('£1,150 left each month');
       await press(tester, 'Add a payment to this plan');
       await tester.enterText(field('amount'), '950');
       await tester.enterText(field('Name'), 'Mortgage');
+      await press(tester, 'Day of the month');
+      await press(tester, '17th');
       await press(tester, 'Save in this plan');
-      expect(find.text('£200 left each month'), findsOneWidget);
+      expect(plan().added.single.dueDay, 17);
+      expect(find.text('Every month on the 17th'), findsOneWidget);
+      await left('£200 left each month');
 
       // Rent goes with its switch, then comes back at a new price.
       final keepRent = find.descendant(
@@ -884,18 +894,39 @@ void main() {
         matching: find.byType(Switch),
       );
       await tap(tester, keepRent);
-      expect(find.text('£1,050 left each month'), findsOneWidget);
+      await left('£1,050 left each month');
       await tap(tester, keepRent);
       await press(tester, 'Rent');
       await tester.enterText(field('amount'), '1100');
       await press(tester, 'Save in this plan');
-      expect(find.text('£50 short each month'), findsOneWidget);
-
+      await left('£50 short each month');
       await press(tester, 'Mortgage');
       await press(tester, 'Remove');
-      expect(find.text('£900 left each month'), findsOneWidget);
+      await left('£900 left each month');
+      await press(tester, 'Switch everything off');
+      expect(plan().changes, hasLength(4));
+      await press(tester, 'Switch everything on');
+      // The new price is kept when it is switched back on.
+      expect(plan().changes, hasLength(1));
+
+      // A payment can be added from a day in the calendar.
+      await press(tester, 'Month');
+      await tap(tester, find.byTooltip('Next month'));
+      final next = DateTime(now.year, now.month + 1, 9);
+      await tap(
+        tester,
+        find.byKey(ValueKey('calendar-day-${next.year}-${next.month}-9')),
+      );
+      await tap(tester, find.textContaining('Add a payment on 9'));
+      await tester.enterText(field('amount'), '40');
+      await tester.enterText(field('Name'), 'Window cleaner');
+      await press(tester, 'Save in this plan');
+      expect(plan().added.single.dueDay, 9);
+      expect(find.text('You can spend'), findsOneWidget);
+      await press(tester, 'Overview');
       await press(tester, 'Copy');
       expect(store.plans(), hasLength(2));
+      await press(tester, 'Overview');
       await press(tester, 'Delete');
       expect(store.plans(), hasLength(1));
       await press(tester, 'Undo');
@@ -1217,14 +1248,28 @@ void main() {
     await check('plan form');
     await back(tester);
     await press(tester, 'House');
-    await check('plan');
+    await check('plan month');
+    await press(tester, 'Payments');
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, 1500),
+    );
+    await tester.pumpAndSettle();
+    await check('plan payments');
     for (final item in ['Add a payment to this plan', 'Rent', 'Loan']) {
       await press(tester, item);
       await check('plan: $item');
       await back(tester);
     }
+    await press(tester, 'Overview');
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, 1500),
+    );
+    await tester.pumpAndSettle();
+    await check('plan overview');
     await press(tester, 'Copy');
-    await check('end of a plan');
+    await check('copied plan');
     await back(tester);
     await back(tester);
     await check('more');

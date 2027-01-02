@@ -279,6 +279,98 @@ void main() {
     expect(named(f, 'Loan').single.date, DateTime(2028, 6, 10));
   });
 
+  group('a month', () {
+    // Counts from £0 on Mon 29 May, three days before the plan starts.
+    final p = MoneyPlan(
+      name: 'x',
+      start: house,
+      opening: const PlanOpening(daysBefore: 3),
+      changes: {
+        for (final key in [
+          planRecurringKey(1),
+          planRecurringKey(2),
+          planRecurringKey(3),
+          planDebtKey(1),
+        ])
+          key: PlanChange(stops: PlanDate.on(DateTime(2028, 5, 29))),
+      },
+      added: const [
+        PlanPayment(name: 'Pay', amountCents: 200000, dueDay: 30),
+        PlanPayment(name: 'Mortgage', amountCents: -95000, dueDay: 5),
+        PlanPayment(name: 'Water', amountCents: -4000, dueDay: 17),
+        PlanPayment(
+          name: 'Gym',
+          amountCents: -1000,
+          frequency: 'weekly',
+          from: PlanDate.start(),
+        ),
+      ],
+    );
+    PlanMonthView month(int m, [MoneyPlan? plan]) => planMonthView(
+      applyPlan(inputs(), plan ?? p, today),
+      plan ?? p,
+      month: DateTime(2028, m),
+      today: today,
+      thresholdCents: 50000,
+      holidays: const {},
+    );
+    int? on(PlanMonthView v, int d) =>
+        v.projection.days[d - 1].closingBalanceCents;
+
+    test('puts every payment on its own day, whenever the plan starts', () {
+      final may = month(5), june = month(6);
+      expect(may.projection.days, hasLength(31));
+      expect(on(may, 28), isNull);
+      expect(on(may, 29), 0);
+      // The payday before the plan starts is not missed.
+      expect(on(may, 30), 200000);
+      // The gym goes on the day the plan starts, then the mortgage on the 5th.
+      expect(on(june, 1), 199000);
+      expect(on(june, 4), 199000);
+      expect(on(june, 5), 104000);
+      // The 17th is a Saturday, so it goes on Monday.
+      expect(on(june, 18), 104000 - 2 * 1000);
+      expect(on(june, 19), 104000 - 2 * 1000 - 4000);
+      expect(june.moneyInCents, 200000);
+      expect(june.moneyOutCents, 95000 + 4000 + 5 * 1000);
+      // Moving the start leaves the due days alone.
+      final later = month(7, p.copyWith(start: DateTime(2028, 6, 20)));
+      expect(
+        [
+          for (final d in later.projection.days)
+            for (final e in d.events)
+              if (e.name == 'Mortgage') d.date.day,
+        ],
+        [5],
+      );
+    });
+
+    test('says what can be spent without missing a later bill', () {
+      final june = month(6);
+      // Up to the day before pay, on the 30th.
+      final first = june.spendableFrom(DateTime(2028, 6, 1))!;
+      expect(first.cents, 96000);
+      expect(first.lowestDate, DateTime(2028, 6, 29));
+      // After pay, next month's mortgage is held back too.
+      final payday = june.spendableFrom(DateTime(2028, 6, 30))!;
+      expect(on(june, 30), 296000);
+      expect(payday.lowestDate.month, 7);
+      expect(payday.cents, 296000 - 95000 - 4000 - 4 * 1000);
+    });
+
+    test('is short when the payments come to more than there is', () {
+      final bare = MoneyPlan(
+        name: 'x',
+        start: house,
+        opening: const PlanOpening(),
+        changes: p.changes,
+        added: p.added,
+      );
+      final spend = month(6, bare).spendableFrom(house)!;
+      expect(spend.cents, lessThan(0));
+    });
+  });
+
   test('a plan survives being saved, and bad ones are refused', () {
     final read = MoneyPlan.decode(1, plan.encode())!;
     expect(read.encode(), plan.encode());

@@ -6,11 +6,23 @@ class _BlocksCalendar extends StatelessWidget {
   final DayProjection? selected;
   final VoidCallback onChooseMonth;
   final ValueChanged<int> onMoveMonth;
-  final VoidCallback onToday;
+  final VoidCallback? onToday;
   final ValueChanged<DayProjection> onSelectDay;
   final ValueChanged<MoneyEvent> onOpenEvent;
-  final VoidCallback onBalanceCheck;
-  final VoidCallback onAhead;
+  final VoidCallback? onBalanceCheck;
+  final VoidCallback? onAhead;
+
+  /// Shown instead of the usual figures at the top.
+  final Widget? headline;
+
+  /// Shows the balance on every day, not only the ones where it changes.
+  final bool everyBalance;
+
+  /// The first month that can be opened.
+  final DateTime? firstMonth;
+
+  /// Shown under a payment. The usual text says whether it has been made.
+  final String Function(MoneyEvent)? describe;
 
   const _BlocksCalendar({
     required this.projection,
@@ -18,11 +30,15 @@ class _BlocksCalendar extends StatelessWidget {
     required this.selected,
     required this.onChooseMonth,
     required this.onMoveMonth,
-    required this.onToday,
+    this.onToday,
     required this.onSelectDay,
     required this.onOpenEvent,
-    required this.onBalanceCheck,
-    required this.onAhead,
+    this.onBalanceCheck,
+    this.onAhead,
+    this.headline,
+    this.everyBalance = false,
+    this.firstMonth,
+    this.describe,
   });
 
   static List<MoneyEvent> _payments(DayProjection d) =>
@@ -38,7 +54,7 @@ class _BlocksCalendar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _headline(palette, today, currentMonth),
+        headline ?? _headline(palette, today, currentMonth),
         const SizedBox(height: 8),
         _monthRow(palette, currentMonth),
         _weekdays(palette),
@@ -118,9 +134,13 @@ class _BlocksCalendar extends StatelessWidget {
   }
 
   Widget _monthRow(_BlocksPalette palette, bool currentMonth) {
+    final earliest = firstMonth;
+    final atFirst = earliest != null && !selectedMonth.isAfter(earliest);
+    final showToday = !currentMonth && onToday != null;
     Widget arrow(IconData icon, String tooltip, int step) => IconButton(
-      onPressed: () => onMoveMonth(step),
-      icon: Icon(icon, size: 28, color: palette.ink),
+      onPressed: step < 0 && atFirst ? null : () => onMoveMonth(step),
+      color: palette.ink,
+      icon: Icon(icon, size: 28),
       tooltip: tooltip,
     );
     return Row(
@@ -128,7 +148,7 @@ class _BlocksCalendar extends StatelessWidget {
       children: [
         arrow(Icons.chevron_left_rounded, 'Previous month', -1),
         // Balances the Today button so the month stays centred.
-        if (!currentMonth) const SizedBox(width: 48),
+        if (showToday) const SizedBox(width: 48),
         Expanded(
           child: Tooltip(
             message: 'Choose month',
@@ -146,7 +166,7 @@ class _BlocksCalendar extends StatelessWidget {
             ),
           ),
         ),
-        if (!currentMonth)
+        if (showToday)
           IconButton(
             onPressed: onToday,
             icon: Icon(Icons.today_rounded, color: palette.ink),
@@ -231,7 +251,8 @@ class _BlocksCalendar extends StatelessWidget {
     // The same number on every quiet day hides the days that matter.
     final showBalance =
         d.closingBalanceCents != null &&
-        (payments.isNotEmpty ||
+        (everyBalance ||
+            payments.isNotEmpty ||
             hasAnchor ||
             isToday ||
             isSelected ||
@@ -432,7 +453,9 @@ class _BlocksCalendar extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Under your ${_shortMoney(projection.thresholdCents)} limit',
+                      projection.thresholdCents == 0
+                          ? 'Below ${_shortMoney(0)}'
+                          : 'Under your ${_shortMoney(projection.thresholdCents)} limit',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -456,7 +479,7 @@ class _BlocksCalendar extends StatelessWidget {
                   icon: _eventIcon(e),
                 ),
                 title: e.name,
-                detail: _eventStatus(e),
+                detail: (describe ?? _eventStatus)(e),
                 amount: _shortMoney(e.amountCents, signed: true),
                 positive: e.amountCents > 0,
                 onTap: () => onOpenEvent(e),

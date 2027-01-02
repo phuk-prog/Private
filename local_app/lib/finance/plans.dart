@@ -67,6 +67,10 @@ class PlanPayment {
   final String category;
   final String iconKey;
   final String frequency;
+
+  /// The day of the month a monthly payment goes, whatever day the plan starts.
+  /// Null uses the day it starts on.
+  final int? dueDay;
   final PlanDate from;
   final DateTime? until;
   const PlanPayment({
@@ -75,12 +79,17 @@ class PlanPayment {
     this.category = 'Other',
     this.iconKey = 'repeat',
     this.frequency = 'monthly',
+    this.dueDay,
     this.from = const PlanDate.start(),
     this.until,
   });
 
   String get direction => amountCents >= 0 ? 'in' : 'out';
 }
+
+/// Marks the payments that only a plan has. Real ones never have negative ids.
+int plannedPaymentId(int index) => -index - 1;
+int? plannedPaymentIndex(int? id) => id == null || id >= 0 ? null : -id - 1;
 
 String planRecurringKey(int id) => 'recurring:$id';
 String planDebtKey(int id) => 'debt:$id';
@@ -122,6 +131,15 @@ class MoneyPlan {
         ? day(today)
         : _later(addCalendarDays(day(start), -own.daysBefore), day(today));
   }
+
+  /// The first day a new monthly payment can go. Days counted before the plan
+  /// starts are included, so a payday in them is not missed.
+  DateTime firstDayOf(PlanPayment p) => day(
+    p.from.date ??
+        (p.frequency == 'monthly' && p.dueDay != null
+            ? addCalendarDays(start, -(opening?.daysBefore ?? 0))
+            : start),
+  );
 
   MoneyPlan copyWith({
     String? name,
@@ -171,6 +189,7 @@ class MoneyPlan {
           'category': p.category,
           'icon': p.iconKey,
           'every': p.frequency,
+          'day': ?p.dueDay,
           'from': p.from.encode(),
           if (p.until != null) 'until': _dateOnly(p.until!),
         },
@@ -216,17 +235,23 @@ class MoneyPlan {
           if (added is List)
             for (final p in added)
               if (p is Map)
-                if ((p['name'], p['cents'], p['every']) case (
-                  final String name,
-                  final int cents,
-                  final String every,
-                ) when cents != 0 && _planFrequencies.contains(every))
+                if ((p['name'], p['cents'], p['every'])
+                    case (
+                      final String name,
+                      final int cents,
+                      final String every,
+                    )
+                    when cents != 0 && _planFrequencies.contains(every))
                   PlanPayment(
                     name: name,
                     amountCents: cents,
                     category: p['category']?.toString() ?? 'Other',
                     iconKey: p['icon']?.toString() ?? 'repeat',
                     frequency: every,
+                    dueDay: switch (p['day']) {
+                      final int d when d >= 1 && d <= 31 => d,
+                      _ => null,
+                    },
                     from: PlanDate.decode(p['from']) ?? const PlanDate.start(),
                     until: PlanDate.decode(p['until'])?.date,
                   ),
@@ -274,18 +299,19 @@ FinanceInputs applyPlan(FinanceInputs inputs, MoneyPlan plan, DateTime today) {
           _changedRecurring(r, change, at)
         else
           r,
-      for (final p in plan.added)
+      for (final (i, p) in plan.added.indexed)
         if (p.frequency != planOnce)
           RecurringPayment(
+            id: plannedPaymentId(i),
             name: p.name,
             amountCents: p.amountCents,
             category: p.category,
             iconKey: p.iconKey,
             frequency: p.frequency,
             dueDay: p.frequency == 'monthly'
-                ? p.from.resolve(plan.start).day
+                ? p.dueDay ?? plan.firstDayOf(p).day
                 : null,
-            startDate: p.from.resolve(plan.start),
+            startDate: plan.firstDayOf(p),
             endDate: p.until,
             workingDayRule: defaultWorkingDayRuleForDirection(p.direction),
             frozenThrough: yesterday,
@@ -296,11 +322,12 @@ FinanceInputs applyPlan(FinanceInputs inputs, MoneyPlan plan, DateTime today) {
         if (t.date.isBefore(now) ||
             plan.changes[planOneOffKey(t.id ?? -1)]?.stops == null)
           t,
-      for (final p in plan.added)
+      for (final (i, p) in plan.added.indexed)
         if (p.frequency == planOnce)
           if (p.from.resolve(plan.start) case final date
               when !date.isBefore(now))
             OneOffTransaction(
+              id: plannedPaymentId(i),
               date: date,
               name: p.name,
               amountCents: p.amountCents,
@@ -423,6 +450,140 @@ ForecastProjection forecastPlan(
   paymentOccurrences: inputs.occurrences,
   holidays: holidays,
 );
+
+/// What could be spent from a day onwards without running short.
+class PlanSpend {
+  final int cents;
+
+  /// The day the balance is at its lowest, which is what limits it.
+  final DateTime lowestDate;
+  const PlanSpend(this.cents, this.lowestDate);
+}
+
+/// One month of a plan, day by day.
+class PlanMonthView {
+  final MonthProjection projection;
+  final int moneyInCents;
+  final int moneyOutCents;
+
+  /// Runs past the end of the month, so bills early in the next one count.
+  final ForecastProjection _forecast;
+  const PlanMonthView._(
+    this.projection,
+    this.moneyInCents,
+    this.moneyOutCents,
+    this._forecast,
+  );
+
+  /// Looks as far as the end of the month, and on to the day before the next
+  /// main money in. Spending more would leave a bill in that time unpaid.
+  /// Negative when the payments alone already take it too low.
+  PlanSpend? spendableFrom(DateTime date) {
+    final from = day(date);
+    final monthEnd = lastDayOfMonth(
+      projection.month.year,
+      projection.month.month,
+    );
+    final later = [
+      for (final d in _forecast.days)
+        if (d.date.isAfter(monthEnd))
+          for (final e in d.events)
+            if (e.kind != 'balance_anchor' && e.amountCents > 0) e,
+    ];
+    final largest = later.fold(
+      0,
+      (most, e) => e.amountCents > most ? e.amountCents : most,
+    );
+    // Without any more money in, only this month can be answered for.
+    var until = monthEnd;
+    for (final e in later) {
+      if (e.amountCents * 2 < largest) continue;
+      until = addCalendarDays(e.date, -1);
+      break;
+    }
+    DayProjection? lowest;
+    for (final d in _forecast.days) {
+      if (d.closingBalanceCents == null ||
+          d.date.isBefore(from) ||
+          d.date.isAfter(until)) {
+        continue;
+      }
+      if (lowest == null ||
+          d.closingBalanceCents! < lowest.closingBalanceCents!) {
+        lowest = d;
+      }
+    }
+    if (lowest == null) return null;
+    return PlanSpend(
+      lowest.closingBalanceCents! - projection.thresholdCents,
+      lowest.date,
+    );
+  }
+}
+
+/// Works out [month] of a plan. Days before the plan counts are left empty.
+PlanMonthView planMonthView(
+  FinanceInputs inputs,
+  MoneyPlan plan, {
+  required DateTime month,
+  required DateTime today,
+  required int thresholdCents,
+  required Set<DateTime> holidays,
+}) {
+  final first = DateTime(month.year, month.month, 1);
+  final last = lastDayOfMonth(month.year, month.month);
+  final forecast = forecastPlan(
+    inputs,
+    plan,
+    end: addCalendarDays(last, 35),
+    today: today,
+    thresholdCents: thresholdCents,
+    holidays: holidays,
+  );
+  final byDate = {for (final d in forecast.days) d.date: d};
+  final days = [
+    for (var d = first; !d.isAfter(last); d = addCalendarDays(d, 1))
+      byDate[d] ??
+          DayProjection(
+            date: d,
+            closingBalanceCents: null,
+            events: const [],
+            lowBalance: false,
+          ),
+  ];
+  DayProjection? lowest;
+  var moneyIn = 0, moneyOut = 0;
+  for (final d in days) {
+    final cents = d.closingBalanceCents;
+    if (cents != null &&
+        (lowest == null || cents < lowest.closingBalanceCents!)) {
+      lowest = d;
+    }
+    for (final e in d.events) {
+      if (e.kind == 'balance_anchor') continue;
+      if (e.amountCents > 0) {
+        moneyIn += e.amountCents;
+      } else {
+        moneyOut -= e.amountCents;
+      }
+    }
+  }
+  return PlanMonthView._(
+    MonthProjection(
+      month: first,
+      openingBalanceCents:
+          byDate[addCalendarDays(first, -1)]?.closingBalanceCents,
+      closingBalanceCents: days.last.closingBalanceCents,
+      lowestBalanceCents: lowest?.closingBalanceCents,
+      lowestBalanceDate: lowest?.date,
+      thresholdCents: forecast.thresholdCents,
+      days: days,
+    ),
+    moneyIn,
+    moneyOut,
+    forecast,
+  );
+}
 
 /// An average month: what comes in, what goes out and what is left.
 class PlanMonth {

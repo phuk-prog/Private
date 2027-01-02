@@ -331,7 +331,7 @@ jobs:
 
       - name: Upload release-candidate evidence
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: money-calendar-release-candidate-evidence
           path: |
@@ -343,7 +343,7 @@ jobs:
 
       - name: Upload unsigned release input for protected signing
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: money-calendar-unsigned-release-input
           path: local_app/build/release-candidate/
@@ -352,7 +352,7 @@ jobs:
 
       - name: Upload CI failure diagnostics
         if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: money-calendar-ci-failure-diagnostics
           path: local_app/build/diagnostics/
@@ -361,7 +361,7 @@ jobs:
 
       - name: Upload code and coverage evidence
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: money-calendar-quality-evidence
           path: |
@@ -500,7 +500,7 @@ jobs:
         run: rm -f /tmp/money-calendar-release.jks
 
       - name: Upload trusted signed release
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: money-calendar-android-${{ needs.android-ci.outputs.app_version }}-build${{ needs.android-ci.outputs.build_code }}-${{ needs.android-ci.outputs.source_sha }}-release
           path: signed/

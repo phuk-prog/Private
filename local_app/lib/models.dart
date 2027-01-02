@@ -595,7 +595,14 @@ class Debt {
     this.interestFrom,
   });
 
-  Debt withMovedDates(Map<DateTime, DateTime> dates) => Debt(
+  Debt withMovedDates(Map<DateTime, DateTime> dates) =>
+      copyWith(movedDates: dates);
+
+  Debt copyWith({
+    List<DebtRepayment>? repayments,
+    List<DebtPaymentChange>? paymentChanges,
+    Map<DateTime, DateTime>? movedDates,
+  }) => Debt(
     id: id,
     name: name,
     type: type,
@@ -606,11 +613,11 @@ class Debt {
     customEvery: customEvery,
     customUnit: customUnit,
     active: active,
-    repayments: repayments,
-    paymentChanges: paymentChanges,
+    repayments: repayments ?? this.repayments,
+    paymentChanges: paymentChanges ?? this.paymentChanges,
     balanceAnchors: balanceAnchors,
     paymentAccountId: paymentAccountId,
-    movedDates: dates,
+    movedDates: movedDates ?? this.movedDates,
     aprBasisPoints: aprBasisPoints,
     interestFrom: interestFrom,
   );

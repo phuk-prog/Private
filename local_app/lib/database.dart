@@ -4695,10 +4695,12 @@ class LocalDatabase {
       "OR name LIKE '$_manual%' OR name LIKE '$_apr%' "
       "OR name LIKE '$_amount%' OR name LIKE '$_budget%' "
       "OR name LIKE '$_aprFrom%' OR name LIKE '$_price%' "
-      "OR name LIKE '$_goal%' OR name='$_budgetPeriod'";
+      "OR name LIKE '$_goal%' OR name LIKE '$_plan%' "
+      "OR name='$_budgetPeriod'";
   static const _aprFrom = 'aprfrom:';
   static const _price = 'price:';
   static const _goal = 'goal:';
+  static const _plan = 'plan:';
   static const _budgetPeriod = 'budgets.payday';
   static const _manual = 'manual:';
   static const _apr = 'apr:';
@@ -4743,25 +4745,37 @@ class LocalDatabase {
     _auditFinancialMutation('update', 'price_change', 'recurring');
   }
 
-  /// Savings goals, as saved.
-  Map<int, String> goals() => {
+  /// Text saved as options under a number, by that number.
+  Map<int, String> _numberedOptions(String prefix) => {
     for (final row in db.select(
       'SELECT name,value FROM app_options WHERE substr(name,1,?)=?',
-      [_goal.length, _goal],
+      [prefix.length, prefix],
     ))
-      if (int.tryParse(row['name'].toString().substring(_goal.length))
+      if (int.tryParse(row['name'].toString().substring(prefix.length))
           case final int id)
         id: row['value'].toString(),
   };
 
+  void _setNumberedOption(String prefix, int id, String? value) => value == null
+      ? db.execute('DELETE FROM app_options WHERE name=?', ['$prefix$id'])
+      : setOption('$prefix$id', value);
+
+  /// Savings goals, as saved.
+  Map<int, String> goals() => _numberedOptions(_goal);
+
   /// Saves a goal, or deletes it when [value] is null.
   void setGoal(int id, String? value) {
-    if (value == null) {
-      db.execute('DELETE FROM app_options WHERE name=?', ['$_goal$id']);
-    } else {
-      setOption('$_goal$id', value);
-    }
+    _setNumberedOption(_goal, id, value);
     _auditFinancialMutation('update', 'goal', '$id');
+  }
+
+  /// Plans for the future, as saved. They never count in any balance.
+  Map<int, String> plans() => _numberedOptions(_plan);
+
+  /// Saves a plan, or deletes it when [value] is null.
+  void setPlan(int id, String? value) {
+    _setNumberedOption(_plan, id, value);
+    _auditFinancialMutation('update', 'plan', '$id');
   }
 
   /// Monthly spending limits in pence, by category.

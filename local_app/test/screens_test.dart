@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_calendar/database.dart';
 import 'package:money_calendar/engine.dart';
 import 'package:money_calendar/main.dart';
+import 'package:money_calendar/finance/plans.dart';
 import 'package:money_calendar/finance/spending.dart';
 import 'package:money_calendar/models.dart';
 
@@ -821,6 +822,87 @@ void main() {
       expect(store.goals(), hasLength(1));
     });
 
+    testWidgets('a plan tries out a house without touching real money', (
+      tester,
+    ) async {
+      addRent();
+      final loan = addLoan('Loan');
+      addLoan('Card');
+      store
+        ..addRecurring(
+          RecurringPayment(
+            name: 'Wages',
+            amountCents: 200000,
+            frequency: 'monthly',
+            dueDay: 1,
+            startDate: DateTime(now.year - 1, 1, 1),
+          ),
+        )
+        ..addAnchor(BalanceAnchor(date: today, totalCents: 100000));
+      List<Object?> real() => [
+        for (final table in [
+          'recurring_payments',
+          'debts',
+          'one_off_transactions',
+          'balance_anchors',
+        ])
+          store.db.select('SELECT * FROM $table').rows.toString(),
+      ];
+      final before = real();
+      await open(tester);
+      await go(tester, 'More');
+      await press(tester, 'Plans');
+      await press(tester, 'Add');
+      await press(tester, 'Make plan');
+      expect(find.text('Enter a name.'), findsOneWidget);
+      await tester.enterText(field('Name'), 'House');
+      await press(tester, 'Starts');
+      await press(tester, 'OK');
+      await press(tester, 'Make plan');
+      // It starts from nothing until the real balance is asked for.
+      expect(find.text('£0 on today'), findsOneWidget);
+      await press(tester, 'Balance');
+      await press(tester, 'My real balance');
+      await press(tester, 'Save plan');
+      expect(find.text('My real balance'), findsOneWidget);
+      expect(find.text('£950 left each month'), findsNothing);
+      await press(tester, 'Take out all debts');
+      MoneyPlan plan() => MoneyPlan.decode(1, store.plans()[1]!)!;
+      expect(plan().changes.keys, contains(planDebtKey(loan)));
+      expect(find.text('£1,150 left each month'), findsOneWidget);
+      expect(find.textContaining('would still be owed'), findsOneWidget);
+
+      await press(tester, 'Add a payment to this plan');
+      await tester.enterText(field('amount'), '950');
+      await tester.enterText(field('Name'), 'Mortgage');
+      await press(tester, 'Save in this plan');
+      expect(find.text('£200 left each month'), findsOneWidget);
+
+      // Rent goes with its switch, then comes back at a new price.
+      final keepRent = find.descendant(
+        of: find.ancestor(of: find.text('Rent'), matching: find.byType(Row)),
+        matching: find.byType(Switch),
+      );
+      await tap(tester, keepRent);
+      expect(find.text('£1,050 left each month'), findsOneWidget);
+      await tap(tester, keepRent);
+      await press(tester, 'Rent');
+      await tester.enterText(field('amount'), '1100');
+      await press(tester, 'Save in this plan');
+      expect(find.text('£50 short each month'), findsOneWidget);
+
+      await press(tester, 'Mortgage');
+      await press(tester, 'Remove');
+      expect(find.text('£900 left each month'), findsOneWidget);
+      await press(tester, 'Copy');
+      expect(store.plans(), hasLength(2));
+      await press(tester, 'Delete');
+      expect(store.plans(), hasLength(1));
+      await press(tester, 'Undo');
+      expect(store.plans(), hasLength(2));
+      expect(real(), before);
+    });
+
     testWidgets('Home asks for a statement once interest is a month old', (
       tester,
     ) async {
@@ -1130,11 +1212,27 @@ void main() {
     await check('goal form');
     await back(tester);
     await back(tester);
+    await press(tester, 'Plans');
+    await press(tester, 'Add');
+    await check('plan form');
+    await back(tester);
+    await press(tester, 'House');
+    await check('plan');
+    for (final item in ['Add a payment to this plan', 'Rent', 'Loan']) {
+      await press(tester, item);
+      await check('plan: $item');
+      await back(tester);
+    }
+    await press(tester, 'Copy');
+    await check('end of a plan');
+    await back(tester);
+    await back(tester);
     await check('more');
     for (final page in [
       'Activity',
       'Budgets',
       'Savings goals',
+      'Plans',
       'Reminders and calendar',
       'Widgets',
       'Find duplicates',
@@ -1176,6 +1274,19 @@ void main() {
           name: 'Holiday',
           targetCents: 100000,
           by: addCalendarDays(today, 200),
+        ).encode(),
+      )
+      ..setPlan(
+        1,
+        MoneyPlan(
+          name: 'House',
+          start: addCalendarDays(today, 400),
+          changes: {
+            planDebtKey(store.debts().single.id!): const PlanChange(
+              stops: PlanDate.start(),
+            ),
+          },
+          added: const [PlanPayment(name: 'Mortgage', amountCents: -95000)],
         ).encode(),
       )
       ..setPaymentAmount(

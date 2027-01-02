@@ -278,6 +278,7 @@ void main() {
       ..setDebtApr(debt, 1990)
       ..setPriceChange(bill, due, -10000)
       ..setGoal(1, 'goal')
+      ..setPlan(1, 'plan')
       ..budgetsByPayday = true;
     void check(LocalDatabase s) {
       expect(s.budgets(), {'Food': 15000});
@@ -286,6 +287,7 @@ void main() {
       expect(s.debts().single.interestFrom, isNotNull);
       expect(s.recurringPayments().single.priceChanges, {due: 10000});
       expect(s.goals(), {1: 'goal'});
+      expect(s.plans(), {1: 'plan'});
       expect(s.budgetsByPayday, isTrue);
     }
 

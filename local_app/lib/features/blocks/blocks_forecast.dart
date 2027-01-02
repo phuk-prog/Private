@@ -139,7 +139,10 @@ class _BlocksForecast extends StatelessWidget {
 
 class _BlocksBalanceChart extends StatelessWidget {
   final ForecastProjection forecast;
-  const _BlocksBalanceChart({required this.forecast});
+
+  /// A day to mark with a line, such as the start of a plan.
+  final DateTime? mark;
+  const _BlocksBalanceChart({required this.forecast, this.mark});
 
   @override
   Widget build(BuildContext context) {
@@ -176,6 +179,7 @@ class _BlocksBalanceChart extends StatelessWidget {
             ink: palette.ink,
             soft: palette.soft,
             marker: palette.warning,
+            mark: mark,
           ),
         ),
       ),
@@ -187,6 +191,7 @@ class _BlocksBalancePainter extends CustomPainter {
   final List<DayProjection> days;
   final int threshold;
   final Color line, limit, ink, soft, marker;
+  final DateTime? mark;
 
   const _BlocksBalancePainter({
     required this.days,
@@ -196,6 +201,7 @@ class _BlocksBalancePainter extends CustomPainter {
     required this.ink,
     required this.soft,
     required this.marker,
+    this.mark,
   });
 
   TextPainter _text(String text, Color color, double size) => TextPainter(
@@ -260,6 +266,17 @@ class _BlocksBalancePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
+    if (mark case final date?) {
+      final x = calendarDaysBetween(days.first.date, date) * step;
+      canvas.drawLine(
+        Offset(x, top - 8),
+        Offset(x, top + height),
+        Paint()
+          ..color = soft
+          ..strokeWidth = 2,
+      );
+    }
+
     final point = Offset((lowestIndex + 0.5) * step, y(balances[lowestIndex]));
     canvas
       ..drawCircle(point, 8, Paint()..color = ink)
@@ -288,6 +305,7 @@ class _BlocksBalancePainter extends CustomPainter {
   bool shouldRepaint(covariant _BlocksBalancePainter old) =>
       old.days != days ||
       old.threshold != threshold ||
+      old.mark != mark ||
       old.line != line ||
       old.ink != ink;
 }
